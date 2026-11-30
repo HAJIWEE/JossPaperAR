@@ -28,6 +28,14 @@ The two that decide whether the *published promises* are true:
 **`267` closed 2026-11-29** — the storage drain is scheduled (`purge-storage-drain`, 03:50 UTC) *and has
 erased a real object on production*, verified against the bucket listing rather than a cached GET.
 
+**`260` verified 2026-11-30 — `production` has never been built, so nothing *could* prove its env.** `eas.json`
+carries **no `env` block at all** and `.easignore` excludes `.env`; the runbook's "both build routes load them"
+quotes the **`preview`** environment, and `buildProfile: production` returns **zero builds**. Closed structurally
+rather than by a note: `eas-build-post-install` → `src/lib/checks/build-env.ts` **fails the build** when
+`EXPO_PUBLIC_SUPABASE_URL` or the client key is missing (printing the host, never the key), and
+`npm run check:buildenv` asserts that wiring **offline**. ⚠️ The first production build settles the one remaining
+assumption — that EAS exports *user* env vars to the hook; a build that fails there is the correct outcome until
+it is proven.
 ⚠️ **Nothing else belongs in this file as a task.** If it needs doing and has no ticket, make the ticket.
 
 ---
