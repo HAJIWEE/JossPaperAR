@@ -150,14 +150,15 @@ for whenever a new client-writable column appears.
 **Sprint 4 is open** (`SCRUM Sprint 4`, 2026-11-29 → 2026-12-16, 14 tickets · **`251` and `259` now closed**):
 `246` `247` `249` `250` `251` `253` `254` `257` `258` `259` `260` `261` `266` `267`.
 
-**`253` — config proven 2026-11-30; the built-APK proof is still owed, and it now has a date.** `blockedPermissions`
-(`9f0e2bf`) makes `check:links` assert it, and `expo prebuild` proves the **native** half: the generated
-`AndroidManifest.xml` carries `<uses-permission …ACCESS_FINE_LOCATION tools:node="remove"/>`, so Gradle's merger is told
-to strip it while keeping `ACCESS_COARSE_LOCATION`. **That is still not a compiled APK**, so the ticket stays
-**In Progress**. ⚠️ The APK on `HN615L005386` *does* request `ACCESS_FINE_LOCATION` — it is EAS `6a9d5709` (2026-11-21,
-commit `d5467aa`), which is **older than the fix**. Do not read that as a failure; every EAS build on the project predates
-`9f0e2bf`. The verification build is blocked on the **EAS Free-plan monthly build quota**, which resets **Tue 2026-12-01**;
-the exact finishing command is in the SCRUM-253 comment of 2026-11-30.
+**`253` — PROVEN on a compiled APK 2026-11-30; no EAS build was needed.** `blockedPermissions` (`9f0e2bf`) makes
+`check:links` assert it, `expo prebuild` shows the merge directive `ACCESS_FINE_LOCATION tools:node="remove"`, and a
+**real Gradle build** (`:app:assembleDebug` under a userspace JDK 17 — see `AGENTS.md`) produced an APK that
+`aapt2 dump permissions` reports as carrying **`ACCESS_COARSE_LOCATION` and no `ACCESS_FINE_LOCATION`**; the packaged
+manifest has **0** occurrences of FINE. Two caveats, both stated on the ticket: the APK is **debug-signed**, so it cannot
+`adb install -r` over the EAS install (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`) — device `dumpsys` was therefore not
+obtained, and uninstalling to get it would destroy the device's local data; and the build installed on `HN615L005386`
+(`6a9d5709`, 2026-11-21, `d5467aa`) still requests FINE only because it **predates** the fix. An EAS preview rebuild is
+belt-and-braces, pending the Free-plan quota reset on **2026-12-01**.
 
 ⚠️ **PR #99 carried four commits, and one of them was not review work:** `9f0e2bf` (the review's
 52 files) · `fa23b4f` (251's UI half) · `95fd0fe` (`chore(deps)` — the 8 Expo SDK 57 packages
