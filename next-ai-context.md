@@ -60,7 +60,7 @@ commits, all five checks green before the merge.
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
 | **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **52** migration files · **27 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **1004** client-library checks · **25** SQL tests · `npm run check` **0** · `tsc` **0** · `check:doctor` **0** · `check:site:live` **23/23** against the deployed edge |
+| **Gates** | **1004** client-library checks · **25** SQL tests · `npm run check` **0** · `tsc` **0** · `check:doctor` **0** · `check:site:live` **23/23** against the deployed edge · `check:buildenv` **6** |
 | **CI** | 5 checks, all green on `95fd0fe`: design-system · app-checks · edge-functions · **sql-suite** · workers |
 | **Proven on glass** | EAS build `8de806f2` on `HN615L005386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
@@ -135,6 +135,19 @@ now asserts all of it — and ⚠️ **deliberately NOT in `npm run check`**: it
 *deployed* edge, so it is correctly red on any PR that edits `_headers` until that PR ships.
 Note `/privacy.html` **307s to `/privacy`** (Workers' `html_handling` default) — harmless, one hop, headers on
 both, and the live check follows and reports the chain rather than hiding it.
+
+**`260` verified 2026-11-30 — nothing *could* prove it yet, so the build now fails closed.** `eas.json` has **no
+`env` block at all**, `.easignore` excludes `.env`, so a cloud build has no source for the two
+`EXPO_PUBLIC_SUPABASE_*` values except EAS's own environment — and the runbook's proof quotes the **`preview`**
+environment, because **`buildProfile: production` returns zero builds**: every Android build on the project is
+`preview`. The production route was never wrong; it was never *run*. ⚠️ The failure mode is the bad one — a **green
+build** shipping an APK that opens and cannot reach Supabase (measured on `bc92bdce`, 2026-10-18: bundle held **0**
+occurrences of the project ref). So the fix is not a doc: `eas-build-post-install` → `src/lib/checks/build-env.ts`
+**exits 1** when either value is absent, printing the resolved **host** and never the key; `check:buildenv` (**6**
+checks, inside `npm run check`) asserts the hook is still wired and that the guard covers every key
+`src/lib/supabase.ts` reads. ⚠️ **One assumption only the first production build settles**: that EAS exports
+*user* env vars to the hook — Expo's docs guarantee `EAS_BUILD_PLATFORM`, not user vars. If that is wrong the build
+fails **loudly**, which is one wasted attempt instead of a silent store release. Quota resets **2026-12-01**.
 
 **The one thing that breaks the most, in one line** — worth more than any ticket:
 
