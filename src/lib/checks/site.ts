@@ -114,6 +114,41 @@ check('privacy.html carries the deletion contact', privacy.includes(EMAIL));
 check('privacy.html states the photo window', privacy.includes('7 days'));
 check('privacy.html states what Google keeps', privacy.includes('Held by Google'));
 
+/* ⚠️ SCRUM-252 — THE POLICY DESCRIBED AN APP THAT NO LONGER EXISTS.
+   It said "anonymous account" and "no-signup identity" while ADR-004 Amendment 1
+   (2026-11-01) made an EMAIL **required** to create or join a clan, and
+   `profiles.chosen_name` (2026-11-08) stores a self-chosen name. Neither was declared.
+   That is not a wording problem: it is a PDPA notification failure AND a Play Data
+   Safety mismatch — the form must match reality exactly.
+   Asserted both ways, because the failure mode is a sentence DELETED in a tidy-up: the
+   negative checks are what stop the old claim creeping back. */
+check('privacy.html declares the account EMAIL', /account email/i.test(privacy));
+check('privacy.html declares the chosen name', /chosen name/i.test(privacy));
+check(
+  '⚠️ privacy.html no longer claims an "anonymous account"',
+  !/anonymous account/i.test(privacy),
+);
+check(
+  '⚠️ privacy.html no longer claims a "no-signup" identity',
+  !/no-signup/i.test(privacy),
+);
+check(
+  'privacy.html names the AI processor AND the transfer outside Singapore (doc 13 D5)',
+  privacy.includes('fal.ai') && /outside Singapore/i.test(privacy),
+);
+
+/* ⚠️ SCRUM-259 — SECURITY HEADERS. `Referrer-Policy` is the one that matters here:
+   a visitor can arrive from `/join/{CODE}`, and without it the browser sends that full
+   URL — the invite code — as `Referer` to any external resource the page loads. */
+const headers = read('public/_headers');
+check('_headers sets X-Content-Type-Options: nosniff', headers.includes('X-Content-Type-Options: nosniff'));
+check('_headers sets X-Frame-Options: DENY', headers.includes('X-Frame-Options: DENY'));
+check(
+  '⚠️ _headers sets Referrer-Policy: no-referrer (a /join/{CODE} Referer must not leak the code)',
+  headers.includes('Referrer-Policy: no-referrer'),
+);
+
+
 const redirects = read('public/_redirects');
 const lines = redirects.split('\n').filter((l) => l.trim() !== '' && !l.trim().startsWith('#'));
 check(

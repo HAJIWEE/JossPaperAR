@@ -4712,6 +4712,410 @@ function tabletNameChecks(): void {
     JSON.stringify(tabletName('陈', '𠀀𠀁')));
 }
 
+/**
+ * 33 · NO HARDCODED CJK IN `app/` OR `components/` (SCRUM-256).
+ *
+ * ⚠️ WHY §15 COULD NOT CATCH THIS. The reward screen carried a local `BAND_LABELS` table
+ * duplicating `band_bullseye` … `band_miss`, with two of its four ZH strings in
+ * TRADITIONAL (`虔誠` · `擦邊`) against the message table's simplified `虔诚` · `擦边`.
+ * That broke the PM's SCRUM-95 decision on the most-seen screen in the app, and nothing
+ * failed: §15 scans `i18n.ts` and constants in `domain/`, never a constant in `app/`.
+ *
+ * ⚠️ AND IT WAS WRITTEN AS ESCAPES (`'\u8654\u8aa0'`), so a plain grep for CJK
+ * characters missed it as well. This section DECODES `\uXXXX` before testing — the
+ * escapes are the whole reason a text search was not enough.
+ *
+ * ⚠️ Scope, stated rather than implied:
+ *   · STRING LITERALS only, with comments stripped — these screens legitimately discuss
+ *     中文 in their documentation (`burn.tsx`, `index.tsx`, `history.tsx` all do), and
+ *     flagging prose would make the gate cry wolf;
+ *   · JSX text nodes are out of scope: `check:copy` already asserts that no UI copy
+ *     escapes `t()`, which covers them.
+ */
+function zhLiteralChecks(): void {
+  section('33 · No hardcoded CJK in app/ + components/ (SCRUM-256)');
+
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
+  /**
+   * The CJK ranges that mean "this is Chinese text": ideographs, extension A,
+   * compatibility ideographs, and CJK symbols/punctuation (。、「」…).
+   *
+   * ⚠️ DELIBERATELY EXCLUDES `FF00–FFEF` (halfwidth/fullwidth forms). Measured on this
+   * tree, the only matches there are `＋` (U+FF0B) in `collection.tsx` and `＊` (U+FF0A)
+   * in `ancestor-sheet.tsx` — both DESIGN GLYPHS, not Chinese. Any real Chinese sentence
+   * contains an ideograph, so excluding the block cannot hide one; including it only
+   * makes the gate fire on a plus sign.
+   */
+  const CJK = /[\u3000-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
+
+  /** The bodies of '…', "…" and `…`; comments and bare code are skipped. */
+  function stringLiterals(src: string): string[] {
+    const out: string[] = [];
+    let i = 0;
+    let current = '';
+    let quote: string | null = null;
+
+    while (i < src.length) {
+      const ch = src[i];
+
+      if (quote === null) {
+        if (ch === '/' && src[i + 1] === '/') {
+          while (i < src.length && src[i] !== '\n') i += 1;
+          continue;
+        }
+        if (ch === '/' && src[i + 1] === '*') {
+          i += 2;
+          while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i += 1;
+          i += 2;
+          continue;
+        }
+        if (ch === "'" || ch === '"' || ch === '`') {
+          quote = ch;
+          current = '';
+          i += 1;
+          continue;
+        }
+        i += 1;
+        continue;
+      }
+
+      if (ch === '\\') {
+        current += src.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+      if (ch === quote) {
+        out.push(current);
+        quote = null;
+        i += 1;
+        continue;
+      }
+      current += ch;
+      i += 1;
+    }
+    return out;
+  }
+
+  /** Decode `\uXXXX`, then look for CJK. */
+  function hasCjk(body: string): boolean {
+    const decoded = body.replace(
+      /\\u([0-9a-fA-F]{4})/g,
+      (_m: string, hex: string) => String.fromCharCode(parseInt(hex, 16)),
+    );
+    return CJK.test(decoded);
+  }
+
+  function walk(dir: string, out: string[] = []): string[] {
+    if (!existsSync(dir)) return out;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full, out);
+      else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) out.push(full);
+    }
+    return out;
+  }
+
+  const files = [...walk(join(ROOT, 'src', 'app')), ...walk(join(ROOT, 'src', 'components'))];
+
+  const offenders: string[] = [];
+  for (const file of files) {
+    const literal = stringLiterals(readFileSync(file, 'utf8')).find(hasCjk);
+    if (literal !== undefined) {
+      offenders.push(`${file.slice(ROOT.length + 1)} → "${literal.slice(0, 40)}"`);
+    }
+  }
+
+  check(
+    `${files.length} app/component files carry no hardcoded CJK string`,
+    offenders.length === 0,
+    offenders.slice(0, 5).join(' · '),
+  );
+
+  // ⚠️ FAULT-TESTED 2026-11-29: adding `const probe = '\u8aa0';` to a component turns
+  // this red, and removing it returns green. A check that cannot fail is not a check.
+}
+
+/**
+ * 34 · CONSENT IS RECORDED BY THE SERVER (SCRUM-251).
+ *
+ * The table existed, `delete_my_data` counted it, and nothing wrote to it — while
+ * doc 13 §5 claimed withdrawal was as auditable as granting. ⚠️ And the obvious fix
+ * would not have worked: `consent_insert_own` let any client POST `granted: true` for a
+ * notice it never showed. A self-signed consent row is a note that says "trust me".
+ *
+ * So the INSERT is revoked and `record_consent()` is the only writer. This section
+ * asserts BOTH halves: that the client asks the RPC, and that **no client path writes
+ * the table directly** — an absence check, because the failure mode is someone
+ * "simplifying" the API back to a table insert.
+ */
+function consentChecks(): void {
+  section('34 · Consent is server-written, not self-asserted (SCRUM-251)');
+
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+
+  const consentSrc = read('src/lib/consent.ts');
+  check("consent.ts records through the RPC", consentSrc.includes("rpc('record_consent'") || consentSrc.includes('rpc("record_consent"'));
+
+  // ⚠️ THE ABSENCE IS THE ASSERTION: no client may write this table.
+  function walk(dir: string, out: string[] = []): string[] {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== 'checks') walk(full, out);
+      } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) {
+        out.push(full);
+      }
+    }
+    return out;
+  }
+
+  const offenders = walk(join(ROOT, 'src')).filter((file) =>
+    /from\('consent_records'\)[\s\S]{0,120}?\.insert/.test(readFileSync(file, 'utf8')),
+  );
+  check(
+    'no client file INSERTs into consent_records (the RPC is the only writer)',
+    offenders.length === 0,
+    offenders.map((f) => f.slice(ROOT.length + 1)).join(' · '),
+  );
+
+  /**
+   * ⚠️⚠️ **THE PRESENCE CHECK — ADDED 2026-11-30, BECAUSE THE ABSENCE CHECK PASSED ON A FEATURE
+   * THAT DID NOT EXIST.**
+   *
+   * Everything above proves nobody writes the table the wrong way. For a day that was true of a
+   * product where **nothing asked at all**: `recordConsent()` had no caller, so onboarding recorded
+   * no consent while every gate stayed green — review 2026-11-29 §18's *"Still owed — the UI half"*.
+   * A gate that only forbids the wrong writer is structurally blind to a missing right one, so this
+   * half asserts the call sites:
+   *
+   *   · a real screen calls `recordConsent()` (not a library nobody uses);
+   *   · the first-run notice records `first_run` **and** `ritual_data`;
+   *   · every call passes `NOTICE_VERSION` — without it a row cannot say which wording was agreed;
+   *   · ⚠️ a **WITHDRAWAL** is reachable from the UI (`granted: false`), because doc 13 §5 requires
+   *     withdrawal to be as auditable as granting — a UI that can only ever grant cannot.
+   *
+   * ⚠️ **COMMENTS ARE STRIPPED** before matching. This function's own docblocks name
+   * `recordConsent()`, and §34's first cut already learned that a rule a docstring can satisfy is a
+   * rule people learn to ignore.
+   */
+  const stripComments = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const screenCode = walk(join(ROOT, 'src'))
+    .filter((file) => !file.endsWith('consent.ts'))
+    .map((file) => ({ file, src: stripComments(readFileSync(file, 'utf8')) }));
+
+  const callers = screenCode.filter(({ src }) => /\brecordConsent\s*\(/.test(src));
+  check(
+    '⚠️⚠️ a REAL SCREEN calls recordConsent() — the consent module is not dead code',
+    callers.length > 0,
+    'no caller found: the service exists and the app would still record no consent',
+  );
+
+  const sliceOf = (suffix: string): string =>
+    screenCode.find(({ file }) => file.endsWith(suffix))?.src ?? '';
+  const onboardingCode = sliceOf('src/app/onboarding.tsx');
+  const settingsCode = sliceOf('src/app/settings.tsx');
+  check(
+    '⚠️ guard: the screen slices are non-empty, or the assertions below prove nothing',
+    onboardingCode.length > 500 && settingsCode.length > 500,
+    `onboarding=${onboardingCode.length} settings=${settingsCode.length}`,
+  );
+
+  const grantedCall = (kind: string): RegExp =>
+    new RegExp(`recordConsent\\(\\s*'${kind}'\\s*,\\s*true\\s*,\\s*NOTICE_VERSION\\s*\\)`);
+  check(
+    "⚠️ …the first-run notice records `first_run` and `ritual_data`, WITH the notice version",
+    grantedCall('first_run').test(onboardingCode) && grantedCall('ritual_data').test(onboardingCode),
+    'the onboarding notice no longer records one of the two kinds it asks about',
+  );
+  check(
+    '⚠️⚠️ …and a WITHDRAWAL is recordable (`analytics`, `false`) — doc 13 §5',
+    /recordConsent\(\s*'analytics'\s*,\s*false\s*,\s*NOTICE_VERSION\s*\)/.test(settingsCode),
+    'the UI can grant but not withdraw — withdrawal must be as auditable as granting',
+  );
+
+  const sql = read('supabase/migrations/20261129140000_consent_records_server_written.sql');
+  check(
+    'the migration REVOKES insert from every client role',
+    /revoke\s+insert\s+on\s+public\.consent_records\s+from\s+public,\s*anon,\s*authenticated/i.test(sql),
+  );
+  check('the migration drops the client insert policy', /drop policy if exists consent_insert_own/i.test(sql));
+
+  // ⚠️ CLIENT/SERVER ENUM DRIFT. `CONSENT_KINDS` mirrors `public.consent_kind`; if one
+  // gains a value and the other does not, `record_consent` either rejects a valid kind
+  // or accepts one the UI cannot render.
+  //
+  // ⚠️ READ AS TEXT, NOT IMPORTED — and that is not laziness. `consent.ts` imports
+  // `supabase.ts`, which imports `react-native-url-polyfill/auto`; importing it here
+  // crashes this zero-dependency harness with ERR_MODULE_NOT_FOUND. It is the project's
+  // own rule (see this file's header): only PURE libs may be imported by the checks.
+  const kindsMatch = /CONSENT_KINDS\s*=\s*\[([^\]]*)\]/.exec(consentSrc);
+  const tsKinds = (kindsMatch?.[1] ?? '')
+    .split(',')
+    .map((s) => s.trim().replace(/^['"]|['"]$/g, ''))
+    .filter((s) => s.length > 0);
+
+  const schema = read('supabase/migrations/20261003085500_slice_schema.sql');
+  const enumMatch = /consent_kind\s+as enum \(([^)]*)\)/i.exec(schema);
+  const sqlKinds = (enumMatch?.[1] ?? '')
+    .split(',')
+    .map((s) => s.trim().replace(/^'|'$/g, ''))
+    .filter((s) => s.length > 0);
+
+  check(
+    'CONSENT_KINDS matches the public.consent_kind enum',
+    tsKinds.length > 0
+      && sqlKinds.length === tsKinds.length
+      && sqlKinds.every((k) => tsKinds.includes(k)),
+    `sql=[${sqlKinds.join(',')}] ts=[${tsKinds.join(',')}]`,
+  );
+}
+
+/**
+ * 35 · EDGE FUNCTIONS ARE DECLARED, AND THE DRAIN KEEPS ITS PROMISES (SCRUM-267).
+ *
+ * `deno` is not installed here and `tsconfig.json` excludes `supabase`, so these files
+ * are typechecked NOWHERE (SCRUM-258). Until that is fixed, this section asserts the
+ * things that actually failed in review, from the text:
+ *
+ *   · every function directory has a `[functions.<name>]` block — a function with no
+ *     block silently keeps the default `verify_jwt = true`, which would make a
+ *     secret-key caller impossible to serve (the `weekly-roll` trap);
+ *   · `purge-storage` and `weekly-roll` gate on a full-privilege key and nothing else —
+ *     and accept EITHER secret key, because refusing the legacy JWT made the nightly
+ *     drain a silent 403 while every gate stayed green (measured, SCRUM-267);
+ *   · ⚠️ it DELETES QUEUE ROWS ONLY AFTER A SUCCESSFUL `remove()` — the failure mode
+ *     is an erasure that reports success and stops, leaving the photo in the bucket.
+ */
+function edgeFunctionChecks(): void {
+  section('35 · Edge Functions declared + the storage drain keeps its promises (SCRUM-267)');
+
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+  const config = read('supabase/config.toml');
+
+  const fnRoot = join(ROOT, 'supabase/functions');
+  const names = readdirSync(fnRoot, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !e.name.startsWith('_'))
+    .map((e) => e.name);
+
+  const undeclared = names.filter((n) => !new RegExp(`\\[functions\\.${n}\\]`).test(config));
+  check(
+    `${names.length} Edge Functions each have a [functions.*] block in config.toml`,
+    undeclared.length === 0,
+    undeclared.join(' · '),
+  );
+
+  const drain = read('supabase/functions/purge-storage/index.ts');
+  const roll = read('supabase/functions/weekly-roll/index.ts');
+  const env = read('supabase/functions/_shared/env.ts');
+
+  // ⚠️ THESE ASSERTIONS READ CODE, NOT PROSE (measured 2026-11-29).
+  // A plain `.includes('acceptsSecretKey(')` was satisfied by the DOC COMMENT above the
+  // gate: reverting the real gate to `presented !== secretKey()` left the check GREEN
+  // because the comment still named the helper. That is the exact failure class this
+  // suite exists to catch — a check that cannot fail. Strip comments, then assert.
+  const code = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
+  const drainCode = code(drain);
+  const rollCode = code(roll);
+  const envCode = code(env);
+
+  // ⚠️ BOTH scheduler gates. A gate written as `presented !== secretKey()` refuses a
+  // caller holding the OTHER secret key, and on a hosted project both are set and
+  // differ. Measured 2026-11-29 on the local stack: the legacy `service_role` JWT got
+  // **403** while `sb_secret_…` got **200** — a nightly drain that never runs, with
+  // every check green. `weekly-roll` had the identical gate and was never asserted.
+  // ⚠️ EITHER FORM: `acceptsSecretKey(bearerToken(request))` inline, or the same call
+  // on a variable the function needs anyway (the drain reads the header once so the
+  // token fallback can reuse it). Both are the same gate; what must NOT appear is a
+  // comparison against a single key.
+  const gate = /acceptsSecretKey\((bearerToken\(request\)|presented)\)/;
+  const narrow = [
+    ['purge-storage', drainCode],
+    ['weekly-roll', rollCode],
+  ].filter(([, src]) => !gate.test(src) || /presented !== secretKey\(\)/.test(src))
+    .map(([name]) => name);
+  check(
+    '2 scheduler gates accept EITHER secret key (purge-storage · weekly-roll)',
+    narrow.length === 0,
+    narrow.map((n) => `${n} does not call acceptsSecretKey(bearerToken(...))`).join(' · '),
+  );
+
+  check(
+    'acceptsSecretKey() reads the new-style dict AND the legacy service-role key',
+    envCode.includes("dictValue(Deno.env.get('SUPABASE_SECRET_KEYS'), 'default')")
+      && envCode.includes("Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')")
+      && /export function acceptsSecretKey\(presented: string \| null\): boolean/.test(envCode),
+  );
+
+  // ⚠️ THE DRAIN'S OWN TOKEN (SCRUM-267). The nightly job must NOT have to hold a key
+  // that bypasses every RLS policy to do one job — and on this project the only key
+  // readable outside the dashboard is the legacy JWT, which the function does not
+  // accept. So the scheduler presents a dedicated token, verified inside Postgres.
+  check(
+    'the drain also accepts its own Vault token, verified server-side',
+    drainCode.includes("rpc('purge_storage_token_ok'") && drainCode.includes('if (!tokenOk) return'),
+  );
+
+  const tokenSql = read('supabase/migrations/20261129170000_purge_storage_token.sql');
+  check(
+    '⚠️ the token RPC is SECURITY DEFINER and NOT executable by a client',
+    /security definer/i.test(tokenSql)
+      && /revoke all on function public\.purge_storage_token_ok\(text\) from public, anon, authenticated/i.test(tokenSql),
+    'a client-callable token check is an oracle a browser can probe',
+  );
+  check(
+    '⚠️ the token check FAILS CLOSED when Vault is unseeded',
+    /if v_expected is null or p_token is null or p_token = ''\s*then\s*return false;/i.test(tokenSql),
+  );
+
+  // ⚠️ EXACT, never a prefix. `startsWith` would let a TRUNCATED key pass — the gate
+  // would answer "how close were you?", which is a hint, not a check.
+  check(
+    '⚠️ the secret-key comparison is EXACT — no prefix or startsWith matching',
+    /key === presented/.test(envCode) && !/(startsWith|indexOf)\(presented/.test(envCode),
+    'a prefix test turns the gate into a hint',
+  );
+  check(
+    'purge-storage is declared verify_jwt = false (a secret key is not a JWT)',
+    /\[functions\.purge-storage\]\s*\n\s*verify_jwt\s*=\s*false/.test(config),
+  );
+  check(
+    'purge-storage actually calls storage .remove() — the only call that erases bytes',
+    drainCode.includes('.storage.from(') && drainCode.includes('.remove('),
+  );
+
+  // ⚠️ ORDER IS THE ASSERTION. `if (removeError) … continue` must come BEFORE the
+  // queue DELETE, or a failed removal still loses the only record that the object
+  // must go — a drain that forgets instead of retries.
+  const guardAt = drainCode.indexOf('if (removeError)');
+  // ⚠️ `lastIndexOf`, not `indexOf`: the FIRST reference to the queue is the SELECT
+  // that reads the work list, which is deliberately before the guard. The DELETE is
+  // the LAST one — comparing the wrong one makes this assertion pass for the wrong
+  // reason, or fail on correct code.
+  const dequeueAt = drainCode.lastIndexOf(".from('storage_purge_queue')");
+  check(
+    '⚠️ queue rows are deleted only AFTER a successful remove() (a promise is kept, not forgotten)',
+    guardAt >= 0 && dequeueAt > guardAt,
+    guardAt < 0 ? 'no `if (removeError)` guard found' : `guard@${guardAt} dequeue@${dequeueAt}`,
+  );
+
+  // ⚠️ AND THE REMOVAL IS VERIFIED, NOT TRUSTED (SCRUM-267, measured 2026-11-29).
+  // A 200 from the delete path does not mean a byte went, and a GET on the object can
+  // be answered from a CDN cache — a GET returned 200 for an object the database
+  // already said was gone. The bucket LISTING is the truth, so it must sit between
+  // the removal and the dequeue: `verify` after the guard, before the DELETE.
+  const verifyAt = drainCode.indexOf('await survivingPaths(');
+  check(
+    '⚠️ erasure is VERIFIED against the bucket listing before any row is deleted',
+    verifyAt > guardAt && verifyAt < dequeueAt,
+    `verify@${verifyAt} guard@${guardAt} dequeue@${dequeueAt}`,
+  );
+}
+
 async function main(): Promise<void> {
   await storageChecks();
   await drainChecks();
@@ -4795,6 +5199,9 @@ async function main(): Promise<void> {
   tabletNameChecks();
   shrineGeometryChecks();
   localeChecks();
+  zhLiteralChecks();
+  consentChecks();
+  edgeFunctionChecks();
 
   check('guard: a 5-character key is NOT valid', !isValidIdempotencyKey('12345'));
   check('guard: junk is NOT a clan code', normaliseClanCode('not-a-code!!') === null);

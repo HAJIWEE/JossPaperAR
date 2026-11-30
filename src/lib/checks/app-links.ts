@@ -121,6 +121,28 @@ check(
 );
 check(`data.pathPrefix is ${APP_LINKS_PATH_PREFIX}`, data.pathPrefix === APP_LINKS_PATH_PREFIX, String(data.pathPrefix));
 
+// ─── the LOCATION permission (SCRUM-253) ────────────────────────────────────
+// ⚠️ The app only ever asks for a COARSE fix — a ~4-block geohash cell, via
+// `Accuracy.Lowest` — and doc 13 §3 turns that into a privacy claim: "only the coarse
+// cell ever leaves the device". But `expo-location` contributes
+// `ACCESS_FINE_LOCATION` to the manifest BY DEFAULT, and declaring
+// `android.permissions` does NOT remove what a module adds. Only
+// `blockedPermissions` does.
+//
+// So without this key the app requests precise location it never uses, and the Play
+// Data Safety form has to declare it — a data-minimisation gap that contradicts the
+// policy page.
+//
+// ⚠️ THIS PROVES THE CONFIG, NOT THE MANIFEST. `blockedPermissions` only takes effect
+// in a real build; Expo Go cannot show it. Verify on the artefact:
+//   aapt dump permissions <app.apk>        (or `adb shell dumpsys package app.josspaperar`)
+const blockedPerms = (android.blockedPermissions ?? []) as string[];
+check(
+  '⚠️ ACCESS_FINE_LOCATION is BLOCKED — the app only needs a coarse cell (SCRUM-253)',
+  blockedPerms.includes('android.permission.ACCESS_FINE_LOCATION'),
+  blockedPerms.join(' ') || '(no blockedPermissions declared)',
+);
+
 const domains = (ios.associatedDomains ?? []) as string[];
 check(`ios.associatedDomains contains ${expectedAssociatedDomain()}`, domains.includes(expectedAssociatedDomain()), domains.join(' '));
 check(`expo.scheme is ${INVITE_SCHEME} (the custom-scheme fallback)`, expo.scheme === INVITE_SCHEME, String(expo.scheme));

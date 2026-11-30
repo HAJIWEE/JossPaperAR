@@ -377,3 +377,35 @@
 
 ⚠️ **The spend that was deliberately NOT made:** nothing here required a Path C call. Proving erasure needs no generation, and re-running one "to check" would have been a bill for information nothing asked for.
 
+---
+
+## 2026-11-29 · S84 — the pre-sprint review (code · pen-test · compliance · docs) — **US$0.00**
+
+| what | cost |
+|---|---|
+| `npm ci` + `npm run check` (**EXIT 0**) · `tsc` · the new RLS gate, fault-tested red | **US$0.00** — local install, reads and gates |
+| 8 Jira tickets (`SCRUM-245`…`252`) · 3 code fixes · the doc-22 renumber | **US$0.00** — no provider was called |
+| the compliance sweep (retention · consent · privacy policy · RLS · grants · storage) | **US$0.00** — `grep` over `supabase/` and `src/` |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — the last reconciled figure remains **US$5.43 ≈ S$6.96**; re-derive it from the rows above rather than trusting this line.
+
+⚠️ **The spend that was deliberately NOT made:** **no Path C run.** A review of this shape needs the *source* and the *grant table*, not a live generation — and `npm ci`'s **6 advisories** were triaged by reading the dependency graph, not by buying a scanner. The ≈**US$0.091** figure stays untouched because nothing was generated and no `cost_micros` was read.
+
+---
+
+## 2026-11-29 · S84 (cont.) — fixing the four pen-test findings — **US$0.00**
+
+| what | cost |
+|---|---|
+| 4 migrations written + applied via `supabase db reset` (44/44 applied) | **US$0.00** — local docker stack |
+| `supabase/tests/pentest_hardening.sql` — 10 checks, 16 assertions, fault-tested red | **US$0.00** — local `postgres:17` container over `--network host` |
+| the full SQL suite (22 files) run twice + 3 files re-run individually | **US$0.00** — no provider is reachable from any of it |
+| `pr3_verification` stale-price fix (4 assertions, SCRUM-266) | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — still **US$5.43 ≈ S$6.96**, re-derived from the rows above.
+
+⚠️ **Note what this cost instead of money: time.** Two `db reset` cycles and three individual re-runs were needed to separate a real failure from suite residue — and the honest answer (`league_bootstrap` is order-dependent, and `pr3` was stale) only appeared by re-running each suspect alone. **A shared database makes a red test ambiguous**, which is why SCRUM-266 exists.
+
+

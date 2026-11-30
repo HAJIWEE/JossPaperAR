@@ -533,12 +533,24 @@ begin
   perform set_config('request.jwt.claims',
     json_build_object('sub', v_u1, 'role', 'authenticated')::text, true);
   v_r := public.purchase_item('gold_bar', 'pr3-purchase-key-0001');
-  perform pg_temp.assert_true((v_r->>'price')::int = 600,
-    'purchase_item re-reads the price from the catalogue (600, not a client number)');
-  perform pg_temp.assert_true((v_r->>'accrual')::int = 120,
-    'the S13d 20% Store-Point accrual is 120');
-  perform pg_temp.assert_true((v_r->>'balance')::bigint = 48900,
-    'the tribute balance dropped by exactly the catalogue price (49,500 → 48,900)');
+  -- ⚠️ 800, NOT 600 — CORRECTED 2026-11-29 (review). This asserted 600 for three
+  -- weeks after `20261109163000_offering_price_swap.sql` (SCRUM-230) deliberately
+  -- swapped `gold_bar` and `smartphone` to match the boards (gold_bar 800,
+  -- smartphone 600 — the pairing had been assigned by list position, not read off
+  -- EN-7 Store). ⚠️ Nothing noticed, because this suite is NOT in CI — `check:db`
+  -- needs docker, so it only runs when someone runs it. A red test that nobody
+  -- runs is not a gate. The assertion below is the NEW price, and the point of the
+  -- test (the SERVER'S price, not a client's number) is unchanged.
+  perform pg_temp.assert_true((v_r->>'price')::int = 800,
+    'purchase_item re-reads the price from the catalogue (800, not a client number)');
+  -- ⚠️ Both of the next two numbers FOLLOW the price and were stale with it:
+  -- 20% of 600 = 120 and 49,500 − 600 = 48,900. At the corrected 800 they are
+  -- 160 and 48,700. (That is the lesson of a hard-coded derived number: three
+  -- assertions had to move for one price, and only the first one was loud.)
+  perform pg_temp.assert_true((v_r->>'accrual')::int = 160,
+    'the S13d 20% Store-Point accrual is 160 (20% of 800)');
+  perform pg_temp.assert_true((v_r->>'balance')::bigint = 48700,
+    'the tribute balance dropped by exactly the catalogue price (49,500 → 48,700)');
   perform pg_temp.assert_true(
     (select qty from public.inventory where user_id = v_u1 and item_code = 'gold_bar') = 1,
     'the purchased offering landed in inventory');
@@ -570,8 +582,8 @@ begin
     'the decoration price is RE-READ server-side — a client cannot set its own');
   perform pg_temp.assert_true((v_r->>'price')::int = 1600,
     'Lanterns charge the board''s 1,600 pts (EN-7b) — not the 1,200 the transposition had');
-  perform pg_temp.assert_true((v_r->>'balance')::bigint = 47300,
-    'the tribute balance fell by exactly that price (48,900 → 47,300)');
+  perform pg_temp.assert_true((v_r->>'balance')::bigint = 47100,
+    'the tribute balance fell by exactly that price (48,700 → 47,100)');
   perform pg_temp.assert_true(
     (select qty from public.inventory where user_id = v_u1 and item_code = 'lanterns') = 1,
     'the decoration landed in inventory — which is what `equip_decoration` requires');

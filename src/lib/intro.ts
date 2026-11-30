@@ -78,6 +78,11 @@ export function clampPanel(index: number): number {
 /**
  * ⚠️⚠️ **BOTH EXITS GO HERE — `Skip` AND `Get started` (owner, 2026-11-15: option A).**
  *
+ * ⚠️ **AS OF SCRUM-251 THEY GET HERE VIA THE CONSENT NOTICE.** `Skip` and the last panel's CTA both
+ * open the first-run notice (`onboarding.tsx`'s second phase), and its CTA — after recording the
+ * answers — calls `markIntroSeen()` and lands here. So the destination below is unchanged and the
+ * notice is **not skippable**: skipping the story records no consent, which was the defect.
+ *
  * The intro does not end at the shrine: it hands to the **clan fork**, because a burn is clan-scoped
  * (`submit_burn` refuses without a `clan_id`, SCRUM-82) and a user who lands on the shrine with no
  * clan would see a `Begin an offering` that cannot complete. ⚠️ **`SCRUM-169` owns the wiring** —

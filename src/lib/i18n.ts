@@ -91,6 +91,17 @@ export const MESSAGES = {
     'intro.next': 'Next',
     'intro.skip': 'Skip',
     'intro.start': 'Get started',
+    // ── SCRUM-251 · the FIRST-RUN CONSENT notice (doc 13 §5 · N1–N4) ────────
+    // ⚠️ THE NOTICE COPY IS NOT RESTATED HERE. N1 and N2 already live as
+    // `privacy.firstRun` / `privacy.rawPhotoNote` in the privacy block below (doc 13 §5's
+    // own wording), and N3/N4 are added THERE beside them. A second copy is how legal
+    // copy drifts — the rule this file's header states. These keys are the notice's own
+    // chrome only: its title, its acknowledge CTA and its toggle labels.
+    'consent.title': 'Before you begin',
+    'consent.analyticsNote': 'Optional — it stays off unless you switch it on.',
+    'consent.agree': 'I understand — continue',
+    'consent.on': 'On',
+    'consent.off': 'Off',
     'capture.photoHint': 'Photograph the offering',
     'capture.failed': 'The photo was not taken — nothing has been used.',
     'capture.tryAgain': 'Try again',
@@ -216,7 +227,11 @@ export const MESSAGES = {
     'settings.retention': 'Original photos',
     'settings.retentionSub': 'Auto-deleted 7 days after the offering is ready',
     'settings.analytics': 'Share usage analytics',
-    'settings.analyticsSub': "Off — we don't need it to run the app",
+    // ⚠️ AMENDED 2026-11-30 (SCRUM-251): the row is LIVE now — it records the answer
+    // through `record_consent()`, and switching it OFF records a WITHDRAWAL. The sub used
+    // to read "Off — we don't need it to run the app", which described the old inert row.
+    'settings.analyticsSub': 'No photos, names or location',
+    'settings.analyticsFailed': 'That change did not go through — nothing was recorded. Try again.',
     'settings.export': 'View or export my data',
     'settings.exportSub': 'A summary of everything we hold',
     'settings.deleteAll': 'Delete everything',
@@ -609,6 +624,11 @@ export const MESSAGES = {
       "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — never sold, never in ads.",
     'privacy.rawPhotoNote':
       'Your original photo is deleted automatically a week after the offering is ready.',
+    // ⚠️ NEW 2026-11-30 (SCRUM-251) — doc 13 §5's N3 and N4, verbatim, beside N1/N2 so the
+    // four notices have ONE home. The first-run screen renders all four and records each answer.
+    'privacy.ritualConsent': 'This app records your ancestral tributes. Continue?',
+    'privacy.analyticsOptIn':
+      'Help us improve — share anonymous usage. Never your photos, names, or location.',
     'delete_title': 'Delete everything',
     'delete_confirm': 'Delete everything? This cannot be undone.',
   },
@@ -661,6 +681,14 @@ export const MESSAGES = {
     'intro.next': '下一步',
     'intro.skip': '跳过',
     'intro.start': '开始',
+    // ── SCRUM-251 · 首次使用同意提示（doc 13 §5 · N1–N4）─────────────────
+    // ⚠️ N1 与 N2 已在下方 `privacy.firstRun` / `privacy.rawPhotoNote` 中存在，直接复用；
+    // N3／N4 也加在那里。此处只放提示自身的标题、按钮与开关标签，避免同一段法律文案出现两份。
+    'consent.title': '开始之前',
+    'consent.analyticsNote': '可选 — 只有您开启后才会启用。',
+    'consent.agree': '我明白了 — 继续',
+    'consent.on': '已开启',
+    'consent.off': '已关闭',
     'capture.photoHint': '拍摄供品',
     'capture.failed': '未能拍下照片——未消耗任何内容。',
     'capture.tryAgain': '再试一次',
@@ -756,7 +784,8 @@ export const MESSAGES = {
     'settings.retention': '原始照片',
     'settings.retentionSub': '供奉完成后 7 天自动删除',
     'settings.analytics': '分享使用数据',
-    'settings.analyticsSub': '已关闭 — 运行应用并不需要它',
+    'settings.analyticsSub': '绝不含照片、姓名或位置',
+    'settings.analyticsFailed': '这次更改未能完成 — 没有记录任何内容。请重试。',
     'settings.export': '查看或导出我的数据',
     'settings.exportSub': '我们保存的全部内容摘要',
     'settings.deleteAll': '删除全部',
@@ -1057,6 +1086,9 @@ export const MESSAGES = {
     'privacy.firstRun':
       '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品。我们绝不出售这些资料。',
     'privacy.rawPhotoNote': '供品完成后，您的原始照片将于一周内自动删除。',
+    // ⚠️ 2026-11-30 新增（SCRUM-251）— doc 13 §5 的 N3 与 N4，与 N1／N2 放在一起。
+    'privacy.ritualConsent': '此应用将记录您的祭拜供品。是否继续？',
+    'privacy.analyticsOptIn': '分享匿名使用情况以帮助改进 — 绝不包含照片、姓名或位置。',
     'delete_title': '删除所有资料',
     'delete_confirm': '确定删除所有资料？此操作无法复原。',
   },

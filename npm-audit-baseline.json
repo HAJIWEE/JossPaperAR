@@ -1,0 +1,48 @@
+{
+  "$comment": [
+    "SCRUM-249 — the accepted-advisory baseline for `npm run check:audit`.",
+    "doc 12 §6 requires 'lockfile committed, npm audit in CI'. This is the CI half.",
+    "",
+    "⚠️ npm reports SIX 'vulnerabilities' but there are only THREE distinct advisories —",
+    "npm counts affected NODES (decode-uri-component, query-string, expo-router, minimatch,",
+    "@expo/fingerprint, expo). A baseline keyed on node counts churns on every tree change;",
+    "this one is keyed on the GHSA id, which is stable.",
+    "",
+    "⚠️ `npm audit fix --force` would resolve these by DOWNGRADING expo to 52.x — for a",
+    "denial-of-service class in transitive deps. Do not run it. The remedy is the next",
+    "Expo SDK bump, which is why every entry carries a `revisit` trigger.",
+    "",
+    "An advisory NOT listed here FAILS the check. That is the whole point: the six are",
+    "tracked, a seventh is news."
+  ],
+  "reviewed": "2026-11-29",
+  "accepted": {
+    "GHSA-qr28-fpjm-wq7f": {
+      "package": "decode-uri-component",
+      "severity": "high",
+      "path": "expo-router -> query-string -> decode-uri-component",
+      "class": "denial of service (quadratic decode of percent-encoded runs)",
+      "reachable": true,
+      "reason": "Reachable in principle: expo-router parses deep-link query strings, and an invite link is a URL a third party can compose. Impact is a hung JS thread on a crafted link — a self-inflicted DoS, no data exposure, no code execution. Accepted because the only fix npm offers downgrades Expo two SDKs.",
+      "revisit": "next Expo SDK bump — query-string/decode-uri-component will be re-resolved"
+    },
+    "GHSA-vcc3-ghjq-m6fr": {
+      "package": "decode-uri-component",
+      "severity": "moderate",
+      "path": "expo-router -> query-string -> decode-uri-component",
+      "class": "denial of service (exponential decode of malformed input)",
+      "reachable": true,
+      "reason": "Same package and same reachability as above; same self-DoS ceiling and no data exposure. Accepted together, because fixing one resolves both.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-g3hv-75wg-m249": {
+      "package": "minimatch",
+      "severity": "moderate",
+      "path": "expo -> @expo/fingerprint -> minimatch",
+      "class": "denial of service (globparts amplification)",
+      "reachable": false,
+      "reason": "NOT shipped to the device. @expo/fingerprint is BUILD-TIME tooling whose glob patterns are our own project's file layout — there is no attacker-controlled input to amplify. Recorded rather than ignored because it will keep appearing in every audit run until Expo patches.",
+      "revisit": "next Expo SDK bump"
+    }
+  }
+}

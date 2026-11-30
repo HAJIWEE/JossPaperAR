@@ -211,6 +211,15 @@ npx tsc --noEmit
 
 ✅ **Remedy — two commands, no investigation:** `npx expo install --fix`, commit the lockfile, confirm with `npm run check:doctor`. ⚠️ **Run `npm run check:doctor` BEFORE pushing** — it is deliberately **not** in `npm run check`, because it needs the **network** and the suite must stay usable offline (same reason `check:db` needs docker and `check:clanapi` needs `supabase start`).
 
+⚠️⚠️ **AND IN A WORKTREE THE LOCAL CHECK LIES — ITS `node_modules` IS A DENO-CACHED TREE (measured 2026-11-30, PR #99).**
+`npx expo install --check` reported **`react-dom` 19.3.1 → 19.2.3**, while CI's `expo-doctor` reported **eight
+different Expo packages** one patch behind. Both are "the same check" and only one is about the repo: the worktree's
+tree comes from Metro's Deno cache (`node_modules/.deno/…`), **not** from `package-lock.json`, which is what `npm ci`
+builds on CI. ✅ **Read the FAILING JOB'S LOG first** — the read-only `gh` token *can* read Actions logs even though it
+cannot write: `gh api repos/<owner>/<repo>/actions/jobs/<job-id>/logs --allow-escape-sequences` (the job id is on the
+check run). Then `npx expo install` **exactly the packages it named**, so ranges and lockfile move together.
+⚠️ A local `expo install --fix` would have "fixed" a package CI never mentioned and left the eight it did.
+
 ⚠️⚠️ **ON A LOCAL MACHINE THE DOCTOR MAY ALSO REPORT THREE "Unexpected error" CHECKS — THEY ARE LOCAL NOISE, NOT CI (measured 2026-11-08, S79e).**
 Locally it can print —
 `npm explain @expo/vector-icons|@unimodules/core|expo-cli --json exited with a non-zero code` — and exit **1**.

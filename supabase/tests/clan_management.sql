@@ -171,7 +171,11 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', v_u4, 'role', 'authenticated')::text, false);
   perform public.join_clan(v_code);
   perform pg_temp.assert_true(
-    pg_temp.count_where($q$select count(*) from public.clan_members$q$) = 4,
+    -- ⚠️ SCOPED TO THIS TEST'S CLAN (SCRUM-266). A whole-table count made the file
+    -- depend on being run FIRST: any earlier test that leaves a `clan_members` row
+    -- turns this into a false failure, and the suite is now run in one database.
+    pg_temp.count_where(format(
+      'select count(*) from public.clan_members where clan_id = %L', v_clan)) = 4,
     'C2  four members: the founder and three joiners');
 
   -- ⚠️ a bad code fails LOUDLY (doc 15 §4.3)
@@ -321,7 +325,12 @@ begin
   perform pg_temp.assert_true(left(v_err, 5) = '23514',
     'C7  ⚠️ the deferred constraint trigger raises check_violation (23514)');
   perform pg_temp.assert_true(
-    pg_temp.count_where($q$select count(*) from public.clan_members$q$) = 1,
+    -- ⚠️ SCOPED TO THIS TEST'S CLAN (SCRUM-266). This was a whole-table count, so the
+    -- file only passed when it ran first — exactly the order-dependence that made the
+    -- suite untrustworthy and kept it out of CI. The claim being made is "the refused
+    -- delete changed nothing", which is about THIS clan.
+    pg_temp.count_where(format(
+      'select count(*) from public.clan_members where clan_id = %L', v_clan)) = 1,
     'C7  …and the refused delete changed nothing');
 end
 $inv$;

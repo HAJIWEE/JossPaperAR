@@ -103,6 +103,24 @@ jobs:
       - name: Migration structure check (balanced $$, parens, closed statements)
         run: node supabase/checks/sql-structure.js
 
+      # SCRUM-248 / doc 12 S2. The one control the posture calls "deny by
+      # default" was held by CONVENTION ONLY until 2026-11-29: nothing in the
+      # repo asserted that a `create table` ships with its RLS enabled, and
+      # `check:sql` only validates the TEXT shape of a migration. All 26 tables
+      # happened to be correct — which is exactly the failure mode this gate
+      # exists to catch, because a rule that is true today and unenforced
+      # tomorrow is how a table ends up readable by every authenticated user.
+      - name: RLS coverage (every table enables row level security)
+        run: node supabase/checks/rls-coverage.js
+
+      # SCRUM-246. The context files were 513 KB and 205 KB — readable by nobody, so
+      # corrected by nobody, and every stale claim the 2026-11-29 review found lived in
+      # that prose. This asserts a CEILING, that the history pointer survives, and ⚠️
+      # that the MISSION section and its four non-negotiables are still stated — the
+      # one trim this gate exists to refuse.
+      - name: Docs (context-file ceilings · mission intact · archive pointer)
+        run: node src/lib/checks/docs.ts
+
       # SCRUM-55. The decided-but-unrecorded drift this ticket fixed CAN recur by
       # hand — an index edited without its file, or a status claimed in the
       # register that the ADR itself contradicts. Dependency-free, so it belongs
@@ -146,6 +164,20 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # SCRUM-249 / doc 12 S6 — "lockfile committed, `npm audit` in CI". It compares
+      # against `npm-audit-baseline.json`: the three known advisories (decode-uri-component
+      # ×2, minimatch) are accepted and justified there; **an advisory outside the
+      # baseline fails**. ⚠️ NOT in `npm run check` because it needs the network — the
+      # same rule as `check:doctor` and `check:db`. Do not "fix" a red run with
+      # `npm audit fix --force`: it downgrades Expo two SDKs for a DoS class.
+      - name: Dependency audit (baseline-compared)
+        run: npm run check:audit
+
+      - name: Dependency audit — what to do about it
+        if: failure()
+        run: |
+          echo "::error title=Dependency audit failed::An advisory appeared that is NOT in npm-audit-baseline.json. Triage it: if it is not reachable from the app, record it there WITH a reason and a revisit trigger; if it is, pin or patch. Do NOT run 'npm audit fix --force' - it downgrades Expo to 52.x. See SCRUM-249."
 
       - name: TypeScript typecheck
         run: npm run typecheck
@@ -194,3 +226,90 @@ jobs:
         if: failure()
         run: |
           echo "::error title=expo-doctor failed::If it reports 'packages match versions required by installed Expo SDK' with an OLDER patch than expected, nothing you wrote is at fault - Expo published a patch. Run 'npx expo install --fix', commit the lockfile, confirm with 'npm run check:doctor', then push. See AGENTS.md -> Known traps (SCRUM-120)."
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # SCRUM-258 — THE EDGE FUNCTIONS ARE NOW TYPECHECKED SOMEWHERE.
+  #
+  # Before this job they were typechecked NOWHERE: `tsc` skips them because
+  # `tsconfig.json` excludes `supabase`, and Deno was not installed on the build
+  # machine. So four functions that move money and erase photos were held up by
+  # exactly one thing — the text assertions in `check:lib` §35.
+  #
+  # That gap bit twice: `purge-storage` shipped calling `bearerToken()` and it was
+  # only caught by reading the file, and the SCRUM-267 gate fix could have been
+  # "verified" by a string match while the code did not compile.
+  #
+  # ⚠️ `--node-modules-dir=auto` is REQUIRED: the functions import `npm:zod@3` and
+  # `npm:@supabase/supabase-js@2`, and Deno refuses to resolve them without it when a
+  # root `package.json` exists (measured: "Could not find a matching package for
+  # 'npm:zod@3'" — which reads like a missing dependency, not a missing flag).
+  # ═══════════════════════════════════════════════════════════════════════════
+  edge-functions:
+    name: Edge Functions (deno check)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      # Every function plus the shared modules they import.
+      - name: Typecheck the Edge Functions
+        working-directory: supabase/functions
+        run: deno check --node-modules-dir=auto */index.ts _shared/*.ts
+
+      - name: deno check — what to do about it
+        if: failure()
+        run: |
+          echo "::error title=deno check failed::A type error in an Edge Function. Run it locally first: cd supabase/functions && npx -y deno@2 check --node-modules-dir=auto */index.ts _shared/*.ts . Do NOT 'fix' the npm:zod or node_modules error by editing package.json - it means the flag is missing, not a dependency. See SCRUM-258."
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # SCRUM-266 — THE SQL SUITE IS A GATE NOW, NOT A THING SOMEONE REMEMBERS.
+  #
+  # It had been RED for three weeks and nobody knew: `npm run check` deliberately
+  # excludes `check:db` (it needs docker), and this workflow did not run it either.
+  # The thing it was hiding was real — `pr3_verification` asserted a price that a
+  # migration had deliberately changed, and three further literals derived from it.
+  #
+  # ⚠️ THE STACK IS STARTED FOR REAL (`supabase start`), not a bare postgres image.
+  # The migrations create policies on `auth.users` and `storage.objects`, so a plain
+  # `postgres:17` cannot apply them — a bare container would fail in a way that looks
+  # like a broken migration.
+  #
+  # ⚠️ AND THE SUITE IS ORDER-INDEPENDENT BY CONSTRUCTION (fixed in this ticket): two
+  # files asserted whole-table counts, so they only passed when run first. They now
+  # scope to their own fixtures, and the run above passes twice in the same database.
+  # ═══════════════════════════════════════════════════════════════════════════
+  sql-suite:
+    name: SQL suite (migrations + supabase/tests)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Applies every migration FROM THE FILES and seeds — the same state a developer
+      # gets from `supabase db reset`, so a migration that cannot apply fails here.
+      - name: Start the local stack
+        run: npx supabase start
+
+      # `run-sql-tests.sh` supplies the psql client from a throwaway postgres:17 image
+      # and passes `--network host`, so the container reaches the stack on loopback.
+      - name: Run the SQL suite
+        run: bash supabase/checks/run-sql-tests.sh "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+
+      - name: SQL suite — what to do about it
+        if: failure()
+        run: |
+          echo "::error title=SQL suite failed::A supabase/tests file asserted something the migrations no longer do. Reproduce locally in the same ORDER CI uses: npx supabase db reset, then bash supabase/checks/run-sql-tests.sh 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'. If you changed a PRICE or a DERIVED number, derive it from the catalogue in the assertion instead of hard-coding it - four literals hid behind one loud failure in 2026-11. See SCRUM-266."

@@ -19,16 +19,17 @@
  */
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { secretKey, supabaseUrl } from '../_shared/env.ts';
+import { acceptsSecretKey, secretKey, supabaseUrl } from '../_shared/env.ts';
 import { bearerToken, fail, json, preflight } from '../_shared/http.ts';
 
 Deno.serve(async (request: Request): Promise<Response> => {
   if (request.method === 'OPTIONS') return preflight();
   if (request.method !== 'POST') return fail('method_not_allowed', 405);
 
-  // ── 1 · the gate: the secret key, or nothing ─────────────────────────────
-  const presented = bearerToken(request);
-  if (!presented || presented !== secretKey()) {
+  // ── 1 · the gate: a full-privilege key, or nothing ───────────────────────
+  // ⚠️ EITHER secret key — a legacy-`service_role`-JWT cron was refusing here with
+  // 403 while `sb_secret_…` passed. See `acceptsSecretKey()` (SCRUM-267).
+  if (!acceptsSecretKey(bearerToken(request))) {
     return fail('forbidden', 403);
   }
 

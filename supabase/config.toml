@@ -468,6 +468,15 @@ verify_jwt = true
 [functions.weekly-roll]
 verify_jwt = false
 
+# ⚠️ `purge-storage` is the same exception, for the same reason (SCRUM-267): it is
+# an OPERATOR/SCHEDULER entry point that presents the project's SECRET key, which is
+# not a JWT the gateway could validate. Its own `bearerToken() === secretKey()` check
+# is therefore the gate, and an ordinary user's JWT is refused with 403.
+# It is the only caller that can erase a stored object — the `storage` schema has no
+# delete function, so the queue `purge_raw_captures()` fills can only be drained here.
+[functions.purge-storage]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327
