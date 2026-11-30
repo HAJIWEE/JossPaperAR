@@ -58,7 +58,7 @@ capture → crop → Path C stylise → throw → award → ledger → league.
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
 | **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **50 migrations** · **27 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **994** client-library checks · **25** SQL tests · `npm run check` **0** · `tsc` **0** |
+| **Gates** | **1004** client-library checks · **25** SQL tests · `npm run check` **0** · `tsc` **0** |
 | **Proven on glass** | EAS build `8de806f2` on `HN615L005386` — store, decorations, league, back-out; cold start 1971 ms |
 
 ### What is built
@@ -70,6 +70,10 @@ capture → crop → Path C stylise → throw → award → ledger → league.
 - **Economy**: 400 base × band (2.0 / 1.5 / 1.0) × ground decay (0.75) + 50 streak, **capped 1,650/burn**; 10 photo + 20 store burns/day; the daily AI stop-rule **queues, never fails**.
 - **Store**: offerings **and** decorations, both priced from the catalogue server-side.
 - **Retention**: five nightly purges run (photo 7 d · cells 90 d · devices 90 d · flags 12 m · counters 24 h), and a **sixth job erases the bytes** at 03:50 UTC — the photo's *content* is deleted, not just its row (`SCRUM-267`).
+- **Consent**: the first-run notice **asks** (doc 13 §5's N1–N4, EN + 中文) and records the answers
+  through `record_consent()` — `first_run` and `ritual_data` on the acknowledge tap, `analytics`
+  as an explicit opt-in — and **Settings can withdraw analytics**, which appends its own row
+  (`SCRUM-251`, UI half landed and proven on glass 2026-11-30).
 
 ### What is NOT built — say so plainly
 
@@ -77,7 +81,6 @@ capture → crop → Path C stylise → throw → award → ledger → league.
 |---|---|
 | **Cash rail** (Google Play Billing) — the store names a cash price and cannot take it | `SCRUM-212` |
 | **Ads** — ADR-008 is policy only; no SDK, by design (§1.3) | deferred |
-| **Consent UI** — the *service* is server-written and unforgeable; onboarding still asks nothing | `SCRUM-251` |
 | iOS | deferred (ADR-001) |
 
 ⚠️ **The honest line on the privacy policy:** it promises 7-day photo deletion, and as of
@@ -96,10 +99,18 @@ Full record: **[[review-2026-11-29]]** (coverage log · verified-clean tables ·
 
 | outcome | count | notable |
 |---|---|---|
-| **closed + proven** | 16 | `245` error leakage · `248` RLS gate · `252` privacy accuracy · `256` traditional ZH · `262`–`265` four access-control holes · `246` docs · `249` audit gate · `250` retention · `267` storage drain · `258` deno check · `266` SQL suite in CI |
-| **half-landed** | 1 | `251` consent → UI half |
+| **closed + proven** | 17 | `245` error leakage · `248` RLS gate · `251` consent, **both halves** · `252` privacy accuracy · `256` traditional ZH · `262`–`265` four access-control holes · `246` docs · `249` audit gate · `250` retention · `267` storage drain · `258` deno check · `266` SQL suite in CI |
 | **withdrawn** | 1 | `255` — I measured it wrong; no defect existed |
-| **open in Sprint 4** | 14 | see below |
+| **open in Sprint 4** | 13 | see below |
+
+**`251` closed 2026-11-30.** The service landed on 2026-11-29 (INSERT revoked, `record_consent()` the
+only writer); the **UI half** landed the next day — onboarding asks doc 13 §5's notice and calls
+`recordConsent()` for every kind it asks about, and Settings can **withdraw** analytics as its own
+append-only row. `check:lib` §34 gained a **presence** check (a real caller exists), because the old
+absence check passed for a day on a feature that did not exist. **Proven on glass the same day**
+(`HN615L005386`, Expo Go over Metro 8084): the notice renders EN + 中文, granting made Settings read
+**On** from the server, and withdrawing then re-entering Settings read **Off** — a fresh
+`readConsent()`, not a local flag.
 
 **The one thing that breaks the most, in one line** — worth more than any ticket:
 

@@ -22,7 +22,7 @@ The two that decide whether the *published promises* are true:
 
 | ticket | what "done" means |
 |---|---|
-| **`251`** | onboarding **asks**, and `recordConsent()` is called — the service is already unforgeable |
+| **`251`** | ✅ **landed 2026-11-30** — onboarding **asks** (doc 13 §5 N1–N4) and `recordConsent()` is called for every kind it asks about; Settings records a **withdrawal**. ✅ **Proven on glass** (`HN615L005386`): grant → Settings reads **On** from the server; withdraw → re-entering Settings reads **Off**. |
 | **`257`** | your decision on Cloudflare invocation logs (invite codes in a third-party log) |
 
 **`267` closed 2026-11-29** — the storage drain is scheduled (`purge-storage-drain`, 03:50 UTC) *and has
@@ -61,7 +61,7 @@ Recorded because each was carried as "open" for weeks, and a closed item that va
 | *"A failed generation cannot be retried for the same capture"* | deliberate: `unique(capture_id)` is the cost guarantee; the UI asks for a **new** capture, and `check:slice` asserts it. |
 | *"`shrine_busy` is an error"* | it is a **queue** — `200 {code:'shrine_busy', queued:true}`; the stop-rule queues, never fails open. |
 | *"Four league tables are readable by all authenticated users"* | **cohort-scoped** (`SCRUM-247`), owner's decision. |
-| *"`consent_records` is never written"* | the **service** is server-written and unforgeable (`SCRUM-251`); ⚠️ the **UI half is still owed**. |
+| *"`consent_records` is never written"* | the **service** is server-written and unforgeable, and the app now actually **asks**: onboarding records `first_run` + `ritual_data` (+ the analytics opt-in) through `record_consent()`, and Settings withdraws analytics as its own append-only row (`SCRUM-251`, UI half 2026-11-30). |
 | *"Retention windows are unimplemented"* | five purges run (`SCRUM-250`); ⚠️ the **photo bytes** still need `SCRUM-267`. |
 | *"`pr3_verification` red"* | it was **stale by three weeks** — the SCRUM-230 price swap; four assertions corrected, and **the real problem is `SCRUM-266`** (the suite is not in CI). |
 

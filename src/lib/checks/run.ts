@@ -4880,6 +4880,62 @@ function consentChecks(): void {
     offenders.map((f) => f.slice(ROOT.length + 1)).join(' · '),
   );
 
+  /**
+   * ⚠️⚠️ **THE PRESENCE CHECK — ADDED 2026-11-30, BECAUSE THE ABSENCE CHECK PASSED ON A FEATURE
+   * THAT DID NOT EXIST.**
+   *
+   * Everything above proves nobody writes the table the wrong way. For a day that was true of a
+   * product where **nothing asked at all**: `recordConsent()` had no caller, so onboarding recorded
+   * no consent while every gate stayed green — review 2026-11-29 §18's *"Still owed — the UI half"*.
+   * A gate that only forbids the wrong writer is structurally blind to a missing right one, so this
+   * half asserts the call sites:
+   *
+   *   · a real screen calls `recordConsent()` (not a library nobody uses);
+   *   · the first-run notice records `first_run` **and** `ritual_data`;
+   *   · every call passes `NOTICE_VERSION` — without it a row cannot say which wording was agreed;
+   *   · ⚠️ a **WITHDRAWAL** is reachable from the UI (`granted: false`), because doc 13 §5 requires
+   *     withdrawal to be as auditable as granting — a UI that can only ever grant cannot.
+   *
+   * ⚠️ **COMMENTS ARE STRIPPED** before matching. This function's own docblocks name
+   * `recordConsent()`, and §34's first cut already learned that a rule a docstring can satisfy is a
+   * rule people learn to ignore.
+   */
+  const stripComments = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const screenCode = walk(join(ROOT, 'src'))
+    .filter((file) => !file.endsWith('consent.ts'))
+    .map((file) => ({ file, src: stripComments(readFileSync(file, 'utf8')) }));
+
+  const callers = screenCode.filter(({ src }) => /\brecordConsent\s*\(/.test(src));
+  check(
+    '⚠️⚠️ a REAL SCREEN calls recordConsent() — the consent module is not dead code',
+    callers.length > 0,
+    'no caller found: the service exists and the app would still record no consent',
+  );
+
+  const sliceOf = (suffix: string): string =>
+    screenCode.find(({ file }) => file.endsWith(suffix))?.src ?? '';
+  const onboardingCode = sliceOf('src/app/onboarding.tsx');
+  const settingsCode = sliceOf('src/app/settings.tsx');
+  check(
+    '⚠️ guard: the screen slices are non-empty, or the assertions below prove nothing',
+    onboardingCode.length > 500 && settingsCode.length > 500,
+    `onboarding=${onboardingCode.length} settings=${settingsCode.length}`,
+  );
+
+  const grantedCall = (kind: string): RegExp =>
+    new RegExp(`recordConsent\\(\\s*'${kind}'\\s*,\\s*true\\s*,\\s*NOTICE_VERSION\\s*\\)`);
+  check(
+    "⚠️ …the first-run notice records `first_run` and `ritual_data`, WITH the notice version",
+    grantedCall('first_run').test(onboardingCode) && grantedCall('ritual_data').test(onboardingCode),
+    'the onboarding notice no longer records one of the two kinds it asks about',
+  );
+  check(
+    '⚠️⚠️ …and a WITHDRAWAL is recordable (`analytics`, `false`) — doc 13 §5',
+    /recordConsent\(\s*'analytics'\s*,\s*false\s*,\s*NOTICE_VERSION\s*\)/.test(settingsCode),
+    'the UI can grant but not withdraw — withdrawal must be as auditable as granting',
+  );
+
   const sql = read('supabase/migrations/20261129140000_consent_records_server_written.sql');
   check(
     'the migration REVOKES insert from every client role',

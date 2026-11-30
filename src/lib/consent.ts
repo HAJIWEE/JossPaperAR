@@ -19,7 +19,7 @@
  * user, no back-dating, and no editing afterwards (there is no UPDATE/DELETE policy).
  */
 
-import { supabase } from './supabase.ts';
+import { isConfigured, supabase } from './supabase.ts';
 
 /** ⚠️ MUST match the `public.consent_kind` enum. `check:lib` §34 compares them. */
 export const CONSENT_KINDS = ['first_run', 'ritual_data', 'analytics', 'ads'] as const;
@@ -62,21 +62,33 @@ function toState(raw: unknown): ConsentState {
 /**
  * Record an answer. Granting AND withdrawing are the same call — the row is
  * append-only, so a withdrawal is a new row with `granted: false`.
+ *
+ * ⚠️ **IT NEVER THROWS, AND THAT IS LOAD-BEARING HERE.** The first caller is the
+ * onboarding notice, and `supabase()` *throws* when the bundle has no URL/key (a
+ * worktree with no `.env`, an offline build). Letting that escape would turn a
+ * best-effort audit write into a crash on the first screen a user ever sees. The
+ * house pattern is the one `account.ts` uses: an unconfigured client is a REASON
+ * (`not_configured`), not an exception.
  */
 export async function recordConsent(
   kind: ConsentKind,
   granted: boolean,
   version: string = NOTICE_VERSION,
 ): Promise<RecordConsentResult> {
-  const { data, error } = await supabase().rpc('record_consent', {
-    p_kind: kind,
-    p_granted: granted,
-    p_notice_version: version,
-  });
-  if (error) return { ok: false, reason: reasonOf(error) };
+  if (!isConfigured()) return { ok: false, reason: 'not_configured' };
+  try {
+    const { data, error } = await supabase().rpc('record_consent', {
+      p_kind: kind,
+      p_granted: granted,
+      p_notice_version: version,
+    });
+    if (error) return { ok: false, reason: reasonOf(error) };
 
-  const payload = (data ?? {}) as { state?: unknown };
-  return { ok: true, state: toState(payload.state) };
+    const payload = (data ?? {}) as { state?: unknown };
+    return { ok: true, state: toState(payload.state) };
+  } catch {
+    return { ok: false, reason: 'request_failed' };
+  }
 }
 
 /**
@@ -85,19 +97,24 @@ export async function recordConsent(
  * treat as "not asked yet" rather than "refused": the two must never be conflated.
  */
 export async function readConsent(): Promise<ConsentState> {
-  const { data, error } = await supabase()
-    .from('consent_records')
-    .select('kind, granted, at')
-    .order('at', { ascending: false });
-  if (error) return {};
+  if (!isConfigured()) return {};
+  try {
+    const { data, error } = await supabase()
+      .from('consent_records')
+      .select('kind, granted, at')
+      .order('at', { ascending: false });
+    if (error) return {};
 
-  const state: Record<string, boolean> = {};
-  for (const row of (data ?? []) as { kind?: unknown; granted?: unknown }[]) {
-    if (typeof row.kind === 'string' && typeof row.granted === 'boolean' && !(row.kind in state)) {
-      state[row.kind] = row.granted;
+    const state: Record<string, boolean> = {};
+    for (const row of (data ?? []) as { kind?: unknown; granted?: unknown }[]) {
+      if (typeof row.kind === 'string' && typeof row.granted === 'boolean' && !(row.kind in state)) {
+        state[row.kind] = row.granted;
+      }
     }
+    return state as ConsentState;
+  } catch {
+    return {};
   }
-  return state as ConsentState;
 }
 
 /** `true` ONLY for an explicit grant — absence is not consent. */
