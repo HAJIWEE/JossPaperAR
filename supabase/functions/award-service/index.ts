@@ -30,6 +30,7 @@ import {
   fail,
   idempotencyKey,
   json,
+  logDetail,
   preflight,
   rpcErrorToHttp,
 } from '../_shared/http.ts';
@@ -82,8 +83,10 @@ Deno.serve(async (request: Request): Promise<Response> => {
 
   if (error) {
     const { status, code } = rpcErrorToHttp(error);
-    // the message is surfaced for the developer, never as UI copy
-    return fail(code, status, error.message);
+    // ⚠️ doc 12 S7 (SCRUM-245): the message goes to the OPERATOR LOG only.
+    // The client turns `code` into copy and must never receive Postgres text.
+    logDetail('award-service:submit_burn', error.message);
+    return fail(code, status);
   }
 
   // ── 4 · the receipt, untouched ───────────────────────────────────────────

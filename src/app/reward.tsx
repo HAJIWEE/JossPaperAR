@@ -27,7 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { myClans } from '@/lib/clan-api';
 import { markTutorialDone } from '@/lib/first-run';
-import { localized, t } from '@/lib/i18n';
+import { t } from '@/lib/i18n';
 import { submitBurn, submitBurnItem, type BurnReceipt } from '@/lib/ritual';
 import { readItemRewardParams, readRewardParams } from '@/lib/route-params';
 import { AFTER_TUTORIAL_ROUTE, demoReceipt, type DemoReceipt } from '@/lib/tutorial';
@@ -50,13 +50,30 @@ type Phase =
    */
   | { readonly kind: 'lost' };
 
-/** The band the SERVER returned, rendered in both locales. */
-const BAND_LABELS: Record<string, { en: string; zh: string }> = {
-  bullseye: { en: 'Bullseye', zh: '\u6b63\u4e2d' },
-  devout: { en: 'Devout', zh: '\u8654\u8aa0' },
-  graze: { en: 'Graze', zh: '\u64e6\u908a' },
-  miss: { en: 'Miss', zh: '\u504f\u5931' },
-};
+/**
+ * ⚠️ THE BAND LABEL COMES FROM `i18n.ts`, NOT FROM A TABLE IN THIS FILE.
+ *
+ * This used to be a local `BAND_LABELS` map, and it had drifted **two ways at once**:
+ *
+ *   1. it DUPLICATED keys that already existed (`band_bullseye` … `band_miss`), so
+ *      editing `i18n.ts` changed nothing on screen, and
+ *   2. two of its four ZH strings were **TRADITIONAL** — `虔誠` · `擦邊` — while the
+ *      message table beside it carried the correct simplified `虔诚` · `擦边`.
+ *
+ * The second one broke a PM decision: SCRUM-95, 2026-10-10, *"Simplified Chinese. Has a
+ * significantly larger market."* And `check:lib` §15 could not see it, because §15
+ * scanned `i18n.ts` plus constants in `domain/` — never a constant living in `app/`.
+ * ⚠️ It was written as `'\u8654\u8aa0'` escapes, so even a grep for CJK characters
+ * missed it. §16 now decodes escapes for exactly this reason.
+ *
+ * An unknown band is shown VERBATIM rather than as a missing-translation marker — the
+ * same defensive fallback the old map had.
+ */
+const KNOWN_BANDS = ['bullseye', 'devout', 'graze', 'miss'] as const;
+
+function bandLabel(band: string): string {
+  return (KNOWN_BANDS as readonly string[]).includes(band) ? t(`band_${band}`) : band;
+}
 
 export default function Reward(): React.JSX.Element {
   const router = useRouter();
@@ -199,12 +216,10 @@ export default function Reward(): React.JSX.Element {
   // so demo money cannot reach the ledger's rendering path. And it says out loud
   // that nothing was banked — a demo mistaken for an award is worse than no demo.
   if (phase.kind === 'demo') {
-    const demoLabel =
-      BAND_LABELS[phase.receipt.band] ?? { en: phase.receipt.band, zh: phase.receipt.band };
     return (
       <View style={[styles.root, { paddingTop: insets.top + space.xl }]}>
         <Text style={styles.tag}>{t('tutorial.badge')}</Text>
-        <Text style={styles.title}>{localized(demoLabel)}</Text>
+        <Text style={styles.title}>{bandLabel(phase.receipt.band)}</Text>
         <Text style={styles.award}>{phase.receipt.award}</Text>
         <Text style={styles.caption}>{t('reward.tributeUnit')}</Text>
         <Text style={styles.body}>{t('tutorial.receiptNote')}</Text>
@@ -222,14 +237,14 @@ export default function Reward(): React.JSX.Element {
   }
 
   const { receipt } = phase;
-  const label = BAND_LABELS[receipt.band] ?? { en: receipt.band, zh: receipt.band };
+  const label = bandLabel(receipt.band);
   // A miss earns nothing and the offering RETURNS (S9) - never destroyed.
   const missed = receipt.band === 'miss' || receipt.award === 0;
   const canRethrow = missed && throwNo < 3;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + space.xl }]}>
-      <Text style={styles.title}>{localized(label)}</Text>
+      <Text style={styles.title}>{label}</Text>
 
       {/* The award is the RECEIPT's number, not the client's own arithmetic. */}
       <Text style={styles.award}>{receipt.award}</Text>

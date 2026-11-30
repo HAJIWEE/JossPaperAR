@@ -1,0 +1,106 @@
+/**
+ * consent.ts — the CLIENT half of recorded consent (SCRUM-251).
+ *
+ * ⚠️ **IT DOES NOT WRITE THE TABLE.** `consent_records` had
+ * `consent_insert_own for insert to authenticated with check (user_id = auth.uid())`,
+ * so any client could POST `granted: true` for a notice it never showed. A row the
+ * client writes proves the client typed it — and GDPR Art. 7(1) puts the burden of
+ * *proving* consent on the controller, which is the party whose assertion is in doubt.
+ *
+ * `20261129140000_consent_records_server_written.sql` revokes that INSERT and adds
+ * `record_consent()`, whose actor comes from `auth.uid()` and is never a parameter.
+ * So this module can only ASK the server to record an answer, and read back what was
+ * recorded. Nothing in `src/` writes that table directly — `check:lib` §34 asserts the
+ * absence, and it is an absence check on purpose: the failure mode is someone
+ * "simplifying" this API back into a table write.
+ *
+ * ⚠️ **The server cannot prove the notice was RENDERED**; it proves a server-validated
+ * request recorded the answer. What that buys is real: no fabrication for another
+ * user, no back-dating, and no editing afterwards (there is no UPDATE/DELETE policy).
+ */
+
+import { supabase } from './supabase.ts';
+
+/** ⚠️ MUST match the `public.consent_kind` enum. `check:lib` §34 compares them. */
+export const CONSENT_KINDS = ['first_run', 'ritual_data', 'analytics', 'ads'] as const;
+export type ConsentKind = (typeof CONSENT_KINDS)[number];
+
+/**
+ * Which WORDING was agreed to (doc 13 §5's N1–N6).
+ *
+ * ⚠️ Bump this whenever the notice copy changes. Without a version, "consent" is a
+ * boolean with no referent: a year later nobody can tell which sentence the user
+ * agreed to, and a copy edit silently re-labels consent that was given for different
+ * words. It is a LABEL, not a security control — a client can send any string.
+ */
+export const NOTICE_VERSION = 'n1-2026-11';
+
+/** The current answer per kind. A kind that was never asked is ABSENT, not `false`. */
+export type ConsentState = Partial<Record<ConsentKind, boolean>>;
+
+export type RecordConsentResult =
+  | { readonly ok: true; readonly state: ConsentState }
+  | { readonly ok: false; readonly reason: string };
+
+function reasonOf(error: { message?: string } | null): string {
+  return error?.message ?? 'unknown';
+}
+
+/** Keep only known kinds with boolean answers, so a shape change cannot leak through. */
+function toState(raw: unknown): ConsentState {
+  const state: Record<string, boolean> = {};
+  if (raw !== null && typeof raw === 'object') {
+    for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+      if ((CONSENT_KINDS as readonly string[]).includes(key) && typeof value === 'boolean') {
+        state[key] = value;
+      }
+    }
+  }
+  return state as ConsentState;
+}
+
+/**
+ * Record an answer. Granting AND withdrawing are the same call — the row is
+ * append-only, so a withdrawal is a new row with `granted: false`.
+ */
+export async function recordConsent(
+  kind: ConsentKind,
+  granted: boolean,
+  version: string = NOTICE_VERSION,
+): Promise<RecordConsentResult> {
+  const { data, error } = await supabase().rpc('record_consent', {
+    p_kind: kind,
+    p_granted: granted,
+    p_notice_version: version,
+  });
+  if (error) return { ok: false, reason: reasonOf(error) };
+
+  const payload = (data ?? {}) as { state?: unknown };
+  return { ok: true, state: toState(payload.state) };
+}
+
+/**
+ * Read back what was recorded — newest first, so the FIRST row seen per kind is the
+ * current answer. ⚠️ A read failure degrades to `{}` (nothing known), which the UI must
+ * treat as "not asked yet" rather than "refused": the two must never be conflated.
+ */
+export async function readConsent(): Promise<ConsentState> {
+  const { data, error } = await supabase()
+    .from('consent_records')
+    .select('kind, granted, at')
+    .order('at', { ascending: false });
+  if (error) return {};
+
+  const state: Record<string, boolean> = {};
+  for (const row of (data ?? []) as { kind?: unknown; granted?: unknown }[]) {
+    if (typeof row.kind === 'string' && typeof row.granted === 'boolean' && !(row.kind in state)) {
+      state[row.kind] = row.granted;
+    }
+  }
+  return state as ConsentState;
+}
+
+/** `true` ONLY for an explicit grant — absence is not consent. */
+export function hasConsent(state: ConsentState, kind: ConsentKind): boolean {
+  return state[kind] === true;
+}

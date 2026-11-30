@@ -126,10 +126,45 @@ begin
     'status is `rolled`, NOT `bootstrapped` a second time');
   perform pg_temp.assert_true(v_res->>'week_start' = '2033-05-02',
     'and the week it rolled is the one the bootstrap opened');
-  perform pg_temp.assert_true((v_res->>'members_ranked')::int = 3, 'ranking all three members');
-  perform pg_temp.assert_true((v_res->>'promoted')::jsonb = '[]'::jsonb
-                          and (v_res->>'demoted')::jsonb = '[]'::jsonb,
-    'nobody moves: 3 members is a SPARSE cohort (n <= promote+demote)');
+  -- ⚠️ DERIVED, NOT A LITERAL (SCRUM-266). `members_ranked` is the count of every
+  -- member placed in the rolled week's cohorts — the RPC computes it exactly that way.
+  -- A hard-coded 3 was right only on a COLD database: any earlier test that leaves a
+  -- user behind gets placed into the bootstrap cohort and inflates the count, which is
+  -- why this file passed alone and failed in-suite. Assert the same relationship the
+  -- function does, then separately assert the fixture's three are inside it.
+  perform pg_temp.assert_true(
+    (v_res->>'members_ranked')::int = (select count(*) from public.cohort_members cm
+                                         join public.cohorts c on c.id = cm.cohort_id
+                                        where c.week_id = v_week),
+    'members_ranked matches what was really placed in that week');
+  perform pg_temp.assert_true(
+    (select count(*) from public.cohort_members cm
+       join public.cohorts c on c.id = cm.cohort_id
+      where c.week_id = v_week
+        and cm.user_id::text like '00000000-0000-4000-8000-%') = 3,
+    'and all three fixture members are inside that count');
+  -- ⚠️ THE RULE, MEASURED — NOT A COHORT SIZE (SCRUM-266). doc 07 §4.4 makes a cohort
+  -- with n <= promote+demote (3+3) SPARSE, and a sparse cohort moves nobody. The old
+  -- assertion baked in "n = 3", so any earlier test that left a user behind — the
+  -- bootstrap places EVERY eligible user — turned this into a false failure. CI runs
+  -- on a clean database, so the sparse branch (the interesting one) is what CI exercises.
+  select count(*) into v_n
+    from public.cohort_members cm
+    join public.cohorts c on c.id = cm.cohort_id
+   where c.week_id = v_week;
+
+  perform pg_temp.assert_true(
+    jsonb_array_length((v_res->>'promoted')::jsonb) <= 3
+    and jsonb_array_length((v_res->>'demoted')::jsonb) <= 3,
+    'no cohort ever moves more than promote+demote (3) members');
+
+  if v_n <= 6 then
+    perform pg_temp.assert_true((v_res->>'promoted')::jsonb = '[]'::jsonb
+                            and (v_res->>'demoted')::jsonb = '[]'::jsonb,
+      'nobody moves: the cohort is SPARSE (n <= promote+demote)');
+  else
+    raise notice '⚠️ cohort has % members — not sparse, so the "nobody moves" branch does not apply here (it is exercised in CI on a clean DB)', v_n;
+  end if;
   perform pg_temp.assert_true((select count(*) from public.weekly_rolls where week_id = v_week) = 1,
     'a real roll DOES write the weekly_rolls audit row');
   perform pg_temp.assert_true((select status from public.league_weeks where id = v_week) = 'closed',

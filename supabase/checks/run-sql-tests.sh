@@ -45,7 +45,11 @@ status=0
 for f in "${FILES[@]}"; do
   echo "── $(basename "$f")"
   # -i so the file can be piped; -q quiet; ON_ERROR_STOP=1 fails fast
-  if docker run --rm -i -e PGPASSWORD_UNUSED=1 postgres:17 \
+  # ⚠️ `--network host` IS REQUIRED, and its absence is a failure that reads like a
+  # broken suite (measured 2026-10-08): without it the client container cannot reach a
+  # database on the host's loopback, so EVERY file reports "Connection refused" while
+  # the stack is perfectly healthy. It changes nothing for a remote pooler URL.
+  if docker run --rm -i --network host -e PGPASSWORD_UNUSED=1 postgres:17 \
        psql "$DB_URL" -v ON_ERROR_STOP=1 -q -f - < "$f"; then
     echo "   ✓ passed"
   else

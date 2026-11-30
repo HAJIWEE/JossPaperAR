@@ -21,7 +21,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { publishableKey, secretKey, supabaseUrl } from '../_shared/env.ts';
-import { bearerToken, fail, json, preflight, rpcErrorToHttp } from '../_shared/http.ts';
+import { bearerToken, fail, json, logDetail, preflight, rpcErrorToHttp } from '../_shared/http.ts';
 import { type FalError, type Spent, runPathC } from '../_shared/pathc.ts';
 
 /** doc 19 §3.3 — the styled sprite budget (the bucket enforces it too). */
@@ -65,7 +65,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
   });
   if (gateError) {
     const { status, code } = rpcErrorToHttp(gateError);
-    return fail(code, status, gateError.message);
+    // ⚠️ doc 12 S7 — the Postgres message is logged, never returned (SCRUM-245)
+    logDetail('orchestrator:request_cartoonize', gateError.message);
+    return fail(code, status);
   }
 
   const jobRow = job as {
@@ -107,14 +109,18 @@ Deno.serve(async (request: Request): Promise<Response> => {
     .eq('id', captureId)
     .single();
 
-  if (captureError || !capture) return fail('capture_not_found', 404, captureError?.message);
+  if (captureError || !capture) {
+    logDetail('orchestrator:capture', captureError?.message ?? 'capture row missing');
+    return fail('capture_not_found', 404);
+  }
   if (capture.user_id !== userId) return fail('forbidden', 403);
 
   const { data: signed, error: signError } = await admin
     .storage.from('captures')
     .createSignedUrl(capture.storage_path, 600);
   if (signError || !signed?.signedUrl) {
-    return fail('capture_unavailable', 500, signError?.message);
+    logDetail('orchestrator:sign', signError?.message ?? 'no signed url');
+    return fail('capture_unavailable', 500);
   }
 
   // ⚠️ VERIFIED THE HARD WAY: `createSignedUrl` can return a RELATIVE path
@@ -237,10 +243,11 @@ Deno.serve(async (request: Request): Promise<Response> => {
     // The capture stays 'pending', so the offering can be retried. No credit
     // refund is modelled yet — doc 10 §4's refund rule needs the funding model
     // that does not exist at alpha (a recorded PR finding).
+    // ⚠️ the provider's own message is LOGGED, never returned (doc 12 S7).
+    logDetail(`orchestrator:job ${jobId}`, error.message);
     return fail(
       extractionFailed ? 'extraction_unusable' : 'generation_failed',
       extractionFailed ? 422 : 502,
-      error.message,
     );
   }
 });

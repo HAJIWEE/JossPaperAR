@@ -38,6 +38,31 @@ export function fail(code: string, status: number, detail?: string): Response {
 }
 
 /**
+ * Log a driver/provider message SERVER-SIDE and never return it.
+ *
+ * ⚠️ doc 12 §A.3 S7: *the client never sees stack traces or provider errors*.
+ * `fail(code, status, detail)` puts `detail` straight into the response body, so
+ * handing it a Postgres `RAISE` text, a PostgREST message, a Storage error or a
+ * fal.ai error string is an information leak (SCRUM-245, review 2026-11-29).
+ *
+ * The stable `code` is the contract the client switches on; the message belongs
+ * in the operator log, where it is still available when a job needs explaining.
+ */
+export function logDetail(context: string, detail: unknown): void {
+  let text: string;
+  if (typeof detail === 'string') {
+    text = detail;
+  } else {
+    try {
+      text = JSON.stringify(detail);
+    } catch {
+      text = String(detail);
+    }
+  }
+  console.error(`[${context}] ${text}`);
+}
+
+/**
  * Turn a Postgres/RPC error into an HTTP status plus a stable code.
  *
  * The SQLSTATEs come from the RPCs themselves (see the migrations):

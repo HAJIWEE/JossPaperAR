@@ -46,12 +46,54 @@ export function publishableKey(): string {
   return value;
 }
 
+/**
+ * Every full-privilege token a scheduler may legitimately present, deduped.
+ *
+ * ⚠️ WHY THIS IS A LIST AND NOT ONE VALUE — measured 2026-11-29 (SCRUM-267).
+ * On a hosted project the new-style `SUPABASE_SECRET_KEYS` (`sb_secret_…`) and the
+ * legacy `SUPABASE_SERVICE_ROLE_KEY` JWT are **both** set, and they are **different
+ * strings**. `secretKey()` prefers the new one, so a gate written as
+ * `presented !== secretKey()` **refuses a scheduler holding the legacy key**.
+ *
+ * That is not a security win: both are the same privilege (either bypasses RLS), so
+ * accepting either widens nothing. Refusing one, however, turns a nightly drain into
+ * a silent 403 that no gate reads — a privacy promise that is never kept while every
+ * check stays green. Measured on the local stack: the legacy JWT got **403** from
+ * `purge-storage` while `sb_secret_…` got **200**.
+ *
+ * Rotation is unaffected: each key is still rotated independently, and removing one
+ * from the environment removes it from this list.
+ */
+export function secretKeys(): string[] {
+  const candidates = [
+    dictValue(Deno.env.get('SUPABASE_SECRET_KEYS'), 'default'),
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),
+  ];
+  const values = candidates.filter((v): v is string => typeof v === 'string' && v.length > 0);
+  // Dedupe: on a project with only the legacy key, the dict lookup yields the same string.
+  return [...new Set(values)];
+}
+
 /** The server-only key (BYPASSES RLS). Reaches the money-path RPCs and Storage. */
 export function secretKey(): string {
-  const value = dictValue(Deno.env.get('SUPABASE_SECRET_KEYS'), 'default')
-    ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const value = secretKeys()[0];
   if (!value) throw new Error('no secret key available');
   return value;
+}
+
+/**
+ * Does this caller hold a full-privilege key?
+ *
+ * This is THE gate for the operator/scheduler-only functions (`weekly-roll`,
+ * `purge-storage`), whose `verify_jwt = false` leaves nothing else in front of them.
+ *
+ * ⚠️ **EXACT comparison — never a prefix and never `startsWith`.** A prefix test
+ * would let `sb_secret_N7UND` pass for `sb_secret_N7UND0Ug…`, turning the gate into
+ * a hint. `check:lib` §35 asserts this function is the one both callers use.
+ */
+export function acceptsSecretKey(presented: string | null): boolean {
+  if (!presented) return false;
+  return secretKeys().some((key) => key === presented);
 }
 
 /** The Path C API key — the only metered spend in the MVP (ADR-002). */

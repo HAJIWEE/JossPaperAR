@@ -49,6 +49,7 @@ We are currently focused on **two parallel tracks** (SCRUM-6 & SCRUM-9):
 | [[22-streak-spec]] | **Streak spec (SCRUM-11)** — what a streak IS · the four continuation cases **exactly as built** (incl. ⚠️ **a miss leaves it untouched**) · reset-to-**1** · ⚠️ **the UTC day boundary vs a Singapore morning** · the reminder posture · the three OPEN questions | ✅ Complete (S55) |
 | [[23-play-store-and-device-runbook]] | **The two runbooks — Play (`SCRUM-110`) + the device (`SCRUM-109`)** — the listing step-by-step (**account type IS the timeline** · ⚠️ the privacy-policy page that does not exist · ⚠️ **API 36** · ⚠️ **Play App Signing's 2nd fingerprint**) · the phone's dev setup (dev build · `adb` · the App Links check) · **what the run must produce, per ticket** | ⚠️ **Written 2026-10-12 — steps NOT yet executed; every fact sourced or measured** |
 | [[24-hosted-email-delivery-runbook]] | **The hosted email-delivery runbook (`SCRUM-215`)** — why the account's 6-digit codes need a custom SMTP · the two `{{ .Token }}` templates · `Secure email change` OFF · the Google Workspace SMTP routes · how to verify, and the **silence-not-error** failure mode | ⚠️ **Written 2026-11-07 — the code half is proven locally (Mailpit, both roads); the hosted Dashboard steps are NOT yet done** |
+| [[25-demo-run-script]] | **The demo run script (`SCRUM-202`, parent `SCRUM-157`)** — the ordered acceptance taps for a sprint run, each with the observable that decides pass/fail · the 中文 pass · ⚠️ **what the script CANNOT do from a desk** (steps 3–6 need a physical offering, ≈US$0.091/run) · every failure becomes its own ticket (`SCRUM-201`) | 📋 **The SCRIPT, not the result** — results live on SCRUM-200/201 with the build id. ⚠️ Renumbered 22→25 on 2026-11-29 (SCRUM-246): it collided with [[22-streak-spec]] and was unindexed |
 
 
 ---
@@ -71,7 +72,7 @@ These principles guide all design decisions for the app:
 - [[next-ai-context]] - Context handoff for AI sessions
 - [[project-summary]] - Full project overview & decisions
 - [[project-costs]] - 💰 Project cost tracker (all costs in SGD; Mastercard-rate conversion rule for future AI) — created 2026-09-25
-- [[brainstorming-session-1]] - Original brainstorming notes
+- [[../archived_2026-11-29/brainstorming-session-1|archived: brainstorming-session-1]] - Original brainstorming notes (S1, 2026-09-22) — superseded by [[project-summary]] and docs 01–20; archived 2026-11-29 (SCRUM-246)
 - [[follow-up-items]] - Action items tracker
 
 ---

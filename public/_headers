@@ -11,6 +11,27 @@
 #   "You must host the file using https:// with a valid certificate and with no
 #    redirects."                                                (developer.apple.com)
 # ⚠️ That "no redirects" is why public/_redirects must never touch /.well-known/.
+# ── 1 · EVERY RESPONSE — SCRUM-259 ──────────────────────────────────────────
+#
+# ⚠️ `Referrer-Policy` is the one that matters HERE, not in general: a visitor can
+# arrive from `https://josspaperar.app/join/{CODE}` (the invite universal link), and
+# without this header the browser sends that full URL — including the invite code —
+# as `Referer` to any external resource the page loads. The code is a bearer secret
+# (doc 07 §4.6), so it must not ride on a header into a third party.
+#
+# `nosniff` + `DENY` are free: they stop MIME-sniffing and click-framing of a page
+# that carries a legal artefact (privacy.html).
+#
+# ⚠️ NO `Content-Security-Policy`, DELIBERATELY. Both pages carry an inline
+# `<style>` block, so a policy strict enough to be worth having would need
+# `'unsafe-inline'` for styles (which defeats much of it) or per-change hashes (which
+# would break the page the moment someone edits a colour). A CSP that breaks the
+# privacy policy is worse than no CSP; revisit if the pages ever gain a script.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+
 /.well-known/apple-app-site-association
   Content-Type: application/json
 

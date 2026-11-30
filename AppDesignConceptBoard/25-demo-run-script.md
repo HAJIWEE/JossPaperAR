@@ -1,4 +1,4 @@
-# 22 · THE DEMO RUN SCRIPT (SCRUM-202 · parent SCRUM-157)
+# 25 · THE DEMO RUN SCRIPT (SCRUM-202 · parent SCRUM-157)
 
 > **What this is:** the ordered set of taps for the sprint's acceptance run, each with the
 > observable that decides pass/fail. ⚠️ **It is the SCRIPT, not the result** — the result lives on
@@ -61,3 +61,7 @@ For each step, record **pass / fail / not seen**, and for a fail: the screen, th
 nothing, and the copy shown. ⚠️ **Every failure becomes its own ticket** (`SCRUM-201`), linked from
 the parent — a failure that lives only in a summary is the green-summary-that-omits-a-failure the
 sprint gate exists to prevent.
+
+---
+
+*Renumbered **22 → 25** on 2026-11-29 (pre-sprint document review, **SCRUM-246**). It shared the number 22 with [[22-streak-spec]] — which three documents cite as "doc 22" — and was absent from the README index entirely. The title changed; the content did not.*

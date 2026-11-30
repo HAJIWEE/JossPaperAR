@@ -133,9 +133,23 @@ begin
 
   raise notice '── RLS: the app is READ-ONLY; the roll is the only writer ──';
 
+  -- ⚠️ SCRUM-247 — decision 2026-11-29: *"it should key in on the caller's own cohort"*.
+  -- This assertion USED to pass as a client with NO claims reading a cohort it was not
+  -- in — which was the EXPOSURE, not the feature. It now authenticates as a real MEMBER:
+  -- a member reads their cohort's whole table (that IS the board), and a non-member
+  -- reads none of it. Both halves are asserted, because either alone passes for the
+  -- wrong policy.
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_u, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into v_n from public.cohort_members where cohort_id = v_co;
-  perform pg_temp.assert_true(v_n = 3, 'an authenticated client CAN read the board');
+  perform pg_temp.assert_true(v_n = 3, 'a MEMBER reads its own cohort''s board (3 rows)');
+
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
+  select count(*) into v_n from public.cohort_members where cohort_id = v_co;
+  perform pg_temp.assert_true(v_n = 0,
+    '⚠️ a NON-member reads NOTHING from that cohort (SCRUM-247: cohort-scoped)');
 
   begin
     insert into public.cohort_members (cohort_id, display_label) values (v_co, 'client write');
