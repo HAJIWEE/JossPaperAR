@@ -301,6 +301,19 @@ Run lint and typecheck before declaring any task done.
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
 Docs: https://docs.expo.dev/eas/index.md
 
+### ⚠️ `npx eas-cli@latest` CANNOT BE INSTALLED HERE — read EAS through the Expo MCP instead
+
+**Measured 2026-11-30 (SCRUM-260), and it is not the worktree.** `npx --yes eas-cli@latest <anything>` dies at
+install time with **`npm error Invalid Version:`** and an empty version string — an **arborist** crash while
+resolving eas-cli's own tree (the trace ends inside `Arborist.buildIdealTree`, next to `uuid@8.3.2`), ⚠️ **not** a
+registry problem: `npm view eas-cli version` answers `27.11.0` happily. It fails **identically from `/tmp`**, so
+"the worktree's Deno-cached `node_modules`" is *not* the cause — do not go and reinstall the tree.
+
+✅ **The answer is the Expo MCP tools**, and for this project they are *better* evidence anyway:
+`build_list` (with `buildProfile`/`platform` filters) and `build_logs` answer what the CLI was wanted for, and a
+**build log** is what proves an env var was injected. ⚠️ `build_list` `buildProfile: production` → `[]` is how
+SCRUM-260 established that **no production build has ever been made** — a fact no repo grep could give.
+
 ### ⚠️ Getting code onto the floor device — the FAST loop first, EAS only when you need an APK
 
 **Measured 2026-10-31 (SCRUM-160/162).** `Expo Go + Metro over adb reverse` puts the **working tree** on the device in seconds. Try it before anything else.
