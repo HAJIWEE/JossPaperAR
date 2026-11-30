@@ -191,8 +191,8 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - 🎯 **`SCRUM-257` — decide.** Cloudflare's `invocation_logs: true` can write an **invite code** into
   third-party logs (it is in the *path*, so `redact_query_string` does not help). Real mechanism,
   unquantified exposure. One-line mitigation (`invocation_logs: false`) or accept.
-- 📱 **Buy the Tier F floor device** (`SCRUM-52`) — Galaxy A05s / Redmi A5 / Nokia C-series, ~S$100–150.
-  Repo + CI already landed; **this is now the blocking gate** because it becomes the named CI phone.
+- ✅ **`SCRUM-52` is `Done`** — the floor device was bought, so this is *not* the blocking gate §4 used to call it.
+  ⚠️ What remains unproven is narrower: that it is **registered as the named CI phone**. Check that, not the purchase.
 - 📋 **Play Data Safety form** (`SCRUM-234`) — the policy page is now accurate; the *form* still has to
   agree with it. One submission, two entries (email, approximate location).
 - 👁 **Whole-file visual review** of the 47 boards changed by the S21 contrast tranche — an eyeball still owed.
