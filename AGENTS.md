@@ -104,6 +104,23 @@ parallel call as a transition **races it** and reports the *old* status — `SCR
 `In Progress` one call after its transition had succeeded, which reads exactly like a failed write.
 Read back **sequenced**, and only then record the outcome.
 
+### ⚠️ WRITING Jira: a comment carrying CODE FORMATTING is rejected (502 → Cloudflare 403)
+
+**Measured 2026-11-30 on `SCRUM-259`** — and the same failure cost a previous session three attempts, recorded in
+`review-2026-11-29.md` §17 as an unexplained "Jira write lost". It is **not** length and **not** rate limiting:
+
+| body | result |
+|---|---|
+| long, with fenced code blocks | **HTTP 502** from the connector proxy, wrapping a **Cloudflare `403 Attention Required!`** |
+| long, with inline `` `backticks` `` | **same 502 / 403** |
+| plain paragraph, no backticks | ✅ **posted first try** |
+| same length, newline bullets, no backticks | ✅ posted |
+
+⚠️ **So post Jira prose PLAIN.** Evidence that wants formatting — `curl` output, SQL, diffs — goes in **`- ` bullets
+and plain lines, never a code fence**. The pretty version belongs in the repo, where it is versioned anyway.
+⚠️ A `502` here is **not** "the ticket is locked" and **not** "retry later" — retrying the same body fails the same
+way. Re-send it plain.
+
 ### Branching and merging
 
 - Work on a **`cline/<id>` branch in a worktree**, then **open a PR into `main`**. Never push to `main` directly; never merge without being asked.
@@ -320,15 +337,31 @@ It bundled **4.8 s / 2094 modules**, and Fast Refresh applied a fix with no rebu
 
 ⚠️ **Two Expo Go artifacts, not app bugs:** the grey gear bubble top-right is **Expo Go's own dev FAB**; and Metro **rewrites `tsconfig.json`** on boot (it re-adds `.expo/types` to `include`) — `git checkout -- tsconfig.json` afterwards.
 
-### ⚠️ A local NATIVE build cannot work here — so a real APK must come from EAS
+### ⚠️ A local NATIVE build DOES work here — if you point Gradle at a userspace JDK 17
 
-`npx expo run:android` **fails**, and not for a reason that can be fixed in the repo:
+`npx expo run:android` **fails with the system JDK**, and not for a reason that can be fixed in the repo:
 
 > *Toolchain installation '/usr/lib/jvm/java-25-openjdk' does not provide the required capabilities: [JAVA_COMPILER]*
 
 Only **Java 25** is installed (`/usr/lib/jvm` holds `java-25-openjdk` plus JREs — no 17, no 21), and the Android Gradle Plugin cannot use it as a compiler toolchain. Measured **2026-10-31** (SCRUM-160); it cost a **1 m 09 s** Gradle run to find out.
 
-**So a real APK — needed once a native module is added, or for a release-shaped build — comes from EAS**: `eas build --profile preview --platform android`, then `adb install -r <apk>`.
+⚠️⚠️ **But that is a JDK problem, not a machine problem — and it is fixable WITHOUT root.** Measured **2026-11-30** (SCRUM-253). `sudo` requires a password, so `dnf install java-17-openjdk` is out, but a **tarball JDK needs no root at all**:
+
+```bash
+mkdir -p ~/jdk && cd ~/jdk
+curl -sL -o jdk17.tar.gz 'https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse'
+tar xzf jdk17.tar.gz                      # -> ~/jdk/jdk-17.0.21.1+2
+```
+
+Then build the *generated* tree directly with that `JAVA_HOME` — **not** `expo run:android`, which also insists on a device install:
+
+```bash
+JAVA_HOME=$HOME/jdk/jdk-17.0.21.1+2 ANDROID_HOME=/opt/android-sdk ./gradlew :app:assembleDebug
+```
+
+That produced `app-debug.apk` (**274 MB**, 4 ABIs) in **5 m 57 s**; `cmake` 3.22.1 + `ndk` 27.1 were already in `/opt/android-sdk`. Add `-PreactNativeArchitectures=arm64-v8a` to skip ~75% of the CMake time — the floor device is arm64.
+
+**So try a local build before spending an EAS queue slot.** EAS is still the right call for a *release-shaped, EAS-signed* artifact, because a debug APK carries the debug key and will **not** `adb install -r` over an EAS install — it fails `INSTALL_FAILED_UPDATE_INCOMPATIBLE: … signatures do not match newer version`, and the only way past it is to uninstall (which destroys the device's local data). ⚠️ **A permission claim does not need a device at all**: `aapt2 dump permissions <apk>` reads the compiled manifest straight out of the APK.
 
 ⚠️⚠️ **And EAS may refuse to build at all — the Free plan meters Android builds *per month*.** Measured **2026-11-30** (SCRUM-253): the command compressed, uploaded (92.9 MB, 6 s), computed the fingerprint, and *then* aborted with *"This account has used its Android builds from the Free plan this month, which will reset in 19 hours (on Tue Dec 01 2026)"* → `Error: build command failed.` ⚠️ **It exits *after* a successful upload, so the log looks like a build that went wrong — it is a quota wall, and no build id is created.** Confirm with `npx eas-cli build:list --platform android --limit 3`: if the newest entry is weeks old and your submission died right after "Uploaded to EAS", it is **quota, not your commit**. Check the budget *before* you promise a verification that needs an APK, and schedule around the monthly reset.
 
