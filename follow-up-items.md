@@ -46,6 +46,7 @@ thing that rots quietly if it only lives in prose.
 | 5 | ⚠️ **`SCRUM-177` was closed with two ACs open** — the picker is built and wired to `/burn?itemCode=`, but **no price is rendered**. | `SCRUM-177` |
 | 6 | 🔴 **`SCRUM-244` — the 10-photo / 20-store budgets are enforced and PROVEN BY NOTHING.** Split out of `SCRUM-176` so Sprint 3 could close. | `SCRUM-244` |
 | 7 | ⚠️ **The Play fee vs the `$1.19` floor is unanswered** — the economy was derived from AI cost + 30 % margin and does **not visibly account for Play's cut**. Check before the cash rail ships. | `SCRUM-18` |
+| 8 | ⚠️ **In a worktree, `npx expo install --check` LIES.** Its `node_modules` is a Deno-cached tree, not what `npm ci` builds from `package-lock.json` — measured 2026-11-30: it named `react-dom` while CI's `expo-doctor` named eight Expo packages. **Read the failing job's log**, then `npx expo install` exactly what it names. Also true separately: `package.json` keeps `"react-dom": "^19.2.3"` while the lock pins `19.2.3`, so `npm install` (not `ci`) can drift it to `19.3.1`, which the SDK does not expect. | repo |
 
 ---
 

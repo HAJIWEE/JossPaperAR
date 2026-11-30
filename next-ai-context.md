@@ -48,18 +48,21 @@ clan-owned tablets, append-only ledger, tombstones that do not erase history.
 
 ---
 
-## 2 · Where we are — 2026-11-29
+## 2 · Where we are — 2026-11-30
 
 **Status: alpha-shaped and running on a real device.** The vertical slice is complete end to end:
-capture → crop → Path C stylise → throw → award → ledger → league.
+capture → crop → Path C stylise → throw → award → ledger → league. **PR #99 is open** with the
+2026-11-29 review's server half plus `SCRUM-251`'s consent UI — three commits, all five checks green,
+awaiting merge.
 
 | layer | state |
 |---|---|
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
 | **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **50 migrations** · **27 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **1004** client-library checks · **25** SQL tests · `npm run check` **0** · `tsc` **0** |
-| **Proven on glass** | EAS build `8de806f2` on `HN615L005386` — store, decorations, league, back-out; cold start 1971 ms |
+| **Gates** | **1004** client-library checks · **25** SQL tests · `npm run check` **0** · `tsc` **0** · `check:doctor` **0** |
+| **CI** | 5 checks, all green on `95fd0fe`: design-system · app-checks · edge-functions · **sql-suite** · workers |
+| **Proven on glass** | EAS build `8de806f2` on `HN615L005386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
 ### What is built
 
@@ -125,6 +128,14 @@ for whenever a new client-writable column appears.
 
 **Sprint 4 is open** (`SCRUM Sprint 4`, 2026-11-29 → 2026-12-16, 14 tickets): `246` `247` `249` `250`
 `251` `253` `254` `257` `258` `259` `260` `261` `266` `267`.
+
+⚠️ **PR #99 carries three commits and one of them is not review work:** `9f0e2bf` (the review's
+52 files) · `fa23b4f` (251's UI half) · `95fd0fe` (`chore(deps)` — the 8 Expo SDK 57 packages
+`expo-doctor` flags, one **patch** behind). That third commit exists because `App checks` went red on
+an untouched `package.json`/lockfile: the `SCRUM-120` treadmill, not a defect in the PR. ⚠️ **And it
+taught a new trap** — see `AGENTS.md` → the worktree's `expo install --check` lies (its `node_modules`
+is a Deno-cached tree, so it named `react-dom` while CI named eight Expo packages). Read the failing
+job's log; it is the only source of truth about what CI sees.
 
 ---
 
