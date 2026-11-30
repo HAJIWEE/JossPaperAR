@@ -61,6 +61,7 @@
     "check:adrs": "node AppDesignConceptBoard/ADRs/check-adrs.js",
     "check:links": "node src/lib/checks/app-links.ts",
     "check:site": "node src/lib/checks/site.ts",
+    "check:site:live": "node src/lib/checks/site-live.ts",
     "check:db": "bash supabase/checks/run-sql-tests.sh",
     "check:clanapi": "bash supabase/checks/run-clan-api-contract.sh",
     "check:seedguard": "node supabase/checks/seed-guard.check.ts",

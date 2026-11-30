@@ -60,7 +60,7 @@ commits, all five checks green before the merge.
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
 | **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **52** migration files · **27 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **1004** client-library checks · **25** SQL tests · `npm run check` **0** · `tsc` **0** · `check:doctor` **0** |
+| **Gates** | **1004** client-library checks · **25** SQL tests · `npm run check` **0** · `tsc` **0** · `check:doctor` **0** · `check:site:live` **23/23** against the deployed edge |
 | **CI** | 5 checks, all green on `95fd0fe`: design-system · app-checks · edge-functions · **sql-suite** · workers |
 | **Proven on glass** | EAS build `8de806f2` on `HN615L005386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
@@ -102,9 +102,9 @@ Full record: **[[review-2026-11-29]]** (coverage log · verified-clean tables ·
 
 | outcome | count | notable |
 |---|---|---|
-| **closed + proven** | 17 | `245` error leakage · `248` RLS gate · `251` consent, **both halves** · `252` privacy accuracy · `256` traditional ZH · `262`–`265` four access-control holes · `246` docs · `249` audit gate · `250` retention · `267` storage drain · `258` deno check · `266` SQL suite in CI |
+| **closed + proven** | 18 | `245` error leakage · `248` RLS gate · `251` consent, **both halves** · `252` privacy accuracy · `256` traditional ZH · `259` security headers **live at the edge** · `262`–`265` four access-control holes · `246` docs · `249` audit gate · `250` retention · `267` storage drain · `258` deno check · `266` SQL suite in CI |
 | **withdrawn** | 1 | `255` — I measured it wrong; no defect existed |
-| **open in Sprint 4** | 13 | see below |
+| **open in Sprint 4** | 12 | see below |
 
 **`251` closed 2026-11-30.** The service landed on 2026-11-29 (INSERT revoked, `record_consent()` the
 only writer); the **UI half** landed the next day — onboarding asks doc 13 §5's notice and calls
@@ -114,6 +114,27 @@ absence check passed for a day on a feature that did not exist. **Proven on glas
 (`HN615L005386`, Expo Go over Metro 8084): the notice renders EN + 中文, granting made Settings read
 **On** from the server, and withdrawing then re-entering Settings read **Off** — a fresh
 `readConsent()`, not a local flag.
+
+**`259` closed 2026-11-30 — the headers are LIVE, and that is now a gate rather than a memory.**
+`public/_headers` landed with the review's config half; the half that was missing is the only one that can be
+*falsely* believed, because `_headers` is a Cloudflare convention the repo cannot enforce and the build log
+never mentions. Measured on the edge the same day — `curl -sSI https://josspaperar.app/` and on the policy:
+
+```
+HTTP/2 200                      HTTP/2 307  → /privacy → HTTP/2 200
+x-content-type-options: nosniff   x-content-type-options: nosniff
+x-frame-options: DENY             x-frame-options: DENY
+referrer-policy: no-referrer      referrer-policy: no-referrer
+```
+
+⚠️ **The proof that the host READS the file** is not the headers — it is
+`/.well-known/apple-app-site-association` answering **`application/json`**: that filename has no extension, so
+nothing but `_headers` can assign the type. `server: cloudflare`, `cf-cache-status: HIT` and `MISS` both carried
+the three headers, so they are not a cache artefact. **`check:site:live`** (`npm run check:site:live`, 23 checks)
+now asserts all of it — and ⚠️ **deliberately NOT in `npm run check`**: it needs the network, and it asserts the
+*deployed* edge, so it is correctly red on any PR that edits `_headers` until that PR ships.
+Note `/privacy.html` **307s to `/privacy`** (Workers' `html_handling` default) — harmless, one hop, headers on
+both, and the live check follows and reports the chain rather than hiding it.
 
 **The one thing that breaks the most, in one line** — worth more than any ticket:
 
@@ -126,8 +147,8 @@ That produced the critical finding: a forged `status='styled'` capture earned tr
 photo, no AI spend and no credit fee**. It is fixed and fault-tested — and it is the shape to look
 for whenever a new client-writable column appears.
 
-**Sprint 4 is open** (`SCRUM Sprint 4`, 2026-11-29 → 2026-12-16, 14 tickets): `246` `247` `249` `250`
-`251` `253` `254` `257` `258` `259` `260` `261` `266` `267`.
+**Sprint 4 is open** (`SCRUM Sprint 4`, 2026-11-29 → 2026-12-16, 14 tickets · **`251` and `259` now closed**):
+`246` `247` `249` `250` `251` `253` `254` `257` `258` `259` `260` `261` `266` `267`.
 
 **`253` — config proven 2026-11-30; the built-APK proof is still owed, and it now has a date.** `blockedPermissions`
 (`9f0e2bf`) makes `check:links` assert it, and `expo prebuild` proves the **native** half: the generated

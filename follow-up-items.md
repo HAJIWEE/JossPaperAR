@@ -28,6 +28,12 @@ The two that decide whether the *published promises* are true:
 **`267` closed 2026-11-29** — the storage drain is scheduled (`purge-storage-drain`, 03:50 UTC) *and has
 erased a real object on production*, verified against the bucket listing rather than a cached GET.
 
+**`259` closed 2026-11-30** — the three security headers are **live on the edge**, which is the only place
+`public/_headers` can be proved: `/` and `/privacy` both answer `nosniff` · `DENY` · `no-referrer`, and
+`/.well-known/apple-app-site-association` answers `application/json` (a filename with no extension — so only
+`_headers` can produce that type, which is what proves the file is *parsed*). `npm run check:site:live`
+re-asserts it; it is **not** in `npm run check` because it needs the network and asserts the *deployed* edge.
+
 ⚠️ **Nothing else belongs in this file as a task.** If it needs doing and has no ticket, make the ticket.
 
 ---
