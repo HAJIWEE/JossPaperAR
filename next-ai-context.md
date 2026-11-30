@@ -51,9 +51,9 @@ clan-owned tablets, append-only ledger, tombstones that do not erase history.
 ## 2 · Where we are — 2026-11-30
 
 **Status: alpha-shaped and running on a real device.** The vertical slice is complete end to end:
-capture → crop → Path C stylise → throw → award → ledger → league. **PR #99 is open** with the
-2026-11-29 review's server half plus `SCRUM-251`'s consent UI — three commits, all five checks green,
-awaiting merge.
+capture → crop → Path C stylise → throw → award → ledger → league. **PR #99 is MERGED**
+(`8f4dbf7`, 2026-11-30): the 2026-11-29 review's server half plus `SCRUM-251`'s consent UI — four
+commits, all five checks green before the merge.
 
 | layer | state |
 |---|---|
@@ -129,13 +129,14 @@ for whenever a new client-writable column appears.
 **Sprint 4 is open** (`SCRUM Sprint 4`, 2026-11-29 → 2026-12-16, 14 tickets): `246` `247` `249` `250`
 `251` `253` `254` `257` `258` `259` `260` `261` `266` `267`.
 
-⚠️ **PR #99 carries three commits and one of them is not review work:** `9f0e2bf` (the review's
+⚠️ **PR #99 carried four commits, and one of them was not review work:** `9f0e2bf` (the review's
 52 files) · `fa23b4f` (251's UI half) · `95fd0fe` (`chore(deps)` — the 8 Expo SDK 57 packages
-`expo-doctor` flags, one **patch** behind). That third commit exists because `App checks` went red on
-an untouched `package.json`/lockfile: the `SCRUM-120` treadmill, not a defect in the PR. ⚠️ **And it
-taught a new trap** — see `AGENTS.md` → the worktree's `expo install --check` lies (its `node_modules`
-is a Deno-cached tree, so it named `react-dom` while CI named eight Expo packages). Read the failing
-job's log; it is the only source of truth about what CI sees.
+`expo-doctor` flags, one **patch** behind) · `3216c03` (the docs that recorded it). The dependency
+commit exists because `App checks` went red on an untouched `package.json`/lockfile: the `SCRUM-120`
+treadmill, not a defect in the PR. ⚠️ **And it taught a new trap** — see `AGENTS.md` → the worktree's
+`expo install --check` lies (its `node_modules` is a Deno-cached tree, so it named `react-dom` while CI
+named eight Expo packages). Read the failing job's log; it is the only source of truth about what CI
+sees. **Merged as `8f4dbf7`; `cline/503da` is pruned.**
 
 ---
 
