@@ -39,7 +39,7 @@ thing that rots quietly if it only lives in prose.
 
 | # | note | owner |
 |---|---|---|
-| 1 | ⚠️ **`/tmp/keys.env`'s `SECRET` is stale** — `sb_secret_…` answers `401 Invalid API key` while the legacy service_role JWT still works. `exercise-budget.sh` proves the credential before mutating (a stale key once silently skipped a budget write and cost **US$0.09**), but the file itself needs refreshing. **PM action** — rotation or a new secret key. | PM |
+| 1 | ⚠️ **`/tmp/keys.env` NO LONGER EXISTS** — checked 2026-11-30: `ls` says *no such file*. The note used to say its `SECRET` was stale (`sb_secret_…` answered `401` while the legacy service_role JWT worked) and needed refreshing; `/tmp` is wiped on reboot, so the item is now **re-create or retire**. Whatever replaces it must pass `exercise-budget.sh`'s own credential proof — a stale key once silently skipped a budget write and cost **US$0.09**. **PM action.** | PM |
 | 2 | ⚠️ **The 30-day offline replay window is PROVISIONAL.** doc 11 §9 item 4 owns the real number (`SCRUM-20`). The queue never silently drops a burn: it stops retrying and hands the decision to the UI. | `SCRUM-20` |
 | 3 | ⚠️ **`quotas` has ONE counter, not the per-kind columns doc 10 §7 promises** — the 10/20 split is derived from `burns`. Either doc 10 §7 or the schema should move. | `SCRUM-18` |
 | 4 | ⚠️ **doc 07 §4.3 names `grid_cells` for new-ground, but only `cell_burns` carries identity** — the code reads `cell_burns`. The doc line should be corrected in the next architecture tidy. | next tidy |
