@@ -330,6 +330,8 @@ Only **Java 25** is installed (`/usr/lib/jvm` holds `java-25-openjdk` plus JREs 
 
 **So a real APK — needed once a native module is added, or for a release-shaped build — comes from EAS**: `eas build --profile preview --platform android`, then `adb install -r <apk>`.
 
+⚠️⚠️ **And EAS may refuse to build at all — the Free plan meters Android builds *per month*.** Measured **2026-11-30** (SCRUM-253): the command compressed, uploaded (92.9 MB, 6 s), computed the fingerprint, and *then* aborted with *"This account has used its Android builds from the Free plan this month, which will reset in 19 hours (on Tue Dec 01 2026)"* → `Error: build command failed.` ⚠️ **It exits *after* a successful upload, so the log looks like a build that went wrong — it is a quota wall, and no build id is created.** Confirm with `npx eas-cli build:list --platform android --limit 3`: if the newest entry is weeks old and your submission died right after "Uploaded to EAS", it is **quota, not your commit**. Check the budget *before* you promise a verification that needs an APK, and schedule around the monthly reset.
+
 ⚠️ **EAS builds from git.** Commit and push first: an uncommitted worktree has nothing to build, and the build records the commit hash it actually used (check it with `build_info` — if it does not match yours, you built the wrong tree).
 
 ⚠️ **Two side effects of even *attempting* a local run**, both of which have bitten:
@@ -340,6 +342,14 @@ Only **Java 25** is installed (`/usr/lib/jvm` holds `java-25-openjdk` plus JREs 
 ⚠️ **Do not poll the build in the foreground.** `eas build` prints a build id and then *waits*; a `preview` build was **still in the queue ~30 minutes after submission** (2026-10-31), so treat it as a background job. Run it detached and read the state with the Expo `build_info` tool — not with a `tail` on the CLI log.
 
 ⚠️ **And read the install result off the device, not off the script** — `adb shell dumpsys package <pkg> | grep lastUpdateTime`. An install that reports success can have been rejected (`INSTALL_FAILED_USER_RESTRICTED`, SCRUM-145).
+
+⚠️ **A permission claim is checkable WITHOUT a build — `expo prebuild` writes the very manifest the merger reads.** Measured **2026-11-30** (SCRUM-253). `npx expo prebuild --platform android --no-install` generates `android/app/src/main/AndroidManifest.xml` in seconds — no Gradle, no Java toolchain — and a `blockedPermissions` entry appears there as the merger directive itself:
+
+```xml
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove"/>
+```
+
+That proves the **native config is wired**, which is strictly stronger than *"`app.json` declares it"*: it is the instruction that makes Gradle's manifest merger drop the permission. ⚠️ **It is still not a compiled APK**, so it upgrades the evidence without closing a ticket whose bar is a `dumpsys` read. ⚠️ It generates `android/` and rewrites `package.json` — `cp` the manifest out for the record, `rm -rf android`, `git checkout -- package.json`, and confirm `git status --porcelain` is empty before committing anything.
 
 ## Rules
 

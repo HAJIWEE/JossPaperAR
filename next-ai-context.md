@@ -129,6 +129,15 @@ for whenever a new client-writable column appears.
 **Sprint 4 is open** (`SCRUM Sprint 4`, 2026-11-29 → 2026-12-16, 14 tickets): `246` `247` `249` `250`
 `251` `253` `254` `257` `258` `259` `260` `261` `266` `267`.
 
+**`253` — config proven 2026-11-30; the built-APK proof is still owed, and it now has a date.** `blockedPermissions`
+(`9f0e2bf`) makes `check:links` assert it, and `expo prebuild` proves the **native** half: the generated
+`AndroidManifest.xml` carries `<uses-permission …ACCESS_FINE_LOCATION tools:node="remove"/>`, so Gradle's merger is told
+to strip it while keeping `ACCESS_COARSE_LOCATION`. **That is still not a compiled APK**, so the ticket stays
+**In Progress**. ⚠️ The APK on `HN615L005386` *does* request `ACCESS_FINE_LOCATION` — it is EAS `6a9d5709` (2026-11-21,
+commit `d5467aa`), which is **older than the fix**. Do not read that as a failure; every EAS build on the project predates
+`9f0e2bf`. The verification build is blocked on the **EAS Free-plan monthly build quota**, which resets **Tue 2026-12-01**;
+the exact finishing command is in the SCRUM-253 comment of 2026-11-30.
+
 ⚠️ **PR #99 carried four commits, and one of them was not review work:** `9f0e2bf` (the review's
 52 files) · `fa23b4f` (251's UI half) · `95fd0fe` (`chore(deps)` — the 8 Expo SDK 57 packages
 `expo-doctor` flags, one **patch** behind) · `3216c03` (the docs that recorded it). The dependency
