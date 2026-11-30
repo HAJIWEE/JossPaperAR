@@ -12,6 +12,13 @@
  * That is a real deploy + `curl -sI https://josspaperar.app/` (200, no
  * redirect). See public/.well-known/README.md.
  *
+ * ⚠️ AND IT CANNOT PROVE `public/_headers` IS HONOURED — that file is a
+ * Cloudflare convention, invisible in the repo, and a host that ignores it
+ * serves the site perfectly with none of the headers (SCRUM-259). The live
+ * half is `npm run check:site:live` — deliberately NOT part of `npm run check`,
+ * because that suite must stay usable offline (same rule as `check:doctor`).
+ * See src/lib/checks/site-live.ts.
+ *
  * Dependency-free (Node 22 strips the types), same as check:links.
  */
 

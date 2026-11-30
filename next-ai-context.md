@@ -51,16 +51,16 @@ clan-owned tablets, append-only ledger, tombstones that do not erase history.
 ## 2 · Where we are — 2026-11-30
 
 **Status: alpha-shaped and running on a real device.** The vertical slice is complete end to end:
-capture → crop → Path C stylise → throw → award → ledger → league. **PR #99 is open** with the
-2026-11-29 review's server half plus `SCRUM-251`'s consent UI — three commits, all five checks green,
-awaiting merge.
+capture → crop → Path C stylise → throw → award → ledger → league. **PR #99 is MERGED**
+(`8f4dbf7`, 2026-11-30): the 2026-11-29 review's server half plus `SCRUM-251`'s consent UI — four
+commits, all five checks green before the merge.
 
 | layer | state |
 |---|---|
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
-| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **50 migrations** · **27 tables, every one with RLS** |
+| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **52** migration files · **27 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **1004** client-library checks · **25** SQL tests · `npm run check` **0** · `tsc` **0** · `check:doctor` **0** |
+| **Gates** | **1004** client-library checks · **25** SQL tests · `npm run check` **0** · `tsc` **0** · `check:doctor` **0** · `check:site:live` **23/23** against the deployed edge · `check:buildenv` **6** |
 | **CI** | 5 checks, all green on `95fd0fe`: design-system · app-checks · edge-functions · **sql-suite** · workers |
 | **Proven on glass** | EAS build `8de806f2` on `HN615L005386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
@@ -102,9 +102,9 @@ Full record: **[[review-2026-11-29]]** (coverage log · verified-clean tables ·
 
 | outcome | count | notable |
 |---|---|---|
-| **closed + proven** | 17 | `245` error leakage · `248` RLS gate · `251` consent, **both halves** · `252` privacy accuracy · `256` traditional ZH · `262`–`265` four access-control holes · `246` docs · `249` audit gate · `250` retention · `267` storage drain · `258` deno check · `266` SQL suite in CI |
+| **closed + proven** | 18 | `245` error leakage · `248` RLS gate · `251` consent, **both halves** · `252` privacy accuracy · `256` traditional ZH · `259` security headers **live at the edge** · `262`–`265` four access-control holes · `246` docs · `249` audit gate · `250` retention · `267` storage drain · `258` deno check · `266` SQL suite in CI |
 | **withdrawn** | 1 | `255` — I measured it wrong; no defect existed |
-| **open in Sprint 4** | 13 | see below |
+| **open in Sprint 4** | 12 | see below |
 
 **`251` closed 2026-11-30.** The service landed on 2026-11-29 (INSERT revoked, `record_consent()` the
 only writer); the **UI half** landed the next day — onboarding asks doc 13 §5's notice and calls
@@ -114,6 +114,40 @@ absence check passed for a day on a feature that did not exist. **Proven on glas
 (`HN615L005386`, Expo Go over Metro 8084): the notice renders EN + 中文, granting made Settings read
 **On** from the server, and withdrawing then re-entering Settings read **Off** — a fresh
 `readConsent()`, not a local flag.
+
+**`259` closed 2026-11-30 — the headers are LIVE, and that is now a gate rather than a memory.**
+`public/_headers` landed with the review's config half; the half that was missing is the only one that can be
+*falsely* believed, because `_headers` is a Cloudflare convention the repo cannot enforce and the build log
+never mentions. Measured on the edge the same day — `curl -sSI https://josspaperar.app/` and on the policy:
+
+```
+HTTP/2 200                      HTTP/2 307  → /privacy → HTTP/2 200
+x-content-type-options: nosniff   x-content-type-options: nosniff
+x-frame-options: DENY             x-frame-options: DENY
+referrer-policy: no-referrer      referrer-policy: no-referrer
+```
+
+⚠️ **The proof that the host READS the file** is not the headers — it is
+`/.well-known/apple-app-site-association` answering **`application/json`**: that filename has no extension, so
+nothing but `_headers` can assign the type. `server: cloudflare`, `cf-cache-status: HIT` and `MISS` both carried
+the three headers, so they are not a cache artefact. **`check:site:live`** (`npm run check:site:live`, 23 checks)
+now asserts all of it — and ⚠️ **deliberately NOT in `npm run check`**: it needs the network, and it asserts the
+*deployed* edge, so it is correctly red on any PR that edits `_headers` until that PR ships.
+Note `/privacy.html` **307s to `/privacy`** (Workers' `html_handling` default) — harmless, one hop, headers on
+both, and the live check follows and reports the chain rather than hiding it.
+
+**`260` verified 2026-11-30 — nothing *could* prove it yet, so the build now fails closed.** `eas.json` has **no
+`env` block at all**, `.easignore` excludes `.env`, so a cloud build has no source for the two
+`EXPO_PUBLIC_SUPABASE_*` values except EAS's own environment — and the runbook's proof quotes the **`preview`**
+environment, because **`buildProfile: production` returns zero builds**: every Android build on the project is
+`preview`. The production route was never wrong; it was never *run*. ⚠️ The failure mode is the bad one — a **green
+build** shipping an APK that opens and cannot reach Supabase (measured on `bc92bdce`, 2026-10-18: bundle held **0**
+occurrences of the project ref). So the fix is not a doc: `eas-build-post-install` → `src/lib/checks/build-env.ts`
+**exits 1** when either value is absent, printing the resolved **host** and never the key; `check:buildenv` (**6**
+checks, inside `npm run check`) asserts the hook is still wired and that the guard covers every key
+`src/lib/supabase.ts` reads. ⚠️ **One assumption only the first production build settles**: that EAS exports
+*user* env vars to the hook — Expo's docs guarantee `EAS_BUILD_PLATFORM`, not user vars. If that is wrong the build
+fails **loudly**, which is one wasted attempt instead of a silent store release. Quota resets **2026-12-01**.
 
 **The one thing that breaks the most, in one line** — worth more than any ticket:
 
@@ -126,16 +160,27 @@ That produced the critical finding: a forged `status='styled'` capture earned tr
 photo, no AI spend and no credit fee**. It is fixed and fault-tested — and it is the shape to look
 for whenever a new client-writable column appears.
 
-**Sprint 4 is open** (`SCRUM Sprint 4`, 2026-11-29 → 2026-12-16, 14 tickets): `246` `247` `249` `250`
-`251` `253` `254` `257` `258` `259` `260` `261` `266` `267`.
+**Sprint 4 is open** (`SCRUM Sprint 4`, 2026-11-29 → 2026-12-16, 14 tickets · **`251` and `259` now closed**):
+`246` `247` `249` `250` `251` `253` `254` `257` `258` `259` `260` `261` `266` `267`.
 
-⚠️ **PR #99 carries three commits and one of them is not review work:** `9f0e2bf` (the review's
+**`253` — PROVEN on a compiled APK 2026-11-30; no EAS build was needed.** `blockedPermissions` (`9f0e2bf`) makes
+`check:links` assert it, `expo prebuild` shows the merge directive `ACCESS_FINE_LOCATION tools:node="remove"`, and a
+**real Gradle build** (`:app:assembleDebug` under a userspace JDK 17 — see `AGENTS.md`) produced an APK that
+`aapt2 dump permissions` reports as carrying **`ACCESS_COARSE_LOCATION` and no `ACCESS_FINE_LOCATION`**; the packaged
+manifest has **0** occurrences of FINE. Two caveats, both stated on the ticket: the APK is **debug-signed**, so it cannot
+`adb install -r` over the EAS install (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`) — device `dumpsys` was therefore not
+obtained, and uninstalling to get it would destroy the device's local data; and the build installed on `HN615L005386`
+(`6a9d5709`, 2026-11-21, `d5467aa`) still requests FINE only because it **predates** the fix. An EAS preview rebuild is
+belt-and-braces, pending the Free-plan quota reset on **2026-12-01**.
+
+⚠️ **PR #99 carried four commits, and one of them was not review work:** `9f0e2bf` (the review's
 52 files) · `fa23b4f` (251's UI half) · `95fd0fe` (`chore(deps)` — the 8 Expo SDK 57 packages
-`expo-doctor` flags, one **patch** behind). That third commit exists because `App checks` went red on
-an untouched `package.json`/lockfile: the `SCRUM-120` treadmill, not a defect in the PR. ⚠️ **And it
-taught a new trap** — see `AGENTS.md` → the worktree's `expo install --check` lies (its `node_modules`
-is a Deno-cached tree, so it named `react-dom` while CI named eight Expo packages). Read the failing
-job's log; it is the only source of truth about what CI sees.
+`expo-doctor` flags, one **patch** behind) · `3216c03` (the docs that recorded it). The dependency
+commit exists because `App checks` went red on an untouched `package.json`/lockfile: the `SCRUM-120`
+treadmill, not a defect in the PR. ⚠️ **And it taught a new trap** — see `AGENTS.md` → the worktree's
+`expo install --check` lies (its `node_modules` is a Deno-cached tree, so it named `react-dom` while CI
+named eight Expo packages). Read the failing job's log; it is the only source of truth about what CI
+sees. **Merged as `8f4dbf7`; `cline/503da` is pruned.**
 
 ---
 
@@ -146,8 +191,8 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - 🎯 **`SCRUM-257` — decide.** Cloudflare's `invocation_logs: true` can write an **invite code** into
   third-party logs (it is in the *path*, so `redact_query_string` does not help). Real mechanism,
   unquantified exposure. One-line mitigation (`invocation_logs: false`) or accept.
-- 📱 **Buy the Tier F floor device** (`SCRUM-52`) — Galaxy A05s / Redmi A5 / Nokia C-series, ~S$100–150.
-  Repo + CI already landed; **this is now the blocking gate** because it becomes the named CI phone.
+- ✅ **`SCRUM-52` is `Done`** — the floor device was bought, so this is *not* the blocking gate §4 used to call it.
+  ⚠️ What remains unproven is narrower: that it is **registered as the named CI phone**. Check that, not the purchase.
 - 📋 **Play Data Safety form** (`SCRUM-234`) — the policy page is now accurate; the *form* still has to
   agree with it. One submission, two entries (email, approximate location).
 - 👁 **Whole-file visual review** of the 47 boards changed by the S21 contrast tranche — an eyeball still owed.

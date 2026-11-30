@@ -28,6 +28,21 @@ The two that decide whether the *published promises* are true:
 **`267` closed 2026-11-29** — the storage drain is scheduled (`purge-storage-drain`, 03:50 UTC) *and has
 erased a real object on production*, verified against the bucket listing rather than a cached GET.
 
+**`259` closed 2026-11-30** — the three security headers are **live on the edge**, which is the only place
+`public/_headers` can be proved: `/` and `/privacy` both answer `nosniff` · `DENY` · `no-referrer`, and
+`/.well-known/apple-app-site-association` answers `application/json` (a filename with no extension — so only
+`_headers` can produce that type, which is what proves the file is *parsed*). `npm run check:site:live`
+re-asserts it; it is **not** in `npm run check` because it needs the network and asserts the *deployed* edge.
+
+**`260` verified 2026-11-30 — `production` has never been built, so nothing *could* prove its env.** `eas.json`
+carries **no `env` block at all** and `.easignore` excludes `.env`; the runbook's "both build routes load them"
+quotes the **`preview`** environment, and `buildProfile: production` returns **zero builds**. Closed structurally
+rather than by a note: `eas-build-post-install` → `src/lib/checks/build-env.ts` **fails the build** when
+`EXPO_PUBLIC_SUPABASE_URL` or the client key is missing (printing the host, never the key), and
+`npm run check:buildenv` asserts that wiring **offline**. ⚠️ The first production build settles the one remaining
+assumption — that EAS exports *user* env vars to the hook; a build that fails there is the correct outcome until
+it is proven.
+
 ⚠️ **Nothing else belongs in this file as a task.** If it needs doing and has no ticket, make the ticket.
 
 ---
@@ -39,7 +54,7 @@ thing that rots quietly if it only lives in prose.
 
 | # | note | owner |
 |---|---|---|
-| 1 | ⚠️ **`/tmp/keys.env`'s `SECRET` is stale** — `sb_secret_…` answers `401 Invalid API key` while the legacy service_role JWT still works. `exercise-budget.sh` proves the credential before mutating (a stale key once silently skipped a budget write and cost **US$0.09**), but the file itself needs refreshing. **PM action** — rotation or a new secret key. | PM |
+| 1 | ⚠️ **`/tmp/keys.env` NO LONGER EXISTS** — checked 2026-11-30: `ls` says *no such file*. The note used to say its `SECRET` was stale (`sb_secret_…` answered `401` while the legacy service_role JWT worked) and needed refreshing; `/tmp` is wiped on reboot, so the item is now **re-create or retire**. Whatever replaces it must pass `exercise-budget.sh`'s own credential proof — a stale key once silently skipped a budget write and cost **US$0.09**. **PM action.** | PM |
 | 2 | ⚠️ **The 30-day offline replay window is PROVISIONAL.** doc 11 §9 item 4 owns the real number (`SCRUM-20`). The queue never silently drops a burn: it stops retrying and hands the decision to the UI. | `SCRUM-20` |
 | 3 | ⚠️ **`quotas` has ONE counter, not the per-kind columns doc 10 §7 promises** — the 10/20 split is derived from `burns`. Either doc 10 §7 or the schema should move. | `SCRUM-18` |
 | 4 | ⚠️ **doc 07 §4.3 names `grid_cells` for new-ground, but only `cell_burns` carries identity** — the code reads `cell_burns`. The doc line should be corrected in the next architecture tidy. | next tidy |
