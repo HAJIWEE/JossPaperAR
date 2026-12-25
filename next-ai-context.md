@@ -58,9 +58,9 @@ commits, all five checks green before the merge.
 | layer | state |
 |---|---|
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
-| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **52** migration files · **27 tables, every one with RLS** |
+| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **53** migration files · **27 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **1004** client-library checks · **25** SQL tests · `npm run check` **0** · `tsc` **0** · `check:doctor` **0** · `check:site:live` **23/23** against the deployed edge · `check:buildenv` **6** |
+| **Gates** | **1004** client-library checks · **26** SQL tests · `npm run check` **0** · `tsc` **0** · `check:doctor` **0** · `check:site:live` **23/23** against the deployed edge · `check:buildenv` **6** |
 | **CI** | 5 checks, all green on `95fd0fe`: design-system · app-checks · edge-functions · **sql-suite** · workers |
 | **Proven on glass** | EAS build `8de806f2` on `HN615L005386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
@@ -72,6 +72,14 @@ commits, all five checks green before the merge.
 - **League**: cohorts by tier, weekly roll on `pg_cron`, board scoped to **the caller's own cohort**.
 - **Economy**: 400 base × band (2.0 / 1.5 / 1.0) × ground decay (0.75) + 50 streak, **capped 1,650/burn**; 10 photo + 20 store burns/day; the daily AI stop-rule **queues, never fails**.
 - **Store**: offerings **and** decorations, both priced from the catalogue server-side.
+- **Credits chip (backend half, 2026-12-25 · kanban `t_6095c40f`)**: `home_summary()` now returns
+  `photo_credits` — **NULL until the first credit ledger row lands, never 0** — so the boot chip's
+  "omitted/NULL ⇒ render NOTHING" contract (frontend: four states `hidden`/`normal`/`low`/`empty`)
+  makes the SCRUM-150 "Store Points 0" failure class structurally impossible for credits. The gate is
+  `credits_visible()`: a fail-closed definer read of `app_config.credits_visible` (seeded `true`; a
+  **global kill switch** — flip it in the Dashboard to hide the chip everywhere, no deploy). No RLS
+  changes; the chip number and its visibility both arrive in the one boot call. Migration
+  `20261225120000`, pinned by `supabase/tests/credits_boot_chip.sql`, applied + live-proven on hosted.
 - **Retention**: five nightly purges run (photo 7 d · cells 90 d · devices 90 d · flags 12 m · counters 24 h), and a **sixth job erases the bytes** at 03:50 UTC — the photo's *content* is deleted, not just its row (`SCRUM-267`).
 - **Consent**: the first-run notice **asks** (doc 13 §5's N1–N4, EN + 中文) and records the answers
   through `record_consent()` — `first_run` and `ritual_data` on the acknowledge tap, `analytics`
