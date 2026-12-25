@@ -6,12 +6,14 @@
 --  withdrawn on an append-only history (record_consent(), SCRUM-251). It was
 --  `timestamptz not null default now()`. ⚠️ `now()` is the TRANSACTION-START
 --  timestamp — frozen for the whole transaction. Any transaction that writes
---  two rows of the same kind (grant then withdrawal in one txn — exactly what
---  the consent test does, and what a batched client could do) gives both rows
---  the IDENTICAL `at`, and "the latest row wins" then falls back to the
---  tie-breaker `id desc`, where `id` is `gen_random_uuid()`: the current state
---  becomes a coin flip. Measured: consent_server_written.sql under a single
---  transaction failed ~2 of 5 runs on this tie.
+--  two rows of the same kind gives both rows the IDENTICAL `at`. The consent
+--  test does exactly this (grant then withdrawal in one txn); a future
+--  server-side batch path could too — but NO live client request can, since
+--  each PostgREST RPC runs as its own transaction and nothing calls
+--  record_consent() twice per request. "The latest row wins" then falls back
+--  to the tie-breaker `id desc`, where `id` is `gen_random_uuid()`: the
+--  current state becomes a coin flip. Measured: consent_server_written.sql
+--  under a single transaction failed ~2 of 5 runs on this tie.
 --
 --  `clock_timestamp()` returns the ACTUAL current time and advances within a
 --  transaction, so successive inserts get distinct values (verified: two
