@@ -32,6 +32,10 @@
 --   K2  ⚠️ fail-closed: the knob row MISSING reads `false` — not an error
 --   K3  ⚠️ fail-closed: a MALFORMED knob value ("yes") reads `false` — the
 --       jsonb comparison has no exception path (a `::boolean` cast would RAISE)
+--   K4  ⚠️ the OPERATOR's off-state — value = 'false'::jsonb — reads `false`:
+--       the durable kill the migration comment tells an operator to produce
+--       (set it false, do not delete it). The primary off-path must not rest
+--       on the malformed-value case alone.
 --   H1  home_summary() returns exactly one row
 --   H2  ⚠️⚠️ no credit ledger row ⇒ photo_credits IS NULL — never 0
 --   H3  tribute_total / streak_days KEEP their coalesce-to-0 behaviour
@@ -215,6 +219,27 @@ begin
     'K3  ⚠️ malformed knob ("yes") ⇒ false — the jsonb comparison has NO exception path');
 end
 $k3$;
+
+reset role;
+
+-- K4 · the OPERATOR's off-state: the DURABLE kill is `value = 'false'::jsonb`
+-- (the migration comment says set it false, do NOT delete it — a fresh apply
+-- re-seeds true). K3 alone would not catch a later "simplification" to
+-- `value is not null`; this pins the primary off-path itself. Still inside
+-- the ROLLED-BACK transaction: the committed knob is untouched.
+update public.app_config set value = 'false'::jsonb where key = 'credits_visible';
+
+set role authenticated;
+
+do $k4$
+declare
+  v_flag boolean;
+begin
+  select public.credits_visible() into v_flag;
+  perform pg_temp.assert_true(v_flag = false,
+    'K4  ⚠️ operator off-state (value = false::jsonb) ⇒ credits_visible() = false — the durable kill');
+end
+$k4$;
 
 reset role;
 rollback;
