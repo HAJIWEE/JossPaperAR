@@ -5,7 +5,7 @@
  * habit — doc 18 §7.1). It exercises ONLY the pure parts, which is why the
  * client libs are split the way they are: `queue.ts` takes an injected driver,
  * `split-storage.ts` takes injected stores, `invites.ts`/`idempotency.ts`/
- * `i18n.ts` import nothing native. The device wiring (`queue-sqlite.ts`,
+ * `i18n.ts` and its `i18n/` tables import nothing native. The device wiring (`queue-sqlite.ts`,
  * `supabase.ts`) is covered by `tsc` and by the device run in PR-4.
  *
  * ⚠️ FAULT-TEST IT: change an expected string and confirm it goes RED.
@@ -2526,7 +2526,11 @@ function itemBurnChecks(): void {
   // ⚠️ Every panel key must exist in BOTH locales. Counting occurrences in the source is blunt but
   // it is the one check that catches a key added to EN and forgotten in ZH — which renders as the
   // raw key on a Chinese screen.
-  const i18nSrc = readFileSync(join(PROJECT_ROOT, 'src/lib/i18n.ts'), 'utf8');
+  // SCRUM-261: the table lives in i18n/en.ts + i18n/zh.ts — scan BOTH files; a panel key must
+  // appear exactly twice across them (once per locale). A single-file scan of i18n.ts would now
+  // count ZERO and go red on a healthy tree.
+  const i18nSrc = readFileSync(join(PROJECT_ROOT, 'src/lib/i18n/en.ts'), 'utf8')
+    + readFileSync(join(PROJECT_ROOT, 'src/lib/i18n/zh.ts'), 'utf8');
   const panelKeys = INTRO_PANELS.flatMap((p) => [...p.eyebrows, p.titleKey, p.bodyKey, p.ctaKey]);
   const everyKeyTwice = panelKeys.every((k) => i18nSrc.split(`'${k}'`).length - 1 === 2);
   check('⚠️⚠️ …every panel key exists in exactly TWO locales (EN + ZH)', everyKeyTwice);
@@ -3148,9 +3152,13 @@ function accountChecks(): void {
     MESSAGES.en['profile.nameLimitNote']?.includes('%{days}') === true
       && MESSAGES.zh['profile.nameLimitNote']?.includes('%{days}') === true);
   // ⚠️ POSITIVE CONTROL — a hardcoded sentence would pass a "does it exist" check but drift from the constant.
+  // SCRUM-261: scan BOTH locale files — after the split a single-file scan of i18n.ts would pass
+  // VACUOUSLY (the regex could never match a file that no longer holds the table), and a guard that
+  // cannot fire is not a guard.
   check('⚠️ guard: the notice takes the interval as a PARAMETER, so the copy cannot disagree with the rule',
-    !/'profile\.nameLimitNote': '[^']*\b7\b/.test(readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), '..', 'i18n.ts'), 'utf8')));
+    !/'profile\.nameLimitNote': '[^']*\b7\b/.test(
+      readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'i18n', 'en.ts'), 'utf8')
+      + readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'i18n', 'zh.ts'), 'utf8')));
 
 
   const NAME_MIGRATION = readFileSync(
@@ -4719,7 +4727,7 @@ function tabletNameChecks(): void {
  * duplicating `band_bullseye` … `band_miss`, with two of its four ZH strings in
  * TRADITIONAL (`虔誠` · `擦邊`) against the message table's simplified `虔诚` · `擦边`.
  * That broke the PM's SCRUM-95 decision on the most-seen screen in the app, and nothing
- * failed: §15 scans `i18n.ts` and constants in `domain/`, never a constant in `app/`.
+ * failed: §15 scans the i18n tables and constants in `domain/`, never a constant in `app/`.
  *
  * ⚠️ AND IT WAS WRITTEN AS ESCAPES (`'\u8654\u8aa0'`), so a plain grep for CJK
  * characters missed it as well. This section DECODES `\uXXXX` before testing — the
