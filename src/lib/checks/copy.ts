@@ -27,6 +27,15 @@
  *      unsubstituted. ⚠️ **Rule 2 is structurally blind to this**: the string IS inside
  *      `t()`, which is exactly how `t('clan_preview')` shipped `[MISSING "%{NAME}" VALUE]`
  *      to a real player on glass while every gate stayed green.
+ *   5. **SCRUM-254 — no key is DEAD COPY.** An unused key is a *claim that something is
+ *      built*: `privacy.rawPhotoNote` (the N2 retention notice) was written, translated and
+ *      never rendered, so its presence suggested the notice existed. ⚠️ And the obvious
+ *      scan gets it WRONG in both directions — measured on this tree, 2026-11-30:
+ *        · it flagged `band_bullseye`… which `reward.tsx` renders through
+ *          `t(\`band_${band}\`)` — a TEMPLATE key, invisible to a quoted-literal scan;
+ *        · it flagged `quota_spent` — a fixture `check:lib` asserts against;
+ *      so this rule understands template prefixes, excludes the checks that *use* keys as
+ *      fixtures, and carries an explicit ALLOW list with a reason per entry.
  *
  * ⚠️ Deliberately NOT flagged: `testID`/`style` values (not user-visible), `placeholder`
  * example text (`ABCDEFGH` is a code example, not copy), `accessibilityRole="button"`
@@ -112,7 +121,8 @@ console.log('copy-check · every user-visible string is localised');
 console.log('\n1 · no site renders BOTH languages at once');
 console.log('2 · no user-visible literal outside t() / localized()');
 console.log('3 · no t(key) call leaves a declared placeholder unsubstituted');
-console.log('4 · the Book\'s copy IS doc 15 §8\'s — the table of record\n');
+console.log('4 · the Book\'s copy IS doc 15 §8\'s — the table of record');
+console.log('5 · no message key is DEAD COPY (SCRUM-254)\n');
 
 const bilingualHits: string[] = [];
 const literalHits: string[] = [];
@@ -317,6 +327,88 @@ check('the shrine scales type with the canvas — `fluidSize` is NOT imported (t
 check('…and the reader really read the shrine (positive control)',
   shrineSrc.includes('homeFitScale'),
   'the shrine source did not load, or it no longer uses the canvas scale — this rule is blind');
+
+// ── 5 · no message key is DEAD COPY (SCRUM-254) ────────────────────────────
+//
+// ⚠️ THREE DECISIONS, EACH FROM A MEASUREMENT (2026-11-30), NOT FROM TASTE:
+//   · **Template keys count.** `reward.tsx` renders four band labels through
+//     ``t(`band_${band}`)``. A quoted-literal scan calls those dead — deleting them would show
+//     `band_bullseye` to a player while `check:copy` and `tsc` stayed green.
+//   · **`src/lib/checks/` is EXCLUDED from the corpus.** Otherwise this file's own allow-list
+//     would keep its own entries alive — the self-satisfaction `check:lib` §34 had to fix once —
+//     and a test fixture is not a screen.
+//   · **The allow-list is a REASON, not a silence**, and it is printed on every run.
+const KEY_ALLOW = new Map<string, string>([
+  // Fixtures: `check:lib` §3 asserts `t()` agrees with the domain modules; the key is the
+  // assertion's subject, so it cannot go while the assertion exists.
+  ['quota_spent', 'fixture — check:lib asserts t() matches QUOTA_SPENT_COPY'],
+  ['clan_welcome', 'fixture — check:lib uses it to prove %{name} interpolation'],
+  // Reserved for deferred / unbuilt features. Copy written early is fine; copy that LOOKS
+  // shipped is not — so each entry names what will wire it.
+  ['store.buyWithPlay', 'cash rail — SCRUM-212'],
+  ['store.buyConfirmTitle', 'cash rail — SCRUM-212'],
+  ['store.buyConfirmBody', 'cash rail — SCRUM-212'],
+  ['store.buyCancel', 'cash rail — SCRUM-212'],
+  ['reward.oneMoreTitle', 'ads — ADR-008; the post-ritual card is not built'],
+  ['reward.oneMoreBody', 'ads — ADR-008; the post-ritual card is not built'],
+  ['reward.oneMoreWatch', 'ads — ADR-008; the post-ritual card is not built'],
+  ['reward.oneMoreDecline', 'ads — ADR-008; the post-ritual card is not built'],
+  ['settings.exportSub', 'row drawn; sub is settings.notBuilt until the feature exists'],
+  ['settings.notificationsSub', 'row drawn; sub is settings.notBuilt until the feature exists'],
+  ['settings.policiesSub', 'row drawn; sub is settings.notBuilt until the feature exists'],
+]);
+
+/** Strip comments, so a docstring naming a key cannot keep dead copy alive. */
+function stripAllComments(src: string): string {
+  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
+/**
+ * The keys in `keys` that NOTHING references. PURE and exported so the controls below can
+ * fire it at a synthetic corpus — a detector nobody can test is not a detector.
+ */
+export function deadKeysIn(
+  keys: readonly string[],
+  corpus: string,
+  allow: ReadonlyMap<string, string> = KEY_ALLOW,
+): string[] {
+  const code = stripAllComments(corpus);
+  const literals = new Set([...code.matchAll(/['"]([A-Za-z0-9_.]+)['"]/g)].map((m) => m[1]));
+  /** ``t(`band_${band}`)`` → `band_` — the blind spot, made visible rather than assumed empty. */
+  const prefixes = [...code.matchAll(/t\(\s*`([A-Za-z0-9_.]+)\$\{/g)].map((m) => m[1]);
+  return keys.filter((k) => {
+    if (allow.has(k)) return false;
+    if (literals.has(k)) return false;
+    return !prefixes.some((p) => p.length > 0 && k.startsWith(p));
+  });
+}
+
+const keyCorpusFiles = walk(path.join(PROJ, 'src')).filter(
+  (f) => /\.tsx?$/.test(f) && !f.endsWith('i18n.ts') && !f.includes(`${path.sep}checks${path.sep}`),
+);
+const keyCorpus = keyCorpusFiles.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+const allKeys = Object.keys(en);
+const deadCopy = deadKeysIn(allKeys, keyCorpus);
+
+// ⚠️ POSITIVE CONTROLS — including the exact defect this rule was written from.
+check('the dead-copy detector fires on a synthetic dead key (positive control)',
+  deadKeysIn(['zz.never'], "const x = t('other.key');").length === 1,
+  'the detector is blind');
+check('…and stays QUIET on a TEMPLATE key — the `band_${band}` case it nearly deleted',
+  deadKeysIn(['band_bullseye'], 'const l = t(`band_${band}`);').length === 0,
+  'template keys are invisible again — this rule would delete live copy');
+check('…and quiet on an allow-listed key',
+  deadKeysIn(['store.buyCancel'], '').length === 0,
+  'the allow-list is not being consulted');
+
+check(`no message key is dead copy (${allKeys.length} keys · ${keyCorpusFiles.length} files · ${KEY_ALLOW.size} allowed)`,
+  deadCopy.length === 0,
+  `${deadCopy.length} unreferenced: ${deadCopy.slice(0, 10).join(' · ')}`);
+for (const [key, why] of KEY_ALLOW) {
+  if (!allKeys.includes(key)) {
+    check(`allow-listed key \`${key}\` still exists`, false, 'stale allow-list entry — remove it');
+  }
+}
 
 for (const [file, reason] of EXEMPT) {
   if (exempted.includes(file)) {

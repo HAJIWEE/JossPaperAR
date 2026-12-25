@@ -28,7 +28,6 @@ export const DEFAULT_LOCALE: Locale = 'en';
  */
 export const MESSAGES = {
   en: {
-    'app_name': 'Joss Paper AR',
 
     // ── the ritual (doc 10 §4 / doc 07 §4.2 — "the wait is UI") ────────────
     'ritual_preparing': 'The offering is being prepared…',
@@ -42,8 +41,6 @@ export const MESSAGES = {
     'ritual.spentBody': 'This photo cannot be used for an offering — a new one is the only way on.',
     'ritual.offlineTitle': 'The offering could not reach the shrine.',
     'ritual.offlineBody': 'Nothing has been used — your offering is safe.',
-    'ritual.offeringPrepared': 'Your offering is ready.',
-    'ritual.refundReturned': 'The offering could not be prepared — your points have returned.',
     // ⚠️ Two DIFFERENT retries, deliberately. `common.retry` is for a request
     // that did not cost anything (parked by the budget, or never sent);
     // `common.recapture` is for a capture that IS spent and needs a new photo.
@@ -428,8 +425,6 @@ export const MESSAGES = {
     'home.altarFilledOne': 'One ancestor enshrined — swipe or tap a tablet to edit.',
     'home.altarFilled': '%{count} ancestors enshrined — swipe or tap a tablet to edit.',
     /** ⚠️ Spoken names for the carousel arrows (`EN · 1b`): they are the only way to reach a tablet that is off-screen. */
-    'home.prevTablet': 'Previous tablet',
-    'home.nextTablet': 'Next tablet',
 
     // ── the throw (doc 05 §2 — the four bands) ────────────────────────────
     'band_bullseye': 'Bullseye',
@@ -492,7 +487,6 @@ export const MESSAGES = {
     'clan.next': 'Continue',
     'clan.back': 'Back',
     'clan.invite': 'Invite family',
-    'clan.copied': 'Invite code copied.',
     'clan.placeFirstTablet': 'Place your first tablet',
     'clan.offerTo': "Offer to %{name}'s ancestors",
     'clan.manage': 'Members',
@@ -534,12 +528,8 @@ export const MESSAGES = {
     'tutorial.intro':
       'This first offering is a demonstration — you offer a %{item}. Nothing is recorded and no points are earned.',
     'tutorial.demoStart': 'Offer it',
-    'tutorial.preparing': 'Preparing a demo offering…',
-    'tutorial.preparingNote':
-      'In the real ritual this is where your photo becomes a paper offering.',
     'tutorial.receiptNote': 'Demo only — no points were earned and no clan was touched.',
     'tutorial.finish': "Build your family's altar",
-    'tutorial.startHint': 'First time? This one is a guided demo.',
     'tutorial.noClanNote': 'The demo needs no clan — you will create or join one next.',
     // the ACCOUNT (SCRUM-215 · ADR-004) — the boards `EN · 0d6` / `0d7` / `0c`, both locales
     'account.signupTitle': 'Create your account',
@@ -629,11 +619,8 @@ export const MESSAGES = {
     'privacy.ritualConsent': 'This app records your ancestral tributes. Continue?',
     'privacy.analyticsOptIn':
       'Help us improve — share anonymous usage. Never your photos, names, or location.',
-    'delete_title': 'Delete everything',
-    'delete_confirm': 'Delete everything? This cannot be undone.',
   },
   zh: {
-    'app_name': 'Joss Paper AR',
 
     'ritual_preparing': '供品制作中…',
     'ritual_busy': '神龛正繁忙，您的供品稍后即成。',
@@ -643,8 +630,6 @@ export const MESSAGES = {
     'ritual.spentBody': '这张照片无法制作供品——只能重新拍摄。',
     'ritual.offlineTitle': '供品未能送达神龛。',
     'ritual.offlineBody': '未消耗任何内容——供品安然无恙。',
-    'ritual.offeringPrepared': '您的供品已备好。',
-    'ritual.refundReturned': '供品未能制成，点数已退回。',
     'common.retry': '再试一次',
     'common.recapture': '重新供相',
     'common.done': '回到神龛',
@@ -928,8 +913,6 @@ export const MESSAGES = {
     'ancestor.archiveConfirm': '归档后牌位将离开神龛，无法撤销。',
     'home.altarFilledOne': '已安奉 1 位祖先 — 滑动查看，轻点编辑',
     'home.altarFilled': '已安奉 %{count} 位祖先 — 滑动查看，轻点编辑',
-    'home.prevTablet': '上一个牌位',
-    'home.nextTablet': '下一个牌位',
 
     'band_bullseye': '正中',
     'band_devout': '虔诚',
@@ -987,7 +970,6 @@ export const MESSAGES = {
     'clan.next': '继续',
     'clan.back': '返回',
     'clan.invite': '邀请家人',
-    'clan.copied': '邀请码已复制。',
     'clan.placeFirstTablet': '安放第一块神主牌',
     'clan.offerTo': '向%{name}的先人供奉',
     'clan.manage': '成员',
@@ -1020,11 +1002,8 @@ export const MESSAGES = {
     'tutorial.badge': '示范',
     'tutorial.intro': '首次供奉为示范——您将供奉一份%{item}。不会留下纪录，也不会获得点数。',
     'tutorial.demoStart': '供奉',
-    'tutorial.preparing': '正在制作示范供品…',
-    'tutorial.preparingNote': '在正式仪式中，您的照片会在此化为纸扎供品。',
     'tutorial.receiptNote': '仅为示范——未获得点数，也未涉及任何宗族。',
     'tutorial.finish': '建立您家族的祭坛',
-    'tutorial.startHint': '第一次吗？这次是引导示范。',
     'tutorial.noClanNote': '示范不需要宗族——接下来您将建立或加入一个。',
     // the ACCOUNT (SCRUM-215 · ADR-004) — the boards `ZH · 0d6` / `0d7` / `0c`, both locales
     'account.signupTitle': '创建账号',
@@ -1089,8 +1068,6 @@ export const MESSAGES = {
     // ⚠️ 2026-11-30 新增（SCRUM-251）— doc 13 §5 的 N3 与 N4，与 N1／N2 放在一起。
     'privacy.ritualConsent': '此应用将记录您的祭拜供品。是否继续？',
     'privacy.analyticsOptIn': '分享匿名使用情况以帮助改进 — 绝不包含照片、姓名或位置。',
-    'delete_title': '删除所有资料',
-    'delete_confirm': '确定删除所有资料？此操作无法复原。',
   },
 } as const;
 
