@@ -39,6 +39,36 @@
 --
 --  A new migration rather than an edit to 20261101150000 or 20261004096000:
 --  both are APPLIED. Same rule as 0002 / 0003 / 0007 / 0008.
+--
+--  ── WHAT THE KNOB IS, AND IS NOT (ratified 2026-12-25, review round) ─────
+--  · ADVISORY, not a boundary: `credits_visible()` gates OUR SHIPPED UI only.
+--    The ledger read is unchanged by design — `authenticated` can already sum
+--    `ledger_events` (currency='credit') via `ledger_select_own` / the
+--    `balances` view with or without the knob, so a modified client reads the
+--    balance regardless. `false` hides the chip; it does NOT remove the
+--    `photo_credits` field from `home_summary()` — an incident responder must
+--    not assume the value stopped flowing. Making it a real boundary (gating
+--    `ledger_select_own` on the currency) is a separate ticket.
+--  · The DURABLE off-state is `value = 'false'` in the row — set it to false,
+--    do not delete it: a fresh apply / `db reset` / new environment re-seeds
+--    `true` from this file, so "delete the row" is a non-durable kill.
+--  · Isolation inside `home_summary()` is the `b.user_id = auth.uid()`
+--    predicate, NOT RLS: the function is SECURITY DEFINER owned by the table
+--    owner and `balances` is `security_invoker`, so the base-table RLS
+--    evaluates as the definer — the owner — which is exempt from its own
+--    policies. Do not remove the predicate; there is no second line of
+--    defence beneath it (pinned by the H6 cross-user assertion in
+--    supabase/tests/credits_boot_chip.sql).
+--  · No provisioning path exists as of this migration: every `ledger_events`
+--    insert in the tree writes a hardcoded 'tribute'/'store' literal — no
+--    account has a `credit` row yet, so every existing account reads
+--    NULL→hidden BY CONSTRUCTION and there is nothing to backfill. The first
+--    credit row is written by the (future) grant/shop path.
+--  · RULE for that future path: the currency literal stays INSIDE the definer
+--    body and is never taken from `p_` input or a catalogue column, with the
+--    same pinned `search_path` and authenticated-only grant as this one. The
+--    first function that maps a client-supplied code to a currency is the one
+--    that turns the advisory knob into a self-serve one.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 -- ═══ THE KNOB — seeded ON; the kill switch works by being switched OFF ═════
