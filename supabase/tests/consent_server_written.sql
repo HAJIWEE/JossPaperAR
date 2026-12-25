@@ -26,6 +26,26 @@ begin
 end;
 $$;
 
+-- ── PIN · the "at" default is clock_timestamp() (migration 20261225130000) ──
+-- Without this, a revert to now() would only bring back the ~50% same-transaction
+-- flake under -1 — nothing fails deterministically. This pins the write-time fix
+-- as a regression, not just a measured one. Catalog meta-assertion; runs before
+-- any role switch.
+do $pin$
+declare
+  v_def text;
+begin
+  select pg_get_expr(ad.adbin, ad.adrelid) into v_def
+    from pg_attrdef ad
+    join pg_class     c on c.oid = ad.adrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    join pg_attribute a on a.attrelid = c.oid and a.attnum = ad.adnum
+   where n.nspname = 'public' and c.relname = 'consent_records' and a.attname = 'at';
+  perform pg_temp.assert_true(v_def like 'clock_timestamp%',
+    'the "at" default is clock_timestamp() — write time, not transaction-start now()');
+end
+$pin$;
+
 do $setup$
 declare
   v_u uuid := 'aaaa0251-0000-4000-8000-000000000001';
