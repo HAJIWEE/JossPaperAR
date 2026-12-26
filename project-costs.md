@@ -408,4 +408,17 @@
 
 ⚠️ **Note what this cost instead of money: time.** Two `db reset` cycles and three individual re-runs were needed to separate a real failure from suite residue — and the honest answer (`league_bootstrap` is order-dependent, and `pr3` was stale) only appeared by re-running each suspect alone. **A shared database makes a red test ambiguous**, which is why SCRUM-266 exists.
 
+---
+
+## 2026-12-26 · SCRUM-274 — supply-chain: pin CI Actions by SHA — **US$0.00**
+
+| what | cost |
+|---|---|
+| SHA resolution via the GitHub API (3 actions × 2 independent endpoints, cross-checked) · `deno.lock` generation (deno 2.9.10) · `npm ci` + the full local gate suite (`npm run check`, **EXIT 0**) · `check:doctor` **21/21** | **US$0.00** — registry and API reads only; no provider was called |
+| the new `check:actions` gate, fault-tested across **9 scenarios** (7 must-go-red: floating tag · abbreviated SHA · branch ref · deleted permissions · empty scan · undigested `docker://` · bare `- uses:`; 2 green controls) — and the first run caught a real bug in the gate itself (it skipped the bare `- uses:` form) | **US$0.00** |
+| the `check:audit` triage proving the pinned `supabase@3.8.0` touches zero advisories (the audit-red on main is pre-existing — see `follow-up-items.md` §2 note 9) | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — this session spent nothing. (The file carries two cumulative figures — **US$5.43 ≈ S$6.96** in the S84 rows vs **US$5.71 ≈ S$7.31** in the Budget summary; reconciling them is NOT this ticket's job. Re-derive from the rows above before quoting either.)
+
 
