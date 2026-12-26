@@ -1,7 +1,7 @@
 /**
  * ── PATH C, THE ONLY CARTOONIZATION PIPELINE (ADR-002, PM-locked) ──────────
  *
- *   ① identify  `fal-ai/moondream2/visual-query`  ≤3 objects + precise source
+ *   ① identify  `fal-ai/moondream3-preview/query`  ≤3 objects + precise source
  *      colours (never closed-set here — Track B is a SCRUM-18 refinement)
  *   ② validate  THE MODEL'S JSON IS CHECKED WITH ZOD BEFORE IT DRIVES A PROMPT,
  *      then deduped and colour-sanity-checked (ADR-002 §4). A failure costs one

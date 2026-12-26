@@ -1,7 +1,7 @@
 /**
  * PATH C LOCK GUARD — `node supabase/checks/pathc-check.ts`
  *
- * ADR-002 locks the pipeline: **identify with `moondream2`, generate with
+ * ADR-002 locks the pipeline: **identify with `moondream3-preview/query`, generate with
  * `nano-banana-2` t2i using the v3 template**. A locked decision with no guard
  * is a decision that drifts. This is that guard — zero dependencies, Node 22
  * type-stripping, no test framework (the project's habit, doc 18 §7.1).
@@ -80,7 +80,7 @@ const pipelineSource = readFileSync(join(ROOT, 'supabase/functions/_shared/pathc
 
 // ── 1 · the locked endpoints (ADR-002) ──────────────────────────────────────
 section('1 · The locked endpoints and caps (ADR-002, PM-locked 2026-09-26)');
-check('identify is fal-ai/moondream2/visual-query', IDENTIFY_MODEL === 'fal-ai/moondream2/visual-query');
+check('identify is fal-ai/moondream3-preview/query', IDENTIFY_MODEL === 'fal-ai/moondream3-preview/query');
 check('generate is fal-ai/nano-banana-2 (t2i, NOT the edit path)', GENERATE_MODEL === 'fal-ai/nano-banana-2');
 check('the object cap is 3', MAX_OBJECTS === 3);
 check(

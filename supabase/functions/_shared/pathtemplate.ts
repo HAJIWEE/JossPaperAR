@@ -1,7 +1,9 @@
 /**
  * ═══ THE LOCKED PATH C STYLE TEMPLATE — ADR-002 §2 (normative) ═════════════
  *
- * PATH C IS LOCKED: identify with `fal-ai/moondream2/visual-query`, then
+ * PATH C IS LOCKED: identify with `fal-ai/moondream3-preview/query` (migrated from
+ * the deprecated `moondream2/visual-query`, 2026-12-26 — same family, drop-in
+ * {image_url, prompt} → {output} contract), then
  * generate with `fal-ai/nano-banana-2` (text-to-image) using THIS template.
  * Every clause below is a decision the spike paid for and the PM accepted —
  * they are data, not prose, so `supabase/checks/pathc-check.ts` can assert they
