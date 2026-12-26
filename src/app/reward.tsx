@@ -28,7 +28,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { myClans } from '@/lib/clan-api';
 import { markTutorialDone } from '@/lib/first-run';
 import { t } from '@/lib/i18n';
-import { submitBurn, submitBurnItem, type BurnReceipt } from '@/lib/ritual';
+import { INTRO_ROUTE } from '@/lib/intro';
+import { isConsentRequired, submitBurn, submitBurnItem, type BurnReceipt } from '@/lib/ritual';
 import { readItemRewardParams, readRewardParams } from '@/lib/route-params';
 import { AFTER_TUTORIAL_ROUTE, demoReceipt, type DemoReceipt } from '@/lib/tutorial';
 import { TOUCH_TARGET, fontSize, onColorCream, radius, space, surface } from '@/theme/tokens';
@@ -159,6 +160,19 @@ export default function Reward(): React.JSX.Element {
     const result = itemCode !== null
       ? await submitBurnItem(itemCode, accuracy, throwNo, clan.clanId)
       : await submitBurn(captureId as string, accuracy, throwNo, clan.clanId);
+
+    // ⚠️ SCRUM-152 / t_900845eb — `consent_required` is a REFUSAL, not a retry.
+    // Re-sending the burn fails identically until the user grants `ritual_data`
+    // consent under the current notice version, so a retry button would be a dead
+    // end. Route to the re-consent notice instead — the same surface the boot gate
+    // uses (`?reconsent=1`). ⚠️ DORMANT until the backend flag
+    // `consent_enforcement_enabled` flips: until then the server never returns this
+    // code, so this branch is inert and the retryable path below is unchanged.
+    if (result.kind !== 'ok' && isConsentRequired(result.reason)) {
+      router.replace({ pathname: INTRO_ROUTE, params: { reconsent: '1' } });
+      return;
+    }
+
     setPhase(
       result.kind === 'ok'
         ? { kind: 'shown', receipt: result.receipt }

@@ -5087,6 +5087,29 @@ function consentChecks(): void {
       && sqlKinds.every((k) => tsKinds.includes(k)),
     `sql=[${sqlKinds.join(',')}] ts=[${tsKinds.join(',')}]`,
   );
+
+  /**
+   * ⚠️ SCRUM-152 / t_900845eb — ENFORCEMENT ERROR-PATH PRESENCE. The
+   * `consent_required` predicate (ritual-map.ts) is only useful if a REAL screen
+   * routes on it; a predicate no caller uses is dead code — the SCRUM-251 lesson:
+   * an absence check passed on a feature that did not exist. ⚠️ Both ritual
+   * surfaces must divert the refusal to the re-consent notice rather than
+   * dead-end retry. Comments are STRIPPED so a docblock naming the pattern cannot
+   * satisfy the check by itself. ⚠️ DORMANT until the backend flag flips, but the
+   * wiring must be present and pinned now.
+   */
+  const rewardJs = stripComments(read('src/app/reward.tsx'));
+  const preparingJs = stripComments(read('src/app/preparing.tsx'));
+  check(
+    '⚠️ SCRUM-152: the burn screen (/reward) routes consent_required to the re-consent notice, not a retry',
+    rewardJs.includes('isConsentRequired') && rewardJs.includes('reconsent'),
+    'reward.tsx no longer diverts the consent refusal — the dead-end retry would return',
+  );
+  check(
+    '⚠️ SCRUM-152: the cartoonize screen (/preparing) routes consent_required to the re-consent notice, not a retry',
+    preparingJs.includes('isConsentRequired') && preparingJs.includes('reconsent'),
+    'preparing.tsx no longer diverts the consent refusal — the probe loop would retry forever',
+  );
 }
 
 /**

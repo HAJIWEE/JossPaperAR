@@ -135,6 +135,27 @@ export function isTransportCode(code: string): boolean {
 }
 
 /**
+ * ⚠️ SCRUM-152 / t_900845eb — THE SERVER'S CONSENT-REQUIRED CODE. `submit_burn`
+ * and `request_cartoonize` raise SQLSTATE `C0001`, mapped by the shared
+ * `rpcErrorToHttp` to `{ status: 403, code: 'consent_required' }`. It is a REFUSAL
+ * the server understood and meant — NOT a transport failure and NOT retryable:
+ * re-sending the same request fails identically until the user grants `ritual_data`
+ * consent under the current notice version. ⚠️ It is deliberately NOT in
+ * `TRANSPORT_CODES`: classifying it as transient would offer a retry that can
+ * never succeed, which is the dead-end this code exists to replace.
+ *
+ * ⚠️ The RPC never hardcodes the frontend's `NOTICE_VERSION` — the backend gate
+ * reads `app_config.current_notice_version` (option c) — so the client only ever
+ * matches on this STABLE code string, never on a version that changes per edit.
+ */
+export const CONSENT_REQUIRED_CODE = 'consent_required';
+
+/** True when a failure is the server demanding ritual_data consent (a refusal, not a retry). */
+export function isConsentRequired(reason: string): boolean {
+  return reason === CONSENT_REQUIRED_CODE;
+}
+
+/**
  * The reason string for a non-2xx answer: the server's own `code` when it sent
  * one, otherwise `http_<status>`. Surfaced (not swallowed) so the screen and the
  * log can tell "the daily quota is spent" from "the network blinked".
