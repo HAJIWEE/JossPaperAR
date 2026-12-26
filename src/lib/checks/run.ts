@@ -5113,6 +5113,72 @@ function consentChecks(): void {
 }
 
 /**
+ * 34b · NOTICE-VERSION LOCKSTEP — the constant and the migration must agree (Option 2, t_ed3d6fc6).
+ *
+ * The policy version lives in TWO places that nothing else ties together: the frontend
+ * `NOTICE_VERSION` constant (src/lib/consent.ts) and the backend `app_config.current_notice_version`
+ * knob, which a MIGRATION seeds/bumps. Bump one half and not the other and every gate stays green
+ * while the version-specific consent gate (record_consent's precondition) compares against a version
+ * the client never records — the split-brain class this project hit three times in one session
+ * (n1/n2 frontend-vs-knob, orphaned couplet keys, repo-lags-hosted migrations). This check is the tie.
+ *
+ * It reads the NEWEST migration that SETS `current_notice_version` (INSERT seed or UPDATE bump) and
+ * asserts its version equals the `NOTICE_VERSION` constant. Both are read as text — no imports, no DB.
+ *
+ * ⚠️ PRESENCE IS THE ASSERTION: if NO migration carries a version (someone bumped via a live UPDATE
+ *    again), this FAILS rather than passing on absence — the live-UPDATE shortcut is exactly what made
+ *    the version invisible to the repo and reintroduced the split-brain.
+ * ⚠️ LATEST-WINS: several version-setting migrations → assert the NEWEST timestamp (filename prefix),
+ *    or a future n4 bump fails against a stale n3 file. The n2 seed + an n3 bump coexist; n3 governs.
+ */
+function noticeVersionLockstepChecks(): void {
+  section('34b · Notice-version lockstep: NOTICE_VERSION constant ↔ newest version-setting migration');
+
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+
+  // 1 · the frontend constant
+  const consentSrc = read('src/lib/consent.ts');
+  const constMatch = consentSrc.match(/export const NOTICE_VERSION\s*=\s*'([^']+)'/);
+  check('consent.ts exports a NOTICE_VERSION constant', constMatch !== null,
+    'NOTICE_VERSION not found in src/lib/consent.ts — the client has no version to record');
+  if (!constMatch) return;
+  const constantVersion = constMatch[1];
+
+  // 2 · every migration that SETS current_notice_version (INSERT seed or UPDATE bump), in filename order
+  const migDir = join(ROOT, 'supabase', 'migrations');
+  const migFiles = readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort();
+  // version in a jsonb-string literal: '"n2-2026-12"'::jsonb  →  capture n2-2026-12.
+  // Two orderings: key-then-value (INSERT values) and value-then-key (UPDATE … where key=…).
+  const VER = '(n\\d{1,2}-\\d{4}-\\d{2})';
+  const setters: { file: string; version: string }[] = [];
+  for (const f of migFiles) {
+    const sql = readFileSync(join(migDir, f), 'utf8');
+    if (!/current_notice_version/.test(sql)) continue;
+    const m = sql.match(new RegExp(`current_notice_version[\\s\\S]{0,200}?${VER}`))
+           || sql.match(new RegExp(`${VER}[\\s\\S]{0,200}?current_notice_version`));
+    if (m) setters.push({ file: f, version: m[1] });
+  }
+
+  // 3 · PRESENCE — absence is a failure, not a silent pass
+  check('⚠️ a migration carries the notice version (no live-UPDATE shortcut)',
+    setters.length > 0,
+    'no migration sets current_notice_version — the version was moved via a live UPDATE, which is invisible to the repo and reintroduces the split-brain. Bump it through a migration file.');
+  if (setters.length === 0) return;
+
+  // 4 · LATEST-WINS — newest timestamp governs (setters are in sorted-filename order)
+  const newest = setters[setters.length - 1];
+  check(`newest version-setting migration: ${newest.file} → ${newest.version} (${setters.length} setter(s) total)`, true);
+
+  // 5 · THE TIE — constant equals the newest migration's version
+  check(
+    `⚠️ NOTICE_VERSION (${constantVersion}) === newest migration version (${newest.version})`,
+    constantVersion === newest.version,
+    `SPLIT-BRAIN: consent.ts says '${constantVersion}' but ${newest.file} sets '${newest.version}' — the server consent gate would compare against a version the client never records. Land both halves in the same release window.`,
+  );
+}
+
+/**
  * 35 · EDGE FUNCTIONS ARE DECLARED, AND THE DRAIN KEEPS ITS PROMISES (SCRUM-267).
  *
  * `deno` is not installed here and `tsconfig.json` excludes `supabase`, so these files
@@ -5340,6 +5406,7 @@ async function main(): Promise<void> {
   localeChecks();
   zhLiteralChecks();
   consentChecks();
+  noticeVersionLockstepChecks();
   edgeFunctionChecks();
 
   check('guard: a 5-character key is NOT valid', !isValidIdempotencyKey('12345'));
