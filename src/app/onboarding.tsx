@@ -33,13 +33,14 @@
  */
 
 import { useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NOTICE_VERSION, recordConsent } from '@/lib/consent';
 import { CLAN_FORK_ROUTE, INTRO_PANELS, clampPanel, isLastPanel, nextPanel } from '@/lib/intro';
 import { markIntroSeen } from '@/lib/intro-seen';
+import { readIntroSeen } from '@/lib/intro-seen';
 import { t } from '@/lib/i18n';
 import { TOUCH_TARGET, brand, onColorCream, radius, space, surface, text } from '@/theme/tokens';
 
@@ -67,6 +68,24 @@ export default function OnboardingScreen() {
   const at = clampPanel(index);
   const panel = INTRO_PANELS[at];
   const last = isLastPanel(at);
+
+  /**
+   * ⚠️ Skip intro panels if already seen — go straight to consent.
+   * This is what allows capture.tsx to re-render consent before photo upload.
+   */
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const seen = await readIntroSeen();
+      if (!live) return;
+      if (seen) {
+        setPhase('consent');
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
 
   /**
    * ⚠️ **RECORD, THEN LEAVE.** `markIntroSeen()` is awaited before navigating so a fast tap cannot

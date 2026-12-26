@@ -33,10 +33,17 @@ export type ConsentKind = (typeof CONSENT_KINDS)[number];
  * agreed to, and a copy edit silently re-labels consent that was given for different
  * words. It is a LABEL, not a security control — a client can send any string.
  */
-export const NOTICE_VERSION = 'n1-2026-11';
+export const NOTICE_VERSION = 'n2-2026-12';
 
 /** The current answer per kind. A kind that was never asked is ABSENT, not `false`. */
 export type ConsentState = Partial<Record<ConsentKind, boolean>>;
+
+/** What `readConsent()` returns — the state and the wording version it was given under. */
+export type ConsentReadResult = {
+  readonly state: ConsentState;
+  /** The `notice_version` of the newest `first_run` row, or `undefined` if never asked. */
+  readonly version: string | undefined;
+};
 
 export type RecordConsentResult =
   | { readonly ok: true; readonly state: ConsentState }
@@ -93,31 +100,49 @@ export async function recordConsent(
 
 /**
  * Read back what was recorded — newest first, so the FIRST row seen per kind is the
- * current answer. ⚠️ A read failure degrades to `{}` (nothing known), which the UI must
- * treat as "not asked yet" rather than "refused": the two must never be conflated.
+ * current answer. ⚠️ A read failure degrades to `{ state: {}, version: undefined }`,
+ * which the UI must treat as "not asked yet" rather than "refused": the two must never
+ * be conflated.
+ *
+ * ⚠️ Returns `{ state, version }` — the version is the `notice_version` of the newest
+ * `first_run` row (the wording that grant was given for). A kind that was never asked
+ * is ABSENT from `state`; a stale version means the consent is not current.
  */
-export async function readConsent(): Promise<ConsentState> {
-  if (!isConfigured()) return {};
+export async function readConsent(): Promise<ConsentReadResult> {
+  if (!isConfigured()) return { state: {}, version: undefined };
   try {
     const { data, error } = await supabase()
       .from('consent_records')
-      .select('kind, granted, at')
+      .select('kind, granted, at, notice_version')
       .order('at', { ascending: false });
-    if (error) return {};
+    if (error) return { state: {}, version: undefined };
 
     const state: Record<string, boolean> = {};
-    for (const row of (data ?? []) as { kind?: unknown; granted?: unknown }[]) {
+    let version: string | undefined;
+    for (const row of (data ?? []) as { kind?: unknown; granted?: unknown; notice_version?: unknown }[]) {
       if (typeof row.kind === 'string' && typeof row.granted === 'boolean' && !(row.kind in state)) {
         state[row.kind] = row.granted;
+        if (row.kind === 'first_run' && typeof row.notice_version === 'string') {
+          version = row.notice_version;
+        }
       }
     }
-    return state as ConsentState;
+    return { state: state as ConsentState, version };
   } catch {
-    return {};
+    return { state: {}, version: undefined };
   }
 }
 
 /** `true` ONLY for an explicit grant — absence is not consent. */
 export function hasConsent(state: ConsentState, kind: ConsentKind): boolean {
   return state[kind] === true;
+}
+
+/**
+ * Is the consent current? `true` only for an explicit `first_run` grant under the
+ * CURRENT `NOTICE_VERSION`. A missing version, a stale version, or a refusal are all
+ * "not asked yet" — the consent must be re-given before photo upload.
+ */
+export function isConsentFresh(result: ConsentReadResult, currentVersion: string = NOTICE_VERSION): boolean {
+  return result.state.first_run === true && result.version === currentVersion;
 }

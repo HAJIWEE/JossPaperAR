@@ -469,7 +469,7 @@ export const ZH_MESSAGES = {
     'league.momentHeldBody': '功德点每周重置。',
 
     'privacy.firstRun':
-      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品。我们绝不出售这些资料。',
+      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品——您的照片将交由 AI 风格化服务商 fal.ai（美国）处理以完成制作。我们绝不出售这些资料，绝不用于广告。',
     'privacy.rawPhotoNote': '供品完成后，您的原始照片将于一周内自动删除。',
     // ⚠️ 2026-11-30 新增（SCRUM-251）— doc 13 §5 的 N3 与 N4，与 N1／N2 放在一起。
     'privacy.ritualConsent': '此应用将记录您的祭拜供品。是否继续？',

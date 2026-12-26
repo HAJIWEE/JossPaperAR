@@ -208,6 +208,8 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - **Decision B** — a credits chip was added to two **signed-off** Capture boards; confirm the change.
 - **Confirm the boot-flow wiring** — the file had `0b2 → 1a`, skipping `0b3 privacy notice`.
 - **Save a named Penpot version** — File → Version history, in the UI (the plugin API has no version endpoint).
+- ✉️ **Send the fal.ai confirmation email** (drafted in kanban `t_4a619139` evidence pack `02-analysis/fal-training-clause.md` §5, to support@fal.ai): confirms our three endpoints are not "Excluded Models" (API Services Terms §2.4), that photo bytes are not retained beyond request processing, and that `X-Fal-Store-IO: 0` can be the account default. The n3 notice wording is accurate under either outcome; fal's reply goes in the compliance file.
+- 📄 **ToS still unwritten** (doc 12 §B.8 — open, pre-Play-submission) — and fal's API Services Terms §2.5 *requires* end-user agreements "as protective as" fal ToS §3. Route before submission; the "you must have the right to upload photos containing other people" flow-down clause belongs there.
 
 ---
 

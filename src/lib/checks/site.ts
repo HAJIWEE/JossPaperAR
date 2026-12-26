@@ -143,6 +143,33 @@ check(
   'privacy.html names the AI processor AND the transfer outside Singapore (doc 13 D5)',
   privacy.includes('fal.ai') && /outside Singapore/i.test(privacy),
 );
+/* ⚠️ SCRUM-152 — TRAINING CLAUSE REMOVAL.
+   The DPA has not confirmed "does not train" or "不会用于训练", so the gate
+   asserts its ABSENCE in the three places it could appear: the standalone
+   policy, and the EN/ZH first-run strings. A positive control proves the
+   check can fail: the EN string MUST still name fal.ai, so a wholesale
+   deletion that "passes" the negative check is caught. */
+check(
+  '⚠️ privacy.html no longer claims the AI provider "does not train"',
+  !/does not train/i.test(privacy),
+);
+check(
+  '⚠️ EN privacy.firstRun no longer claims the AI provider "does not train"',
+  !/does not train/i.test(read('src/lib/i18n/en.ts')),
+);
+const zh = read('src/lib/i18n/zh.ts');
+check(
+  '⚠️ ZH privacy.firstRun no longer claims the AI provider "does not train" (不会用于训练 | 不作训练 | 未用于训练)',
+  !/(?:不会用于训练|不作训练|未用于训练)/.test(zh),
+);
+check(
+  'positive control: EN privacy.firstRun still names fal.ai (the check cannot pass by deletion)',
+  read('src/lib/i18n/en.ts').includes('fal.ai'),
+);
+check(
+  'positive control: ZH privacy.firstRun still names fal.ai (the check cannot pass by deletion)',
+  zh.includes('fal.ai'),
+);
 
 /* ⚠️ SCRUM-259 — SECURITY HEADERS. `Referrer-Policy` is the one that matters here:
    a visitor can arrive from `/join/{CODE}`, and without it the browser sends that full
