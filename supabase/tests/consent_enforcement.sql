@@ -110,7 +110,9 @@ declare v_state text; v_u uuid := 'cccc0900-0000-4000-8000-000000000001';
 begin
   update public.app_config set value = 'true'::jsonb where key = 'consent_enforcement_enabled';
   insert into public.consent_records (user_id, kind, granted, notice_version)
-  values (v_u, 'ritual_data'::public.consent_kind, true, 'n2-2026-12');
+  -- seed the consent at whatever version the knob CURRENTLY names (version-agnostic:
+  -- the n3 migration bumped the seed knob to n3-2026-12; a hardcoded n2 would be stale).
+  values (v_u, 'ritual_data'::public.consent_kind, true, public.current_notice_version());
   begin
     perform public.submit_burn(v_u, '{}'::jsonb, 'ce-key-e3-00000000');
     raise exception '✗ FAIL: E3 expected payload validation error';
@@ -253,7 +255,8 @@ declare v_state text; v_u uuid := 'cccc0900-0000-4000-8000-000000000001'; v_cap 
 begin
   update public.app_config set value = 'true'::jsonb where key = 'consent_enforcement_enabled';
   insert into public.consent_records (user_id, kind, granted, notice_version)
-  values (v_u, 'ritual_data'::public.consent_kind, true, 'n2-2026-12');
+  -- version-agnostic: seed at the knob's current version (see E3 note).
+  values (v_u, 'ritual_data'::public.consent_kind, true, public.current_notice_version());
   v_cap := gen_random_uuid();
   begin
     perform public.request_cartoonize(v_u, v_cap, null);
