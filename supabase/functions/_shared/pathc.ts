@@ -208,7 +208,7 @@ async function falRun(model: string, body: unknown): Promise<unknown> {
   const response = await fetch(`https://fal.run/${model}`, {
     method: 'POST',
     headers: {
-      Authorization: `Key ${***}`,
+      Authorization: `Key ${falKey()}`,
       'Content-Type': 'application/json',
       // t_9d47a4a0 · processor retention hardening: X-Fal-Store-IO: 0 disables
       // fal's request-history payload storage (inputs AND outputs, 90-day
