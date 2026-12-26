@@ -47,6 +47,8 @@ thing that rots quietly if it only lives in prose.
 | 6 | 🔴 **`SCRUM-244` — the 10-photo / 20-store budgets are enforced and PROVEN BY NOTHING.** Split out of `SCRUM-176` so Sprint 3 could close. | `SCRUM-244` |
 | 7 | ⚠️ **The Play fee vs the `$1.19` floor is unanswered** — the economy was derived from AI cost + 30 % margin and does **not visibly account for Play's cut**. Check before the cash rail ships. | `SCRUM-18` |
 | 8 | ⚠️ **In a worktree, `npx expo install --check` LIES.** Its `node_modules` is a Deno-cached tree, not what `npm ci` builds from `package-lock.json` — measured 2026-11-30: it named `react-dom` while CI's `expo-doctor` named eight Expo packages. **Read the failing job's log**, then `npx expo install` exactly what it names. Also true separately: `package.json` keeps `"react-dom": "^19.2.3"` while the lock pins `19.2.3`, so `npm install` (not `ci`) can drift it to `19.3.1`, which the SDK does not expect. | repo |
+| 9 | 🔴 **Client roles hold `TRUNCATE` on 26 of 27 public tables** (Supabase default `ALL` grant) and **RLS does not gate `TRUNCATE`** — it is a bare privilege check, so the row policies never apply. SCRUM-273's devices probe proved the mechanism live (`TRUNCATE` as `authenticated` succeeded pre-fix); `devices` is now the only table revoked (2026-12-26). A client holding the app key could empty `profiles`/`clans`/`captures`/`ledger_events`/…. **Needs a security ticket: validate schema-wide + revoke `TRUNCATE` from `anon`/`authenticated`.** (`DELETE` is *not* the same hole — RLS gates it; no DELETE policy ⇒ 0 rows.) → follow-up card `t_bf18634b`. | `security-reviewer` |
+| 10 | ⚠️ **`devices` + `purge_devices()` are now dead infrastructure** — the table has no writer (SCRUM-273 removed the client write path, and nothing server-side ever wrote it), so the 90-day retention purge is a no-op. Dropping the table/function/schedule is a separate decision, deliberately **not** part of SCRUM-273. | next tidy / PM |
 
 ---
 
@@ -65,6 +67,7 @@ Recorded because each was carried as "open" for weeks, and a closed item that va
 | *"`consent_records` is never written"* | the **service** is server-written and unforgeable, and the app now actually **asks**: onboarding records `first_run` + `ritual_data` (+ the analytics opt-in) through `record_consent()`, and Settings withdraws analytics as its own append-only row (`SCRUM-251`, UI half 2026-11-30). |
 | *"Retention windows are unimplemented"* | five purges run (`SCRUM-250`); ⚠️ the **photo bytes** still need `SCRUM-267`. |
 | *"`pr3_verification` red"* | it was **stale by three weeks** — the SCRUM-230 price swap; four assertions corrected, and **the real problem is `SCRUM-266`** (the suite is not in CI). |
+| *"clients could write — or `TRUNCATE` — `devices`, a table with no writer"* | **SCRUM-273 (2026-12-26)** — `devices_insert_own`/`devices_update_own` dropped; `INSERT`/`UPDATE`/`DELETE`/`TRUNCATE` revoked from `public`/`anon`/`authenticated`; `devices_select_own` + the SELECT grant kept; fault-tested red both ways (policy-only → catalog C1 red, grant-only → behaviour B1 red). ⚠️ The **schema-wide** client `TRUNCATE` privilege is a *separate* open concern → §2 #9 + follow-up card `t_bf18634b` (security-reviewer). |
 
 ---
 
