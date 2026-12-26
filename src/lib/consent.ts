@@ -33,7 +33,9 @@ export type ConsentKind = (typeof CONSENT_KINDS)[number];
  * agreed to, and a copy edit silently re-labels consent that was given for different
  * words. It is a LABEL, not a security control — a client can send any string.
  */
-export const NOTICE_VERSION = 'n1-2026-11';
+/** ⚠️ SCRUM-271 (2026-12-26): bumped with the provider disclosure — the notice copy now names
+ * fal.ai (United States); rows recorded under `n1-2026-11` reference the old wording. */
+export const NOTICE_VERSION = 'n2-2026-12';
 
 /** The current answer per kind. A kind that was never asked is ABSENT, not `false`. */
 export type ConsentState = Partial<Record<ConsentKind, boolean>>;

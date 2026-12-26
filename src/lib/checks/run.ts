@@ -4936,6 +4936,57 @@ function consentChecks(): void {
     'the UI can grant but not withdraw — withdrawal must be as auditable as granting',
   );
 
+  /**
+   * ⚠️ SCRUM-152 — OBSERVABLE: the screen must READ the state back, not just write it.
+   * A toggle that always renders OFF regardless of what is on file is a control that lies
+   * (the SCRUM-145 class); the read is what makes consent observable to the user. The
+   * regex pins a CALL (`readConsent(`), so an import alone cannot satisfy it.
+   */
+  check(
+    '⚠️ …and consent is OBSERVABLE — a real screen reads the state back (readConsent)',
+    /\breadConsent\s*\(/.test(settingsCode),
+    'no screen reads consent state back — a consent the user cannot see is not observable',
+  );
+
+  /**
+   * ⚠️ SCRUM-271 (PDPA transparency, 2026-12-26): the first-run notice must NAME the
+   * stylization provider and its country in BOTH locales. A disclosure that lives only in
+   * privacy.html is not a disclosure made at the moment of consent — and a copy edit that
+   * drops the provider name silently re-labels consent (consent.ts's own NOTICE_VERSION
+   * rule). READ AS TEXT, NOT IMPORTED: importing i18n.ts would drag the message table's
+   * dependencies into this zero-dependency harness (same rule as CONSENT_KINDS above).
+   */
+  const i18nSrc = read('src/lib/i18n.ts');
+  const enNotice = /'privacy\.firstRun':\s*"((?:[^"\\]|\\.)*)"/.exec(i18nSrc)?.[1] ?? '';
+  const zhNotice = /'privacy\.firstRun':\s*'((?:[^'\\]|\\.)*)'/.exec(i18nSrc)?.[1] ?? '';
+  check(
+    'guard: both locale notices were extracted, or the assertions below prove nothing',
+    enNotice.length > 40 && zhNotice.length > 20,
+    `en=${enNotice.length} zh=${zhNotice.length}`,
+  );
+  check(
+    '⚠️⚠️ SCRUM-271: the EN first-run notice names the provider + country (fal.ai · United States)',
+    enNotice.includes('fal.ai') && enNotice.includes('United States'),
+    `EN: "${enNotice.slice(0, 90)}…"`,
+  );
+  check(
+    '⚠️⚠️ SCRUM-271: the ZH first-run notice names the provider + country (fal.ai · 美国)',
+    zhNotice.includes('fal.ai') && zhNotice.includes('美国'),
+    `ZH: "${zhNotice.slice(0, 40)}…"`,
+  );
+
+  /**
+   * ⚠️ SCRUM-152: the policies row must be LIVE — it opens the hosted policy, not a dead
+   * `settings.notBuilt` label. A consent UI that cannot reach the policy it describes is not
+   * "observable and revocable" in any meaningful sense.
+   */
+  check(
+    '⚠️ SCRUM-152: the policies row opens the hosted privacy policy (not `settings.notBuilt`)',
+    settingsCode.includes('josspaperar.app/privacy') &&
+      !/labelKey="settings\.policies"[\s\S]{0,240}?settings\.notBuilt/.test(settingsCode),
+    'the policies row is dead or does not name the hosted policy',
+  );
+
   const sql = read('supabase/migrations/20261129140000_consent_records_server_written.sql');
   check(
     'the migration REVOKES insert from every client role',
