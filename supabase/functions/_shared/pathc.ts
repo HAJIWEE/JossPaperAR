@@ -308,6 +308,10 @@ export async function runPathC(
     const output = await falRun(IDENTIFY_MODEL, {
       image_url: imageUrl,
       prompt,
+      // moondream3-preview defaults reasoning:true — it emits a reasoning string
+      // we never read (we consume only `output`). Suppress it: less latency, less
+      // cost. Ignored harmlessly by any model that doesn't know the field.
+      reasoning: false,
     }) as { output?: unknown };
 
     const raw = typeof output?.output === 'string' ? output.output : '';

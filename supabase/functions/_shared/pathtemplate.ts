@@ -30,7 +30,7 @@
 /** The generation model (ADR-002) — text-to-image, not the edit path. */
 export const GENERATE_MODEL = 'fal-ai/nano-banana-2';
 /** The identify model (ADR-002) — vision query, closed-set aware. */
-export const IDENTIFY_MODEL = 'fal-ai/moondream2/visual-query';
+export const IDENTIFY_MODEL = 'fal-ai/moondream3-preview/query';
 
 /**
  * ≤3 objects — the cap the spike validated (doc 07 §4.2).
