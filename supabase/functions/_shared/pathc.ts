@@ -207,7 +207,18 @@ export interface Spent {
 async function falRun(model: string, body: unknown): Promise<unknown> {
   const response = await fetch(`https://fal.run/${model}`, {
     method: 'POST',
-    headers: { Authorization: `Key ${falKey()}`, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: `Key ${***}`,
+      'Content-Type': 'application/json',
+      // t_9d47a4a0 · processor retention hardening: X-Fal-Store-IO: 0 disables
+      // fal's request-history payload storage (inputs AND outputs, 90-day
+      // default). Verified via Platform API (requests/by-endpoint?expand=payloads):
+      // with the header the request's json_input/json_output are not retrievable.
+      // ⚠️ SCOPE LIMIT (fal docs): this covers JSON payloads only — CDN files
+      // (the fetched capture + the generated sprite) follow media-expiration,
+      // not this header. The privacy-policy §4 line states this precisely.
+      'X-Fal-Store-IO': '0',
+    },
     body: JSON.stringify(body),
   });
 

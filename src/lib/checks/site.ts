@@ -113,6 +113,12 @@ check('privacy.html names the controller', privacy.includes(ORG_NAME));
 check('privacy.html carries the deletion contact', privacy.includes(EMAIL));
 check('privacy.html states the photo window', privacy.includes('7 days'));
 check('privacy.html states what Google keeps', privacy.includes('Held by Google'));
+/* t_9d47a4a0 — the processor-retention line. The header (X-Fal-Store-IO: 0 in
+   _shared/pathc.ts falRun) is proven via fal Platform API; this sentence is the
+   user-facing half of the same claim. If the header is ever removed, THIS line
+   becomes a false disclosure — so it is gated, not optional. Scope-accurate:
+   payload storage only; CDN media follows fal's expiration (not the header). */
+check('privacy.html states the fal retention posture', privacy.includes('disable its request-history storage'));
 
 /* ⚠️ SCRUM-252 — THE POLICY DESCRIBED AN APP THAT NO LONGER EXISTS.
    It said "anonymous account" and "no-signup identity" while ADR-004 Amendment 1
