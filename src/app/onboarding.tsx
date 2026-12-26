@@ -72,10 +72,6 @@ export default function OnboardingScreen() {
   const [phase, setPhase] = useState<Phase>(isReconsent ? 'consent' : 'intro');
   const [index, setIndex] = useState(0);
   const [analytics, setAnalytics] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const at = clampPanel(index);
-  const panel = INTRO_PANELS[at];
-  const last = isLastPanel(at);
 
   /**
    * ⚠️ SCRUM-152: in re-consent mode the toggle must START at the user's recorded
@@ -98,6 +94,9 @@ export default function OnboardingScreen() {
 
   /**
    * ⚠️ **RECORD, THEN LEAVE.** `markIntroSeen()` is awaited before navigating so a fast tap cannot
+   * race the write — but it is best-effort by design (`intro-seen.ts` swallows a storage failure and
+   * the panels simply replay), so it can never strand the user on this screen.
+   */
    * race the write — but it is best-effort by design (`intro-seen.ts` swallows a storage failure and
    * the panels simply replay), so it can never strand the user on this screen.
    */
