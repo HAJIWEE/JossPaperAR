@@ -100,6 +100,14 @@ jobs:
       - name: Path C lock guard (ADR-002 — endpoints, template clauses, no colour leak)
         run: node supabase/checks/pathc-check.ts
 
+      # SCRUM-270 AC4. The tripwire throttle's bucket key must be the
+      # PLATFORM-observed client address (cf-connecting-ip — Cloudflare sets it
+      # from the real TCP connection), never a client-supplied header. This gate
+      # asserts the extraction contract AND that no code path reads the
+      # forgeable x-forwarded-for.
+      - name: Client-address extraction + tripwire wiring (SCRUM-270 AC4)
+        run: node supabase/checks/client-address-check.ts
+
       - name: Migration structure check (balanced $$, parens, closed statements)
         run: node supabase/checks/sql-structure.js
 

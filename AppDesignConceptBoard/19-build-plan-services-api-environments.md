@@ -533,6 +533,49 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.61 · SCRUM-270 — the AI-abuse tripwire throttle: the stop-rule caps the day, the tripwire caps the PATTERN (2026-12-26)
+
+#### The threat
+
+The SCRUM-59 stop-rule caps the **day** at $5 — but it never looked at the **pattern**: budget
+5,000,000 micros · floor 100,000 · ≈91,000/pic ⇒ **54 jobs/day**, and the per-account allowance is
+10/day ⇒ **54 ÷ 10 = 6 accounts drain the whole budget in one day**. Six scripted anonymous
+sign-ups (ADR-004 makes them free) eat the $5 real users were meant to get; the stop-rule then
+parks every real offering. It works — it just stops the bleeding **after** the drain succeeded.
+
+#### What was built (branch `cline/scr-270-tripwire`, NOT yet deployed)
+
+| piece | what it does |
+|---|---|
+| `ai_abuse_buckets` | one row per (platform address, account, burn day). The gate counts rows per (address, day); **the 6th distinct account is refused** — and 5 × 10 × 91K = 4.55M < the 4.9M the budget can spend, so the capped set can NEVER exhaust the day. RLS on, no policies (server-only), 2-day retention. |
+| `request_cartoonize` +`p_client_address` | the address comes from the orchestrator's `cf-connecting-ip` read — the header Cloudflare sets from the real TCP connection, **replacing** whatever the client sent. `x-forwarded-for` is never read (its first entry is client-forged — rotate it and a naive limiter hands out a fresh bucket per account; its last can be a proxy IP — one shared bucket for everyone). Missing (local stack) ⇒ NULL ⇒ tripwire skipped: **documented fail-open** — the stop-rule still caps the day. |
+| the refusal is a RECEIPT, not a raise | a raised exception would roll the aggregate signal row back with the whole call — exactly when AC1 needs it. `{refused: true, code: 'abuse_throttled'}` commits with the signal; the orchestrator turns it into a 429 (the client's transient path keeps the offering whole). |
+| the aggregate signal | first refusal of a burn day ⇒ `integrity_flags` row, `user_id = NULL` (AC5 — an aggregate, not one user's anomaly), signal `ai_budget_drain_tripwire`, evidence = day + account count + spend/budget. ⚠️ **No raw address in the evidence** (doc 11 §9 item 5 — "no PII beyond user_id"); the address lives in the bucket table for same-day investigation. |
+| `ai-tripwire-signal`, hourly | fresh (created on the current UTC burn day — "while the day is still burning") + unacknowledged (`reviewed_at is null`) ⇒ RAISE WARNING into `cron.job_run_details` — the exact `purge-storage-drain` pattern. The tick RETURNS the text so the suite can assert it in both directions. |
+| `check:clientaddr` | 8 assertions: the extraction contract (cf-only, XFF-alone ⇒ null) + the orchestrator wiring + no `headers.get('x-forwarded-for')` code path. In `npm run check` and CI. |
+
+#### Proof (local stack — US$0.00, no provider reachable)
+
+`supabase/tests/ai_abuse_tripwire.sql` — **34 assertions, green twice**, and **fault-tested RED
+twice**: cap 5→999 turns the 6th-account refusal red; disabling the flag insert turns the
+aggregate-signal assertion red. T1 = the scripted 6-account drain (5 proceed · 50 ran jobs seeded ·
+6th refused as a receipt with the budget still open · signal exists, `user_id` NULL) · T2 = a real
+user on a different address runs · T3 = the key IS the address + anon/authenticated cannot execute
+the gate · T4 = the surfacing path red/visible in **both** directions (fresh ⇒ text; acked/stale/
+absent ⇒ silent; re-arms) · T5a/T5b = parked jobs off the allowance and off the flags · T6 =
+fail-open + 2-arg signature compatibility · T7 = both cron jobs scheduled.
+
+#### AC6 · attestation — NOT chosen (flagged for @security-reviewer + @compliance)
+
+Play Integrity device attestation is **not** adopted: ADR-005 defers it to beta ("revisit if §6
+shows spoofed devices" — this is a budget-drain signal, not a device-fake signal), it adds
+native-module + dev-build complexity for a problem the address-keyed throttle already caps, and
+every AC is satisfied without it. **No ADR-005 amendment** (the AC is conditional on choosing
+attestation). ⚠️ The ticket marks this design as requiring security-reviewer + compliance approval
+— the privacy shape of the bucket table (address↔account pairing, 2-day retention) is part of what
+they ratify. **Until then: code + proof, not a production deploy** (the hosted exercise — 6
+anonymous sign-ups, budget zeroed so the provider is never called — is the post-approval step).
+
 ### 12.60 · S83b — the board was wrong in BOTH directions: four stale children, one real gap, and a sprint that could not close (2026-11-21)
 
 #### The symptom

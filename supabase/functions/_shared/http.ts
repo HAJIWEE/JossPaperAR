@@ -103,6 +103,29 @@ export function rpcErrorToHttp(error: { code?: string | null; message?: string |
 }
 
 /**
+ * The PLATFORM-observed client address (SCRUM-270 AC4) — or null.
+ *
+ * ⚠️ ONLY `cf-connecting-ip` is read. Every request to
+ * `https://<ref>.supabase.co/functions/v1/…` crosses Cloudflare before it
+ * reaches the edge runtime, and Cloudflare sets `cf-connecting-ip` from the
+ * real TCP connection — REPLACING any value the client sent. A client-supplied
+ * `x-forwarded-for` is the one thing this must never read: Cloudflare APPENDS
+ * to it (its first entry is whatever the client typed — forgeable; rotate it
+ * per account and a naive limiter hands out a fresh bucket each time), and its
+ * last entry can be a proxy IP (one shared bucket for everyone). With Cloudflare
+ * in front, `cf-connecting-ip` cannot be forged by rotating headers.
+ *
+ * Missing (local stack — `supabase functions serve` has no Cloudflare) → null →
+ * `request_cartoonize` skips the tripwire for that request: a DOCUMENTED
+ * fail-open. The global AI-budget stop-rule still caps the day's spend, so the
+ * worst case is the pre-SCRUM-270 behaviour, never unlimited spend.
+ */
+export function platformClientAddress(req: Request): string | null {
+  const value = req.headers.get('cf-connecting-ip')?.trim();
+  return value && value.length > 0 ? value : null;
+}
+
+/**
  * Read the caller's JWT from the Authorization header. Returns null when the
  * header is missing or is not a bearer token — never a partial value.
  */

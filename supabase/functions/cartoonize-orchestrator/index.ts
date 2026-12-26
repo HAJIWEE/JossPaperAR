@@ -21,7 +21,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { publishableKey, secretKey, supabaseUrl } from '../_shared/env.ts';
-import { bearerToken, fail, json, logDetail, preflight, rpcErrorToHttp } from '../_shared/http.ts';
+import { bearerToken, fail, json, logDetail, platformClientAddress, preflight, rpcErrorToHttp } from '../_shared/http.ts';
 import { type FalError, type Spent, runPathC } from '../_shared/pathc.ts';
 
 /** doc 19 §3.3 — the styled sprite budget (the bucket enforces it too). */
@@ -59,9 +59,15 @@ Deno.serve(async (request: Request): Promise<Response> => {
   });
 
   // ── 2 · the quota gate (service-role only; idempotent per capture) ───────
+  // SCRUM-270 AC4: the tripwire throttle keys on the PLATFORM-observed client
+  // address — cf-connecting-ip, which Cloudflare sets from the real TCP
+  // connection and OVERWRITES whatever the client sent. A forged
+  // X-Forwarded-For never reaches the bucket (see platformClientAddress).
+  const clientAddress = platformClientAddress(request);
   const { data: job, error: gateError } = await admin.rpc('request_cartoonize', {
     p_actor: userId,
     p_capture_id: captureId,
+    p_client_address: clientAddress,
   });
   if (gateError) {
     const { status, code } = rpcErrorToHttp(gateError);
@@ -75,9 +81,24 @@ Deno.serve(async (request: Request): Promise<Response> => {
     status: string;
     already_requested?: boolean;
     budget_exhausted?: boolean;
+    refused?: boolean;
+    code?: string;
     spend_micros_today?: number;
     budget_micros?: number;
   };
+
+  // ── THE TRIPWIRE REFUSAL (SCRUM-270 · AC2) ────────────────────────────────
+  // The gate refused this account: it would be the 6th distinct account from one
+  // platform address today — the pattern that drains the day's AI budget. The
+  // gate returned a RECEIPT (not an error) so the aggregate signal row could
+  // commit with it. This is a 429, never a job: no capture is spent, the
+  // offering stays whole, and the client's transient path (rule: a refusal is
+  // never GENERATION_FAILED) carries the stable code. The raw reason stays in
+  // the operator log, never in the body (doc 12 S7).
+  if (jobRow.refused === true) {
+    logDetail('orchestrator:tripwire', `account ${userId} refused — bucket full for the burn day`);
+    return fail('abuse_throttled', 429);
+  }
 
   // ── THE STOP-RULE (SCRUM-59 · doc 10 §4) ─────────────────────────────────
   // The day's AI budget is spent, so the job stays QUEUED and the PROVIDER IS

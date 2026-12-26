@@ -55,6 +55,12 @@ capture → crop → Path C stylise → throw → award → ledger → league. *
 2026-11-29 review's server half plus `SCRUM-251`'s consent UI — three commits, all five checks green,
 awaiting merge.
 
+> **2026-12-26 addendum (SCRUM-270, Sprint 5):** the **AI-abuse tripwire throttle** is built and
+> proven locally on branch `cline/scr-270-tripwire` — the 6-anonymous-account drain of the $5/day
+> budget is now refused at the 6th account, with an hourly cron surfacing an unacknowledged
+> aggregate signal (`doc 19 §12.61`). **Not deployed** — the ticket requires @security-reviewer +
+> @compliance sign-off first (§4 below).
+
 | layer | state |
 |---|---|
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
@@ -146,6 +152,13 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - 🎯 **`SCRUM-257` — decide.** Cloudflare's `invocation_logs: true` can write an **invite code** into
   third-party logs (it is in the *path*, so `redact_query_string` does not help). Real mechanism,
   unquantified exposure. One-line mitigation (`invocation_logs: false`) or accept.
+- 🛡 **`SCRUM-270` — ratify the design, then deploy.** The AI-abuse tripwire throttle is built and
+  proven locally (34-assertion suite green + fault-tested red twice; `doc 19 §12.61`; branch
+  `cline/scr-270-tripwire`). The ticket marks it **@security-reviewer + @compliance** — the privacy
+  shape of `ai_abuse_buckets` (address↔account pairing, 2-day retention) is what they ratify.
+  **AC6 attestation: NOT chosen** (ADR-005's beta deferral stands — no amendment) — ratify or
+  reject. After sign-off: `db push` + orchestrator deploy + the hosted exercise (budget zeroed ⇒
+  provider never called ⇒ US$0.00).
 - 📱 **Buy the Tier F floor device** (`SCRUM-52`) — Galaxy A05s / Redmi A5 / Nokia C-series, ~S$100–150.
   Repo + CI already landed; **this is now the blocking gate** because it becomes the named CI phone.
 - 📋 **Play Data Safety form** (`SCRUM-234`) — the policy page is now accurate; the *form* still has to

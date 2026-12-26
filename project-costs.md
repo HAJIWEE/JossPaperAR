@@ -408,4 +408,20 @@
 
 ⚠️ **Note what this cost instead of money: time.** Two `db reset` cycles and three individual re-runs were needed to separate a real failure from suite residue — and the honest answer (`league_bootstrap` is order-dependent, and `pr3` was stale) only appeared by re-running each suspect alone. **A shared database makes a red test ambiguous**, which is why SCRUM-266 exists.
 
+---
+
+## 2026-12-26 · SCRUM-270 — the AI-abuse tripwire throttle, built + proven locally — **US$0.00**
+
+| what | cost |
+|---|---|
+| migration `20261226120000_ai_abuse_tripwire.sql` (bucket table · gate rewrite · hourly cron · 2-day purge) | **US$0.00** — written, applied on the local docker stack |
+| `supabase/tests/ai_abuse_tripwire.sql` — 34 assertions across T1–T7, **green twice** + fault-tested RED twice (cap 999 → the 6th-account refusal goes red; flag insert disabled → the aggregate-signal assertion goes red) | **US$0.00** — local `docker exec psql`, no provider reachable |
+| `check:clientaddr` (8 assertions) + the orchestrator/http.ts wiring · deno check · the full `npm run check` suite | **US$0.00** — local type + gate runs |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — the last reconciled figure remains **US$5.43 ≈ S$6.96**; re-derive it from the rows above rather than trusting this line.
+
+⚠️ **The spend that was deliberately NOT made: no Path C run, and no hosted deploy.** The throttle is proven against the RPC on the local stack — the hosted exercise (6 anonymous sign-ups against the live orchestrator, budget zeroed so nothing is called) is the **post-approval** step, because the ticket marks the design as requiring @security-reviewer + @compliance sign-off before it touches production. When it runs it should cost **US$0.00** the same way `exercise-budget.sh` does (budget = 0 ⇒ the provider is never called).
+
+
 
