@@ -13,11 +13,18 @@
 --  vs. total users) — enforcing before dormant users have re-consented would lock
 --  them out of the core act with no in-app explanation path.
 --
---  ── ANY-VERSION MATCH (option b) ───────────────────────────────────────────
---  The precondition checks `granted = true` for `ritual_data` and deliberately
---  IGNORES notice_version: the RPC must not couple to the frontend's
---  NOTICE_VERSION constant (it changes on every material notice edit). Version-
---  specific gating, if ever required, is a follow-up via app_config (option c).
+--  ── VERSION-SPECIFIC MATCH (option c · user ruling 2026-12-26) ─────────────
+--  The precondition checks `granted = true` for `ritual_data` AND that the row's
+--  notice_version equals `app_config.current_notice_version` — the policy-version
+--  reference seeded below. When the notice copy changes materially, the operator
+--  bumps the knob to the new version: with enforcement on, every user must then
+--  re-consent under the new wording before their next ritual action — "users stay
+--  in the loop". The RPC still never hardcodes the frontend's NOTICE_VERSION
+--  constant; the knob IS the single, deliberate coupling point (bump it in
+--  lockstep with a frontend NOTICE_VERSION ship). If the knob is unset or
+--  malformed (non-string jsonb), the reader returns NULL and the version check
+--  DEGRADES to any-version match — a missing knob must not lock everyone out;
+--  the enforcement flag already gates whether any of this is active.
 --
 --  ── PLACEMENT ──────────────────────────────────────────────────────────────
 --  The gate sits AFTER the idempotent-replay fetch in each RPC, so a replay of an
@@ -44,7 +51,7 @@ insert into public.app_config (key, value) values ('consent_enforcement_enabled'
 on conflict (key) do nothing;
 
 comment on column public.app_config.value is
-  'Server-only config knobs (RLS on, no policies). Read through definer functions, never from the client. Knobs: daily_ai_budget_micros, consent_enforcement_enabled (t_900845eb; flip to true only after re-consent rates are observed).';
+  'Server-only config knobs (RLS on, no policies). Read through definer functions, never from the client. Knobs: daily_ai_budget_micros, consent_enforcement_enabled + current_notice_version (t_900845eb; flip enforcement on only after re-consent rates are observed; bump the version knob in lockstep with a frontend NOTICE_VERSION ship).';
 
 -- ── 2 · the reader (fail-closed to OFF; same jsonb-compare pattern as the budget) ──
 -- A missing or malformed row reads as false: enforcement must NOT activate on an
@@ -73,6 +80,41 @@ comment on function public.consent_enforcement_enabled() is
 revoke execute on function public.consent_enforcement_enabled() from public;
 revoke execute on function public.consent_enforcement_enabled() from anon;
 revoke execute on function public.consent_enforcement_enabled() from authenticated;
+
+-- ── 2b · the policy-version reference (option c) ──────────────────────────────
+-- Seeded with the notice version the client currently ships (NOTICE_VERSION
+-- n2-2026-12, bumped in t_06cc531f). Bump this knob whenever the notice copy
+-- changes materially, IN LOCKSTEP with the frontend NOTICE_VERSION ship: with
+-- enforcement on, that requires every user to re-consent under the new wording
+-- before their next ritual action. Stored as a jsonb string, read through a
+-- definer function so the raw knob is not client-probeable.
+insert into public.app_config (key, value) values ('current_notice_version', '"n2-2026-12"'::jsonb)
+on conflict (key) do nothing;
+
+-- The reader. A missing row, or non-string jsonb (malformed), reads as NULL: the
+-- gate then degrades to any-version match (graceful — see the header note). The
+-- frontend constant is NEVER hardcoded here; this knob is the coupling point.
+create or replace function public.current_notice_version()
+returns text
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select case jsonb_typeof(public.app_config.value)
+           when 'string' then nullif(btrim(public.app_config.value #>> '{}'), '')
+           else null
+         end
+  from public.app_config
+  where public.app_config.key = 'current_notice_version';
+$$;
+
+comment on function public.current_notice_version() is
+  'Policy-version reference for consent enforcement (t_900845eb option c). NULL when the knob is missing/malformed — the gate then degrades to any-version match. Internal only — the guarded RPCs call it as their definer owner; revoked from client roles.';
+
+revoke execute on function public.current_notice_version() from public;
+revoke execute on function public.current_notice_version() from anon;
+revoke execute on function public.current_notice_version() from authenticated;
 
 -- ── 3 · the guarded RPCs (CREATE OR REPLACE preserves the service_role-only ACLs) ──
 
@@ -197,20 +239,24 @@ begin
   -- UI-only decline path). Flag-gated so "code shipped" and "enforcement live"
   -- stay decoupled (Path 2): flip app_config.consent_enforcement_enabled to true
   -- only after re-consent rates are observed, else dormant users lock out on the
-  -- next burn. ANY-version match (option b): the RPC does NOT couple to the
-  -- frontend's NOTICE_VERSION constant; version-specific gating, if ever needed,
-  -- is a follow-up via app_config (option c). Placed AFTER the idempotent-replay
-  -- fetch so a completed-action replay still returns, but every NEW ritual action
-  -- requires a granted ritual_data row. Error C0001 is mapped in
-  -- _shared/http.ts rpcErrorToHttp -> {{status:403, code:'consent_required'}}.
+  -- next burn. Version-specific match (option c · user ruling 2026-12-26): the
+  -- row's notice_version must equal app_config.current_notice_version, so bumping
+  -- the knob (in lockstep with a frontend NOTICE_VERSION ship) forces re-consent
+  -- under the new wording; a missing/malformed knob degrades to any-version match.
+  -- Placed AFTER the idempotent-replay fetch so a completed-action replay still
+  -- returns, but every NEW ritual action requires a granted ritual_data row.
+  -- Error C0001 is mapped in _shared/http.ts rpcErrorToHttp -> {status:403, code:'consent_required'}.
   if public.consent_enforcement_enabled() then
     if not exists (
       select 1 from public.consent_records
       where user_id = p_actor
         and kind = 'ritual_data'::public.consent_kind
         and granted = true
+        and (public.current_notice_version() is null
+             or public.consent_records.notice_version
+                = public.current_notice_version())
     ) then
-      raise exception 'consent required: ritual_data not granted'
+      raise exception 'consent required: ritual_data not granted for the current notice'
         using errcode = 'C0001',
               hint = 'Re-confirm the privacy notice to continue';
     end if;
@@ -610,20 +656,24 @@ begin
   -- UI-only decline path). Flag-gated so "code shipped" and "enforcement live"
   -- stay decoupled (Path 2): flip app_config.consent_enforcement_enabled to true
   -- only after re-consent rates are observed, else dormant users lock out on the
-  -- next burn. ANY-version match (option b): the RPC does NOT couple to the
-  -- frontend's NOTICE_VERSION constant; version-specific gating, if ever needed,
-  -- is a follow-up via app_config (option c). Placed AFTER the idempotent-replay
-  -- fetch so a completed-action replay still returns, but every NEW ritual action
-  -- requires a granted ritual_data row. Error C0001 is mapped in
-  -- _shared/http.ts rpcErrorToHttp -> {{status:403, code:'consent_required'}}.
+  -- next burn. Version-specific match (option c · user ruling 2026-12-26): the
+  -- row's notice_version must equal app_config.current_notice_version, so bumping
+  -- the knob (in lockstep with a frontend NOTICE_VERSION ship) forces re-consent
+  -- under the new wording; a missing/malformed knob degrades to any-version match.
+  -- Placed AFTER the idempotent-replay fetch so a completed-action replay still
+  -- returns, but every NEW ritual action requires a granted ritual_data row.
+  -- Error C0001 is mapped in _shared/http.ts rpcErrorToHttp -> {status:403, code:'consent_required'}.
   if public.consent_enforcement_enabled() then
     if not exists (
       select 1 from public.consent_records
       where user_id = p_actor
         and kind = 'ritual_data'::public.consent_kind
         and granted = true
+        and (public.current_notice_version() is null
+             or public.consent_records.notice_version
+                = public.current_notice_version())
     ) then
-      raise exception 'consent required: ritual_data not granted'
+      raise exception 'consent required: ritual_data not granted for the current notice'
         using errcode = 'C0001',
               hint = 'Re-confirm the privacy notice to continue';
     end if;
