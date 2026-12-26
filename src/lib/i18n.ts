@@ -97,6 +97,14 @@ export const MESSAGES = {
     'consent.title': 'Before you begin',
     'consent.analyticsNote': 'Optional — it stays off unless you switch it on.',
     'consent.agree': 'I understand — continue',
+    /**
+     * ⚠️ SCRUM-152 decline path (Option A, @compliance ruling): the notice is no
+     * longer a one-way gate. Declining records `granted: false` per asked kind
+     * (append-only) and proceeds — UI-only for alpha, server-side enforcement is
+     * a follow-up. ⚠️ The copy says what decline DOES, not a threat: the app keeps
+     * working; the record simply says the user declined this wording.
+     */
+    'consent.decline': 'Not now',
     'consent.on': 'On',
     'consent.off': 'Off',
     'capture.photoHint': 'Photograph the offering',
@@ -199,6 +207,10 @@ export const MESSAGES = {
     'decor.stateNotOwned': 'Not owned · $%{cash} / %{points} pts',
     'decor.equipSet': 'Equip this set',
     'decor.equipOne': 'Equip this',
+    // ⚠️ 2026-12-26: the SCRUM-227 couplet-text keys were removed — their components
+    // were never committed to any branch (task t_b07b2af7 predates the loss), leaving
+    // the keys orphaned and failing origin/main's dead-copy check. If the couplet-text
+    // feature is rebuilt, re-add the keys WITH the components in one commit.
     // ⚠️ The tab bar's four labels — `nav · tab * label`, EN board.
     'nav.shrine': 'Shrine',
     'nav.league': 'League',
@@ -611,7 +623,7 @@ export const MESSAGES = {
 
     // ── privacy (doc 13 §5/§8, ADR-007) ───────────────────────────────────
     'privacy.firstRun':
-      "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — never sold, never in ads.",
+      "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — your photo is sent to our AI stylization provider fal.ai (United States) to render it. Never sold, never in ads.",
     'privacy.rawPhotoNote':
       'Your original photo is deleted automatically a week after the offering is ready.',
     // ⚠️ NEW 2026-11-30 (SCRUM-251) — doc 13 §5's N3 and N4, verbatim, beside N1/N2 so the
@@ -672,6 +684,7 @@ export const MESSAGES = {
     'consent.title': '开始之前',
     'consent.analyticsNote': '可选 — 只有您开启后才会启用。',
     'consent.agree': '我明白了 — 继续',
+    'consent.decline': '暂不',
     'consent.on': '已开启',
     'consent.off': '已关闭',
     'capture.photoHint': '拍摄供品',
@@ -753,6 +766,8 @@ export const MESSAGES = {
     'decor.stateNotOwned': '未拥有 · $%{cash} / %{points} 点',
     'decor.equipSet': '展示此套',
     'decor.equipOne': '展示此件',
+    // ⚠️ 2026-12-26：SCRUM-227 对联文案键已移除——其组件从未提交到任何分支，
+    // 孤键导致 origin/main 的 dead-copy 检查失败。若重建该功能，键与组件须同一提交。
     'nav.shrine': '神龛',
     'nav.league': '联赛',
     'nav.store': '商店',
@@ -1063,7 +1078,7 @@ export const MESSAGES = {
     'league.momentHeldBody': '功德点每周重置。',
 
     'privacy.firstRun':
-      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品。我们绝不出售这些资料。',
+      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品——您的照片将交由 AI 风格化服务商 fal.ai（美国）处理以完成制作。我们绝不出售这些资料，绝不用于广告。',
     'privacy.rawPhotoNote': '供品完成后，您的原始照片将于一周内自动删除。',
     // ⚠️ 2026-11-30 新增（SCRUM-251）— doc 13 §5 的 N3 与 N4，与 N1／N2 放在一起。
     'privacy.ritualConsent': '此应用将记录您的祭拜供品。是否继续？',

@@ -32,13 +32,13 @@
  * best-effort is the ASK: the notice renders whether or not the network is up.
  */
 
-import { useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { NOTICE_VERSION, recordConsent } from '@/lib/consent';
-import { CLAN_FORK_ROUTE, INTRO_PANELS, clampPanel, isLastPanel, nextPanel } from '@/lib/intro';
+import { NOTICE_VERSION, markReconsentAnswered, readConsent, recordConsent } from '@/lib/consent';
+import { CLAN_FORK_ROUTE, INTRO_PANELS, ROOT_ROUTE, clampPanel, isLastPanel, nextPanel } from '@/lib/intro';
 import { markIntroSeen } from '@/lib/intro-seen';
 import { t } from '@/lib/i18n';
 import { TOUCH_TARGET, brand, onColorCream, radius, space, surface, text } from '@/theme/tokens';
@@ -58,15 +58,43 @@ export default function OnboardingScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const params = useLocalSearchParams<{ reconsent?: string }>();
+  /**
+   * ⚠️ SCRUM-152 RE-CONSENT (t_80f22dea — @compliance ruled Option A). The boot gate
+   * routes here with `?reconsent=1` when the stored consent is stale under a material
+   * notice change. Re-consent opens DIRECTLY on the notice phase — the panels are a
+   * first-run story, and replaying them to an existing user is noise. ⚠️ The screen
+   * still never decides WHEN it is shown: the boot gate does (SCRUM-169 discipline).
+   */
+  const isReconsent = params.reconsent === '1';
 
   const s = width / BOARD_W;
-  const [phase, setPhase] = useState<Phase>('intro');
+  const [phase, setPhase] = useState<Phase>(isReconsent ? 'consent' : 'intro');
   const [index, setIndex] = useState(0);
   const [analytics, setAnalytics] = useState(false);
   const [saving, setSaving] = useState(false);
   const at = clampPanel(index);
   const panel = INTRO_PANELS[at];
   const last = isLastPanel(at);
+
+  /**
+   * ⚠️ SCRUM-152: in re-consent mode the toggle must START at the user's recorded
+   * choice — resetting an existing opt-in to OFF would record an unintended
+   * WITHDRAWAL the user never made. First-run keeps the default OFF (opt-in,
+   * doc 13 §5). ⚠️ A failed read leaves it OFF: never show a consent that is not
+   * on file (same rule the settings screen follows).
+   */
+  useEffect(() => {
+    if (!isReconsent) return;
+    let live = true;
+    void (async () => {
+      const state = await readConsent();
+      if (live && state.analytics === true) setAnalytics(true);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [isReconsent]);
 
   /**
    * ⚠️ **RECORD, THEN LEAVE.** `markIntroSeen()` is awaited before navigating so a fast tap cannot
@@ -106,9 +134,59 @@ export default function OnboardingScreen() {
         recordConsent('analytics', analytics, NOTICE_VERSION),
       ]);
       setSaving(false);
+      if (isReconsent) {
+        /**
+         * ⚠️ SCRUM-152: the fresh grant is recorded. Suppress the boot gate's
+         * re-prompt for the rest of this session — even if the write FAILED
+         * offline, so root → notice → root is never a loop with no escape — and
+         * land the user back at the SHRINE, not the clan fork: they are an
+         * existing user, not a first-runner. The flag is in-memory, so a consent
+         * that never made it to the server re-prompts on the next launch — the
+         * compliant direction.
+         */
+        markReconsentAnswered();
+        router.replace(ROOT_ROUTE);
+        return;
+      }
       await leave();
     })();
-  }, [analytics, leave, saving]);
+  }, [analytics, isReconsent, leave, router, saving]);
+
+  /**
+   * ⚠️⚠️ **THE DECLINE PATH — SCRUM-152 Option A (@compliance ruling).** The notice
+   * is no longer a one-way gate. Declining appends `granted: false` for each asked
+   * kind under the CURRENT notice version and proceeds — ⚠️ the record is what a
+   * decline IS: the user saw this wording and declined it. UI-only for alpha;
+   * server-side enforcement of `granted` is a follow-up ticket.
+   *
+   * ⚠️ **A decline is a VERSION MATCH, so the gate will NOT re-prompt** — nagging
+   * until the user grants is consent under continued blocking, which PDPA wouldn't
+   * accept as freely given. Re-granting later is already possible: the settings
+   * analytics toggle appends a `granted: true` row, and a future ritual_data grant
+   * surface would append the same way.
+   *
+   * ⚠️ It never blocks on the RESULT (same best-effort rule as `finish`): a failed
+   * decline write costs an audit row, never the user's exit. The session-suppression
+   * flag is set even on failure, so root → notice → root is never a loop.
+   */
+  const decline = useCallback(() => {
+    if (saving) return;
+    void (async () => {
+      setSaving(true);
+      await Promise.all([
+        recordConsent('first_run', false, NOTICE_VERSION),
+        recordConsent('ritual_data', false, NOTICE_VERSION),
+        recordConsent('analytics', false, NOTICE_VERSION),
+      ]);
+      setSaving(false);
+      markReconsentAnswered();
+      if (isReconsent) {
+        router.replace(ROOT_ROUTE);
+        return;
+      }
+      await leave();
+    })();
+  }, [isReconsent, leave, router, saving]);
 
   /**
    * ⚠️ **THE CONSENT NOTICE — doc 13 §5's N1 · N2 · N3 · N4.**
@@ -235,6 +313,32 @@ export default function OnboardingScreen() {
           >
             <Text style={{ color: onColorCream, fontSize: 17 * s, fontWeight: '600' }}>
               {t('consent.agree')}
+            </Text>
+          </Pressable>
+
+          {/* ⚠️ SCRUM-152 DECLINE PATH (Option A, @compliance ruling) — the notice is no
+              longer a one-way gate. Declining appends `granted: false` per asked kind under
+              the CURRENT notice version and proceeds (UI-only for alpha; server-side
+              enforcement is a follow-up). ⚠️ Secondary treatment: quiet, below the primary
+              CTA, full touch target — an escape, not a competing offer. */}
+          <Pressable
+            accessibilityRole="button"
+            testID="consent-decline"
+            disabled={saving}
+            onPress={decline}
+            style={({ pressed }) => ({
+              height: 48 * s,
+              borderRadius: radius.pill,
+              borderWidth: 1,
+              borderColor: surface.paperEdge,
+              backgroundColor: 'transparent',
+              justifyContent: 'center',
+              alignItems: 'center',
+              opacity: pressed || saving ? 0.7 : 1,
+            })}
+          >
+            <Text style={{ color: text.inkSoft, fontSize: 15 * s, fontWeight: '500' }}>
+              {t('consent.decline')}
             </Text>
           </Pressable>
         </ScrollView>

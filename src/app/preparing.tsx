@@ -39,8 +39,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenHud } from '@/components/screen-hud';
 import { pipelineFailed, preparingCopy } from '@/domain/slice';
 import { t } from '@/lib/i18n';
+import { INTRO_ROUTE } from '@/lib/intro';
 import { toBurnParams, toItemBurnParams } from '@/lib/route-params';
 import {
+  isConsentRequired,
   probeVerdict,
   registerCapture,
   requestCartoonize,
@@ -225,6 +227,19 @@ export default function Preparing(): React.JSX.Element {
     for (;;) {
       const outcome = await requestCartoonize(captureId);
       probes += 1;
+
+      // ⚠️ SCRUM-152 / t_900845eb — `consent_required` is a REFUSAL, not a retry.
+      // The orchestrator refused because `ritual_data` consent is not granted under
+      // the current notice version; re-asking fails identically, so the probe loop
+      // must NOT treat it as 'retriable'. Route to the re-consent notice — the same
+      // surface the boot gate uses (`?reconsent=1`). ⚠️ DORMANT until the backend
+      // flag `consent_enforcement_enabled` flips: until then the server never returns
+      // this code, so this branch is inert. Nothing was spent — the capture is intact.
+      if (outcome.kind === 'transient' && isConsentRequired(outcome.reason)) {
+        router.replace({ pathname: INTRO_ROUTE, params: { reconsent: '1' } });
+        return;
+      }
+
       const verdict = probeVerdict(outcome, probes);
 
       if (verdict === 'done') {

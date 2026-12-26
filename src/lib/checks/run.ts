@@ -82,7 +82,7 @@ import {
   scrimRgba,
 } from '../confirm-card.ts';
 import { type UuidFactory, isValidIdempotencyKey, newIdempotencyKey } from '../idempotency.ts';
-import { CLAN_FORK_ROUTE, INTRO_PANELS, isLastPanel, nextPanel, shouldShowIntro } from '../intro.ts';
+import { CLAN_FORK_ROUTE, INTRO_PANELS, consentNeedsReprompt, isLastPanel, nextPanel, shouldShowIntro } from '../intro.ts';
 import {
   CODE_ALPHABET,
   CODE_LENGTH,
@@ -2546,6 +2546,26 @@ function itemBurnChecks(): void {
   check('⚠️ …and it records the fact on the way out', introScreenJs.includes('markIntroSeen()'));
   check('⚠️⚠️ …and it does NOT decide when it is shown — that is SCRUM-169',
     !introScreenJs.includes('readIntroSeen'));
+  check('⚠️ SCRUM-152 …and the screen honours the re-consent param — notice phase first, never the panels',
+    introScreenJs.includes('params.reconsent') && introScreenJs.includes("isReconsent ? 'consent' : 'intro'"));
+  check('⚠️ SCRUM-152 …and a fresh re-consent grant suppresses the boot re-prompt in-session',
+    introScreenJs.includes('markReconsentAnswered()'));
+
+  /**
+   * ⚠️ SCRUM-152 DECLINE PATH (Option A, @compliance ruling). The notice is no longer
+   * a one-way gate: declining must append `granted: false` per asked kind under the
+   * CURRENT notice version, and the record is the whole point — a decline that writes
+   * nothing is not a recorded refusal. Assert the false-branch calls and the button.
+   */
+  const declineFalse = (kind: string): RegExp =>
+    new RegExp(`recordConsent\\(\\s*'${kind}'\\s*,\\s*false\\s*,\\s*NOTICE_VERSION\\s*\\)`);
+  check('⚠️⚠️ SCRUM-152: declining records `granted: false` for all three asked kinds, with the version',
+    declineFalse('first_run').test(introScreenJs)
+      && declineFalse('ritual_data').test(introScreenJs)
+      && declineFalse('analytics').test(introScreenJs),
+    'the decline path no longer records a false row for one of the kinds it asks about');
+  check('⚠️ SCRUM-152: the notice renders a decline control',
+    introScreenJs.includes('testID="consent-decline"'));
 
   /**
    * ⚠️⚠️ **SCRUM-169 — "SHOWN EXACTLY ONCE" IS NOW A TESTED FACT.**
@@ -2574,6 +2594,34 @@ function itemBurnChecks(): void {
   check('⚠️ …and the flag is read AFTER the sign-in decision, never before it',
     layoutJs.indexOf('SIGN_IN_REQUIRED') >= 0
       && layoutJs.indexOf('SIGN_IN_REQUIRED') < layoutJs.indexOf('readIntroSeen()'));
+
+  /**
+   * ⚠️⚠️ SCRUM-152 RE-CONSENT (t_80f22dea — @compliance ruled Option A, PDPA §20/§13).
+   * "Re-prompt exactly when stale" is a tested fact, same discipline as the intro
+   * gate. The table below IS the specification: only an EXACT version match is
+   * fresh; absence, null and any older version all re-prompt; the never-asked
+   * `ads` kind is EXCLUDED so a device is not re-prompted forever for a consent
+   * no UI ever asks.
+   */
+  check('⚠️ re-consent: all three asked kinds current → no re-prompt',
+    consentNeedsReprompt({ first_run: 'n2-2026-12', ritual_data: 'n2-2026-12', analytics: 'n2-2026-12' }, 'n2-2026-12') === false);
+  check('⚠️ re-consent: one stale kind (n1) → re-prompt',
+    consentNeedsReprompt({ first_run: 'n1-2026-11', ritual_data: 'n2-2026-12', analytics: 'n2-2026-12' }, 'n2-2026-12') === true);
+  check('⚠️ re-consent: a kind never asked (absent) → re-prompt',
+    consentNeedsReprompt({ first_run: 'n2-2026-12', ritual_data: 'n2-2026-12' }, 'n2-2026-12') === true);
+  check('⚠️ re-consent: a versionless row (null) → re-prompt',
+    consentNeedsReprompt({ first_run: null, ritual_data: 'n2-2026-12', analytics: 'n2-2026-12' }, 'n2-2026-12') === true);
+  check('⚠️ re-consent: nothing on file (failed read) → re-prompt — never proceed unproven',
+    consentNeedsReprompt({}, 'n2-2026-12') === true);
+  check('⚠️ re-consent: the never-asked `ads` kind does NOT drive re-prompts',
+    consentNeedsReprompt({ first_run: 'n2-2026-12', ritual_data: 'n2-2026-12', analytics: 'n2-2026-12', ads: 'n1-2026-11' }, 'n2-2026-12') === false);
+
+  check('⚠️⚠️ …and the BOOT runs the re-consent gate — reads records, decides, routes with the param',
+    layoutJs.includes('readConsentRecords()')
+      && layoutJs.includes('consentNeedsReprompt(records.versions, NOTICE_VERSION)')
+      && layoutJs.includes("params: { reconsent: '1' }"));
+  check('⚠️ SCRUM-152 …and the re-consent gate is session-suppressed once answered (no offline loop)',
+    layoutJs.includes('wasReconsentAnswered()'));
 
   const reward = readItemRewardParams({ itemCode: 'house', offsetPx: '41.5', throwNumber: '2' });
   check('the item reward hop carries the code and the SAME accuracy/throw rules',
@@ -4936,6 +4984,74 @@ function consentChecks(): void {
     'the UI can grant but not withdraw — withdrawal must be as auditable as granting',
   );
 
+  /**
+   * ⚠️ SCRUM-152 — OBSERVABLE: the screen must READ the state back, not just write it.
+   * A toggle that always renders OFF regardless of what is on file is a control that lies
+   * (the SCRUM-145 class); the read is what makes consent observable to the user. The
+   * regex pins a CALL (`readConsent(`), so an import alone cannot satisfy it.
+   */
+  check(
+    '⚠️ …and consent is OBSERVABLE — a real screen reads the state back (readConsent)',
+    /\breadConsent\s*\(/.test(settingsCode),
+    'no screen reads consent state back — a consent the user cannot see is not observable',
+  );
+
+  /**
+   * ⚠️ SCRUM-152 re-consent (t_80f22dea) — the read that FEEDS the boot gate. The
+   * gate compares `notice_version` per kind; if the select drops that column the
+   * versions all read null and every device re-prompts forever. Pin the select and
+   * the session-suppression flag the boot gate relies on to avoid an offline loop.
+   */
+  check(
+    '⚠️ SCRUM-152: the records read selects notice_version — the gate compares it',
+    /select\('kind, granted, at, notice_version'\)/.test(consentSrc),
+    'dropping notice_version from the select silently breaks the re-consent gate',
+  );
+  check(
+    '⚠️ SCRUM-152: the re-consent session-suppression flag exists (mark + was)',
+    consentSrc.includes('markReconsentAnswered') && consentSrc.includes('wasReconsentAnswered'),
+    'without them an offline grant failure loops root → notice → root with no escape',
+  );
+
+  /**
+   * ⚠️ SCRUM-271 (PDPA transparency, 2026-12-26): the first-run notice must NAME the
+   * stylization provider and its country in BOTH locales. A disclosure that lives only in
+   * privacy.html is not a disclosure made at the moment of consent — and a copy edit that
+   * drops the provider name silently re-labels consent (consent.ts's own NOTICE_VERSION
+   * rule). READ AS TEXT, NOT IMPORTED: importing i18n.ts would drag the message table's
+   * dependencies into this zero-dependency harness (same rule as CONSENT_KINDS above).
+   */
+  const i18nSrc = read('src/lib/i18n.ts');
+  const enNotice = /'privacy\.firstRun':\s*"((?:[^"\\]|\\.)*)"/.exec(i18nSrc)?.[1] ?? '';
+  const zhNotice = /'privacy\.firstRun':\s*'((?:[^'\\]|\\.)*)'/.exec(i18nSrc)?.[1] ?? '';
+  check(
+    'guard: both locale notices were extracted, or the assertions below prove nothing',
+    enNotice.length > 40 && zhNotice.length > 20,
+    `en=${enNotice.length} zh=${zhNotice.length}`,
+  );
+  check(
+    '⚠️⚠️ SCRUM-271: the EN first-run notice names the provider + country (fal.ai · United States)',
+    enNotice.includes('fal.ai') && enNotice.includes('United States'),
+    `EN: "${enNotice.slice(0, 90)}…"`,
+  );
+  check(
+    '⚠️⚠️ SCRUM-271: the ZH first-run notice names the provider + country (fal.ai · 美国)',
+    zhNotice.includes('fal.ai') && zhNotice.includes('美国'),
+    `ZH: "${zhNotice.slice(0, 40)}…"`,
+  );
+
+  /**
+   * ⚠️ SCRUM-152: the policies row must be LIVE — it opens the hosted policy, not a dead
+   * `settings.notBuilt` label. A consent UI that cannot reach the policy it describes is not
+   * "observable and revocable" in any meaningful sense.
+   */
+  check(
+    '⚠️ SCRUM-152: the policies row opens the hosted privacy policy (not `settings.notBuilt`)',
+    settingsCode.includes('josspaperar.app/privacy') &&
+      !/labelKey="settings\.policies"[\s\S]{0,240}?settings\.notBuilt/.test(settingsCode),
+    'the policies row is dead or does not name the hosted policy',
+  );
+
   const sql = read('supabase/migrations/20261129140000_consent_records_server_written.sql');
   check(
     'the migration REVOKES insert from every client role',
@@ -4970,6 +5086,29 @@ function consentChecks(): void {
       && sqlKinds.length === tsKinds.length
       && sqlKinds.every((k) => tsKinds.includes(k)),
     `sql=[${sqlKinds.join(',')}] ts=[${tsKinds.join(',')}]`,
+  );
+
+  /**
+   * ⚠️ SCRUM-152 / t_900845eb — ENFORCEMENT ERROR-PATH PRESENCE. The
+   * `consent_required` predicate (ritual-map.ts) is only useful if a REAL screen
+   * routes on it; a predicate no caller uses is dead code — the SCRUM-251 lesson:
+   * an absence check passed on a feature that did not exist. ⚠️ Both ritual
+   * surfaces must divert the refusal to the re-consent notice rather than
+   * dead-end retry. Comments are STRIPPED so a docblock naming the pattern cannot
+   * satisfy the check by itself. ⚠️ DORMANT until the backend flag flips, but the
+   * wiring must be present and pinned now.
+   */
+  const rewardJs = stripComments(read('src/app/reward.tsx'));
+  const preparingJs = stripComments(read('src/app/preparing.tsx'));
+  check(
+    '⚠️ SCRUM-152: the burn screen (/reward) routes consent_required to the re-consent notice, not a retry',
+    rewardJs.includes('isConsentRequired') && rewardJs.includes('reconsent'),
+    'reward.tsx no longer diverts the consent refusal — the dead-end retry would return',
+  );
+  check(
+    '⚠️ SCRUM-152: the cartoonize screen (/preparing) routes consent_required to the re-consent notice, not a retry',
+    preparingJs.includes('isConsentRequired') && preparingJs.includes('reconsent'),
+    'preparing.tsx no longer diverts the consent refusal — the probe loop would retry forever',
   );
 }
 

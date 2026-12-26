@@ -33,10 +33,24 @@ export type ConsentKind = (typeof CONSENT_KINDS)[number];
  * agreed to, and a copy edit silently re-labels consent that was given for different
  * words. It is a LABEL, not a security control — a client can send any string.
  */
-export const NOTICE_VERSION = 'n1-2026-11';
+/** ⚠️ SCRUM-271 (2026-12-26): bumped with the provider disclosure — the notice copy now names
+ * fal.ai (United States); rows recorded under `n1-2026-11` reference the old wording. */
+export const NOTICE_VERSION = 'n2-2026-12';
 
 /** The current answer per kind. A kind that was never asked is ABSENT, not `false`. */
 export type ConsentState = Partial<Record<ConsentKind, boolean>>;
+
+/**
+ * ⚠️ SCRUM-152 re-consent (t_80f22dea) — what the server has on file, not just the booleans.
+ * `versions` is the notice version each kind was LAST answered under (newest row per kind wins).
+ * A kind with no row at all has no entry; a row recorded before `notice_version` existed reads
+ * `null` there. Absence and null are NOT the same fact: absence means "never asked", null means
+ * "asked under wording we cannot name".
+ */
+export type ConsentRecordState = {
+  readonly answers: ConsentState;
+  readonly versions: Partial<Record<ConsentKind, string | null>>;
+};
 
 export type RecordConsentResult =
   | { readonly ok: true; readonly state: ConsentState }
@@ -98,26 +112,64 @@ export async function recordConsent(
  */
 export async function readConsent(): Promise<ConsentState> {
   if (!isConfigured()) return {};
+  const full = await readConsentRecords();
+  return full.answers;
+}
+
+/**
+ * ⚠️ SCRUM-152 re-consent (t_80f22dea) — the FULL read: current answer AND the notice
+ * version it was answered under, newest row per kind winning. Same degradation rule as
+ * `readConsent()`: a read failure degrades to "nothing known", which the boot gate treats
+ * as "not asked yet" — never as "consented".
+ *
+ * ⚠️ Works for anonymous devices: `consent_select_own` keys on `auth.uid()`, which an
+ * anonymous device has (ADR-004). No signed-in assumption anywhere in this path.
+ */
+export async function readConsentRecords(): Promise<ConsentRecordState> {
+  const empty: ConsentRecordState = { answers: {}, versions: {} };
+  if (!isConfigured()) return empty;
   try {
     const { data, error } = await supabase()
       .from('consent_records')
-      .select('kind, granted, at')
+      .select('kind, granted, at, notice_version')
       .order('at', { ascending: false });
-    if (error) return {};
+    if (error) return empty;
 
-    const state: Record<string, boolean> = {};
-    for (const row of (data ?? []) as { kind?: unknown; granted?: unknown }[]) {
-      if (typeof row.kind === 'string' && typeof row.granted === 'boolean' && !(row.kind in state)) {
-        state[row.kind] = row.granted;
+    const answers: Record<string, boolean> = {};
+    const versions: Record<string, string | null> = {};
+    for (const row of (data ?? []) as { kind?: unknown; granted?: unknown; notice_version?: unknown }[]) {
+      if (typeof row.kind !== 'string' || !(CONSENT_KINDS as readonly string[]).includes(row.kind)) continue;
+      if (!(row.kind in answers) && typeof row.granted === 'boolean') {
+        answers[row.kind] = row.granted;
+        versions[row.kind] = typeof row.notice_version === 'string' ? row.notice_version : null;
       }
     }
-    return state as ConsentState;
+    return { answers: answers as ConsentState, versions: versions as Partial<Record<ConsentKind, string | null>> };
   } catch {
-    return {};
+    return empty;
   }
 }
 
 /** `true` ONLY for an explicit grant — absence is not consent. */
 export function hasConsent(state: ConsentState, kind: ConsentKind): boolean {
   return state[kind] === true;
+}
+
+/**
+ * ⚠️ SCRUM-152 re-consent — IN-SESSION suppression (t_80f22dea). The boot gate
+ * re-prompts while the stored consent is stale; if the fresh grant's write FAILED
+ * (offline), routing the user back to the shrine would bounce straight to the
+ * notice again — a loop with no escape. This flag suppresses the prompt for the
+ * rest of the session. ⚠️ In-memory BY DESIGN: session state, not device state —
+ * it resets on the next launch, so a consent that never made it to the server
+ * re-prompts then. The compliant direction, without the in-session loop.
+ */
+let reconsentAnsweredThisSession = false;
+
+export function markReconsentAnswered(): void {
+  reconsentAnsweredThisSession = true;
+}
+
+export function wasReconsentAnswered(): boolean {
+  return reconsentAnsweredThisSession;
 }

@@ -39,8 +39,10 @@ import { readBurnParams, readCropParams, readItemBurnParams, readRewardParams, t
 import { captureStoragePath } from '../storage-path.ts';
 import { DEMO_VALUE } from '../tutorial.ts';
 import {
+  CONSENT_REQUIRED_CODE,
   eventsFromResponse,
   httpFailureReason,
+  isConsentRequired,
   isTransportCode,
   MAX_PROBES,
   outcomeFromHttpFailure,
@@ -189,6 +191,23 @@ check(
 check(
   '⚠️ and it never invents a job id (the old branch returned the literal "x")',
   !('jobId' in serverError),
+);
+
+// ── 2b · consent_required is a REFUSAL, never a transport retry (t_900845eb) ──
+// The server's C0001 → `{403, code:'consent_required'}` must be recognised as a
+// refusal the client routes to re-consent — NOT classified as a transient retry
+// that can never succeed. These pin the predicate AND the transport distinction.
+const consentRefusal = outcomeFromHttpFailure(403, { code: CONSENT_REQUIRED_CODE });
+check(
+  '⚠️ the server’s consent code surfaces verbatim as the reason',
+  consentRefusal.kind === 'transient' && consentRefusal.reason === CONSENT_REQUIRED_CODE,
+);
+check('⚠️ isConsentRequired recognises exactly the server code', isConsentRequired(CONSENT_REQUIRED_CODE));
+check('⚠️ isConsentRequired rejects a transport code (not a consent refusal)', !isConsentRequired('network_error'));
+check('⚠️ isConsentRequired rejects a quota refusal', !isConsentRequired('quota_complete'));
+check(
+  '⚠️ consent_required is NOT a transport code — it is a refusal, so it must never be retried as transient',
+  !isTransportCode(CONSENT_REQUIRED_CODE),
 );
 
 // The counter-assertion: the fix must NOT have blunted rule ②. A generation that
