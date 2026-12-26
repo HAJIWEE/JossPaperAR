@@ -457,10 +457,17 @@ begin
   perform pg_temp.assert_true(
     has_function_privilege('service_role', 'public.submit_burn(uuid,jsonb,text)', 'EXECUTE'),
     'submit_burn IS executable by service_role — award-service is the only writer of money');
+  -- canonical signature: the SCRUM-270 + consent merge lands a SINGLE 3-arg
+  -- request_cartoonize(uuid,uuid,text); the old 2-arg overload is dropped, so the
+  -- privilege check must name the live signature (has_function_privilege errors on
+  -- a non-existent one). service_role-only is asserted positively below.
   perform pg_temp.assert_true(
-    not has_function_privilege('authenticated', 'public.request_cartoonize(uuid,uuid)', 'EXECUTE')
-    and not has_function_privilege('anon', 'public.request_cartoonize(uuid,uuid)', 'EXECUTE'),
-    'request_cartoonize is service_role-only as well');
+    not has_function_privilege('authenticated', 'public.request_cartoonize(uuid,uuid,text)', 'EXECUTE')
+    and not has_function_privilege('anon', 'public.request_cartoonize(uuid,uuid,text)', 'EXECUTE'),
+    'request_cartoonize is NOT executable by authenticated/anon');
+  perform pg_temp.assert_true(
+    has_function_privilege('service_role', 'public.request_cartoonize(uuid,uuid,text)', 'EXECUTE'),
+    'request_cartoonize IS executable by service_role — service_role-only as well');
   perform pg_temp.assert_true(
     pg_temp.count_where($q$select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname = 'public' and p.prokind = 'f'
