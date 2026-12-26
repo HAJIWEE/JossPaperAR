@@ -20,7 +20,7 @@
         and fills only. Text must use a -text token. Scans the design-system
         foundation always, and the build stylesheet once one exists.
 
-   Usage:  node design-system/contrast-check.js [--only=tokens|lint] [--css=path]
+   Usage:  node design-system/contrast-check.js [--only=tokens|lint|penpot|export] [--css=path] [--tokens=path]
    Needs:  node only (no browser — this is arithmetic and text scanning)
    ───────────────────────────────────────────────────────────────────────────── */
 'use strict';
@@ -271,13 +271,56 @@ function checkPenpotPairs() {
   console.log('    Penpot colour change. A pair added to a board is invisible to this gate until then.');
 }
 
+/* ── part 4: the token-export manifest (ratified gate consolidation) ──────── */
+/* WHY THIS EXISTS: the S21 visual review (t_1848f230) exports deduped token
+   pairs in a richer schema than penpot-pairs.json — fontSizePx/bold/kind per
+   pair, so the large-text rule is DERIVED from measured geometry instead of a
+   hand-set "large" flag. Same ratified thresholds (AA body 4.5:1, large/UI
+   3:1), same arithmetic as parts 1–3 — one gate, one source of truth.
+   Input: --tokens=path/to/export.json, default design-system/penpot-token-pairs.json
+   Schema: {"tokens":[{name, fg, bg, fontSizePx, bold, kind, screen}]} or a bare array. */
+const TOKEN_EXPORT = path.join(__dirname, 'penpot-token-pairs.json');
+
+function checkTokenExport() {
+  section('token export — deduped board pairs with measured geometry (t_1848f230)');
+  const explicit = (process.argv.find(a => a.startsWith('--tokens=')) || '').split('=')[1];
+  const file = explicit ? (path.isAbsolute(explicit) ? explicit : path.join(PROJ, explicit)) : TOKEN_EXPORT;
+  if (!fs.existsSync(file)) {
+    /* part 3 (penpot-pairs.json) already covers the frozen snapshot; a missing
+       derived export is reported, not silently green, and not a hard failure. */
+    console.log('  – no token export at ' + path.relative(PROJ, file) + ' (skipped; penpot-pairs.json still asserted)');
+    return;
+  }
+  let doc;
+  try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch (e) { ok(false, 'token export is not valid JSON: ' + e.message); return; }
+  const tokens = Array.isArray(doc) ? doc : (doc && doc.tokens);
+  ok(Array.isArray(tokens) && tokens.length > 0,
+    Array.isArray(tokens) ? 'the export lists ' + tokens.length + ' unique token pair(s)'
+                          : 'the export has no `tokens` array');
+  for (const t of (Array.isArray(tokens) ? tokens : [])) {
+    const where = t.name || '?';
+    /* requirement DERIVED from geometry: UI components 3:1; large text
+       (>=24px, or >=18.66px bold) 3:1; everything else AA body 4.5:1 */
+    const large = t.fontSizePx >= 24 || (t.bold && t.fontSizePx >= 18.66);
+    const want = (t.kind === 'ui' || large) ? 3.0 : AA_BODY;
+    let r;
+    try { r = ratio(t.fg, t.bg); }
+    catch (e) { ok(false, where + ' — unreadable colour: ' + e.message); continue; }
+    ok(r >= want,
+      where + '  →  ' + r.toFixed(2) + ':1  (' + t.fg + ' on ' + t.bg + ', ' +
+      t.fontSizePx + 'px' + (t.bold ? ' bold' : '') + ', needs ' + want + ')');
+  }
+}
+
 function main() {
   console.log('contrast-check · WCAG 2.x relative luminance');
-  if (ONLY && !['tokens', 'lint', 'penpot'].includes(ONLY))
-    throw new Error('--only=' + ONLY + ' matches no part (try: tokens · lint · penpot)');
+  if (ONLY && !['tokens', 'lint', 'penpot', 'export'].includes(ONLY))
+    throw new Error('--only=' + ONLY + ' matches no part (try: tokens · lint · penpot · export)');
   if (!ONLY || ONLY === 'tokens') checkTokens();
   if (!ONLY || ONLY === 'lint') lintStylesheet();
   if (!ONLY || ONLY === 'penpot') checkPenpotPairs();
+  if (!ONLY || ONLY === 'export') checkTokenExport();
   console.log('\n' + (fail ? '✗ ' + fail + ' failed · ' + pass + ' passed' : '✓ all ' + pass + ' contrast checks passed'));
   process.exit(fail ? 1 : 0);
 }

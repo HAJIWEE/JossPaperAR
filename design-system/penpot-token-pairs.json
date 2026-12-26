@@ -1,0 +1,357 @@
+{
+  "_source": "Penpot file JossPaperAR, page \"New-user tutorial \u00b7 Core loop\"",
+  "_what": "Token pairs extracted from penpot-pairs.json for check:contrast gate",
+  "tokens": [
+    {
+      "name": "EN \u00b7 0e3 Clan / create \u00b7 confirm \u00b7 card \u00b7 role chip (label)",
+      "fg": "#1a1a1a",
+      "bg": "#d4af37",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "chip",
+      "screen": "EN \u00b7 0e3 Clan / create \u00b7 confirm"
+    },
+    {
+      "name": "EN \u00b7 0e3 Clan / create \u00b7 confirm \u00b7 link \u00b7 back",
+      "fg": "#7b621f",
+      "bg": "#f5f0e8",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "link",
+      "screen": "EN \u00b7 0e3 Clan / create \u00b7 confirm"
+    },
+    {
+      "name": "EN \u00b7 0e8 Clan / join \u00b7 success \u00b7 card \u00b7 glyph",
+      "fg": "#fff8e8",
+      "bg": "#887023",
+      "fontSizePx": 24,
+      "bold": false,
+      "kind": "glyph",
+      "screen": "EN \u00b7 0e8 Clan / join \u00b7 success"
+    },
+    {
+      "name": "EN \u00b7 7 Store \u00b7 card \u00b7 House owned",
+      "fg": "#0a7359",
+      "bg": "#dfece0",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 7 Store"
+    },
+    {
+      "name": "EN \u00b7 9f Credits \u00b7 confirm \u00b7 btn \u00b7 cancel",
+      "fg": "#4a463f",
+      "bg": "#f5f0e8",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "button",
+      "screen": "EN \u00b7 9f Credits \u00b7 confirm"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 art \u00b7 tier badge label",
+      "fg": "#fff8e8",
+      "bg": "#0c8265",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "badge",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 divider \u00b7 promotion line",
+      "fg": "#7b621f",
+      "bg": "#f5f0e8",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 hud \u00b7 back glyph",
+      "fg": "#1a1a1a",
+      "bg": "#f5f0e8",
+      "fontSizePx": 24,
+      "bold": false,
+      "kind": "glyph",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 hud \u00b7 screen title",
+      "fg": "#1a1a1a",
+      "bg": "#f5f0e8",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 meta \u00b7 league status",
+      "fg": "#4a463f",
+      "bg": "#f5f0e8",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 note \u00b7 league",
+      "fg": "#4a463f",
+      "bg": "#fbf7ee",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 avatar glyph",
+      "fg": "#fff8e8",
+      "bg": "#07795c",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "glyph",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 avatar glyph",
+      "fg": "#fff8e8",
+      "bg": "#0c8265",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "glyph",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 avatar glyph",
+      "fg": "#fff8e8",
+      "bg": "#31506f",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "glyph",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 avatar glyph",
+      "fg": "#fff8e8",
+      "bg": "#4a6fa5",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "glyph",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 avatar glyph",
+      "fg": "#fff8e8",
+      "bg": "#887023",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "glyph",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 avatar glyph",
+      "fg": "#fff8e8",
+      "bg": "#8b6f23",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "glyph",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 avatar glyph",
+      "fg": "#fff8e8",
+      "bg": "#9a2b18",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "glyph",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 avatar glyph",
+      "fg": "#fff8e8",
+      "bg": "#c23b22",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "glyph",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 name",
+      "fg": "#1a1a1a",
+      "bg": "#f8f1dc",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 name",
+      "fg": "#1a1a1a",
+      "bg": "#fbf7ee",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 name",
+      "fg": "#1a1a1a",
+      "bg": "#fdf8e7",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 rank",
+      "fg": "#1a1a1a",
+      "bg": "#d4af37",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 rank",
+      "fg": "#7b621f",
+      "bg": "#f8f1dc",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6 League \u00b7 row \u00b7 weekly move",
+      "fg": "#0a7359",
+      "bg": "#fdf8e7",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 6 League"
+    },
+    {
+      "name": "EN \u00b7 6c League / promotion moment \u00b7 moment \u00b7 body",
+      "fg": "#4a463f",
+      "bg": "#f8f1dc",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 6c League / promotion moment"
+    },
+    {
+      "name": "EN \u00b7 6c League / promotion moment \u00b7 moment \u00b7 title",
+      "fg": "#1a1a1a",
+      "bg": "#f8f1dc",
+      "fontSizePx": 24,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 6c League / promotion moment"
+    },
+    {
+      "name": "ZH \u00b7 6b \u8054\u8d5b / \u7b2c\u4e00\u5468 \u00b7 empty \u00b7 countdown",
+      "fg": "#4a463f",
+      "bg": "#eae2d2",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "ZH \u00b7 6b \u8054\u8d5b / \u7b2c\u4e00\u5468"
+    },
+    {
+      "name": "ZH \u00b7 6b \u8054\u8d5b / \u7b2c\u4e00\u5468 \u00b7 empty \u00b7 glyph",
+      "fg": "#1a1a1a",
+      "bg": "#fbf7ee",
+      "fontSizePx": 24,
+      "bold": false,
+      "kind": "glyph",
+      "screen": "ZH \u00b7 6b \u8054\u8d5b / \u7b2c\u4e00\u5468"
+    },
+    {
+      "name": "ZH \u00b7 6b \u8054\u8d5b / \u7b2c\u4e00\u5468 \u00b7 empty \u00b7 title",
+      "fg": "#1a1a1a",
+      "bg": "#fbf7ee",
+      "fontSizePx": 24,
+      "bold": false,
+      "kind": "text",
+      "screen": "ZH \u00b7 6b \u8054\u8d5b / \u7b2c\u4e00\u5468"
+    },
+    {
+      "name": "ZH \u00b7 6d League / \u8054\u8d5b \u00b7 \u964d\u7ea7\u4e0e\u7559\u7ea7 \u00b7 moment \u00b7 title",
+      "fg": "#1a1a1a",
+      "bg": "#eae2d2",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "ZH \u00b7 6d League / \u8054\u8d5b \u00b7 \u964d\u7ea7\u4e0e\u7559\u7ea7"
+    },
+    {
+      "name": "ZH \u00b7 6d League / \u8054\u8d5b \u00b7 \u964d\u7ea7\u4e0e\u7559\u7ea7 \u00b7 art \u00b7 step glyph",
+      "fg": "#69655e",
+      "bg": "#eae2d2",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "glyph",
+      "screen": "ZH \u00b7 6d League / \u8054\u8d5b \u00b7 \u964d\u7ea7\u4e0e\u7559\u7ea7"
+    },
+    {
+      "name": "EN \u00b7 6d League / demoted \u00b7 held \u00b7 art \u00b7 tier label (ghost \u00b7 JADE)",
+      "fg": "#69655e",
+      "bg": "#eae2d2",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "text",
+      "screen": "EN \u00b7 6d League / demoted \u00b7 held"
+    },
+    {
+      "name": "EN \u00b7 1s3 Ancestor sheet / ritual-data consent \u00b7 chip \u00b7 Father (label)",
+      "fg": "#1a1a1a",
+      "bg": "#fbf7ee",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "chip",
+      "screen": "EN \u00b7 1s3 Ancestor sheet / ritual-data consent"
+    },
+    {
+      "name": "ZH \u00b7 2 Capture / \u62cd\u6444 \u00b7 chip \u00b7 no object",
+      "fg": "#ffd9c9",
+      "bg": "#5d2118",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "chip",
+      "screen": "ZH \u00b7 2 Capture / \u62cd\u6444"
+    },
+    {
+      "name": "ZH \u00b7 2 Capture / \u62cd\u6444 \u00b7 chip \u00b7 object detected",
+      "fg": "#f0c75e",
+      "bg": "#131212",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "chip",
+      "screen": "ZH \u00b7 2 Capture / \u62cd\u6444"
+    },
+    {
+      "name": "ZH \u00b7 7 Store / \u5546\u5e97 \u00b7 chip \u00b7 cash balance",
+      "fg": "#7b621f",
+      "bg": "#f1e8d3",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "chip",
+      "screen": "ZH \u00b7 7 Store / \u5546\u5e97"
+    },
+    {
+      "name": "ZH \u00b7 7 Store / \u5546\u5e97 \u00b7 chip \u00b7 cash balance",
+      "fg": "#9a2b18",
+      "bg": "#f1e2d8",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "chip",
+      "screen": "ZH \u00b7 7 Store / \u5546\u5e97"
+    },
+    {
+      "name": "EN \u00b7 5 Reward \u00b7 chip \u00b7 streak",
+      "fg": "#9a2b18",
+      "bg": "#f0ded4",
+      "fontSizePx": 16,
+      "bold": false,
+      "kind": "chip",
+      "screen": "EN \u00b7 5 Reward"
+    }
+  ]
+}
