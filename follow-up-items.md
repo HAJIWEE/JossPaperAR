@@ -65,6 +65,7 @@ Recorded because each was carried as "open" for weeks, and a closed item that va
 | *"`consent_records` is never written"* | the **service** is server-written and unforgeable, and the app now actually **asks**: onboarding records `first_run` + `ritual_data` (+ the analytics opt-in) through `record_consent()`, and Settings withdraws analytics as its own append-only row (`SCRUM-251`, UI half 2026-11-30). |
 | *"Retention windows are unimplemented"* | five purges run (`SCRUM-250`); ⚠️ the **photo bytes** still need `SCRUM-267`. |
 | *"`pr3_verification` red"* | it was **stale by three weeks** — the SCRUM-230 price swap; four assertions corrected, and **the real problem is `SCRUM-266`** (the suite is not in CI). |
+| ⚠️ *"SCRUM-245 error leakage — closed 2026-11-29"* | **the claim was premature — it re-opened itself.** The merged commit (`9f0e2bf`) never carried the sixth site (`weekly-roll:59`'s `fail(…, error.message)`) and **no gate existed**, so the leak survived on `main` for a month until Sprint 5 re-filed it. **Closed for real 2026-12-26** (`cline/245-raw-errors`): `logDetail()` + stable code only, the `check:lib` §36 leak-class gate (fault-tested **red → green**, 1004 → 1012 checks), and a **behavioural A/B on the local stack** — a real Postgres `22007` through `roll_league_week` leaked from the old code's body and was sanitised by the new one, with the message still reaching the operator log. |
 
 ---
 

@@ -408,4 +408,20 @@
 
 ⚠️ **Note what this cost instead of money: time.** Two `db reset` cycles and three individual re-runs were needed to separate a real failure from suite residue — and the honest answer (`league_bootstrap` is order-dependent, and `pr3` was stale) only appeared by re-running each suspect alone. **A shared database makes a red test ambiguous**, which is why SCRUM-266 exists.
 
+---
+
+## 2026-12-26 · SCRUM-245 (re-filed, Sprint 5) — the raw-error gate and the weekly-roll fix — **US$0.00**
+
+| what | cost |
+|---|---|
+| `weekly-roll` error branch: `logDetail()` + stable code — the site `9f0e2bf` never carried | **US$0.00** — no provider call |
+| `check:lib` §36 leak-class gate (multi-line-aware `fail(…)` scanner + positive controls), fault-tested **red → green**, 1004 → 1012 checks | **US$0.00** — local `node` run |
+| Behavioural A/B on the local stack: a real Postgres `22007` (`invalid input syntax for type date`) through `roll_league_week` — the old code leaked it in the response body, the new code sanitised it while still logging it | **US$0.00** — local docker stack, no fal.ai |
+| `deno check` on all 4 functions + `_shared` — the CI `edge-functions` gate, run locally via `npx -y deno@2` | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — the last reconciled figure remains **US$5.43 ≈ S$6.96**; re-derive it from the rows above rather than trusting this line.
+
+⚠️ **What this session proves about the previous one:** the 2026-11-29 review *claimed* SCRUM-245 closed, and the claim was **true for five of six sites** — the merged commit simply never carried the sixth, and with no gate there was nothing to disagree with it. **A review claim without a gate is a claim that rots** — the ticket sat in To Do for a month while two docs said it was done.
+
 

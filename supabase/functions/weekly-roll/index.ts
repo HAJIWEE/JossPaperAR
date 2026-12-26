@@ -20,7 +20,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { acceptsSecretKey, secretKey, supabaseUrl } from '../_shared/env.ts';
-import { bearerToken, fail, json, preflight } from '../_shared/http.ts';
+import { bearerToken, fail, json, logDetail, preflight } from '../_shared/http.ts';
 
 Deno.serve(async (request: Request): Promise<Response> => {
   if (request.method === 'OPTIONS') return preflight();
@@ -56,7 +56,15 @@ Deno.serve(async (request: Request): Promise<Response> => {
     p_week_start: weekStart,
   });
 
-  if (error) return fail('roll_failed', 500, error.message);
+  // ⚠️ SCRUM-245 / doc 12 §A.3 S7: the Postgres message is OPERATOR state — it
+  // goes to the log via `logDetail()`, never into the response body. The client
+  // (and pg_cron) switch on the stable code alone; `check:lib` §36 turns a
+  // re-added `detail` red. The message is still recoverable for whoever needs to
+  // explain a failed roll — it is just not handed to every caller.
+  if (error) {
+    logDetail('weekly-roll', error.message);
+    return fail('roll_failed', 500);
+  }
 
   // The receipt is the function's own — `rolled`, the counts, the promoted and
   // demoted labels, and `already_closed` when a second tick arrived.

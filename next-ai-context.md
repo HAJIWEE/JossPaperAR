@@ -106,6 +106,14 @@ Full record: **[[review-2026-11-29]]** (coverage log · verified-clean tables ·
 | **withdrawn** | 1 | `255` — I measured it wrong; no defect existed |
 | **open in Sprint 4** | 13 | see below |
 
+⚠️ **Correction (2026-12-26): `245` was NOT closed on 2026-11-29 — the count above was wrong.** The
+review converted five of the six leak sites, but the merged commit (`9f0e2bf`) never carried the
+sixth (`weekly-roll`'s RPC error) **and no gate existed to notice** — the raw-error leak survived on
+`main` for a month until Sprint 5 re-filed it. A review claim without a gate is a claim that rots.
+Now actually closed: the fix, the `check:lib` §36 leak-class gate (fault-tested red → green), and a
+live A/B fault test on the local stack (a real Postgres `22007` leaked from the old code and was
+sanitised by the new one). See [[follow-up-items]] §3 and the branch `cline/245-raw-errors`.
+
 **`251` closed 2026-11-30.** The service landed on 2026-11-29 (INSERT revoked, `record_consent()` the
 only writer); the **UI half** landed the next day — onboarding asks doc 13 §5's notice and calls
 `recordConsent()` for every kind it asks about, and Settings can **withdraw** analytics as its own
