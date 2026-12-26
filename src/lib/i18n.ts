@@ -100,6 +100,14 @@ export const MESSAGES = {
     'consent.title': 'Before you begin',
     'consent.analyticsNote': 'Optional — it stays off unless you switch it on.',
     'consent.agree': 'I understand — continue',
+    /**
+     * ⚠️ SCRUM-152 decline path (Option A, @compliance ruling): the notice is no
+     * longer a one-way gate. Declining records `granted: false` per asked kind
+     * (append-only) and proceeds — UI-only for alpha, server-side enforcement is
+     * a follow-up. ⚠️ The copy says what decline DOES, not a threat: the app keeps
+     * working; the record simply says the user declined this wording.
+     */
+    'consent.decline': 'Not now',
     'consent.on': 'On',
     'consent.off': 'Off',
     'capture.photoHint': 'Photograph the offering',
@@ -202,6 +210,12 @@ export const MESSAGES = {
     'decor.stateNotOwned': 'Not owned · $%{cash} / %{points} pts',
     'decor.equipSet': 'Equip this set',
     'decor.equipOne': 'Equip this',
+    // ── couplet text (SCRUM-227 · user-written couplets) ─────────────────────
+    'couplet.textTooLong': 'Text is too long — 20 characters maximum.',
+    'couplet.rejected': 'This text cannot be displayed — please write something different.',
+    'couplet.notAuthenticated': 'You need to be signed in to write couplet text.',
+    'couplet.networkError': 'Could not reach the shrine — check your connection.',
+    'couplet.saveFailed': 'The text could not be saved — try again.',
     // ⚠️ The tab bar's four labels — `nav · tab * label`, EN board.
     'nav.shrine': 'Shrine',
     'nav.league': 'League',
@@ -687,6 +701,7 @@ export const MESSAGES = {
     'consent.title': '开始之前',
     'consent.analyticsNote': '可选 — 只有您开启后才会启用。',
     'consent.agree': '我明白了 — 继续',
+    'consent.decline': '暂不',
     'consent.on': '已开启',
     'consent.off': '已关闭',
     'capture.photoHint': '拍摄供品',
@@ -768,6 +783,12 @@ export const MESSAGES = {
     'decor.stateNotOwned': '未拥有 · $%{cash} / %{points} 点',
     'decor.equipSet': '展示此套',
     'decor.equipOne': '展示此件',
+    // ── 对联文案（SCRUM-227 · 用户自撰对联）─────────────────────────────────────
+    'couplet.textTooLong': '文字过长——最多 20 字。',
+    'couplet.rejected': '此文字无法展示——请另写内容。',
+    'couplet.notAuthenticated': '请先登录，再撰写对联。',
+    'couplet.networkError': '无法连接神龛——请检查网络。',
+    'couplet.saveFailed': '文字未能保存——请重试。',
     'nav.shrine': '神龛',
     'nav.league': '联赛',
     'nav.store': '商店',

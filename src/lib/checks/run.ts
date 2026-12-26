@@ -2552,6 +2552,22 @@ function itemBurnChecks(): void {
     introScreenJs.includes('markReconsentAnswered()'));
 
   /**
+   * ⚠️ SCRUM-152 DECLINE PATH (Option A, @compliance ruling). The notice is no longer
+   * a one-way gate: declining must append `granted: false` per asked kind under the
+   * CURRENT notice version, and the record is the whole point — a decline that writes
+   * nothing is not a recorded refusal. Assert the false-branch calls and the button.
+   */
+  const declineFalse = (kind: string): RegExp =>
+    new RegExp(`recordConsent\\(\\s*'${kind}'\\s*,\\s*false\\s*,\\s*NOTICE_VERSION\\s*\\)`);
+  check('⚠️⚠️ SCRUM-152: declining records `granted: false` for all three asked kinds, with the version',
+    declineFalse('first_run').test(introScreenJs)
+      && declineFalse('ritual_data').test(introScreenJs)
+      && declineFalse('analytics').test(introScreenJs),
+    'the decline path no longer records a false row for one of the kinds it asks about');
+  check('⚠️ SCRUM-152: the notice renders a decline control',
+    introScreenJs.includes('testID="consent-decline"'));
+
+  /**
    * ⚠️⚠️ **SCRUM-169 — "SHOWN EXACTLY ONCE" IS NOW A TESTED FACT.**
    *
    * The decision is a PURE function, so the table below is the specification:

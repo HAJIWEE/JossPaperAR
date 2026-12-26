@@ -153,6 +153,42 @@ export default function OnboardingScreen() {
   }, [analytics, isReconsent, leave, router, saving]);
 
   /**
+   * ⚠️⚠️ **THE DECLINE PATH — SCRUM-152 Option A (@compliance ruling).** The notice
+   * is no longer a one-way gate. Declining appends `granted: false` for each asked
+   * kind under the CURRENT notice version and proceeds — ⚠️ the record is what a
+   * decline IS: the user saw this wording and declined it. UI-only for alpha;
+   * server-side enforcement of `granted` is a follow-up ticket.
+   *
+   * ⚠️ **A decline is a VERSION MATCH, so the gate will NOT re-prompt** — nagging
+   * until the user grants is consent under continued blocking, which PDPA wouldn't
+   * accept as freely given. Re-granting later is already possible: the settings
+   * analytics toggle appends a `granted: true` row, and a future ritual_data grant
+   * surface would append the same way.
+   *
+   * ⚠️ It never blocks on the RESULT (same best-effort rule as `finish`): a failed
+   * decline write costs an audit row, never the user's exit. The session-suppression
+   * flag is set even on failure, so root → notice → root is never a loop.
+   */
+  const decline = useCallback(() => {
+    if (saving) return;
+    void (async () => {
+      setSaving(true);
+      await Promise.all([
+        recordConsent('first_run', false, NOTICE_VERSION),
+        recordConsent('ritual_data', false, NOTICE_VERSION),
+        recordConsent('analytics', false, NOTICE_VERSION),
+      ]);
+      setSaving(false);
+      markReconsentAnswered();
+      if (isReconsent) {
+        router.replace(ROOT_ROUTE);
+        return;
+      }
+      await leave();
+    })();
+  }, [isReconsent, leave, router, saving]);
+
+  /**
    * ⚠️ **THE CONSENT NOTICE — doc 13 §5's N1 · N2 · N3 · N4.**
    *
    * ⚠️ **A FLOWING LAYOUT, not the panels' absolute geometry**, and deliberately: the boards give
@@ -277,6 +313,32 @@ export default function OnboardingScreen() {
           >
             <Text style={{ color: onColorCream, fontSize: 17 * s, fontWeight: '600' }}>
               {t('consent.agree')}
+            </Text>
+          </Pressable>
+
+          {/* ⚠️ SCRUM-152 DECLINE PATH (Option A, @compliance ruling) — the notice is no
+              longer a one-way gate. Declining appends `granted: false` per asked kind under
+              the CURRENT notice version and proceeds (UI-only for alpha; server-side
+              enforcement is a follow-up). ⚠️ Secondary treatment: quiet, below the primary
+              CTA, full touch target — an escape, not a competing offer. */}
+          <Pressable
+            accessibilityRole="button"
+            testID="consent-decline"
+            disabled={saving}
+            onPress={decline}
+            style={({ pressed }) => ({
+              height: 48 * s,
+              borderRadius: radius.pill,
+              borderWidth: 1,
+              borderColor: surface.paperEdge,
+              backgroundColor: 'transparent',
+              justifyContent: 'center',
+              alignItems: 'center',
+              opacity: pressed || saving ? 0.7 : 1,
+            })}
+          >
+            <Text style={{ color: text.inkSoft, fontSize: 15 * s, fontWeight: '500' }}>
+              {t('consent.decline')}
             </Text>
           </Pressable>
         </ScrollView>
