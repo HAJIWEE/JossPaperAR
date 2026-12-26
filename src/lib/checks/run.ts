@@ -82,7 +82,7 @@ import {
   scrimRgba,
 } from '../confirm-card.ts';
 import { type UuidFactory, isValidIdempotencyKey, newIdempotencyKey } from '../idempotency.ts';
-import { CLAN_FORK_ROUTE, INTRO_PANELS, isLastPanel, nextPanel, shouldShowIntro } from '../intro.ts';
+import { CLAN_FORK_ROUTE, INTRO_PANELS, consentNeedsReprompt, isLastPanel, nextPanel, shouldShowIntro } from '../intro.ts';
 import {
   CODE_ALPHABET,
   CODE_LENGTH,
@@ -2546,6 +2546,10 @@ function itemBurnChecks(): void {
   check('⚠️ …and it records the fact on the way out', introScreenJs.includes('markIntroSeen()'));
   check('⚠️⚠️ …and it does NOT decide when it is shown — that is SCRUM-169',
     !introScreenJs.includes('readIntroSeen'));
+  check('⚠️ SCRUM-152 …and the screen honours the re-consent param — notice phase first, never the panels',
+    introScreenJs.includes('params.reconsent') && introScreenJs.includes("isReconsent ? 'consent' : 'intro'"));
+  check('⚠️ SCRUM-152 …and a fresh re-consent grant suppresses the boot re-prompt in-session',
+    introScreenJs.includes('markReconsentAnswered()'));
 
   /**
    * ⚠️⚠️ **SCRUM-169 — "SHOWN EXACTLY ONCE" IS NOW A TESTED FACT.**
@@ -2574,6 +2578,34 @@ function itemBurnChecks(): void {
   check('⚠️ …and the flag is read AFTER the sign-in decision, never before it',
     layoutJs.indexOf('SIGN_IN_REQUIRED') >= 0
       && layoutJs.indexOf('SIGN_IN_REQUIRED') < layoutJs.indexOf('readIntroSeen()'));
+
+  /**
+   * ⚠️⚠️ SCRUM-152 RE-CONSENT (t_80f22dea — @compliance ruled Option A, PDPA §20/§13).
+   * "Re-prompt exactly when stale" is a tested fact, same discipline as the intro
+   * gate. The table below IS the specification: only an EXACT version match is
+   * fresh; absence, null and any older version all re-prompt; the never-asked
+   * `ads` kind is EXCLUDED so a device is not re-prompted forever for a consent
+   * no UI ever asks.
+   */
+  check('⚠️ re-consent: all three asked kinds current → no re-prompt',
+    consentNeedsReprompt({ first_run: 'n2-2026-12', ritual_data: 'n2-2026-12', analytics: 'n2-2026-12' }, 'n2-2026-12') === false);
+  check('⚠️ re-consent: one stale kind (n1) → re-prompt',
+    consentNeedsReprompt({ first_run: 'n1-2026-11', ritual_data: 'n2-2026-12', analytics: 'n2-2026-12' }, 'n2-2026-12') === true);
+  check('⚠️ re-consent: a kind never asked (absent) → re-prompt',
+    consentNeedsReprompt({ first_run: 'n2-2026-12', ritual_data: 'n2-2026-12' }, 'n2-2026-12') === true);
+  check('⚠️ re-consent: a versionless row (null) → re-prompt',
+    consentNeedsReprompt({ first_run: null, ritual_data: 'n2-2026-12', analytics: 'n2-2026-12' }, 'n2-2026-12') === true);
+  check('⚠️ re-consent: nothing on file (failed read) → re-prompt — never proceed unproven',
+    consentNeedsReprompt({}, 'n2-2026-12') === true);
+  check('⚠️ re-consent: the never-asked `ads` kind does NOT drive re-prompts',
+    consentNeedsReprompt({ first_run: 'n2-2026-12', ritual_data: 'n2-2026-12', analytics: 'n2-2026-12', ads: 'n1-2026-11' }, 'n2-2026-12') === false);
+
+  check('⚠️⚠️ …and the BOOT runs the re-consent gate — reads records, decides, routes with the param',
+    layoutJs.includes('readConsentRecords()')
+      && layoutJs.includes('consentNeedsReprompt(records.versions, NOTICE_VERSION)')
+      && layoutJs.includes("params: { reconsent: '1' }"));
+  check('⚠️ SCRUM-152 …and the re-consent gate is session-suppressed once answered (no offline loop)',
+    layoutJs.includes('wasReconsentAnswered()'));
 
   const reward = readItemRewardParams({ itemCode: 'house', offsetPx: '41.5', throwNumber: '2' });
   check('the item reward hop carries the code and the SAME accuracy/throw rules',
@@ -4946,6 +4978,23 @@ function consentChecks(): void {
     '⚠️ …and consent is OBSERVABLE — a real screen reads the state back (readConsent)',
     /\breadConsent\s*\(/.test(settingsCode),
     'no screen reads consent state back — a consent the user cannot see is not observable',
+  );
+
+  /**
+   * ⚠️ SCRUM-152 re-consent (t_80f22dea) — the read that FEEDS the boot gate. The
+   * gate compares `notice_version` per kind; if the select drops that column the
+   * versions all read null and every device re-prompts forever. Pin the select and
+   * the session-suppression flag the boot gate relies on to avoid an offline loop.
+   */
+  check(
+    '⚠️ SCRUM-152: the records read selects notice_version — the gate compares it',
+    /select\('kind, granted, at, notice_version'\)/.test(consentSrc),
+    'dropping notice_version from the select silently breaks the re-consent gate',
+  );
+  check(
+    '⚠️ SCRUM-152: the re-consent session-suppression flag exists (mark + was)',
+    consentSrc.includes('markReconsentAnswered') && consentSrc.includes('wasReconsentAnswered'),
+    'without them an offline grant failure loops root → notice → root with no escape',
   );
 
   /**
