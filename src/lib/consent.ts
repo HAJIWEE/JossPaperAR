@@ -34,8 +34,13 @@ export type ConsentKind = (typeof CONSENT_KINDS)[number];
  * words. It is a LABEL, not a security control — a client can send any string.
  */
 /** ⚠️ SCRUM-271 (2026-12-26): bumped with the provider disclosure — the notice copy now names
- * fal.ai (United States); rows recorded under `n1-2026-11` reference the old wording. */
-export const NOTICE_VERSION = 'n2-2026-12';
+ * fal.ai (United States); rows recorded under `n1-2026-11` reference the old wording.
+ * ⚠️ n3-2026-12 (t_ed3d6fc6): bumped with the fal.ai TRAINING clause + the request-history-
+ * storage-disable line, mirroring the ratified privacy.html §4 wording ("does not train on it"
+ * + the request-history storage line). Rows recorded under `n2-2026-12` reference the
+ * pre-training-clause wording. The backend knob app_config.current_notice_version bumps in
+ * lockstep via migration 20261226160000 — the check:lib 34b gate ties the two. */
+export const NOTICE_VERSION = 'n3-2026-12';
 
 /** The current answer per kind. A kind that was never asked is ABSENT, not `false`. */
 export type ConsentState = Partial<Record<ConsentKind, boolean>>;
