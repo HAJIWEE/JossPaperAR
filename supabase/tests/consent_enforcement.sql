@@ -3,13 +3,15 @@
 --
 --  Proves the flag-gated ritual_data precondition on submit_burn /
 --  request_cartoonize: OFF by default (no-op), ON blocks a non-consented actor
---  with C0001, a granted row (ANY notice_version) passes, a declined/wrong-kind
---  row does not, and the reader is fail-closed.
+--  with C0001, a granted row at the knob's version passes, a stale-version /
+--  declined / wrong-kind row does not, a missing/malformed knob degrades to
+--  any-version match, and the readers are fail-closed.
 --
 --  RUNNER CONTRACT (josspaperar-supabase skill):
 --    · no top-level begin;/rollback;/commit; — runner uses -1 + ON_ERROR_STOP
---    · app_config flag value is CAPTURED at setup and RESTORED at teardown
---      (never a hardcoded default — the ai_budget.sql lesson)
+--    · app_config knobs (enforcement flag + version reference) are CAPTURED at
+--      setup and RESTORED at teardown (never a hardcoded default — the
+--      ai_budget.sql lesson; upsert so a row DELETED mid-suite is re-inserted)
 --    · fixture identity marker in raw_app_meta_data {"fixture":"residue-test"}
 --    · teardown deletes every fixture row it created
 --
@@ -36,9 +38,9 @@ $$;
 -- ── SETUP: capture the flag's pre-run value + one fixture user ───────────────
 -- The snapshot table survives under -1 because this suite carries no top-level
 -- txn control (an inner rollback would discard it — the skill's warned trap).
-create temp table flag_snapshot as
+create temp table knob_snapshot as
   select key, value from public.app_config
-   where key = 'consent_enforcement_enabled';
+   where key in ('consent_enforcement_enabled', 'current_notice_version');
 
 do $setup$
 declare
@@ -156,24 +158,78 @@ begin
 end
 $e5$;
 
--- ═══ E6 · flag ON + ANY notice_version (stale n1) -> gate PASSES (option b) ═══
+-- ═══ E6 · flag ON + STALE notice_version (n1 vs knob n2) -> BLOCKED (option c) ══
 do $e6$
 declare v_state text; v_u uuid := 'cccc0900-0000-4000-8000-000000000001';
 begin
   update public.app_config set value = 'true'::jsonb where key = 'consent_enforcement_enabled';
-  -- a STALE version still counts: the RPC does not couple to NOTICE_VERSION
+  -- knob says n2-2026-12; a stale n1 row cannot prove consent to CURRENT wording
   insert into public.consent_records (user_id, kind, granted, notice_version)
   values (v_u, 'ritual_data'::public.consent_kind, true, 'n1-2026-11');
   begin
     perform public.submit_burn(v_u, '{}'::jsonb, 'ce-key-e6-00000000');
-    raise exception '✗ FAIL: E6 expected payload validation error';
+    raise exception '✗ FAIL: E6 stale version should be blocked';
   exception when others then
     get stacked diagnostics v_state = returned_sqlstate;
-    perform pg_temp.assert_true(v_state = '22023', 'E6 any notice_version counts (option b: version ignored)');
+    perform pg_temp.assert_true(v_state = 'C0001', 'E6 stale notice_version blocked (option c: version-specific)');
   end;
   delete from public.consent_records where user_id = v_u and kind = 'ritual_data';
 end
 $e6$;
+
+-- ═══ E6b · knob MISSING -> degrade to any-version (never lock everyone out) ════
+do $e6b$
+declare v_state text; v_u uuid := 'cccc0900-0000-4000-8000-000000000001';
+begin
+  update public.app_config set value = 'true'::jsonb where key = 'consent_enforcement_enabled';
+  delete from public.app_config where key = 'current_notice_version';
+  insert into public.consent_records (user_id, kind, granted, notice_version)
+  values (v_u, 'ritual_data'::public.consent_kind, true, 'n1-2026-11');
+  begin
+    perform public.submit_burn(v_u, '{}'::jsonb, 'ce-key-e6b-00000000');
+    raise exception '✗ FAIL: E6b expected payload validation error';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    perform pg_temp.assert_true(v_state = '22023', 'E6b knob missing -> degrade to any-version match (no lockout)');
+  end;
+  delete from public.consent_records where user_id = v_u and kind = 'ritual_data';
+  -- re-insert the knob so later blocks (E7/E8) run against the seeded state
+  insert into public.app_config (key, value) values ('current_notice_version', '"n2-2026-12"'::jsonb)
+  on conflict (key) do update set value = excluded.value;
+end
+$e6b$;
+
+-- ═══ E6c · knob BUMPED to n3 -> n2 consent blocked, n3 passes (activation) ═════
+do $e6c$
+declare v_state text; v_u uuid := 'cccc0900-0000-4000-8000-000000000001';
+begin
+  update public.app_config set value = 'true'::jsonb where key = 'consent_enforcement_enabled';
+  update public.app_config set value = '"n3-2027-01"'::jsonb where key = 'current_notice_version';
+  -- n2 consent is now stale against the bumped knob
+  insert into public.consent_records (user_id, kind, granted, notice_version)
+  values (v_u, 'ritual_data'::public.consent_kind, true, 'n2-2026-12');
+  begin
+    perform public.submit_burn(v_u, '{}'::jsonb, 'ce-key-e6c-00000000');
+    raise exception '✗ FAIL: E6c n2 consent vs n3 knob should block';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    perform pg_temp.assert_true(v_state = 'C0001', 'E6c knob bump invalidates old-version consent (stay-in-the-loop)');
+  end;
+  -- re-consent under the new version passes
+  update public.consent_records set granted = true, notice_version = 'n3-2027-01'
+   where user_id = v_u and kind = 'ritual_data';
+  begin
+    perform public.submit_burn(v_u, '{}'::jsonb, 'ce-key-e6c2-00000000');
+    raise exception '✗ FAIL: E6c expected payload validation error';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    perform pg_temp.assert_true(v_state = '22023', 'E6c re-consent under bumped knob passes');
+  end;
+  delete from public.consent_records where user_id = v_u and kind = 'ritual_data';
+  -- reset the knob so later blocks run against the seeded state
+  update public.app_config set value = '"n2-2026-12"'::jsonb where key = 'current_notice_version';
+end
+$e6c$;
 
 -- ═══ E7 · request_cartoonize: flag ON + no consent -> C0001 ═══════════════════
 do $e7$
@@ -221,24 +277,45 @@ begin
 end
 $e9$;
 
--- ── TEARDOWN: restore the flag from the snapshot, delete every fixture row ────
+-- ═══ E10 · MALFORMED knob (non-string jsonb) -> reader NULL -> degrade ═════════
+do $e10$
+declare v_ver text; v_state text; v_u uuid := 'cccc0900-0000-4000-8000-000000000001';
+begin
+  update public.app_config set value = 'true'::jsonb where key = 'consent_enforcement_enabled';
+  update public.app_config set value = '{"broken":1}'::jsonb where key = 'current_notice_version';
+  select public.current_notice_version() into v_ver;
+  perform pg_temp.assert_true(v_ver is null, 'E10a malformed knob (jsonb object) reads NULL');
+  insert into public.consent_records (user_id, kind, granted, notice_version)
+  values (v_u, 'ritual_data'::public.consent_kind, true, 'n1-2026-11');
+  begin
+    perform public.submit_burn(v_u, '{}'::jsonb, 'ce-key-e10-00000000');
+    raise exception '✗ FAIL: E10 expected payload validation error';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    perform pg_temp.assert_true(v_state = '22023', 'E10b malformed knob degrades to any-version (no lockout)');
+  end;
+  delete from public.consent_records where user_id = v_u and kind = 'ritual_data';
+end
+$e10$;
+
+-- ── TEARDOWN: restore the knobs from the snapshot, delete every fixture row ────
 do $teardown$
 declare v_u uuid := 'cccc0900-0000-4000-8000-000000000001';
 begin
-  -- restore the flag to its exact pre-run value (never a hardcoded default)
-  update public.app_config a
-     set value = s.value
-    from flag_snapshot s
-   where a.key = s.key;
+  -- restore BOTH knobs to their exact pre-run values (never a hardcoded default);
+  -- upsert so a row DELETED mid-suite (E6b/E10) is re-inserted, not just updated
+  insert into public.app_config (key, value)
+  select key, value from knob_snapshot
+  on conflict (key) do update set value = excluded.value;
 
   delete from public.consent_records where user_id = v_u;
   delete from public.profiles        where user_id = v_u;
   delete from auth.users             where id = v_u;
-  raise notice 'teardown: flag restored from snapshot, fixture rows deleted';
+  raise notice 'teardown: knobs restored from snapshot, fixture rows deleted';
 end
 $teardown$;
 
-drop table flag_snapshot;
+drop table knob_snapshot;
 
 -- ── RESIDUE SELF-GATE: fixture marker count must not have increased ───────────
 do $residue$
