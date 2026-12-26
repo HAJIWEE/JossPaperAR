@@ -70,7 +70,7 @@ awaiting merge.
 - **Identity**: anonymous first; an **email is required to create or join a clan** (ADR-004 Amd 1).
 - **Clans**: required (no non-clan altar), head / co-head / elder / member, 10-tablet cap, invite codes (31⁸, rate-limited).
 - **League**: cohorts by tier, weekly roll on `pg_cron`, board scoped to **the caller's own cohort**.
-- **Economy**: 400 base × band (2.0 / 1.5 / 1.0) × ground decay (0.75) + 50 streak, **capped 1,650/burn**; 10 photo + 20 store burns/day; the daily AI stop-rule **queues, never fails**.
+- **Economy**: 400 base × band (2.0 / 1.5 / 1.0) × ground decay (0.75) + 50 streak, **capped 1,650/burn**; 10 photo + 20 store burns/day; the daily AI stop-rule **queues, never fails**. The 10/20 split is now **test-proven not to drain each other** — `supabase/tests/daily_budget_separation.sql` (SCRUM-244, 2026-12-26).
 - **Store**: offerings **and** decorations, both priced from the catalogue server-side.
 - **Retention**: five nightly purges run (photo 7 d · cells 90 d · devices 90 d · flags 12 m · counters 24 h), and a **sixth job erases the bytes** at 03:50 UTC — the photo's *content* is deleted, not just its row (`SCRUM-267`).
 - **Consent**: the first-run notice **asks** (doc 13 §5's N1–N4, EN + 中文) and records the answers
@@ -143,9 +143,23 @@ job's log; it is the only source of truth about what CI sees.
 
 Not build time — **a decision or an eyeball**. Everything else is in Jira.
 
-- 🎯 **`SCRUM-257` — decide.** Cloudflare's `invocation_logs: true` can write an **invite code** into
-  third-party logs (it is in the *path*, so `redact_query_string` does not help). Real mechanism,
-  unquantified exposure. One-line mitigation (`invocation_logs: false`) or accept.
+- 🎯 **`SCRUM-257` — mitigation is LIVE (decide whether to keep it).** Cloudflare's `invocation_logs: true`
+  can write an **invite code** into third-party logs (it is in the *path*, so `redact_query_string` does
+  not help). The one-line mitigation (`invocation_logs: false`) was committed (`6373177`) and is **now
+  deployed and read back live** (`invocation_logs: false` on the Worker, 2026-12-26) — it rode along with
+  the App-Links deploy below. Confirm you want it kept.
+- 🔗 **`SCRUM-238` App Links — device-verified, but TWO things need you/PM (2026-12-26).**
+  `assetlinks.json` now carries the EAS production cert **and** the local test-signing cert
+  (`ED:5B:79:AC:…`); the Tier-F handset reports **`verified`** and a tap on
+  `https://josspaperar.app/join/<code>` **opens the app to the Join-a-Clan screen** (was: Play Store).
+  ⚠️ **(a) Merge `cline/invocation-logs-off` (`0fb7cfe`) into `main`** — `main` has `93:0E` but **not**
+  `ED:5B`; live is correct but **`main` is behind live**, so the next deploy from `main` regresses the
+  device link to `1024`. Needs GitHub write (GitHub MCP / you) — `gh` here is read-only.
+  ⚠️ **(b) Add Play App Signing's *app-signing-key* SHA-256** as a third fingerprint once a Play build
+  exists — a Play install is re-signed with **Google's** key (neither cert above), so Play installs fail
+  verification until it's added. Source: Play Console → Test and release → Setup → App integrity →
+  **App signing** key certificate (⚠️ NOT the *upload key* `93:0E…`). Needs Play Console access + a
+  Play-distributed build. Full evidence in the kanban card `t_751cecd9` comment.
 - 📱 **Buy the Tier F floor device** (`SCRUM-52`) — Galaxy A05s / Redmi A5 / Nokia C-series, ~S$100–150.
   Repo + CI already landed; **this is now the blocking gate** because it becomes the named CI phone.
 - 📋 **Play Data Safety form** (`SCRUM-234`) — the policy page is now accurate; the *form* still has to
