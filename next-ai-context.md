@@ -169,6 +169,8 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - **Decision B** — a credits chip was added to two **signed-off** Capture boards; confirm the change.
 - **Confirm the boot-flow wiring** — the file had `0b2 → 1a`, skipping `0b3 privacy notice`.
 - **Save a named Penpot version** — File → Version history, in the UI (the plugin API has no version endpoint).
+- 🔴 **Schema-wide `TRUNCATE` privilege — needs a security ticket (found via `SCRUM-273`).** `anon`/`authenticated` hold **`TRUNCATE` on 26 of 27 public tables** (Supabase default `ALL` grant), and **RLS does not gate `TRUNCATE`** — SCRUM-273's devices probe proved the mechanism live. `SCRUM-273` revoked it on `devices` only; follow-up card **`t_bf18634b`** is with `security-reviewer` to validate + revoke schema-wide. **PM: raise the Jira security ticket and set priority.**
+- 📋 **privacy.html effective date — decide.** `SCRUM-273` set the *Device records* row to **"Not collected"** (the table has no writer). The page still reads *"Effective 29 November 2026"*; its own §7 wants a **new effective date + an in-app note** for a material change. Compliance/PM to re-date + notify before this ships.
 
 ---
 
