@@ -116,19 +116,19 @@ adb shell dumpsys package app.josspaperar | grep -i targetSdk
 
 ✅ **If it is below 36** it is a **code change, not a Play setting**: `npx expo install expo-build-properties`, pin `android.targetSdkVersion: 36`, rebuild. ⚠️ Expo SDK 57 defaults to a recent API, so this may already be satisfied — **which is exactly why to check rather than to assume it.**
 
-### A.4 ⚠️ The step that fails SILENTLY — Play App Signing's second fingerprint
+### A.4 ⚠️ The step that fails SILENTLY — Play App Signing's third fingerprint
 
-**Why it is needed:** **Play App Signing re-signs the app.** The certificate on an **installed Play build is Google's**, not the EAS one. Android matches the *installed* certificate against `assetlinks.json`, so the file must carry **both** — the EAS signer **and** Play's.
+**Why it is needed:** **Play App Signing re-signs the app.** The certificate on an **installed Play build is Google's**, not the EAS one. Android matches the *installed* certificate against `assetlinks.json`, so the file must carry **all of them** — the EAS signer, the local test signer, **and** Play's.
 
-**Today's state (measured):** `public/.well-known/assetlinks.json` carries exactly **one** fingerprint — `4B:D8:B2:4E:…:AB:FF:A2`, the **EAS/preview** signer, derived from a real signed APK with **`apksigner`** (not `keytool`). ⚠️ `keytool -printcert -jarfile` cannot read that APK at all — it is **v2-only signed**, so `keytool` prints nothing and looks like a different problem. Use `apksigner` from the Android SDK's **build-tools**.
+**Today's state (measured 2026-12-26, SCRUM-269):** `public/.well-known/assetlinks.json` carries **two** registered fingerprints — `93:0E:A6:35:…:1E:CD:F4` (the EAS **production upload** cert, credential `yaUJGKPovo`, derived with `openssl x509 -fingerprint` from `~/.josspaperar-secrets/eas-upload-key.pem`) and `ED:5B:79:AC:…:E9:D7:5B` (the **local test-signing** cert of the sideloaded Tier-F handset build, SCRUM-238, derived with `apksigner verify --print-certs` from the installed base.apk). The old October `preview` key `4B:D8:B2:…:AB:FF:A2` was **retired 2026-12-26** and must never return — `check:links` now enforces a **fingerprint registry** (`RETIRED_` / `KNOWN_` / `REQUIRED_` lists in `src/lib/app-links.ts`): re-adding a retired key, a one-nibble mutation of a real cert, or dropping the production signer all fail the gate (SCRUM-269 AC2, fault-tested red). ⚠️ `keytool -printcert -jarfile` cannot read these APKs at all — they are **v2/v3-signed** with no `META-INF/*.RSA`, so `keytool` prints nothing and looks like a different problem. Use `apksigner` from the Android SDK's **build-tools**.
 
 **The steps:**
 
 1. Play Console → **Test and release → Setup → App integrity → App signing key certificate** → copy the **SHA-256**.
-   ⚠️ **Copy the *App signing key* fingerprint, NOT the *upload key* one.** They are different values, both are shown on that page, and picking the wrong one **fails silently** — the link just opens the browser.
-2. Add it as a **second string** in the `sha256_cert_fingerprints` array. ✅ **Keep the existing one** — a dev/preview install and a Play install are *different* installs, and both must verify.
+   ⚠️ **Copy the *App signing key* fingerprint, NOT the *upload key* one.** They are different values, both are shown on that page, and picking the wrong one **fails silently** — the link just opens the browser. (`93:0E:…` **is** the upload key.)
+2. Add it as a **third string** in the `sha256_cert_fingerprints` array, and set `PLAY_APP_SIGNING_FINGERPRINT` in `src/lib/app-links.ts` in the **same commit** — the SCRUM-269 registry then *requires* it in the served file. ✅ **Keep the two above** — a Play install, an EAS dev/preview install and the sideloaded handset are *different* installs, and all must verify.
 3. Deploy the site (the Worker is built from this repo).
-4. `npm run check:links` → the **RELEASE GUARD** should stop warning (it checks structure and cross-file agreement; it cannot fetch Play's key for you, and does not pretend to).
+4. `npm run check:links` → green, and the SCRUM-269 RELEASE GUARD note about the pending Play key disappears once `PLAY_APP_SIGNING_FINGERPRINT` is set (the gate checks the registry and cross-file agreement; it cannot fetch Play's key for you, and does not pretend to).
 5. ⚠️ **Verify on the Play-signed install — not the EAS one:**
    ```bash
    adb shell pm get-app-links app.josspaperar     # expect: verified
@@ -241,7 +241,7 @@ adb install -r <the .apk>                                          # or open the
 
 - ⚠️ **THE TRAP THAT MADE THE FIRST `preview` APK USELESS — and the green tick does not show it.** A cloud build is a **git archive**: ⚠️ **`.env` is gitignored, so it never travels**, and `EXPO_PUBLIC_*` is inlined by **Metro at bundle time** (§B.3). With **no EAS environment variables set**, `process.env.EXPO_PUBLIC_SUPABASE_URL` inlines to `undefined`, the client falls back to `''`, and `supabase()` throws *"Supabase is not configured"* (`src/lib/supabase.ts`). ⚠️ **The build still succeeds** — measured on build `bc92bdce` (commit `f9bd675`, finished 2026-10-18): its bundle contains **0** occurrences of `yercgevebxvtzkgctfai`.
   ✅ **Both variables are now set on EAS** (`eas env:set --name … --environment development|preview|production --visibility plaintext`) and **both build routes load them** — the build log says so verbatim: *"Environment variables … loaded from the 'preview' environment on EAS: EXPO_PUBLIC_SUPABASE_ANON_KEY, EXPO_PUBLIC_SUPABASE_URL."* ⚠️ **If either is ever deleted, every cloud build silently ships an app that cannot reach the backend.**
-- ✅ **The EAS keystore is reused on both routes** — each prints *"Using remote Android credentials"* and *"Using Keystore from configuration: Build Credentials Mskq6Qlqzm (default)"* — so the signer stays the **EAS** one, the fingerprint stays **`4B:D8:B2:…`**, and §B.4's `pm get-app-links` check still applies. ⚠️ **A hand-rolled `./gradlew assembleRelease` would sign with the *debug* keystore and silently break exactly that.**
+- ✅ **The EAS keystore is reused on both routes** — each prints *"Using remote Android credentials"* — so the signer stays the **EAS** one and §B.4's `pm get-app-links` check still applies. ⚠️ **The credential was replaced 2026-12-25**: the October builds (`bc92bdce` era) printed *"Build Credentials Mskq6Qlqzm (default)"* and signed with the empty-DN test key `4B:D8:B2:…` — that key is **RETIRED** (SCRUM-269) and its fingerprint must never re-enter `assetlinks.json` (the gate rejects it). The live default credential is **`yaUJGKPovo`**, fingerprint **`93:0E:A6:35:…:1E:CD:F4`** (`~/.josspaperar-secrets/RECOVERY.md`, derived with `openssl x509 -fingerprint` from `eas-upload-key.pem`). ⚠️ **A hand-rolled `./gradlew assembleRelease` would sign with the *debug* keystore and silently break exactly that.**
 - ⚠️ **Verify the artifact; do not trust the green tick.** Two commands — the first is the one that catches the trap above:
   ```bash
   unzip -p app.apk assets/index.android.bundle | grep -c 'yercgevebxvtzkgctfai'   # expect ≥1 · ⚠️ 0 = UNCONFIGURED
@@ -258,7 +258,7 @@ adb install -r <the .apk>                                          # or open the
   ```bash
   adb shell pm get-app-links app.josspaperar      # expect: verified
   ```
-  ✅ **A dev/preview build CAN verify** — its signer is the **EAS** fingerprint that is *already* in `assetlinks.json` (`4B:D8:B2:…`). ⚠️ Only a **Play-signed** install needs the **second** fingerprint (§A.4). This is how `SCRUM-88`'s cold-start clause and `SCRUM-108` get tested.
+  ✅ **A dev/preview build CAN verify** — its signer is the **EAS** fingerprint that is *already* in `assetlinks.json` (`93:0E:A6:35:…:1E:CD:F4`, credential `yaUJGKPovo`; the retired `4B:D8:B2:…` October key is gone — SCRUM-269). The sideloaded Tier-F handset build verifies against the local test fingerprint `ED:5B:79:AC:…` (SCRUM-238). ⚠️ A **Play-signed** install is re-signed with **Google's** key and needs the **third** fingerprint (§A.4), which is still pending. This is how `SCRUM-88`'s cold-start clause and `SCRUM-108` get tested.
 - ⚠️ **Battery optimisation:** HyperOS kills backgrounded apps aggressively. If long sweeps keep dying mid-run, set the app to **no restrictions**.
 - ✅ **Nothing else.** The app ships no notification, analytics or crash SDK — so there is no other permission to reason about.
 

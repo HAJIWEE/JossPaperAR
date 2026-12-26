@@ -408,4 +408,19 @@
 
 ⚠️ **Note what this cost instead of money: time.** Two `db reset` cycles and three individual re-runs were needed to separate a real failure from suite residue — and the honest answer (`league_bootstrap` is order-dependent, and `pr3` was stale) only appeared by re-running each suspect alone. **A shared database makes a red test ambiguous**, which is why SCRUM-266 exists.
 
+---
+
+## 2026-12-26 · SCRUM-269 — assetlinks retired-signer cleanup + fingerprint registry — **US$0.00**
+
+| what | cost |
+|---|---|
+| fingerprint registry (`RETIRED_`/`KNOWN_`/`REQUIRED_`) in `src/lib/app-links.ts` + 8 fault-test controls in `check:links` (53 → 61) | **US$0.00** — local node, no provider |
+| live fault test: one-nibble mutation · retired-key re-add · production-signer removal → gate red; restore → green | **US$0.00** |
+| provenance re-verification: `apksigner` on the retired-key preview APK · `openssl x509 -fingerprint` on `eas-upload-key.pem` · `curl` of the live URL | **US$0.00** — read-only |
+| runbook §A.4/§B.3/§B.4 + `.well-known/README` + handoff-doc corrections | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — still **US$5.43 ≈ S$6.96**, re-derived from the rows above.
+⚠️ **No EAS build was run** — "preview builds still validate" is proven at the artifact/config level (credential `yaUJGKPovo` → cert `93:0E:…` → required in the served file); an on-device tap test of a fresh EAS preview build stays a release-guard item (no device connected this session).
+
 

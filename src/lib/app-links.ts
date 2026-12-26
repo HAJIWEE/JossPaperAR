@@ -63,6 +63,82 @@ export const PLACEHOLDER_SHA256_FINGERPRINT =
   '00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00';
 export const PLACEHOLDER_APPLE_TEAM_ID = '0000000000';
 
+/**
+ * SCRUM-269 — the FINGERPRINT REGISTRY.
+ *
+ * `check:links` used to validate only the *shape* of a fingerprint (32 bytes of
+ * uppercase hex), so a one-nibble typo in the production cert — or re-adding a
+ * key that was deliberately retired — passed the gate and then failed
+ * **silently** on glass, exactly like everything else this file guards. So the
+ * set of fingerprints the served file may carry is now DATA, in three lists:
+ *
+ *   · `RETIRED_…`  — must NEVER appear. Dead keys: re-adding one re-opens the
+ *     hole the retirement closed.
+ *   · `KNOWN_…`    — the allow-list of current signers. Anything else in the
+ *     file is a mutation or an unauthorised key → red.
+ *   · `REQUIRED_…` — must appear. A signer that silently disappears breaks
+ *     verification for every build signed with it.
+ *
+ * ⚠️ **Adding a signer is a TWO-file change on purpose** (the JSON *and* this
+ * registry) — that is the review point. A fingerprint should never enter the
+ * served file without a recorded derivation.
+ */
+
+/**
+ * The EAS **production** upload certificate — build credential `yaUJGKPovo`,
+ * registered with Play Console 2026-12-25. Derived from the actual certificate,
+ * not a dashboard readout:
+ * `openssl x509 -in ~/.josspaperar-secrets/eas-upload-key.pem -noout -fingerprint -sha256`
+ * (recorded in that directory's `RECOVERY.md`). `eas.json` carries **no
+ * per-profile credential override**, so every profile — development, preview,
+ * production — signs with this one default credential.
+ */
+export const EAS_PRODUCTION_FINGERPRINT =
+  '93:0E:A6:35:21:A3:62:0C:52:E5:04:08:D9:0B:FC:F9:AE:46:ED:86:8B:3B:7C:70:BD:F6:79:43:15:1E:CD:F4';
+
+/**
+ * The **local test-signing** certificate (`CN=JossPaperAR Test Signing (device
+ * install only)`) of the sideloaded build on the Tier-F handset `HN615L005386`
+ * (SCRUM-238, device-verified 2026-12-26 — `pm get-app-links` → `verified`).
+ * Derived with `apksigner verify --print-certs` from the installed base.apk.
+ * ⚠️ Its keystore is **not** on this machine — a build signed with it cannot be
+ * rebuilt. Known-but-not-required: if the handset is re-provisioned with a new
+ * key, this entry may be replaced — then update the registry in the same commit.
+ */
+export const LOCAL_TEST_FINGERPRINT =
+  'ED:5B:79:AC:B0:48:4A:F4:EE:A5:63:03:A6:3B:ED:66:17:98:2E:CF:96:77:93:14:B1:50:A8:04:09:E9:D7:5B';
+
+/**
+ * RETIRED — must NEVER appear in the served file (SCRUM-269, removed
+ * 2026-12-26). `4B:D8:B2:…` is the empty-DN test key of the October 2026
+ * `preview` build (EAS build `bc92bdce`, credential `Mskq6Qlqzm`), proven with
+ * `apksigner verify --print-certs` on `~/josspaperar-demo/josspaperar-preview-2026-10-18.apk`.
+ * ⚠️ That APK no longer verifies — by design. A build signed with a retired key
+ * must not be able to claim the App Link.
+ */
+export const RETIRED_SHA256_FINGERPRINTS: readonly string[] = [
+  '4B:D8:B2:4E:60:6A:14:82:4A:43:0F:2E:9B:DD:7C:FC:3B:70:40:27:FD:A4:6E:88:C6:FD:F1:24:05:AB:FF:A2',
+];
+
+/** The allow-list of signers the served file may currently carry. */
+export const KNOWN_SHA256_FINGERPRINTS: readonly string[] = [EAS_PRODUCTION_FINGERPRINT, LOCAL_TEST_FINGERPRINT];
+
+/** The signers the served file must currently carry. */
+export const REQUIRED_SHA256_FINGERPRINTS: readonly string[] = [EAS_PRODUCTION_FINGERPRINT];
+
+/**
+ * Play App Signing's **app-signing-key** certificate — STILL PENDING (runbook
+ * §A.4). A Play-installed build is re-signed with **Google's** key, which is
+ * neither cert above, so Play installs fail verification until this is set.
+ * When Play Console surfaces it (Test and release → Setup → App integrity →
+ * **App signing** key certificate — ⚠️ NOT the *upload key* `93:0E…`, picking
+ * it fails silently):
+ *   1. set the value here,
+ *   2. add it to `public/.well-known/assetlinks.json`,
+ *   3. deploy — `check:links` will then REQUIRE it in the file.
+ */
+export const PLAY_APP_SIGNING_FINGERPRINT: string | null = null;
+
 /** `AA:BB:…` — 32 bytes, colon-separated, upper-case hex. */
 export const SHA256_FINGERPRINT_PATTERN = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
 /** `<10-char Apple Team ID>.<bundle id>` — Expo: `"appID": "QQ57RJ5UTD.com.example.myapp"`. */
@@ -156,6 +232,38 @@ export function validateAssetLinks(value: unknown, packageName: string): string[
       if (!isSha256Fingerprint(fp)) {
         problems.push(
           `sha256_cert_fingerprints entry is not 32 colon-separated uppercase hex bytes: ${JSON.stringify(fp)}`,
+        );
+      }
+    }
+    // SCRUM-269 — the fingerprint REGISTRY. The format check above proves the
+    // SHAPE; this proves the VALUES: a one-nibble mutation of a real cert, an
+    // unauthorised key, or a re-added retired key is well-formed and would
+    // otherwise sail through — then fail silently on glass. Skipped while the
+    // file still carries the all-zero sentinel (a readiness fact the RELEASE
+    // GUARD reports, per this function's doc comment).
+    const real = fingerprints.filter((fp) => !isPlaceholderFingerprint(fp));
+    if (real.length > 0) {
+      for (const fp of real) {
+        if (RETIRED_SHA256_FINGERPRINTS.includes(fp)) {
+          problems.push(
+            `sha256_cert_fingerprints contains the RETIRED preview fingerprint ${fp} — removed 2026-12-26 (SCRUM-269); a build signed with it must NOT be able to claim the App Link`,
+          );
+        } else if (!KNOWN_SHA256_FINGERPRINTS.includes(fp)) {
+          problems.push(
+            `sha256_cert_fingerprints contains an UNREGISTERED fingerprint ${fp} — one-nibble mutations and unauthorised keys land here; either fix the typo, or register it in src/lib/app-links.ts (KNOWN_SHA256_FINGERPRINTS) with its derivation`,
+          );
+        }
+      }
+      for (const required of REQUIRED_SHA256_FINGERPRINTS) {
+        if (!real.includes(required)) {
+          problems.push(
+            `sha256_cert_fingerprints is missing the REQUIRED signer ${required} — every build signed with it (all EAS profiles share the one default credential) would silently fail App Link verification`,
+          );
+        }
+      }
+      if (PLAY_APP_SIGNING_FINGERPRINT !== null && !real.includes(PLAY_APP_SIGNING_FINGERPRINT)) {
+        problems.push(
+          `PLAY_APP_SIGNING_FINGERPRINT is set in src/lib/app-links.ts but missing from ${ASSET_LINKS_FILE} — Play-signed installs would fail verification`,
         );
       }
     }

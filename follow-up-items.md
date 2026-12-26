@@ -64,6 +64,8 @@ Recorded because each was carried as "open" for weeks, and a closed item that va
 | *"Four league tables are readable by all authenticated users"* | **cohort-scoped** (`SCRUM-247`), owner's decision. |
 | *"`consent_records` is never written"* | the **service** is server-written and unforgeable, and the app now actually **asks**: onboarding records `first_run` + `ritual_data` (+ the analytics opt-in) through `record_consent()`, and Settings withdraws analytics as its own append-only row (`SCRUM-251`, UI half 2026-11-30). |
 | *"Retention windows are unimplemented"* | five purges run (`SCRUM-250`); ⚠️ the **photo bytes** still need `SCRUM-267`. |
+| *"assetlinks.json may carry any well-formed fingerprint"* | **`SCRUM-269` (2026-12-26)**: `check:links` now enforces a fingerprint registry (`RETIRED_`/`KNOWN_`/`REQUIRED_` in `src/lib/app-links.ts`) — the retired October preview key `4B:D8:B2:…` is deny-listed forever, one-nibble mutations and unauthorised keys fail, the EAS production signer is required. Fault-tested red against the real file (53 → 61 checks). ⚠️ Adding a signer (e.g. the pending Play App Signing key) is a deliberate **two-file change**: JSON + registry. |
+| *"main is behind live for App Links"* | **resolved 2026-12-26** — `0fb7cfe` (`ED:5B`) is in `main`; repo == live URL; the next deploy will not regress the device link. |
 | *"`pr3_verification` red"* | it was **stale by three weeks** — the SCRUM-230 price swap; four assertions corrected, and **the real problem is `SCRUM-266`** (the suite is not in CI). |
 
 ---

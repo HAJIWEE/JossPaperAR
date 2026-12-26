@@ -25,7 +25,7 @@ prove it — that bypasses the association check.
 
 **How each fingerprint was derived — from the actual signed artifact, not a dashboard readout.**
 
-The old entry (`4B:D8:B2:…:AB:FF:A2`, the October `preview` build's empty-DN test key, EAS build `bc92bdce`) was **removed 2026-12-26** — superseded by the two above. The derivation method still applies:
+The old entry (`4B:D8:B2:…:AB:FF:A2`, the October `preview` build's empty-DN test key, EAS build `bc92bdce`) was **removed 2026-12-26** — superseded by the two above — and now sits on `check:links`' **RETIRED deny-list** (`RETIRED_SHA256_FINGERPRINTS` in `src/lib/app-links.ts`, SCRUM-269): re-adding it fails the gate. The derivation method still applies:
 
 ```
 apksigner verify --print-certs <the.apk>        # Android SDK build-tools — NOT platform-tools
@@ -36,9 +36,7 @@ apksigner verify --print-certs <the.apk>        # Android SDK build-tools — NO
 
 ⚠️ **Play App Signing re-signs the app.** The certificate on an installed **Play** build is **Google's**, so the file must carry **all three** — the EAS signer, the local dev signer, and Play's. Today it carries the first two; the third is the pending placeholder above.
 
-`npm run check:links` **checks the structure and the cross-file agreement** and
-prints a **RELEASE GUARD** while a sentinel is still in place. It cannot fill
-them for you, and it does not pretend to.
+`npm run check:links` **checks the structure, the cross-file agreement, and — since SCRUM-269 — the fingerprint registry** (`RETIRED_` / `KNOWN_` / `REQUIRED_` lists in `src/lib/app-links.ts`): a re-added retired key, a one-nibble mutation of a real cert, an unauthorised key, or a missing required signer all fail the gate (fault-tested red). It also prints a **RELEASE GUARD** while a sentinel or the pending Play key is in place. It cannot fill them for you, and it does not pretend to.
 
 ## Serving rules (both files)
 
