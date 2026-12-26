@@ -82,6 +82,12 @@ export function rpcErrorToHttp(error: { code?: string | null; message?: string |
   switch (sqlstate) {
     case '42501':
       return { status: 403, code: 'forbidden' };
+    case 'C0001':
+      // t_900845eb: server-side consent enforcement (flag-gated). The RPC raised
+      // because the actor has no granted ritual_data consent. The client maps this
+      // code to a re-consent prompt — never a generic 500 dead-end. Shared by
+      // award-service (submit_burn) and cartoonize-orchestrator (request_cartoonize).
+      return { status: 403, code: 'consent_required' };
     case '23505':
       return { status: 409, code: 'conflict' };
     case '22000':
