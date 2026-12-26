@@ -207,12 +207,10 @@ export const MESSAGES = {
     'decor.stateNotOwned': 'Not owned · $%{cash} / %{points} pts',
     'decor.equipSet': 'Equip this set',
     'decor.equipOne': 'Equip this',
-    // ── couplet text (SCRUM-227 · user-written couplets) ─────────────────────
-    'couplet.textTooLong': 'Text is too long — 20 characters maximum.',
-    'couplet.rejected': 'This text cannot be displayed — please write something different.',
-    'couplet.notAuthenticated': 'You need to be signed in to write couplet text.',
-    'couplet.networkError': 'Could not reach the shrine — check your connection.',
-    'couplet.saveFailed': 'The text could not be saved — try again.',
+    // ⚠️ 2026-12-26: the SCRUM-227 couplet-text keys were removed — their components
+    // were never committed to any branch (task t_b07b2af7 predates the loss), leaving
+    // the keys orphaned and failing origin/main's dead-copy check. If the couplet-text
+    // feature is rebuilt, re-add the keys WITH the components in one commit.
     // ⚠️ The tab bar's four labels — `nav · tab * label`, EN board.
     'nav.shrine': 'Shrine',
     'nav.league': 'League',
@@ -768,12 +766,8 @@ export const MESSAGES = {
     'decor.stateNotOwned': '未拥有 · $%{cash} / %{points} 点',
     'decor.equipSet': '展示此套',
     'decor.equipOne': '展示此件',
-    // ── 对联文案（SCRUM-227 · 用户自撰对联）─────────────────────────────────────
-    'couplet.textTooLong': '文字过长——最多 20 字。',
-    'couplet.rejected': '此文字无法展示——请另写内容。',
-    'couplet.notAuthenticated': '请先登录，再撰写对联。',
-    'couplet.networkError': '无法连接神龛——请检查网络。',
-    'couplet.saveFailed': '文字未能保存——请重试。',
+    // ⚠️ 2026-12-26：SCRUM-227 对联文案键已移除——其组件从未提交到任何分支，
+    // 孤键导致 origin/main 的 dead-copy 检查失败。若重建该功能，键与组件须同一提交。
     'nav.shrine': '神龛',
     'nav.league': '联赛',
     'nav.store': '商店',
