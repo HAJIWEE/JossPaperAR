@@ -5116,6 +5116,148 @@ function edgeFunctionChecks(): void {
   );
 }
 
+/**
+ * §36 · Edge-function error surfaces never carry provider text (SCRUM-245).
+ *
+ * ⚠️ WHY THIS EXISTS. The 2026-11-29 review converted five `fail(code, status,
+ * message)` leak sites to `logDetail()` + a stable code — but the merged commit
+ * (`9f0e2bf`) did NOT include the sixth (`weekly-roll`'s RPC error) and no gate
+ * existed, so the leak survived on `main` for a month and the ticket was re-filed
+ * in Sprint 5. A review claim without a gate is a claim that rots.
+ *
+ * doc 12 §A.3 S7: *the client never sees stack traces or provider errors.*
+ * `fail(code, status, detail)` puts `detail` straight into the response body, so
+ * any error-derived detail is a leak. The client never reads `detail` (measured
+ * 2026-11-29: `grep '\.detail\b' src/` → 0 hits), so the safe shape is always
+ * `fail(code, status)` + `logDetail(context, message)`.
+ *
+ * ⚠️ SCOPE: `fail(...)` call sites — the response-body surface. The orchestrator's
+ * job-row write (`error: String(error.message …)` into `cartoonize_jobs`) is
+ * deliberately NOT in scope: it is operator state read under RLS by the owner
+ * only (doc 07 §5.3), not a response body.
+ */
+function edgeErrorSurfaceChecks(): void {
+  section('36 · Edge-function errors are logged, never returned (SCRUM-245 · doc 12 S7)');
+
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+
+  // Strip comments so a DOC COMMENT naming the leak pattern cannot satisfy —
+  // or fail — the check (§35's lesson, measured 2026-11-29: a plain includes()
+  // was satisfied by the comment above the real gate).
+  const code = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
+
+  const http = code(read('supabase/functions/_shared/http.ts'));
+  check(
+    'logDetail() exists — the server-side-only logger the whole pattern depends on',
+    /export function logDetail\(context: string, detail: unknown\): void/.test(http),
+  );
+
+  const fnRoot = join(ROOT, 'supabase/functions');
+  const names = readdirSync(fnRoot, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !e.name.startsWith('_'))
+    .map((e) => e.name);
+  // Reader control: a missing or renamed functions directory must fail loudly,
+  // not make every assertion below vacuously true.
+  check(`the scanner found the real Edge Functions (${names.length})`, names.length >= 4, names.join(', '));
+
+  /**
+   * Every `fail(...)` call's argument list, MULTI-LINE aware.
+   * ⚠️ The leak the review missed was a multi-line `fail(` block — invisible to
+   * a line-grep for `fail(.*\.message)`, which is exactly why it survived. So
+   * this extracts by balanced parens (string- and escape-aware), not by lines.
+   */
+  function failCalls(src: string): string[] {
+    const calls: string[] = [];
+    const re = /\bfail\s*\(/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(src)) !== null) {
+      let i = m.index + m[0].length;
+      let depth = 1;
+      let args = '';
+      let inStr: string | null = null;
+      while (i < src.length && depth > 0) {
+        const c = src[i];
+        if (inStr !== null) {
+          if (c === '\\') { args += c + (src[i + 1] ?? ''); i += 2; continue; }
+          if (c === inStr) inStr = null;
+          args += c;
+        } else if (c === '"' || c === "'" || c === '`') {
+          inStr = c;
+          args += c;
+        } else if (c === '(') {
+          depth += 1;
+          args += c;
+        } else if (c === ')') {
+          depth -= 1;
+          if (depth === 0) break;
+          args += c;
+        } else {
+          args += c;
+        }
+        i += 1;
+      }
+      calls.push(args);
+    }
+    return calls;
+  }
+
+  // A fail() argument list leaks when it carries error-derived text: any
+  // `.message` property access, `String(error…)`, or a bare `error`/`err`
+  // argument. Static string details stay allowed — they are not provider text.
+  const LEAK = /\.message\b|\bString\s*\(\s*(?:error|err)\b|(?:^|,)\s*(?:error|err)\s*(?:,|$)/;
+
+  const offenders: string[] = [];
+  let scanned = 0;
+  const sources: [string, string][] = names.map((n) => [n, code(read(`supabase/functions/${n}/index.ts`))]);
+  for (const shared of readdirSync(join(fnRoot, '_shared')).filter((f) => f.endsWith('.ts'))) {
+    sources.push([`_shared/${shared}`, code(read(`supabase/functions/_shared/${shared}`))]);
+  }
+  for (const [name, src] of sources) {
+    for (const args of failCalls(src)) {
+      scanned += 1;
+      if (LEAK.test(args)) offenders.push(`${name}: fail(${args.replace(/\s+/g, ' ').trim().slice(0, 70)})`);
+    }
+  }
+  check(
+    `no fail(...) in the ${names.length} functions (+ _shared) carries error-derived text — ${scanned} calls scanned`,
+    offenders.length === 0,
+    offenders.join(' · '),
+  );
+
+  // ⚠️ POSITIVE CONTROLS — a detector that cannot fire is not a detector.
+  // (1) The exact shape that shipped on main until 2026-12-26:
+  const singleLineLeak = "if (error) return fail('roll_failed', 500, error.message);";
+  check('guard: the detector FIRES on the SCRUM-245 leak shape (positive control)',
+    failCalls(code(singleLineLeak)).some((a) => LEAK.test(a)));
+  // (2) The multi-line shape the original line-grep could not see:
+  const multiLineLeak = "return fail(\n  'generation_failed',\n  502,\n  error.message,\n);";
+  check('guard: …and on the MULTI-LINE shape the line-grep missed',
+    failCalls(code(multiLineLeak)).some((a) => LEAK.test(a)));
+  // (3) Precision: logging the message is the FIX, so the safe shape must not fire.
+  const safeShape = "logDetail('weekly-roll', error.message);\nreturn fail('roll_failed', 500);";
+  check('guard: the safe shape (logDetail + stable code, no detail) does NOT fire',
+    !failCalls(code(safeShape)).some((a) => LEAK.test(a)));
+
+  // ⚠️ weekly-roll SPECIFICALLY: the RPC message must reach the operator log
+  // BEFORE the stable code answers — otherwise "sanitised" becomes "silent",
+  // and the operator loses the only record of why a roll failed.
+  const roll = code(read('supabase/functions/weekly-roll/index.ts'));
+  const logAt = roll.indexOf('logDetail(');
+  const failAt = roll.indexOf("fail('roll_failed'");
+  check('weekly-roll logs the RPC message server-side before answering roll_failed',
+    logAt >= 0 && failAt > logAt,
+    logAt < 0 ? 'no logDetail( call in weekly-roll' : `log@${logAt} fail@${failAt}`);
+
+  // The orchestrator keeps logging the provider message for its job row
+  // (doc 07 §5.3 — operator state, not a response body). Asserted so a future
+  // "cleanup" cannot delete the log along with the leak.
+  const orch = code(read('supabase/functions/cartoonize-orchestrator/index.ts'));
+  check('the orchestrator still logs the provider message for the job row (doc 07 §5.3)',
+    orch.includes('logDetail('));
+}
+
 async function main(): Promise<void> {
   await storageChecks();
   await drainChecks();
@@ -5202,6 +5344,7 @@ async function main(): Promise<void> {
   zhLiteralChecks();
   consentChecks();
   edgeFunctionChecks();
+  edgeErrorSurfaceChecks();
 
   check('guard: a 5-character key is NOT valid', !isValidIdempotencyKey('12345'));
   check('guard: junk is NOT a clan code', normaliseClanCode('not-a-code!!') === null);
