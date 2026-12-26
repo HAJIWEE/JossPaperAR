@@ -177,6 +177,36 @@ jobs:
       - name: Site contract (Play contacts · privacy URL · demo surface policy)
         run: node src/lib/checks/site.ts
 
+      # ═══════════════════════════════════════════════════════════════════════════
+      # SCRUM-272 — THE GATES THAT WERE LOCAL-ONLY.
+      # `package.json` chained 25 steps and `ci.yml` named none of five: build-env
+      # (6 assertions) · capture-size (59) · sprite-render (9) · seed-guard (9) —
+      # with framing (241) in app-checks below, because framing.ts imports i18n-js
+      # and needs `npm ci`. 324 assertions ran on developer machines and nowhere
+      # else; a gate that is green because it never ran is worse than no gate.
+      # All four below are dependency-free (node builtins + repo files only), so
+      # they belong in THIS job, which runs without an install.
+      # `check:cicoverage` is the gate that keeps them here: it parses this file's
+      # run lines ONLY and fails if any step of the check chain is not named in
+      # CI. Fault-tested red by deleting each step, green by restoring it (AC3).
+      # No `continue-on-error` anywhere (AC2) — every gate must be able to turn
+      # the build red.
+      # ═══════════════════════════════════════════════════════════════════════════
+      - name: Build-env wiring (eas-build-post-install hook · EXPO_PUBLIC_* guard)
+        run: node src/lib/checks/build-env.ts
+
+      - name: Capture size (policy coherence · migration↔client bucket-limit drift · shrink-before-upload)
+        run: node src/lib/checks/capture-size.ts
+
+      - name: Sprite render (the paid cut-out's alpha survives — contain · no opaque card · no frame · no clip)
+        run: node src/lib/checks/sprite-render.ts
+
+      - name: Seed guard (target classification · allow-list parsing · the hosted refusal)
+        run: node supabase/checks/seed-guard.check.ts
+
+      - name: CI coverage (every check-chain step is named in a workflow run line)
+        run: node src/lib/checks/ci-coverage.ts
+
   app-checks:
     name: App checks (typecheck · expo-doctor)
     runs-on: ubuntu-latest
@@ -194,6 +224,18 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # SCRUM-272 — the FRAMING gate (241 assertions: per-platform zoom arithmetic,
+      # crop/lasso geometry, safe-area invariants). framing.ts:74 imports i18n-js
+      # through src/lib/i18n.ts, so it needs node_modules and belongs HERE, not in
+      # the dependency-free job.
+      # ⚠️ It runs BEFORE the dependency audit on purpose: the audit is RED on main
+      # (pre-existing advisories outside the baseline — follow-up-items §2 note 9,
+      # being triaged separately), and a failed step skips every step after it — a
+      # gate placed behind it would never run on a PR. That is the exact failure
+      # mode SCRUM-272 exists to close. No continue-on-error is used anywhere (AC2).
+      - name: Framing checks (zoom · crop · lasso — 241 assertions, needs npm ci)
+        run: npm run check:framing
 
       # SCRUM-249 / doc 12 S6 — "lockfile committed, `npm audit` in CI". It compares
       # against `npm-audit-baseline.json`: the three known advisories (decode-uri-component

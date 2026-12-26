@@ -533,6 +533,50 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.62 · SCRUM-272 — five gates were local-only; CI runs them now, and a gate makes sure it stays that way (2026-12-26)
+
+#### The symptom
+
+`package.json` chained 25 steps and `ci.yml` named **none** of five: build-env (6 assertions),
+capture-size (59), framing (241), sprite-render (9), seed-guard (9) — **324 assertions that ran
+on developer machines and nowhere else**. The chain and CI had diverged silently: nothing forced
+a new check to also become a CI step, so "it is in `npm run check`" came to mean "it runs
+locally, and nowhere else". A gate that is green because it never ran is worse than no gate —
+it is a green tick that proves nothing.
+
+#### What changed (one branch, one PR — carrying SCRUM-274's pinning per AC3)
+
+| AC | change | evidence |
+|---|---|---|
+| AC1 | `design-system-checks` += **build-env · capture-size · sprite-render · seed-guard** (all dependency-free — node builtins + repo files only); `app-checks` += **check:framing** (`framing.ts:74` imports i18n-js through `src/lib/i18n.ts`, so it needs `npm ci`) | all five green in the worktree: 6 + 59 + 9 + 9 + 241 = **324** — the ticket's counts, re-derived from the scripts, not copied |
+| AC1 | framing runs **before** the dependency audit, on purpose | the audit is RED on main (pre-existing advisories outside the baseline — `follow-up-items.md` §2 note 9, triaged separately) and a failed step skips every step after it; a gate placed behind it would never run on a PR — the exact failure mode this ticket exists to close |
+| AC2 | no `continue-on-error` anywhere (measured **0** before and after); every gate prints `✓ all N … checks passed` | `check:cicoverage` enforces the ban going forward (FT3) |
+| AC3 | **new gate `check:cicoverage`** (`src/lib/checks/ci-coverage.ts`, wired into `npm run check` + the design-system CI job): parses the workflows' **`run:` lines only** — `if: failure()` diagnostic steps excluded, because an error message that names a script is not coverage — and fails if any step of the check chain is not named in CI; an EMPTY scan fails (house rule, SCRUM-274) | fault-tested across **5** scenarios — below; 30/30 green against the final pinned `ci.yml` |
+| AC3 | SCRUM-274's SHA pinning (`85e59fe`) cherry-picked into the same branch, so the coverage gate runs against the FINAL ci.yml | `check:actions` 12/12 on this branch; cicoverage is deliberately indifferent to `uses:` lines — coverage is about what RUNS |
+
+`build-env.ts` itself (SCRUM-260, `924b268`) came along on a cherry-pick: AC1's build-env gate
+needs the file, and it had not landed on `main` yet. Its own red path was re-proven here (FT5).
+
+#### The fault tests (each broken → RED → restored byte-identical → green)
+
+| # | break | result |
+|---|---|---|
+| FT1 | delete the seed-guard step from `ci.yml` (the AC3 core) | RED — names `check:seedguard` with the exact fix hint |
+| FT2 | `mv .github/workflows <aside>` | RED — "scanned nothing"; 0 problems and wrong place never read the same |
+| FT3 | slip `continue-on-error: true` into a step | RED — names `ci.yml:63` |
+| FT4 | the ORIGINAL drift: a new chain step (`check:faketest`) with no CI step | RED — names it; the drift cannot recur silently |
+| FT5 | build-env's own fault test: `eas-build-post-install` hook deleted | RED — 2 of 6 wiring checks fail |
+
+#### Follow-ups (NOT this ticket)
+
+- The audit-red on main keeps the `app-checks` JOB red (pre-existing; note 9; PM to file the
+  baseline-decision ticket). The new framing gate runs before it, so its result is visible on
+  every PR regardless.
+- The kanban card title listed `npm run lint/test/build` — this repo has **no** eslint/test/build
+  scripts, and the ticket description (the project's source of truth) defines the five gates as
+  buildenv/capturesize/framing/sprite/seedguard; that is what was implemented. If real
+  lint/test/build infrastructure is wanted, it is a separate decision for the PM.
+
 ### 12.61 · SCRUM-274 — every CI action is now a commit SHA, and the gate says so (2026-12-26)
 
 #### The symptom

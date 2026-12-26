@@ -421,4 +421,14 @@
 **Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
 ⚠️ **Cumulative is unchanged** — this session spent nothing. (The file carries two cumulative figures — **US$5.43 ≈ S$6.96** in the S84 rows vs **US$5.71 ≈ S$7.31** in the Budget summary; reconciling them is NOT this ticket's job. Re-derive from the rows above before quoting either.)
 
+## 2026-12-26 · SCRUM-272 — CI's five missing gates + the coverage gate that keeps them — **US$0.00**
+
+| what | cost |
+|---|---|
+| the five local-only gates wired into `ci.yml` (build-env 6 · capture-size 59 · sprite-render 9 · seed-guard 9 → design-system-checks; framing 241 → app-checks) — **324 assertions**, every count re-derived by running the script, not copied from the ticket | **US$0.00** — local Node runs only; no provider was called |
+| new `check:cicoverage` gate (`src/lib/checks/ci-coverage.ts`, 30 checks), fault-tested across **5** scenarios (delete-a-gate-step · empty scan · slipped `continue-on-error` · new-chain-step-without-CI · build-env hook deleted) — each RED, each restored byte-identical, final green re-run | **US$0.00** |
+| cherry-picks carrying SCRUM-274's SHA pinning (`85e59fe`) and SCRUM-260's build-env gate (`924b268`) into the same branch per AC3; full `npm run check` (27 steps) **EXIT 0** · `tsc` **0** · `check:actions` **12/12** · ci.yml YAML-parse probe | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert). This session spent nothing.
+
 
