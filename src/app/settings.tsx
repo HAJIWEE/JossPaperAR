@@ -11,8 +11,10 @@
  * ⚠️ **The analytics toggle is now LIVE (SCRUM-251)** — but it is a **consent record, not a data
  * pipeline**: switching it ON records the answer through `record_consent()`, and switching it OFF
  * records a **WITHDRAWAL** as a new append-only row (doc 13 §5: withdrawal must be as auditable as
- * granting). No analytics SDK exists, so the toggle still sends nothing anywhere. ⚠️ The remaining
- * unbuilt rows — notifications, export, policies — have nothing behind them, and ⚠️ a toggle that
+ * granting). No analytics SDK exists, so the toggle still sends nothing anywhere.
+ * ⚠️ **The policies row is now LIVE (SCRUM-271)** — it opens the hosted privacy policy at
+ * josspaperar.app/privacy, the page the Play listing and Data Safety declaration point at.
+ * ⚠️ The remaining unbuilt rows — notifications, export — have nothing behind them, and ⚠️ a toggle that
  * looks ON and does nothing is the SCRUM-145 defect ("a control that renders, is reachable, and
  * leaves the user stuck"), so they render **disabled and dimmed with `settings.notBuilt`**, which is
  * the same ruling the tab bar made for Store/Profile.
@@ -43,7 +45,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { Body } from '@/components/clan-ui';
@@ -331,7 +333,15 @@ export default function SettingsScreen() {
           onPress={() => setConfirming(true)}
         />
 
-        <SettingRow labelKey="settings.policies" subKey="settings.notBuilt" testID="settings-policies" />
+        {/* ⚠️ LIVE as of SCRUM-271 — opens the hosted policy at josspaperar.app/privacy, the same
+            page the Play listing and Data Safety declaration point at. The sub names the
+            destination, not `settings.notBuilt`. */}
+        <SettingRow
+          labelKey="settings.policies"
+          subKey="settings.policiesSub"
+          testID="settings-policies"
+          onPress={() => void Linking.openURL('https://josspaperar.app/privacy')}
+        />
 
         {/* ⚠️ LIVE as of SCRUM-215 — the sub names the consequence, not `settings.notBuilt`. */}
         <SettingRow

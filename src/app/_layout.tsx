@@ -17,7 +17,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { LocaleProvider } from '@/components/locale-provider';
 import { ACCOUNT_ROUTE } from '@/lib/account-flow';
-import { INTRO_ROUTE, shouldShowIntro } from '@/lib/intro';
+import { NOTICE_VERSION, readConsentRecords, wasReconsentAnswered } from '@/lib/consent';
+import { INTRO_ROUTE, ROOT_ROUTE, consentNeedsReprompt, shouldShowIntro } from '@/lib/intro';
 import { readIntroSeen } from '@/lib/intro-seen';
 import { SIGN_IN_REQUIRED, ensureAnonymousSession } from '@/lib/session';
 import { surface } from '@/theme/tokens';
@@ -117,7 +118,30 @@ function useBootGate(): void {
       // wall, and `onboarding.tsx` still never reads the flag itself.
       const introSeen = await readIntroSeen();
       if (!live) return;
-      if (shouldShowIntro(pathname, introSeen)) router.replace(INTRO_ROUTE);
+      if (shouldShowIntro(pathname, introSeen)) {
+        router.replace(INTRO_ROUTE);
+        return;
+      }
+
+      // ⚠️ SCRUM-152 RE-CONSENT GATE (t_80f22dea — @compliance ruled Option A,
+      // PDPA §20/§13: a material notice change requires re-notification). The
+      // intro is offered ONCE, so a device that already saw it would NEVER see
+      // n2 — the boot therefore compares the newest grant per kind against the
+      // current NOTICE_VERSION and re-shows the notice when stale. The decision
+      // is the pure `consentNeedsReprompt` (asserted by `check:lib`), only from
+      // the ROOT, and only after the intro decision — a deep link is never
+      // interrupted, and a first-run device gets its consent through the intro
+      // itself. ⚠️ A failed consent read degrades to "nothing known", which the
+      // gate classifies stale: show the notice once more, never proceed on a
+      // consent we cannot prove. ⚠️ No signed-in assumption — `consent_select_own`
+      // keys on `auth.uid()`, which an anonymous device has (ADR-004).
+      if (pathname === ROOT_ROUTE && introSeen && !wasReconsentAnswered()) {
+        const records = await readConsentRecords();
+        if (!live) return;
+        if (consentNeedsReprompt(records.versions, NOTICE_VERSION)) {
+          router.replace({ pathname: INTRO_ROUTE, params: { reconsent: '1' } });
+        }
+      }
     })();
     return () => {
       live = false;

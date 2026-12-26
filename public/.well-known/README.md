@@ -14,25 +14,27 @@ prove it — that bypasses the association check.
 
 ---
 
-## ✅ The Android fingerprint is REAL — one placeholder remains
+## ✅ The Android fingerprints are REAL — the Play one is the pending placeholder
 
 | Value | State |
 |---|---|
-| `sha256_cert_fingerprints` in `assetlinks.json` | ✅ **REAL** — filled from the first EAS build (below) |
+| `sha256_cert_fingerprints[0]` = `93:0E:A6:35:…:1E:CD:F4` | ✅ **REAL** — the EAS **production** build credential `yaUJGKPovo` (the upload key registered with Play Console, 2026-12-25). Derived from `~/.josspaperar-secrets/eas-upload-key.pem` via `openssl x509 -fingerprint -sha256`, and recorded in that directory's `RECOVERY.md`. Signs future EAS **production** builds — and, after Play re-signing, is the **upload** key, NOT the certificate a Play install carries (see below). |
+| `sha256_cert_fingerprints[1]` = `ED:5B:79:AC:…:E9:D7:5B` | ✅ **REAL** — the **local test-signing** certificate (`CN=JossPaperAR Test Signing (device install only)`) of the sideloaded build installed on the Tier-F handset (`HN615L005386`, versionCode 2, 2026-12-25). Derived from the installed APK with `apksigner verify --print-certs`. Keeps that dev install verifying so the App-Link tap test can run on glass. ⚠️ Its keystore is **not** on this machine — a build signed with it cannot be rebuilt; future device builds should use an EAS credential (covered by `[0]`) or a new local key (then add it here). |
+| **Play App Signing's app-signing-key** SHA-256 | ⚠️ **STILL TO ADD** — a **Play-installed** build is re-signed with **Google's app-signing key**, whose certificate is neither of the two above. Until it is added, Play installs will fail verification (`pm get-app-links` → a failure state, links open the browser). Get it from **Play Console → Test and release → Setup → App integrity → App signing key certificate** — ⚠️ the **App signing** fingerprint, **NOT** the *upload key* one (`93:0E:…` is the upload key; picking it here fails silently — runbook §A.4). Add as a third string; keep the two above. |
 | `appID` in `apple-app-site-association` | ⚠️ **still the all-zero sentinel** — needs the **Apple Developer Team ID**, and iOS is deferred (`ADR-001`/`ADR-003`) |
 
-**How the fingerprint was derived — from the actual signed artifact, not a dashboard readout.**
+**How each fingerprint was derived — from the actual signed artifact, not a dashboard readout.**
 
-EAS build `bc92bdce-0504-4115-9bd6-47fd0568ddf7` (`--profile preview`, Android, `versionCode 1`) produced an APK; `apksigner` read its v2 signer:
+The old entry (`4B:D8:B2:…:AB:FF:A2`, the October `preview` build's empty-DN test key, EAS build `bc92bdce`) was **removed 2026-12-26** — superseded by the two above. The derivation method still applies:
 
 ```
-V2 Signer: certificate SHA-256 digest: 4bd8b24e606a14824a430f2e9bdd7cfc3b704027fda46e88c6fdf12405abffa2
-  →  4B:D8:B2:4E:60:6A:14:82:4A:43:0F:2E:9B:DD:7C:FC:3B:70:40:27:FD:A4:6E:88:C6:FD:F1:24:05:AB:FF:A2
+apksigner verify --print-certs <the.apk>        # Android SDK build-tools — NOT platform-tools
+# → V3.0 Signer: certificate SHA-256 digest: ed5b79ac… → colon-separated uppercase
 ```
 
-⚠️ **`keytool -printcert -jarfile` CANNOT read this APK.** It is **v2-only signed** (`v1: false`), so there is no `META-INF/*.RSA` and `keytool` prints nothing — a silent-looking failure. Use **`apksigner`**, which lives in the Android SDK's **`build-tools`** (`/opt/android-sdk/build-tools/*/`), *not* `platform-tools`.
+⚠️ **`keytool -printcert -jarfile` CANNOT read these APKs.** They are **v2/v3-signed with no `META-INF/*.RSA`**, so `keytool` prints nothing — a silent-looking failure. Use **`apksigner`**, which lives in the Android SDK's **`build-tools`** (`/opt/android-sdk/build-tools/*/`), *not* `platform-tools`.
 
-⚠️ **If the app is ever published via Play with Play App Signing, Google re-signs it.** The *installed* certificate then becomes Google's, and a **second** fingerprint must be added here. Not true today — nothing is on Play — but it will be the moment item #10 (#Play Console) lands.
+⚠️ **Play App Signing re-signs the app.** The certificate on an installed **Play** build is **Google's**, so the file must carry **all three** — the EAS signer, the local dev signer, and Play's. Today it carries the first two; the third is the pending placeholder above.
 
 `npm run check:links` **checks the structure and the cross-file agreement** and
 prints a **RELEASE GUARD** while a sentinel is still in place. It cannot fill

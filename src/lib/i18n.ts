@@ -97,6 +97,14 @@ export const MESSAGES = {
     'consent.title': 'Before you begin',
     'consent.analyticsNote': 'Optional — it stays off unless you switch it on.',
     'consent.agree': 'I understand — continue',
+    /**
+     * ⚠️ SCRUM-152 decline path (Option A, @compliance ruling): the notice is no
+     * longer a one-way gate. Declining records `granted: false` per asked kind
+     * (append-only) and proceeds — UI-only for alpha, server-side enforcement is
+     * a follow-up. ⚠️ The copy says what decline DOES, not a threat: the app keeps
+     * working; the record simply says the user declined this wording.
+     */
+    'consent.decline': 'Not now',
     'consent.on': 'On',
     'consent.off': 'Off',
     'capture.photoHint': 'Photograph the offering',
@@ -199,6 +207,12 @@ export const MESSAGES = {
     'decor.stateNotOwned': 'Not owned · $%{cash} / %{points} pts',
     'decor.equipSet': 'Equip this set',
     'decor.equipOne': 'Equip this',
+    // ── couplet text (SCRUM-227 · user-written couplets) ─────────────────────
+    'couplet.textTooLong': 'Text is too long — 20 characters maximum.',
+    'couplet.rejected': 'This text cannot be displayed — please write something different.',
+    'couplet.notAuthenticated': 'You need to be signed in to write couplet text.',
+    'couplet.networkError': 'Could not reach the shrine — check your connection.',
+    'couplet.saveFailed': 'The text could not be saved — try again.',
     // ⚠️ The tab bar's four labels — `nav · tab * label`, EN board.
     'nav.shrine': 'Shrine',
     'nav.league': 'League',
@@ -611,7 +625,7 @@ export const MESSAGES = {
 
     // ── privacy (doc 13 §5/§8, ADR-007) ───────────────────────────────────
     'privacy.firstRun':
-      "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — never sold, never in ads.",
+      "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — your photo is sent to our AI stylization provider fal.ai (United States) to render it. Never sold, never in ads.",
     'privacy.rawPhotoNote':
       'Your original photo is deleted automatically a week after the offering is ready.',
     // ⚠️ NEW 2026-11-30 (SCRUM-251) — doc 13 §5's N3 and N4, verbatim, beside N1/N2 so the
@@ -672,6 +686,7 @@ export const MESSAGES = {
     'consent.title': '开始之前',
     'consent.analyticsNote': '可选 — 只有您开启后才会启用。',
     'consent.agree': '我明白了 — 继续',
+    'consent.decline': '暂不',
     'consent.on': '已开启',
     'consent.off': '已关闭',
     'capture.photoHint': '拍摄供品',
@@ -753,6 +768,12 @@ export const MESSAGES = {
     'decor.stateNotOwned': '未拥有 · $%{cash} / %{points} 点',
     'decor.equipSet': '展示此套',
     'decor.equipOne': '展示此件',
+    // ── 对联文案（SCRUM-227 · 用户自撰对联）─────────────────────────────────────
+    'couplet.textTooLong': '文字过长——最多 20 字。',
+    'couplet.rejected': '此文字无法展示——请另写内容。',
+    'couplet.notAuthenticated': '请先登录，再撰写对联。',
+    'couplet.networkError': '无法连接神龛——请检查网络。',
+    'couplet.saveFailed': '文字未能保存——请重试。',
     'nav.shrine': '神龛',
     'nav.league': '联赛',
     'nav.store': '商店',
@@ -1063,7 +1084,7 @@ export const MESSAGES = {
     'league.momentHeldBody': '功德点每周重置。',
 
     'privacy.firstRun':
-      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品。我们绝不出售这些资料。',
+      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品——您的照片将交由 AI 风格化服务商 fal.ai（美国）处理以完成制作。我们绝不出售这些资料，绝不用于广告。',
     'privacy.rawPhotoNote': '供品完成后，您的原始照片将于一周内自动删除。',
     // ⚠️ 2026-11-30 新增（SCRUM-251）— doc 13 §5 的 N3 与 N4，与 N1／N2 放在一起。
     'privacy.ritualConsent': '此应用将记录您的祭拜供品。是否继续？',

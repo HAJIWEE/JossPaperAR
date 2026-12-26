@@ -108,3 +108,40 @@ export const ROOT_ROUTE = '/';
 export function shouldShowIntro(pathname: string, introSeen: boolean): boolean {
   return pathname === ROOT_ROUTE && introSeen === false;
 }
+
+/**
+ * ⚠️⚠️ **THE RE-CONSENT GATE (SCRUM-152 · t_80f22dea, ruled Option A by @compliance).**
+ *
+ * A MATERIAL notice change (n1 → n2 named the stylization provider) requires re-notification
+ * under PDPA §20, and fresh consent under §13 where purposes change materially. First-run-only
+ * notice delivery means existing users NEVER see n2 — so the boot must compare what is on
+ * file against the current `NOTICE_VERSION` and re-show the notice when the newest grant per
+ * kind is stale or absent.
+ *
+ * ⚠️ **THE DECISION IS PURE, like `shouldShowIntro`** — `check:lib` asserts the table below,
+ * so "re-prompt exactly when stale" is a tested fact rather than a boot flow nobody can
+ * observe. The screen and boot never re-implement the comparison.
+ *
+ * ⚠️ **ABSENCE IS STALE, NULL IS STALE.** A kind never asked (no row) has never consented
+ * under ANY wording; a row recorded before `notice_version` existed cannot name its wording.
+ * Only an exact match against the current version counts as fresh — anything else re-prompts.
+ *
+ * ⚠️ **READ FAILURE ⇒ RE-PROMPT, NEVER SILENCE.** The caller degrades a failed read to
+ * "nothing known", which this function classifies stale — the survivable direction: a user
+ * sees the notice once more instead of continuing on a consent we cannot prove. Same
+ * asymmetry `readIntroSeen()` chose ("a failure means not seen").
+ *
+ * ⚠️ **NO SIGNED-IN ASSUMPTION.** `consent_select_own` keys on `auth.uid()`, which an
+ * anonymous device has (ADR-004), so this fires for every device regardless of account
+ * state — first-run anonymous devices included.
+ */
+export function consentNeedsReprompt(
+  versions: Partial<Record<'first_run' | 'ritual_data' | 'analytics' | 'ads', string | null | undefined>>,
+  currentVersion: string,
+): boolean {
+  // ⚠️ THE KINDS THE NOTICE ASKS ABOUT. `ads` is deliberately EXCLUDED: no UI ever asks
+  // it, so requiring a current `ads` row would re-prompt every device forever. The gate
+  // covers exactly what the notice records — first_run, ritual_data, analytics.
+  const ASKED_KINDS = ['first_run', 'ritual_data', 'analytics'] as const;
+  return ASKED_KINDS.some((kind) => versions[kind] !== currentVersion);
+}
