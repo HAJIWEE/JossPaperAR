@@ -533,6 +533,54 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.61 · SCRUM-274 — every CI action is now a commit SHA, and the gate says so (2026-12-26)
+
+#### The symptom
+
+`.github/workflows/ci.yml` referenced its actions by floating ref: `actions/checkout@v4`,
+`actions/setup-node@v4`, and — worst of all — `denoland/setup-deno@v2`, which is not even a tag:
+`v2` is a **branch** of denoland/setup-deno (the API has no `git/ref/tags/v2`; `git/ref/heads/v2`
+does). Every CI run therefore executed whatever those refs pointed at *that day*, holding this
+repo's `GITHUB_TOKEN` and secrets. Upstream can move a tag; a compromised maintainer can force-push
+a branch; neither needs this repo's consent.
+
+#### What changed (one branch, one PR — the ticket's AC4)
+
+| AC | change | evidence |
+|---|---|---|
+| AC1 | all **8** `uses:` pinned to full commit SHAs — checkout `11d5960a…` (v4.4.0), setup-node `49933ea5…` (v4.4.0), setup-deno `22d081ff…` (v2.0.5, the branch tip); workflow-level `permissions: contents: read`; `persist-credentials: false` on all 4 checkouts | each SHA resolved via **two** independent GitHub API paths (tag ref + tag list) that agreed commit-for-commit |
+| AC1 | **new gate `check:actions`** (`src/lib/checks/actions-pinned.ts`, wired into `npm run check` + the design-system CI job): every `uses:` must be a 40-hex SHA, an in-repo `./action`, or a digest-pinned `docker://`; every workflow must declare a top-level `permissions:`; an EMPTY scan **fails** | fault-tested across 9 scenarios — see below |
+| AC2 | `supabase` pinned as an **exact** devDependency (`3.8.0`) — the version CI's SQL suite actually ran and passed with (run 51783438896, 2026-12-25: `npx supabase start` → `supabase@3.8.0`) | `npm ls supabase` → 3.8.0 · `npx supabase --version` → 3.8.0 · `npm ci` clean |
+| AC3 | `deno.lock` committed (generated with deno **2.9.10** — what CI's `deno-version: v2.x` resolves to today); `deno check --frozen-lockfile` in the edge-functions job | the lock (v5, 4,476 lines) pins the ticket's two deps: `@supabase/supabase-js@2 → 2.119.2`, `zod@3 → 3.25.76`; deno places it at the **repo root** (the workspace root it discovers via the root `package.json`) and it pins the whole dep graph, not just the functions'; `--frozen-lockfile` verified from a clean-checkout simulation (no `node_modules`, exactly the CI job's shape) |
+| AC4 | all of it in one branch | `cline/scrum-274` |
+
+#### The fault-test that caught the gate's own bug
+
+The first version of `check:actions` matched `^\s*uses:` — which silently skips the bare
+`- uses: …` form (a step written without a `name:`). Its own fault-test fixture caught it: a bare
+`- uses: actions/checkout@v4` scanned as **zero problems**. Fixed (`(?:-\s+)?` prefix), and the
+bare-`uses:` case is now a permanent fault-test row + a warning in the gate's header. **A gate that
+cannot fail is not a check — this one almost shipped unable to fail.** (A second accidental find:
+the gate also rejects a 65-hex "digest" — a sha256 digest is exactly 64 hex — discovered when a
+fixture carried one extra character.)
+
+The 9 scenarios: baseline (real `ci.yml`) green · floating tag red · abbreviated SHA red · branch
+ref red · permissions deleted red · empty scan red · undigested `docker://` red · bare `- uses:`
+floating red · legal forms (in-repo + digest-pinned) green.
+
+#### What was NOT changed, deliberately
+
+- `deno-version: v2.x` and `node-version: 22` stay floating within their major — the AC scopes
+  pinning to the *actions*; the lockfile pins what actually executes (the `npm:` deps). Pinning the
+  runtime too is a legitimate follow-up, not this ticket.
+- The audit-red on main (20 GHSAs outside baseline, pre-existing since the 2026-12-25 run, now
+  including a **critical `cross-spawn`** advisory) is a separate triage — verified that
+  `supabase@3.8.0` adds **zero** advisories (`npm audit --json`: no supabase-touching entry).
+  Follow-up card on the board; PM to file the Jira ticket.
+- The `supabase` pin changes what local `npx supabase` resolves to inside this repo (3.8.0 instead
+  of a developer's cached CLI) — that is the point (CI-verified version everywhere), but local stacks
+  started with an older CLI should be restarted once.
+
 ### 12.60 · S83b — the board was wrong in BOTH directions: four stale children, one real gap, and a sprint that could not close (2026-11-21)
 
 #### The symptom

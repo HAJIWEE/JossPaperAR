@@ -61,7 +61,7 @@ awaiting merge.
 | **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **50 migrations** · **27 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
 | **Gates** | **1004** client-library checks · **25** SQL tests · `npm run check` **0** · `tsc` **0** · `check:doctor` **0** |
-| **CI** | 5 checks, all green on `95fd0fe`: design-system · app-checks · edge-functions · **sql-suite** · workers |
+| **CI** | 4 jobs in `ci.yml` (design-system · app-checks · edge-functions · sql-suite) · ⚠️ **app-checks RED on main since the 2026-12-25 run** — the dependency audit finds advisories outside `npm-audit-baseline.json` (pre-existing; the 2026-12-26 SCRUM-274 pin verified to add **none**). The "workers" job this line used to name no longer exists in `ci.yml`. |
 | **Proven on glass** | EAS build `8de806f2` on `HN615L005386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
 ### What is built
@@ -200,6 +200,14 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
   *(`pr3_verification` sat red for three weeks because nothing ran it — `SCRUM-266` closed that by
   putting the whole suite in CI, and `SCRUM-258` by typechecking the Edge Functions with `deno check`,
   which before was done **nowhere**.)*
+- **CI actions are pinned by commit SHA** (`check:actions`, SCRUM-274): a floating tag or branch is
+  upstream's to move — `denoland/setup-deno@v2` was literally a *branch* — so every `uses:` must be a
+  full 40-hex SHA (or an in-repo action / digest-pinned image), and the gate fails when its scan is
+  EMPTY. To update a pin: resolve the tag → commit SHA via the GitHub API (`git/ref/tags/<tag>`,
+  dereferencing annotated tags), keep the `# vX.Y.Z` comment, run `npm run check:actions`. The same
+  ticket froze the two build-time movers: `supabase` is an exact devDependency (`3.8.0` — the version
+  CI's SQL suite actually ran) and the Edge Functions' `npm:` deps are pinned by the committed
+  `deno.lock` (`deno check --frozen-lockfile`; regenerate WITHOUT the flag when deps change).
 - **Docs are part of "done"**: this file, `follow-up-items.md`, `project-costs.md`, and a Jira comment.
 - ⚠️ **Read `AGENTS.md` before touching a device or the hosted project** — the worktree/`.env`/8081-port
   traps there each cost a session once already.

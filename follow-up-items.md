@@ -47,6 +47,7 @@ thing that rots quietly if it only lives in prose.
 | 6 | 🔴 **`SCRUM-244` — the 10-photo / 20-store budgets are enforced and PROVEN BY NOTHING.** Split out of `SCRUM-176` so Sprint 3 could close. | `SCRUM-244` |
 | 7 | ⚠️ **The Play fee vs the `$1.19` floor is unanswered** — the economy was derived from AI cost + 30 % margin and does **not visibly account for Play's cut**. Check before the cash rail ships. | `SCRUM-18` |
 | 8 | ⚠️ **In a worktree, `npx expo install --check` LIES.** Its `node_modules` is a Deno-cached tree, not what `npm ci` builds from `package-lock.json` — measured 2026-11-30: it named `react-dom` while CI's `expo-doctor` named eight Expo packages. **Read the failing job's log**, then `npx expo install` exactly what it names. Also true separately: `package.json` keeps `"react-dom": "^19.2.3"` while the lock pins `19.2.3`, so `npm install` (not `ci`) can drift it to `19.3.1`, which the SDK does not expect. | repo |
+| 9 | ⚠️ **main's `App checks` is RED on the dependency audit** — 20 GHSAs outside `npm-audit-baseline.json` (12 already at the 2026-12-25 run, run 51783438896; the list grows as new advisories publish — a **critical `cross-spawn`** advisory is among them). Pre-existing, NOT caused by SCRUM-274: verified 2026-12-26 that the newly pinned `supabase@3.8.0` devDependency touches **zero** advisories (`npm audit --json`, no supabase-touching entry). Needs triage + a baseline decision — **PM: file the Jira ticket**; a kanban follow-up card is on the board for security-reviewer. | `SCRUM-274` follow-up |
 
 ---
 
