@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
---  CONSENT RECORDS — DETERMINISTIC SEQ COLUMN  (SCRUM-281)
+--  CONSENT RECORDS — DETERMINISTIC SEQ COLUMN  (kanban t_e844167c)
 --
 --  Adds a monotonic `seq` column to public.consent_records and re-points the
 --  three newest-row readers at it:

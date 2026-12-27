@@ -48,6 +48,19 @@
 
 **Explicitly out of scope for MVP** (recorded so nobody re-raises them): pen-testing, WAF, DDoS mitigation (Supabase/fal absorb), SOC2/ISO anything, certificate pinning, on-device encryption beyond platform defaults.
 
+**A.3 note — SecureStore session size and the accepted residual (SCRUM-275, measured 2026-12-27).**
+A real Supabase session is measured at **1,135 B** (hosted, anonymous — stays in the encrypted
+SecureStore) and **1,983 B** (local, email-upgraded account: access token 806 B, user object
+1,036 B of which identities 517 B). The hosted JWT is **+24 B** longer than the local one (longer
+`iss`), so a hosted email-upgraded session is expected at **≈2,007 B** — above the 2,000-byte
+`SECURE_STORE_LIMIT_BYTES` threshold. `split-storage.ts` therefore puts an email-upgraded
+session's bulk value in **AsyncStorage** under `josspaper.bulk.`: **not encrypted at rest**, in the
+app-private sandbox, excluded from Android Auto Backup/device transfer (checked: the
+`expo-secure-store` data-extraction rules cover only the `sharedpref` domain). Anonymous sessions
+(which carry the whole ritual flow before any signup wall — ADR-004) stay encrypted. **Accepted
+residual** pending a PM decision on sharding the bulk value into encrypted storage; measured and
+recorded rather than assumed (finding 8 of the 2026-11-29 review).
+
 ### A.4 Standing security rule (one line for the repo)
 
 > **Server decides, secrets never leave the server, deny by default, and every migration carries its own RLS policy.**

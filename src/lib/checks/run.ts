@@ -1783,7 +1783,7 @@ function localeChecks(): void {
    * **A `ScreenHud` declared BEFORE the `ScrollView` DRAWS AND NEVER RECEIVES A TAP.** The scroll
    * view fills the viewport and is painted last; the HUD's own background is transparent, so it stays
    * VISIBLE through it — which is exactly why the defect reads as *"the back button is not wired"*
-   * rather than as a layout problem. Measured on `HN615L005386`, 2026-11-01.
+   * rather than as a layout problem. Measured on `HN…5386`, 2026-11-01.
    *
    * ⚠️ **No pure assertion can see this** — it is a fact about the SOURCE ORDER of two siblings — so
    * this reads the files, the same way `check:copy` does. ⚠️ And it is worth a gate precisely because
@@ -5250,7 +5250,7 @@ function edgeFunctionChecks(): void {
   // on a variable the function needs anyway (the drain reads the header once so the
   // token fallback can reuse it). Both are the same gate; what must NOT appear is a
   // comparison against a single key.
-  const gate = /acceptsSecretKey\((bearerToken\(request\)|presented)\)/;
+  const gate = /await acceptsSecretKey\((bearerToken\(request\)|presented)\)/;
   const narrow = [
     ['purge-storage', drainCode],
     ['weekly-roll', rollCode],
@@ -5266,7 +5266,7 @@ function edgeFunctionChecks(): void {
     'acceptsSecretKey() reads the new-style dict AND the legacy service-role key',
     envCode.includes("dictValue(Deno.env.get('SUPABASE_SECRET_KEYS'), 'default')")
       && envCode.includes("Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')")
-      && /export function acceptsSecretKey\(presented: string \| null\): boolean/.test(envCode),
+      && /export async function acceptsSecretKey\(presented: string \| null\): Promise<boolean>/.test(envCode),
   );
 
   // ⚠️ THE DRAIN'S OWN TOKEN (SCRUM-267). The nightly job must NOT have to hold a key
@@ -5275,27 +5275,86 @@ function edgeFunctionChecks(): void {
   // accept. So the scheduler presents a dedicated token, verified inside Postgres.
   check(
     'the drain also accepts its own Vault token, verified server-side',
-    drainCode.includes("rpc('purge_storage_token_ok'") && drainCode.includes('if (!tokenOk) return'),
+    drainCode.includes("rpc('purge_storage_token_ok'") && drainCode.includes('if (!authorised)'),
   );
 
-  const tokenSql = read('supabase/migrations/20261129170000_purge_storage_token.sql');
+  // Reads the newest migration that defines public.purge_storage_token_ok(text).
+  const migRoot = join(ROOT, 'supabase/migrations');
+  const tokenDefs = readdirSync(migRoot)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()
+    .filter((f) => /create or replace function public\.purge_storage_token_ok\(p_token text\)/i.test(read(`supabase/migrations/${f}`)));
+  const tokenSql = tokenDefs.length > 0
+    ? read(`supabase/migrations/${tokenDefs[tokenDefs.length - 1]}`)
+    : '';
   check(
     '⚠️ the token RPC is SECURITY DEFINER and NOT executable by a client',
-    /security definer/i.test(tokenSql)
+    tokenDefs.length > 0
+      && /security definer/i.test(tokenSql)
       && /revoke all on function public\.purge_storage_token_ok\(text\) from public, anon, authenticated/i.test(tokenSql),
-    'a client-callable token check is an oracle a browser can probe',
+    tokenDefs.length === 0
+      ? 'no migration defines public.purge_storage_token_ok(text)'
+      : 'a client-callable token check is an oracle a browser can probe',
   );
   check(
     '⚠️ the token check FAILS CLOSED when Vault is unseeded',
     /if v_expected is null or p_token is null or p_token = ''\s*then\s*return false;/i.test(tokenSql),
   );
-
-  // ⚠️ EXACT, never a prefix. `startsWith` would let a TRUNCATED key pass — the gate
-  // would answer "how close were you?", which is a hint, not a check.
   check(
-    '⚠️ the secret-key comparison is EXACT — no prefix or startsWith matching',
-    /key === presented/.test(envCode) && !/(startsWith|indexOf)\(presented/.test(envCode),
-    'a prefix test turns the gate into a hint',
+    '⚠️ the token check compares SHA-256 digests on both sides (SCRUM-275)',
+    /extensions\.digest\(p_token, 'sha256'\) = extensions\.digest\(v_expected, 'sha256'\)/i.test(tokenSql)
+      && !/return\s+p_token\s*=\s*v_expected/i.test(tokenSql),
+    'a plain text = compare can short-circuit',
+  );
+
+  // Asserts SHA-256 digest compare on both sides; no string equality, no prefix test.
+  check(
+    '⚠️ the secret-key gate compares SHA-256 digests — no string equality, no prefix test',
+    /crypto\.subtle\.digest\('SHA-256'/.test(envCode)
+      && /differing \|= a\[index\] \^ b\[index\]/.test(envCode)
+      && !/key === presented/.test(envCode)
+      && !/(startsWith|indexOf)\(presented/.test(envCode),
+    'a plain === or a prefix test turns the gate into a timing or length hint',
+  );
+
+  // Asserts the failed-attempt throttle runs before the key compare on both entries.
+  const gateWiring = [
+    ['purge-storage', drainCode],
+    ['weekly-roll', rollCode],
+  ] as const;
+  const unthrottled = gateWiring
+    .filter(([, src]) =>
+      !src.includes('createOperatorGateThrottle()')
+      || !src.includes('gateThrottle.isThrottled(')
+      || !src.includes('gateThrottle.noteFailure(')
+      || src.indexOf('gateThrottle.isThrottled(') > src.indexOf('await acceptsSecretKey('))
+    .map(([name]) => name);
+  check(
+    'both operator gates throttle failed attempts before the key compare (SCRUM-275)',
+    unthrottled.length === 0,
+    unthrottled.join(' · '),
+  );
+  check(
+    'the drain gates the Vault-token RPC on a token-shaped bearer (SCRUM-275)',
+    drainCode.includes('looksLikeVaultToken(presented)')
+      && drainCode.indexOf('looksLikeVaultToken(presented)') < drainCode.indexOf("rpc('purge_storage_token_ok'"),
+  );
+
+  // Asserts the operator entries answer only through operatorJson/operatorFail.
+  const corsLeaks = gateWiring
+    .filter(([, src]) =>
+      /\bpreflight\(/.test(src) || /(^|[^.\w])json\(/.test(src) || /(^|[^.\w])fail\(/.test(src))
+    .map(([name]) => name);
+  check(
+    'both operator entries answer only through operatorJson/operatorFail (no wildcard CORS)',
+    corsLeaks.length === 0,
+    corsLeaks.join(' · '),
+  );
+  const httpCode = code(read('supabase/functions/_shared/http.ts'));
+  check(
+    'operatorJson()/operatorFail() emit no CORS headers',
+    /export function operatorJson[\s\S]*?json\(body, status, \{ cors: false \}\)/.test(httpCode)
+      && /export function operatorFail[\s\S]*?json\(\{ error: code, code \}, status, \{ cors: false \}\)/.test(httpCode),
   );
   check(
     'purge-storage is declared verify_jwt = false (a secret key is not a JWT)',
@@ -5373,7 +5432,7 @@ function edgeErrorSurfaceChecks(): void {
    */
   function failCalls(src: string): string[] {
     const calls: string[] = [];
-    const re = /\bfail\s*\(/g;
+    const re = /\b(?:operator)?fail\s*\(/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(src)) !== null) {
       let i = m.index + m[0].length;
@@ -5443,10 +5502,10 @@ function edgeErrorSurfaceChecks(): void {
   check('guard: the safe shape (logDetail + stable code, no detail) does NOT fire',
     !failCalls(code(safeShape)).some((a) => LEAK.test(a)));
 
-  // weekly-roll: the `logDetail(` call precedes the `fail('roll_failed'` answer.
+  // weekly-roll: the `logDetail(` call precedes the `operatorFail('roll_failed'` answer.
   const roll = code(read('supabase/functions/weekly-roll/index.ts'));
   const logAt = roll.indexOf('logDetail(');
-  const failAt = roll.indexOf("fail('roll_failed'");
+  const failAt = roll.indexOf("operatorFail('roll_failed'");
   check('weekly-roll logs the RPC message server-side before answering roll_failed',
     logAt >= 0 && failAt > logAt,
     logAt < 0 ? 'no logDetail( call in weekly-roll' : `log@${logAt} fail@${failAt}`);

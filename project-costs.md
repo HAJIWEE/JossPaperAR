@@ -40,7 +40,7 @@
 | Date | Item | Purpose | Original | Rate | **SGD** | Status |
 |---|---|---|---|---|---|---|
 | 2026-12-27 | **`SCRUM-271`/`152` — consent/notice work (PR #115)** | n4 notice: fal.ai + country disclosure, training-clause removal, per-kind consent freshness, notice-version lockstep migration, privacy effective date 26 Dec 2026 | US$0.00 | — | **S$0.00** | No external spend — local gates only (check:lib 1111, check:site 63, tsc, `npm run check`) |
-| 2026-11-21 | **`SCRUM-241` — the decorations' buy path and the confirm's cash price** | Wire every decoration card to the shared buy confirm (each was `onPress={() => undefined}`), give decorations their own body/title, and name the cash price wherever a card draws one | **US$0.00** — nothing paid was called: the fix is TypeScript + i18n + gates, verified with `npm run check` **EXIT 0** and `tsc` **0**; ⚠️ **no Path C run** | — (no conversion) | **S$0.00** | ✅ **no spend** — logged so the zero is on the record rather than absent. fal.ai total unchanged (**≈ S$6.61 / US$5.16**). ⚠️ It did consume **1 Android build** from the EAS free-tier allowance (15 / month, so no money moved): EAS `preview` APK **`8de806f2`** (commit `19d99fc`) installed on `HN615L005386`, and the fix **verified on glass** — Store → Decorations → Zhong Kui Print opens the confirm with both prices. |
+| 2026-11-21 | **`SCRUM-241` — the decorations' buy path and the confirm's cash price** | Wire every decoration card to the shared buy confirm (each was `onPress={() => undefined}`), give decorations their own body/title, and name the cash price wherever a card draws one | **US$0.00** — nothing paid was called: the fix is TypeScript + i18n + gates, verified with `npm run check` **EXIT 0** and `tsc` **0**; ⚠️ **no Path C run** | — (no conversion) | **S$0.00** | ✅ **no spend** — logged so the zero is on the record rather than absent. fal.ai total unchanged (**≈ S$6.61 / US$5.16**). ⚠️ It did consume **1 Android build** from the EAS free-tier allowance (15 / month, so no money moved): EAS `preview` APK **`8de806f2`** (commit `19d99fc`) installed on `HN…5386`, and the fix **verified on glass** — Store → Decorations → Zhong Kui Print opens the confirm with both prices. |
 | 2026-11-21 | **`SCRUM-242` — the refusal is typed by the SERVER, and rendered where the player looks** | Option B: `purchase_item` puts a machine-readable reason in Postgres `DETAIL`; a new pure module (`purchase-refusal.ts`) parses it; the screen renders localised copy **above** the switcher instead of under the item grid | **US$0.00** — nothing paid was called: a migration, a parser, copy and gates, plus 14 SQL assertions run against the **local** stack in Docker (no hosted write, no AI call) | — (no conversion) | **S$0.00** | ✅ **no spend** — logged so the zero is on the record. fal.ai total unchanged (**≈ S$6.61 / US$5.16**). ⚠️ **No EAS build and no device run** — the installed APK predates this change. |
 | 2026-11-21 | **The acceptance gate's real photo offering — `SCRUM-157`, run by the OWNER on the glass** | One **Path C generation**: the owner photographed a physical joss-paper offering, it was styled, thrown and awarded (*"Photo offering · Graze ×1 · +800"*), plus a stock Joss Paper Stack burn (+1600) | **≈ US$0.091** (the documented per-run Path C figure: identify ≈$0.01 + generate ≈$0.08 + cutout ≈$0.001) | **1.2808** (Mastercard, the rate recorded on this project since 2026-10-05) | **≈ S$0.12** (0.091 × 1.2808) | ✅ **incurred 2026-11-21, authorised** — inside the pre-approved US$10–20 budget and triggered by the owner, not by an agent. ⚠️ **ESTIMATE, not a reconciled figure**: the exact `cost_micros` for that run was not read back from the database, so this row is marked for reconciliation against the fal.ai dashboard at the next session. ⚠️ It is logged here rather than left out, because a real charge that is not on the record is the one kind of error this file exists to prevent. |
 | 2026-11-21 | **PRs #95 · #96 · #97 merged; `db push` of `20261121120000` to hosted; one EAS `preview` APK** | Land the store fixes (241), the typed refusal (242) and `seed:starter` (157) on `main`; apply the refusal migration to the hosted project; rebuild so the client half is on the device | **US$0.00** AI — no fal.ai call. ⚠️ **One EAS Android build** of the free-tier allowance (15/month, so no money moved) | — (no conversion) | **S$0.00** | ✅ **no AI spend** — logged so the zero is on the record. `main` = `d5467aa`; migration applied and **verified on the remote** (`prosrc like '%insufficient_funds%'` and `'%short_by%'` both **true**). |
@@ -498,7 +498,7 @@
 
 ---
 
-## 2026-12-27 · t_e844167c — SCRUM-281 consent_records seq tie-break — **US$0.00**
+## 2026-12-27 · t_e844167c — consent_records seq tie-break — **US$0.00**
 
 | what | cost |
 |---|---|
@@ -524,3 +524,18 @@
 ⚠️ **Cumulative is unchanged** — still **US$5.43 ≈ S$6.96**, re-derived from the rows above.
 ⚠️ **No EAS build was run** — "preview builds still validate" is proven at the artifact/config level (credential `yaUJGKPovo` → cert `93:0E:…` → required in the served file); an on-device tap test of a fresh EAS preview build stays a release-guard item (no device connected this session).
 ⚠️ **2026-12-27 rebase note:** rebased onto `main` and reconciled with #117 — the registry now carries the **five** live fingerprints (the three Play certificates joined `KNOWN_`; the four non-test signers joined `REQUIRED_`), and one new fault-test control closes the second-statement bypass (security finding F1): `check:links` 61 → 62. Still US$0.00.
+
+---
+
+## 2026-12-27 · SCRUM-275 — operator gate hardening + local key hygiene — **US$0.00**
+
+| what | cost |
+|---|---|
+| `acceptsSecretKey()` SHA-256 digest compare + `operator-gate.ts` throttle/token-shape module + `operatorJson`/`operatorFail` (no CORS) + migration `20261227190000_purge_storage_token_digest.sql` + SQL test T1–T8 | **US$0.00** — local code and local DB only |
+| `check:opgate` (45 assertions) + `check:lib` §35/§36 extensions + `check:buildenv` local env-file permission check + `harness-tmp.sh` (0700 scratch dir) | **US$0.00** — local node |
+| measurements: hosted anonymous session probe (1,135 B; probe user erased with `delete_my_data()`), local email-session probe (1,983 B), `supabase config diff` / `config pull` (read-only; pull into a scratch copy) | **US$0.00** — no fal.ai call, no paid provider |
+| fault tests FT1–FT8 (each gate broken → red → restored → green) | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — still **US$5.43 ≈ S$6.96**, re-derived from the rows above.
+⚠️ No EAS build, no `db push` to hosted, no edge-function deploy in this session.

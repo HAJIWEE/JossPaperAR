@@ -62,7 +62,7 @@ awaiting merge.
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
 | **Gates** | **1111** client-library checks · **32** SQL test files · `npm run check` **0** (28 steps) · `tsc` **0** · `check:doctor` **20/21** local (react-dom deno-shadow; lockfile pins 19.2.3 — CI installs from the lock) · `check:buildenv` **6** · `check:cicoverage` **30** |
 | **CI** | 4 jobs in `ci.yml` (design-system · app-checks · edge-functions · sql-suite) · ✅ **app-checks green — dependency audit at 13 baselined advisories** (the SCRUM-249 SPLIT of 2026-12-27: 10 of the 20 outside the original baseline remediated by a non-breaking lockfile refresh, 10 baselined with reason + revisit — supersedes the 23-entry stopgap baseline PR #102 cherry-picked, which baselined all 20; red window ran from the 2026-12-25 run until this lands). The "workers" job this line used to name no longer exists in `ci.yml`. · **SCRUM-272**: the five local-only gates now run on every PR — build-env · capture-size · sprite-render · seed-guard + `check:cicoverage` in design-system-checks; framing in app-checks **before** the audit (a failed step skips what follows it) — and `check:cicoverage` fails if any chain step is ever unnamed in CI again. |
-| **Proven on glass** | EAS build `8de806f2` on `HN615L0…5386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
+| **Proven on glass** | EAS build `8de806f2` on `HN…5386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
 ### What is built
 
@@ -93,6 +93,18 @@ awaiting merge.
   rules module is React-Native-free so `check:lib` can load and assert it; couplet pieces are never
   mirrored (the inscription must read correctly, and the couplet art is symmetric); the client trims
   and simplifies but deliberately does not duplicate the server's validation.
+- **Operator-gate hardening + local key hygiene** (`SCRUM-275`, built 2026-12-27): the two
+  `verify_jwt = false` gates (`weekly-roll`, `purge-storage`) now compare SHA-256 digests
+  (`acceptsSecretKey()` async + migration `20261227190000_purge_storage_token_digest.sql`),
+  throttle failed attempts per platform address before the key compare, reject non-token-shaped
+  bearers before the Vault RPC, and answer with `operatorJson`/`operatorFail` (no wildcard CORS,
+  no OPTIONS preflight). `check:opgate` (45 assertions) + `check:lib` §35 assert the wiring.
+  Local env files are owner-only (`check:buildenv` fails on a group/other-readable copy) and the
+  hosted exercise harness writes its scratch files under a 0700 `HARNESS_TMP` directory
+  (`supabase/checks/harness-tmp.sh`). Measured + recorded: session length vs the 2,000-byte
+  SecureStore cap (hosted anonymous **1,135 B**; email-upgraded ≈ **2,007 B** — residual in
+  doc 12 §A.3) and the hosted Auth settings diff vs `config.toml` (runbook §B.7; hosted MFA TOTP
+  was ON at capture and is off on re-run). Rationale: doc 19 §12.63.
 
 ### What is NOT built — say so plainly
 
@@ -117,7 +129,7 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
 **Gates:** check:lib 1111/1111 (§34 consent-presence: `/reward` + `/preparing` route `consent_required` to the reconsent notice; §34b notice-version lockstep), check:site 63/63, `npm run check` 28 steps exit 0, `tsc --noEmit` exit 0. PR #115.
 
-### 2026-12-27 · SCRUM-281: deterministic seq tie-break for consent newest-row ordering (t_e844167c)
+### 2026-12-27 · deterministic seq tie-break for consent newest-row ordering (t_e844167c)
 
 **The defect:** the newest-row reads — `record_consent()` and the `submit_burn` / `request_cartoonize` consent gates — ordered consent rows by `"at" desc, id desc`. `at` defaults to `now()`, the TRANSACTION timestamp (constant within one transaction), and `id` is a random uuid, so two same-(user, kind) rows written in ONE transaction tie-break randomly: "latest row wins" was a coin flip. Production exposure was LOW (one row per call, each its own transaction), but a future batch consent import would make the gate read an arbitrary row.
 
@@ -125,7 +137,7 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
 **Proof (isolated second stack — sibling tasks were sharing the main stack mid-run):** AC8 13/13 autocommit (12 original + new C8) · AC9 5/5 under `-1` · enforcement 22/22 incl. new E13 · full `check:db` green · `npm run check` green (1111/1111 check:lib). New tests C8/E13 write grant+withdrawal in ONE transaction — the tie was CI-invisible (CI runs autocommit, where each do-block is its own transaction). Fault injection with the OLD ordering: RED 3/6 runs per mode (C5+C8 under `-1`, C8 under autocommit, E13 under `-1`); coin-flip demo: uuid tie-break wrong 10/20, seq tie-break 0/20. Backfill proven on real rows (seq = base+1/base+2, idempotent re-run, sequence above max).
 
-⚠️ **Deploy ordering:** the app release must NOT ship before `db push` adds the column (missing column → records-read error → empty consent state → lockout). The migration is safe to push any time (old clients ignore the column). → §4. Sibling cards in the same area: `t_9578f3e3` (clock_timestamp cherry-pick — compatible, finer-grained `at`) and `t_d352dff9` (SCRUM-282 teardown — same test file; expect an end-of-file merge conflict).
+⚠️ **Deploy ordering:** the app release must NOT ship before `db push` adds the column (missing column → records-read error → empty consent state → lockout). The migration is safe to push any time (old clients ignore the column). → §4. Sibling cards in the same area: `t_9578f3e3` (clock_timestamp cherry-pick — compatible, finer-grained `at`) and `t_d352dff9` (teardown — same test file; expect an end-of-file merge conflict).
 
 ---
 
@@ -153,7 +165,7 @@ only writer); the **UI half** landed the next day — onboarding asks doc 13 §5
 `recordConsent()` for every kind it asks about, and Settings can **withdraw** analytics as its own
 append-only row. `check:lib` §34 gained a **presence** check (a real caller exists), because the old
 absence check passed for a day on a feature that did not exist. **Proven on glass the same day**
-(`HN615L0…5386`, Expo Go over Metro 8084): the notice renders EN + 中文, granting made Settings read
+(`HN…5386`, Expo Go over Metro 8084): the notice renders EN + 中文, granting made Settings read
 **On** from the server, and withdrawing then re-entering Settings read **Off** — a fresh
 `readConsent()`, not a local flag.
 
@@ -234,7 +246,7 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - ✅ **Schema-wide `TRUNCATE` privilege — RESOLVED (found via `SCRUM-273`, fixed via `t_12b38f21`).** SCRUM-273's devices probe proved `anon`/`authenticated` held `TRUNCATE` on 26 of 27 public tables (Supabase default `ALL` grant) and that **RLS does not gate `TRUNCATE`**. The schema-wide revoke **landed on main** as `20261226150000_revoke_client_truncate.sql` (t_12b38f21): TRUNCATE revoked from `anon`/`authenticated` on every public table + default privileges changed so future tables never re-inherit it. SCRUM-273's devices-specific revoke is kept as a replay-safe, self-contained gate. **No further action.**
 - 📋 **privacy.html effective date — decide.** `SCRUM-273` set the *Device records* row to **"Not collected"** (the table has no writer). The page still reads *"Effective 29 November 2026"*; its own §7 wants a **new effective date + an in-app note** for a material change. Compliance/PM to re-date + notify before this ships.
 - **Dependency audit (SCRUM-249)** — triaged 2026-12-27: 10/20 cleared by lockfile refresh, 10/20 accepted with revisit triggers; no CI red left.
-- 🔀 **SCRUM-281 — deploy ordering: `db push` BEFORE the next app release.** The consent records read now orders by the new `seq` column (`src/lib/consent.ts` + migration `20261227180000`); an app release shipped before the column exists errors the read → empty consent state → lockout. The migration is safe to push any time (older clients ignore the column). Sequence the three consent-area merges: this PR, `t_9578f3e3` (clock_timestamp cherry-pick), `t_d352dff9` (SCRUM-282 teardown — same test file).
+- 🔀 **Deploy ordering — `db push` BEFORE the next app release (`t_e844167c`).** The consent records read now orders by the new `seq` column (`src/lib/consent.ts` + migration `20261227180000`); an app release shipped before the column exists errors the read → empty consent state → lockout. The migration is safe to push any time (older clients ignore the column). Sequence the three consent-area merges: this PR, `t_9578f3e3` (clock_timestamp cherry-pick), `t_d352dff9` (teardown — same test file).
 
 ---
 

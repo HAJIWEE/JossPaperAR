@@ -134,6 +134,12 @@ jobs:
       - name: Client-address extraction + tripwire wiring (SCRUM-270 AC4)
         run: node supabase/checks/client-address-check.ts
 
+      # SCRUM-275. Dependency-free. Drives the operator-gate helpers (digest
+      # compare, token shape, failed-attempt throttle, no-CORS operator answers)
+      # and asserts both operator entries are wired to them.
+      - name: Operator-gate hardening (digest compare · throttle · no CORS)
+        run: node supabase/checks/operator-gate-check.ts
+
       - name: Migration structure check (balanced $$, parens, closed statements)
         run: node supabase/checks/sql-structure.js
 

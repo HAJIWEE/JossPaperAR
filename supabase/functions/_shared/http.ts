@@ -18,11 +18,15 @@ export function preflight(): Response {
   return new Response('ok', { headers: corsHeaders });
 }
 
-export function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  });
+export interface ResponseOptions {
+  /** `false` omits every `Access-Control-*` header from the response. */
+  readonly cors?: boolean;
+}
+
+export function json(body: unknown, status = 200, options: ResponseOptions = {}): Response {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (options.cors !== false) Object.assign(headers, corsHeaders);
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
 /** The error shape the client switches on. `code` is the contract. */
@@ -32,9 +36,24 @@ export interface ErrorBody {
   readonly detail?: string;
 }
 
-export function fail(code: string, status: number, detail?: string): Response {
+export function fail(
+  code: string,
+  status: number,
+  detail?: string,
+  options: ResponseOptions = {},
+): Response {
   const body: ErrorBody = detail ? { error: code, code, detail } : { error: code, code };
-  return json(body, status);
+  return json(body, status, options);
+}
+
+/** JSON answer with no CORS headers — for the operator/scheduler entries. */
+export function operatorJson(body: unknown, status = 200): Response {
+  return json(body, status, { cors: false });
+}
+
+/** Error answer with no CORS headers and no detail — for the operator/scheduler entries. */
+export function operatorFail(code: string, status: number): Response {
+  return json({ error: code, code }, status, { cors: false });
 }
 
 /**

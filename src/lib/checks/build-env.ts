@@ -35,7 +35,7 @@
  *      EXPO_PUBLIC_SUPABASE_ANON_KEY=k node src/lib/checks/build-env.ts` → exit 0
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -169,6 +169,21 @@ function wiring(): void {
     `the guard covers all ${readKeys.length} EXPO_PUBLIC_* key(s) src/lib/supabase.ts reads`,
     uncovered.length === 0,
     `${uncovered.join(' · ')} → add it to this guard, or a build missing it still passes`,
+  );
+
+  /* Local env files hold live keys; when present they must be owner-only. */
+  const envFiles = ['.env', 'supabase/functions/.env'];
+  const looseEnvFiles = envFiles.filter((rel) => {
+    try {
+      return ((statSync(join(ROOT, rel)).mode & 0o077) !== 0);
+    } catch {
+      return false;
+    }
+  });
+  check(
+    `local env files are owner-only (0600) when present — ${envFiles.length} paths checked`,
+    looseEnvFiles.length === 0,
+    `${looseEnvFiles.join(' · ')} readable by group/other → chmod 600`,
   );
 
   finish('build-env wiring');
