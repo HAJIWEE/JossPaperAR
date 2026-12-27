@@ -524,3 +524,18 @@
 ⚠️ **Cumulative is unchanged** — still **US$5.43 ≈ S$6.96**, re-derived from the rows above.
 ⚠️ **No EAS build was run** — "preview builds still validate" is proven at the artifact/config level (credential `yaUJGKPovo` → cert `93:0E:…` → required in the served file); an on-device tap test of a fresh EAS preview build stays a release-guard item (no device connected this session).
 ⚠️ **2026-12-27 rebase note:** rebased onto `main` and reconciled with #117 — the registry now carries the **five** live fingerprints (the three Play certificates joined `KNOWN_`; the four non-test signers joined `REQUIRED_`), and one new fault-test control closes the second-statement bypass (security finding F1): `check:links` 61 → 62. Still US$0.00.
+
+---
+
+## 2026-12-27 · SCRUM-275 — operator gate hardening + local key hygiene — **US$0.00**
+
+| what | cost |
+|---|---|
+| `acceptsSecretKey()` SHA-256 digest compare + `operator-gate.ts` throttle/token-shape module + `operatorJson`/`operatorFail` (no CORS) + migration `20261227190000_purge_storage_token_digest.sql` + SQL test T1–T8 | **US$0.00** — local code and local DB only |
+| `check:opgate` (45 assertions) + `check:lib` §35/§36 extensions + `check:buildenv` local env-file permission check + `harness-tmp.sh` (0700 scratch dir) | **US$0.00** — local node |
+| measurements: hosted anonymous session probe (1,135 B; probe user erased with `delete_my_data()`), local email-session probe (1,983 B), `supabase config diff` / `config pull` (read-only; pull into a scratch copy) | **US$0.00** — no fal.ai call, no paid provider |
+| fault tests FT1–FT8 (each gate broken → red → restored → green) | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — still **US$5.43 ≈ S$6.96**, re-derived from the rows above.
+⚠️ No EAS build, no `db push` to hosted, no edge-function deploy in this session.

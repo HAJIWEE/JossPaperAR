@@ -40,11 +40,19 @@
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { acceptsSecretKey, secretKey, supabaseUrl } from '../_shared/env.ts';
-import { bearerToken, fail, json, logDetail, preflight } from '../_shared/http.ts';
+import {
+  bearerToken,
+  logDetail,
+  operatorFail,
+  operatorJson,
+  platformClientAddress,
+} from '../_shared/http.ts';
+import { createOperatorGateThrottle, looksLikeVaultToken } from '../_shared/operator-gate.ts';
 
 /** Rows examined per run. Bounded: this runs on a schedule, not interactively. */
 const BATCH_DEFAULT = 100;
 const BATCH_MAX = 500;
+const gateThrottle = createOperatorGateThrottle();
 
 interface QueuedRow {
   readonly id: number;
@@ -104,8 +112,7 @@ async function survivingPaths(
 }
 
 Deno.serve(async (request: Request): Promise<Response> => {
-  if (request.method === 'OPTIONS') return preflight();
-  if (request.method !== 'POST') return fail('method_not_allowed', 405);
+  if (request.method !== 'POST') return operatorFail('method_not_allowed', 405);
 
   // ── 1 · the gate: a Supabase secret key OR the drain's own Vault token ───
   // ⚠️ TWO ways in, and both are full-privilege-or-better-than-nothing:
@@ -114,21 +121,31 @@ Deno.serve(async (request: Request): Promise<Response> => {
   //     so the scheduler never has to hold a key that bypasses every RLS policy
   //     (SCRUM-267). It is verified SERVER-SIDE by `purge_storage_token_ok()`
   //     inside Postgres, so the token is never readable from here.
+  // Failed attempts count per platform address; the throttle answers before any
+  // key comparison or database call.
   const presented = bearerToken(request);
+  const address = platformClientAddress(request);
+
+  if (gateThrottle.isThrottled(address)) return operatorFail('too_many_attempts', 429);
+
   const admin = createClient(supabaseUrl(), secretKey(), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  if (!acceptsSecretKey(presented)) {
+  let authorised = await acceptsSecretKey(presented);
+
+  if (!authorised && looksLikeVaultToken(presented)) {
     // ⚠️ FAIL CLOSED. No token, an RPC error, or an unseeded Vault all deny — a
     // gate that fell open on error would let anyone drain the queue.
-    let tokenOk = false;
-    if (presented) {
-      const { data, error } = await admin.rpc('purge_storage_token_ok', { p_token: presented });
-      tokenOk = !error && data === true;
-      if (error) logDetail('purge-storage:token_check', error.message);
-    }
-    if (!tokenOk) return fail('forbidden', 403);
+    const { data, error } = await admin.rpc('purge_storage_token_ok', { p_token: presented });
+    const tokenOk = !error && data === true;
+    if (error) logDetail('purge-storage:token_check', error.message);
+    authorised = tokenOk;
+  }
+
+  if (!authorised) {
+    gateThrottle.noteFailure(address);
+    return operatorFail('forbidden', 403);
   }
 
   // ── 2 · an optional batch size, and a dry run an operator can trust ──────
@@ -153,16 +170,16 @@ Deno.serve(async (request: Request): Promise<Response> => {
 
   if (error) {
     logDetail('purge-storage:queue_read', error.message);
-    return fail('queue_unavailable', 500);
+    return operatorFail('queue_unavailable', 500);
   }
 
   const rows = (data ?? []) as QueuedRow[];
   if (rows.length === 0) {
-    return json({ examined: 0, removed: 0, failed: 0, dry_run: dryRun });
+    return operatorJson({ examined: 0, removed: 0, failed: 0, dry_run: dryRun });
   }
 
   if (dryRun) {
-    return json({
+    return operatorJson({
       examined: rows.length,
       removed: 0,
       failed: 0,
@@ -229,5 +246,5 @@ Deno.serve(async (request: Request): Promise<Response> => {
     removed += goneIds.length;
   }
 
-  return json({ examined: rows.length, removed, failed, dry_run: false });
+  return operatorJson({ examined: rows.length, removed, failed, dry_run: false });
 });

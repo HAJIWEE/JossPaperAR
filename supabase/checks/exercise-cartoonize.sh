@@ -11,10 +11,13 @@ if [[ "${ALLOW_HOSTED_EXERCISE:-0}" != "1" ]]; then
   echo "  these exercises create users and mutate hosted rows — set ALLOW_HOSTED_EXERCISE=1 deliberately" >&2
   exit 2
 fi
+# shellcheck source=harness-tmp.sh
+source "$(dirname "$0")/harness-tmp.sh"
+harness_tmp_require
 # shellcheck disable=SC1091
-source /tmp/keys.env
+source "$HARNESS_TMP/keys.env"
 # shellcheck disable=SC1091
-source /tmp/user.env
+source "$HARNESS_TMP/user.env"
 
 IMAGE="${PR3_IMAGE:-spike/test-images/S08.jpg}"
 
@@ -26,31 +29,31 @@ CAP_ID=$(node -e 'console.log(crypto.randomUUID())')
 echo "── 11 · client-generated capture id: $CAP_ID"
 
 echo "── 12 · upload the photo, THEN insert the row (the real client order)"
-curl -s -o /tmp/up.json -w "   POST storage captures → HTTP %{http_code}\n" \
+curl -s -o "$HARNESS_TMP/up.json" -w "   POST storage captures → HTTP %{http_code}\n" \
   -X POST "$URL/storage/v1/object/captures/$PUID/$CAP_ID.jpg" \
   -H "apikey: $ANON" -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: image/jpeg" --data-binary "@$IMAGE"
-cat /tmp/up.json; echo
+cat "$HARNESS_TMP/up.json"; echo
 
 curl -s -X POST "$URL/rest/v1/captures?select=id,status,storage_path" \
   -H "apikey: $ANON" -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" -H "Prefer: return=representation" \
   -d '{"id":"'"$CAP_ID"'","user_id":"'"$PUID"'","storage_path":"'"$PUID/$CAP_ID.jpg"'","status":"pending"}' \
-  | tee /tmp/cap.json
+  | tee "$HARNESS_TMP/cap.json"
 echo
 
 echo "── 13 · THE LOCKED PATH C PIPELINE (identify → zod → generate). Real spend."
-time curl -s -o /tmp/cart.json -w "   POST /functions/v1/cartoonize-orchestrator → HTTP %{http_code}\n" \
+time curl -s -o "$HARNESS_TMP/cart.json" -w "   POST /functions/v1/cartoonize-orchestrator → HTTP %{http_code}\n" \
   -X POST "$URL/functions/v1/cartoonize-orchestrator" \
   -H "apikey: $ANON" -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   --max-time 180 \
   -d '{"capture_id":"'"$CAP_ID"'"}'
-head -c 600 /tmp/cart.json; echo
+head -c 600 "$HARNESS_TMP/cart.json"; echo
 
 echo "── 14 · the job recorded its own cost and latency (doc 07 §5.3)"
 CAP_ID="$CAP_ID" node -e '
-const r = require("/tmp/cart.json");
+const r = require(process.env.HARNESS_TMP + "/cart.json");
 console.log("   returned:", JSON.stringify(r).slice(0, 300));
 ' 2>/dev/null || true
-echo "CAP_ID=$CAP_ID" > /tmp/pr3-cap.env
+echo "CAP_ID=$CAP_ID" > "$HARNESS_TMP/pr3-cap.env"

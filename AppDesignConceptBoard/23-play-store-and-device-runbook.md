@@ -218,6 +218,7 @@ npx eas-cli@latest build --profile development --platform android
 ```bash
 cd <worktree>
 cp .env.example .env        # ⚠️ only if absent — a fresh WORKTREE needs its own (handover trap 19)
+chmod 600 .env              # owner-only; check:buildenv fails on a 0644 copy
 npx expo start              # then scan the QR from the dev build
 ```
 
@@ -282,6 +283,79 @@ This is the list the device tickets are waiting on. Each row names the ticket it
 | 9 | ✅ **Capture evidence** | `adb exec-out screencap -p > shot.png` · `adb shell screenrecord /sdcard/run.mp4`. ⚠️ **A device claim without evidence is only a claim** | all of them |
 
 ⚠️ **The server half of row 3** (whether the code reaches analytics/logs on the *server*) is checkable too, via the Supabase log stream — **ask and I will pull it.**
+
+### B.7 Hosted Auth settings — the record and the `config.toml` diff (SCRUM-275, 2026-12-27)
+
+Recorded because the review (finding 9) found the hosted auth settings asserted nowhere, and
+settings that drift between environments are invisible until something breaks in production.
+Re-check with (read-only — `diff` does not write):
+
+```bash
+npx supabase config diff                 # needs supabase/.temp (linked project state)
+npx supabase config diff --output-format json
+```
+
+`supabase config pull` was run against a **scratch copy** of the repo's `supabase/` (it rewrites
+`config.toml`); the checked-in `config.toml` was not modified. `config pull` compares two fields
+`config diff` does not (`auth.rate_limit.email_sent`, `storage.analytics.max_namespaces`), so it
+reports two more rows than `config diff` on the same hosted state.
+
+**The settings that MATCH the checked-in `config.toml` (not listed as a difference):**
+
+| setting | value (both) |
+|---|---|
+| `enable_signup` | `true` |
+| `enable_anonymous_sign_ins` | `true` (public `/auth/v1/settings`: `anonymous_users: true`, `disable_signup: false`, `mailer_autoconfirm: false`) |
+| `minimum_password_length` | `6` |
+| `enable_confirmations` | `true` |
+| `double_confirm_changes` | `false` |
+| `jwt_expiry` | `3600` (1 h) |
+| `enable_refresh_token_rotation` | `true` |
+| `auth.rate_limit.anonymous_users` | `30` / hour / IP |
+| all external OAuth providers | disabled |
+
+**The settings that DIFFER (hosted vs `config.toml`), from the 2026-12-28 00:03 capture —
+`config diff` 16 (`update 8 · remote_only 7 · local_only 1`) · `config pull` 18 (`update 10`):**
+
+| path | config.toml | hosted | reading |
+|---|---|---|---|
+| `auth.site_url` | `http://127.0.0.1:3000` | `https://josspaperar.app` | expected |
+| `auth.additional_redirect_urls` | `["https://127.0.0.1:3000"]` | `["https://josspaperar.app/**","josspaperar://**"]` | expected |
+| `auth.email.max_frequency` | `1s` | `1m0s` | expected (hosted anti-abuse) |
+| `auth.rate_limit.email_sent` | `2` | `30` | expected — `config pull` only |
+| `auth.mfa.totp.enroll_enabled` | `false` | **`true`** at capture | ⚠️ **unintended drift** — re-run 00:20: row gone, hosted now `false` |
+| `auth.mfa.totp.verify_enabled` | `false` | **`true`** at capture | ⚠️ **unintended drift** — re-run 00:20: row gone, hosted now `false` |
+| `auth.password_requirements` | `""` | unset | benign (Supabase default) |
+| `auth.email.smtp.*` | absent | `smtp-relay.gmail.com:587` · `superadmin@josspaperar.app` · `JossPaperAR` | expected — doc 24 |
+| `db.pooler.default_pool_size` / `max_client_conn` | `20` / `100` | `15` / `200` | hosted defaults |
+| `storage.analytics.enabled` (+`max_namespaces`) / `storage.image_transformation.enabled` | `false` (5) / absent | `true` (10) / `true` | hosted defaults (unused) — `max_namespaces` is `config pull` only |
+
+⚠️ `auth.sms.enable_confirmations` is **not** a comparison field in either command (`config pull`
+reports `auth.sms.twilio.auth_token` masked and `account_sid` / `message_service_sid` unmanaged, and
+emits no row for `enable_confirmations`) — the earlier draft's row for it is removed.
+
+**Re-run 2026-12-28 00:20 (same commands, after the hosted MFA TOTP change):** `config diff` **14**
+(`update 6 · remote_only 7 · local_only 1`) · `config pull` **16** (`update 8`) — the two
+`auth.mfa.totp` rows are gone, so hosted TOTP now matches `config.toml`. Evidence:
+`t_cce4f00a/evidence/02-hosted-auth-diff.json` (capture) · `04-hosted-auth-config-pull.json` ·
+`06-hosted-auth-diff-rerun.json`.
+
+⚠️ **Re-run the diff before store submission** — the MFA drift was real when captured and is fixed
+on hosted today; only a re-run proves it stays fixed.
+
+**Session length against the SecureStore cap (measured 2026-12-27):**
+
+| session | bytes stored (`JSON.stringify(session)`) | under 2,000 B? |
+|---|---|---|
+| hosted anonymous (`signInAnonymously`, `yercgevebxvtzkgctfai`) | **1,135** (access token 691, user 322) | yes — stays in SecureStore |
+| local anonymous (same claim set, shorter `iss`) | 1,111 | yes |
+| local email-account (`admin.createUser` + `signInWithPassword`) | **1,983** (access token 806, user 1,036 incl. 517-byte identities) | yes, 17 B of headroom |
+| hosted email-account | ≈ **2,007** (local 1,983 + the measured +24 B hosted JWT delta) | **no — spills to AsyncStorage** |
+
+The probe user on hosted was erased with `delete_my_data()` (`rows_left_behind: 0`,
+`verified_zero_rows: true`); the local probe user was deleted with the local admin API. The residual
+is recorded in doc 12 §A.3 — a decision to accept it or shard the bulk session into encrypted
+storage is the PM's.
 
 ### B.6 ⚠️ Honest limits of this run
 
