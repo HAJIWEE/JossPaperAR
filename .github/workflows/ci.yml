@@ -128,6 +128,12 @@ jobs:
       - name: Path C lock guard (ADR-002 — endpoints, template clauses, no colour leak)
         run: node supabase/checks/pathc-check.ts
 
+      # SCRUM-270. Dependency-free. Asserts the tripwire's client-address
+      # extraction contract: the bucket key is cf-connecting-ip; no code path
+      # reads x-forwarded-for.
+      - name: Client-address extraction + tripwire wiring (SCRUM-270 AC4)
+        run: node supabase/checks/client-address-check.ts
+
       - name: Migration structure check (balanced $$, parens, closed statements)
         run: node supabase/checks/sql-structure.js
 
