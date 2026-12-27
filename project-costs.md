@@ -439,6 +439,17 @@
 | `expo-localization` `~57.0.24` → `~57.0.2` revert (never-published version; `npm ci` ETARGET turned PR #102's edge-functions/SQL/app jobs red at install) — kanban `t_11abd2b8` | **US$0.00** |
 
 **Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert). This session spent nothing.
+## 2026-12-26 · SCRUM-273 — devices: drop client write policies — **US$0.00**
+
+| what | cost |
+|---|---|
+| 1 migration (`20261226180000_devices_drop_client_writes`) + 1 suite (`devices_write_locked.sql`, 19 checks) | **US$0.00** — local docker stack |
+| AC5 fault-test run twice (policy-only → catalog red; grant-only → behaviour red) + replay-safe restore | **US$0.00** — no provider is reachable from any of it |
+| regression (`retention_purges.sql` R3 `purge_devices`) + static gates (`check:sql` 53 migrations, `check:rls` 27 tables, `check:site` 38 checks) | **US$0.00** — local `postgres:17` + plain node |
+| privacy.html *Device records* row amended to "Not collected" (AC6) | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — still **US$5.43 ≈ S$6.96**, re-derived from the rows above. No Path C run, no generation, no `cost_micros` read. The work cost **time, not credit**: a pre-fix probe, a green run, two fault-red runs, a restore, and a regression — every one of them free once the local stack is up.
 
 
 
