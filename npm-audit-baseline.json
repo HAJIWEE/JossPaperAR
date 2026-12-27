@@ -3,19 +3,21 @@
     "SCRUM-249 — the accepted-advisory baseline for `npm run check:audit`.",
     "doc 12 §6 requires 'lockfile committed, npm audit in CI'. This is the CI half.",
     "",
-    "⚠️ npm reports SIX 'vulnerabilities' but there are only THREE distinct advisories —",
-    "npm counts affected NODES (decode-uri-component, query-string, expo-router, minimatch,",
-    "@expo/fingerprint, expo). A baseline keyed on node counts churns on every tree change;",
-    "this one is keyed on the GHSA id, which is stable.",
+    "⚠️ npm reports 16 'vulnerabilities' but there are 23 distinct advisories —",
+    "npm counts affected NODES; this baseline is keyed on GHSA id, which is stable.",
     "",
     "⚠️ `npm audit fix --force` would resolve these by DOWNGRADING expo to 52.x — for a",
     "denial-of-service class in transitive deps. Do not run it. The remedy is the next",
     "Expo SDK bump, which is why every entry carries a `revisit` trigger.",
     "",
-    "An advisory NOT listed here FAILS the check. That is the whole point: the six are",
-    "tracked, a seventh is news."
+    "An advisory NOT listed here FAILS the check. That is the whole point: tracked advisories",
+    "are accepted, a new one is news.",
+    "",
+    "Reviewed: 2026-12-27 — triaged all 23 GHSA advisories (3 pre-existing + 20 newly baselined).",
+    "Reachable: 2 (decode-uri-component DoS via crafted invite links — self-inflicted).",
+    "Not reachable: 21 (build-time tooling, dev-only, no attacker-controlled input)."
   ],
-  "reviewed": "2026-11-29",
+  "reviewed": "2026-12-27",
   "accepted": {
     "GHSA-qr28-fpjm-wq7f": {
       "package": "decode-uri-component",
@@ -30,7 +32,7 @@
       "package": "decode-uri-component",
       "severity": "moderate",
       "path": "expo-router -> query-string -> decode-uri-component",
-      "class": "denial of service (exponential decode of malformed input)",
+      "class": "denial of service (exponential decoding of malformed input)",
       "reachable": true,
       "reason": "Same package and same reachability as above; same self-DoS ceiling and no data exposure. Accepted together, because fixing one resolves both.",
       "revisit": "next Expo SDK bump"
@@ -42,6 +44,186 @@
       "class": "denial of service (globparts amplification)",
       "reachable": false,
       "reason": "NOT shipped to the device. @expo/fingerprint is BUILD-TIME tooling whose glob patterns are our own project's file layout — there is no attacker-controlled input to amplify. Recorded rather than ignored because it will keep appearing in every audit run until Expo patches.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-2xp8-p559-r942": {
+      "package": "css-what",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> css-what",
+      "class": "stack overflow (deeply nested selectors)",
+      "reachable": false,
+      "reason": "NOT reachable: react-native-qrcode-svg generates QRCode from a URL string; user does not supply CSS selector strings. The CSS parser processes the library's own SVG stylesheet, not attacker-controlled CSS.",
+      "revisit": "next Expo SDK bump / react-native-svg major bump"
+    },
+    "GHSA-4x64-245j-54h4": {
+      "package": "css-what",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> css-what",
+      "class": "CSS injection (structural delimiters re-emitted)",
+      "reachable": false,
+      "reason": "NOT reachable: QRCode SVG is self-contained; stylesheets are library-defined. No CSS injection surface in app's use of react-native-qrcode-svg.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-9j36-46c5-8qff": {
+      "package": "css-what",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> css-what",
+      "class": "stack overflow (AST serialization)",
+      "reachable": false,
+      "reason": "NOT reachable: no attacker-controlled CSS AST serialization. QRCode content is a URL, not CSS.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-42h4-gpjh-8xhf": {
+      "package": "domutils",
+      "severity": "high",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "CPU amplification (removeSubsets on wide documents)",
+      "reachable": false,
+      "reason": "NOT reachable: react-native-qrcode-svg generates QRCode from URL, not raw SVG. A future 'import SVG' feature would make this reachable; recorded as a revisit trigger.",
+      "revisit": "before adding any SVG import feature"
+    },
+    "GHSA-5pwf-qwq7-cwxj": {
+      "package": "domutils",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "stack overflow (findOne/existsOne/getElementById)",
+      "reachable": false,
+      "reason": "NOT reachable: no arbitrary SVG document input. QRCode is generated from URL string.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-67qx-9g9r-35qr": {
+      "package": "domutils",
+      "severity": "high",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "memory amplification (getFeed nested items)",
+      "reachable": false,
+      "reason": "NOT reachable: getFeed() is for RSS/Atom parsing. The app has no feed parsing feature. domutils is included for CSS selector engine only.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-f3vc-4w2g-4762": {
+      "package": "domutils",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "stack overflow (text extraction)",
+      "reachable": false,
+      "reason": "NOT reachable: no arbitrary document input. QRCode generation does not accept SVG.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-pvqx-4ghw-x6gp": {
+      "package": "domutils",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "quadratic time (node position comparison)",
+      "reachable": false,
+      "reason": "NOT reachable: no attacker-controlled DOM/SVG node positions.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-qx47-vpjg-465w": {
+      "package": "domutils",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "quadratic time (find/findAll traversal)",
+      "reachable": false,
+      "reason": "NOT reachable: no attacker-controlled document traversal input.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-w3gc-668g-rf8f": {
+      "package": "cross-spawn",
+      "severity": "high",
+      "path": "@expo/fingerprint -> cross-spawn (and other build tools)",
+      "class": "command injection (Windows, non-plain command)",
+      "reachable": false,
+      "reason": "NOT reachable: cross-spawn is transitive via build tools. The app's JavaScript does not spawn subprocesses at runtime; Metro/EAS do at build time with trusted CI inputs.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-c6wh-w8c3-cv3g": {
+      "package": "glob",
+      "severity": "moderate",
+      "path": "@expo/fingerprint -> glob",
+      "class": "pattern bypass (braces in root/cwd)",
+      "reachable": false,
+      "reason": "NOT reachable: @expo/fingerprint runs at build time; patterns are defined by Expo's configuration, not attacker input.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-qxr8-q827-836c": {
+      "package": "glob",
+      "severity": "moderate",
+      "path": "@expo/fingerprint -> glob",
+      "class": "memory amplification (braceExpandMax missing on ignore)",
+      "reachable": false,
+      "reason": "NOT reachable: build-time tooling with our own project layout. No attacker-controlled ignore patterns.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-6jpm-p5cq-9q44": {
+      "package": "terser",
+      "severity": "moderate",
+      "path": "Metro bundler -> terser",
+      "class": "source code leakage (sourcemap sourcesContent)",
+      "reachable": false,
+      "reason": "NOT reachable: terser runs at build time only. Production builds (EAS) do not include sourcesContent in shipped sourcemaps. No runtime attacker input.",
+      "revisit": "next Expo SDK bump / Metro major bump"
+    },
+    "GHSA-rfgr-cjwv-66j6": {
+      "package": "semver",
+      "severity": "moderate",
+      "path": "npm/node-gyp -> semver (build tools)",
+      "class": "ReDoS (range parsing)",
+      "reachable": false,
+      "reason": "NOT reachable: semver is used by build tools to parse package.json version ranges. The app does not parse semver ranges from user input at runtime.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-37g9-w4hg-h9qr": {
+      "package": "ws",
+      "severity": "high",
+      "path": "Metro dev server -> ws",
+      "class": "memory exhaustion (unbounded pong responses)",
+      "reachable": false,
+      "reason": "NOT reachable in production: ws is used by Metro dev server for Fast Refresh. Production builds (EAS APK) do not include Metro. The app's runtime uses fetch/WebSocket API, not ws directly.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-ghv9-86vm-4v8m": {
+      "package": "cross-spawn",
+      "severity": "critical",
+      "path": "@expo/fingerprint -> cross-spawn (and other build tools)",
+      "class": "command injection (Windows batch files)",
+      "reachable": false,
+      "reason": "NOT reachable: same as GHSA-w3gc-668g-rf8f. Build-time transitive; no runtime subprocess spawning from app code.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-m6qr-m48x-3xhh": {
+      "package": "cross-spawn",
+      "severity": "high",
+      "path": "@expo/fingerprint -> cross-spawn (and other build tools)",
+      "class": "argument injection (Windows backslashes)",
+      "reachable": false,
+      "reason": "NOT reachable: same as above. Build-time transitive; no attacker-controlled arguments.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-c859-jr93-m5j4": {
+      "package": "minimatch",
+      "severity": "moderate",
+      "path": "@expo/fingerprint -> minimatch",
+      "class": "pattern mismatch (escape() output)",
+      "reachable": false,
+      "reason": "NOT reachable: @expo/fingerprint is build-time; escape() processes our own project file paths. No attacker-controlled patterns.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-hqmv-qgp3-jx75": {
+      "package": "minimatch",
+      "severity": "moderate",
+      "path": "@expo/fingerprint -> minimatch",
+      "class": "memory exhaustion (pattern cache retention)",
+      "reachable": false,
+      "reason": "NOT reachable: pattern cache is populated by our own project layout at build time. No attacker-controlled patterns.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-cf2h-pxjq-68xw": {
+      "package": "minimatch",
+      "severity": "high",
+      "path": "@expo/fingerprint -> minimatch",
+      "class": "quadratic compile time (long wildcard patterns, mergeRows regression)",
+      "reachable": false,
+      "reason": "NOT reachable: @expo/fingerprint is build-time tooling; glob patterns are our own project's file layout. No attacker-controlled wildcard patterns.",
       "revisit": "next Expo SDK bump"
     }
   }
