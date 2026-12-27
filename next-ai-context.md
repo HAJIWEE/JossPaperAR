@@ -109,6 +109,12 @@ real uploaded object, which then vanished from `storage.objects`. Before that ru
 do not describe the *deletion audit trail* as done, because there is none (the queue row is deleted,
 which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
+### 2026-12-27 · Host-refusal guards + IP disclosure (t_hostrefusal_ip)
+
+**Compliance sign-off complete (round 202).** PR #110 head `e2dc393` all 5 CI checks green. All required sign-offs approved (code-reviewer, security-engineer, compliance). The implementation card `t_hostrefusal_ip` is ready for `pm-coordinator` to complete and create a merge card.
+
+Non-blocking findings noted: notice precision ('within 2 days' vs nightly purge), §2 purpose/lawful basis, §4 Cloudflare processor, effective date, non-repo residuals (Supabase revoke/rotation, state.db VACUUM), missing purge SQL test (finding card `t_9333b96a`). None blocks merge.
+
 ---
 
 ## 3 · The 2026-11-29 review, and Sprint 4
