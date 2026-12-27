@@ -60,8 +60,8 @@ awaiting merge.
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
 | **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **58 migrations** · **30 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **1102** client-library checks · **29** SQL test files · `npm run check` **0** (27 steps) · `tsc` **0** · `check:doctor` **0** · `check:buildenv` **6** · `check:cicoverage` **30** |
-| **CI** | 4 jobs in `ci.yml` (design-system · app-checks · edge-functions · sql-suite) · ⚠️ **app-checks RED on main since the 2026-12-25 run** — the dependency audit finds advisories outside `npm-audit-baseline.json` (pre-existing; the 2026-12-26 SCRUM-274 pin verified to add **none**). The "workers" job this line used to name no longer exists in `ci.yml`. · **SCRUM-272**: the five local-only gates now run on every PR — build-env · capture-size · sprite-render · seed-guard + `check:cicoverage` in design-system-checks; framing in app-checks **before** the audit (a failed step skips what follows it) — and `check:cicoverage` fails if any chain step is ever unnamed in CI again. |
+| **Gates** | **1110** client-library checks · **32** SQL test files · `npm run check` **0** (27 steps) · `tsc` **0** · `check:doctor` **0** · `check:buildenv` **6** · `check:cicoverage` **30** |
+| **CI** | 4 jobs in `ci.yml` (design-system · app-checks · edge-functions · sql-suite) · ✅ **app-checks green — dependency audit at 13 baselined advisories** (the SCRUM-249 SPLIT of 2026-12-27: 10 of the 20 outside the original baseline remediated by a non-breaking lockfile refresh, 10 baselined with reason + revisit — supersedes the 23-entry stopgap baseline PR #102 cherry-picked, which baselined all 20; red window ran from the 2026-12-25 run until this lands). The "workers" job this line used to name no longer exists in `ci.yml`. · **SCRUM-272**: the five local-only gates now run on every PR — build-env · capture-size · sprite-render · seed-guard + `check:cicoverage` in design-system-checks; framing in app-checks **before** the audit (a failed step skips what follows it) — and `check:cicoverage` fails if any chain step is ever unnamed in CI again. |
 | **Proven on glass** | EAS build `8de806f2` on `HN615L005386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
 ### What is built
@@ -73,6 +73,7 @@ awaiting merge.
 - **Economy**: 400 base × band (2.0 / 1.5 / 1.0) × ground decay (0.75) + 50 streak, **capped 1,650/burn**; 10 photo + 20 store burns/day; the daily AI stop-rule **queues, never fails**. The 10/20 split is now **test-proven not to drain each other** — `supabase/tests/daily_budget_separation.sql` (SCRUM-244, 2026-12-26).
 - **Store**: offerings **and** decorations, both priced from the catalogue server-side.
 - **Retention**: five nightly purges run (photo 7 d · cells 90 d · devices 90 d · flags 12 m · counters 24 h), and a **sixth job erases the bytes** at 03:50 UTC — the photo's *content* is deleted, not just its row (`SCRUM-267`). The **AI-abuse throttle's 2-day bucket purge** (`purge_ai_abuse_buckets`, 03:40 UTC) is the tenth cron and is now named in doc 13 §2/§11; the client-address disclosure is on `privacy.html` §1/§3 (`t_hostrefusal_ip`).
+- **One-tap delete**: `delete_my_data()` erases the ledger, tablets, photos, profile and the `auth.users` row (email included) — and since `SCRUM-268` **enqueues the user's `captures/<uid>/` and `styled/<uid>/` storage objects into `storage_purge_queue` before the cascade**; the receipt reports `storage_queued` instead of `storage_note`, and the same nightly drain erases the bytes.
 - **Consent**: the first-run notice **asks** (doc 13 §5's N1–N4, EN + 中文) and records the answers
   through `record_consent()` — `first_run` and `ritual_data` on the acknowledge tap, `analytics`
   as an explicit opt-in — and **Settings can withdraw analytics**, which appends its own row
@@ -120,6 +121,14 @@ Full record: **[[review-2026-11-29]]** (coverage log · verified-clean tables ·
 | **closed + proven** | 17 | `245` error leakage · `248` RLS gate · `251` consent, **both halves** · `252` privacy accuracy · `256` traditional ZH · `262`–`265` four access-control holes · `246` docs · `249` audit gate · `250` retention · `267` storage drain · `258` deno check · `266` SQL suite in CI |
 | **withdrawn** | 1 | `255` — I measured it wrong; no defect existed |
 | **open in Sprint 4** | 13 | see below |
+
+⚠️ **Correction (2026-12-26): `245` was NOT closed on 2026-11-29 — the count above was wrong.** The
+review converted five of the six leak sites, but the merged commit (`9f0e2bf`) never carried the
+sixth (`weekly-roll`'s RPC error) **and no gate existed to notice** — the raw-error leak survived on
+`main` for a month until Sprint 5 re-filed it. A review claim without a gate is a claim that rots.
+Now actually closed: the fix, the `check:lib` §36 leak-class gate (fault-tested red → green), and a
+live A/B fault test on the local stack (a real Postgres `22007` leaked from the old code and was
+sanitised by the new one). See [[follow-up-items]] §3 and the branch `cline/245-raw-errors`.
 
 **`251` closed 2026-11-30.** The service landed on 2026-11-29 (INSERT revoked, `record_consent()` the
 only writer); the **UI half** landed the next day — onboarding asks doc 13 §5's notice and calls
@@ -184,11 +193,7 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
   ⚠️ **(a) Merge `cline/invocation-logs-off` (`0fb7cfe`) into `main`** — `main` has `93:0E` but **not**
   `ED:5B`; live is correct but **`main` is behind live**, so the next deploy from `main` regresses the
   device link to `1024`. Needs GitHub write (GitHub MCP / you) — `gh` here is read-only.
-  ⚠️ **(b) Add Play App Signing's *app-signing-key* SHA-256** as a third fingerprint once a Play build
-  exists — a Play install is re-signed with **Google's** key (neither cert above), so Play installs fail
-  verification until it's added. Source: Play Console → Test and release → Setup → App integrity →
-  **App signing** key certificate (⚠️ NOT the *upload key* `93:0E…`). Needs Play Console access + a
-  Play-distributed build. Full evidence in the kanban card `t_751cecd9` comment.
+  ✅ **(b) Play App Signing fingerprints ADDED (2026-12-27)** — three Play certificates (deployment + hybrid classical + hybrid PQC) were exported from Play Console and added to `assetlinks.json` as fingerprints `[2]`, `[3]`, `[4]` (PR #117, SCRUM-110). See `public/.well-known/README.md` for the derivation table. A Play-distributed build is still needed to verify on glass.
 - 📱 **Buy the Tier F floor device** (`SCRUM-52`) — Galaxy A05s / Redmi A5 / Nokia C-series, ~S$100–150.
   Repo + CI already landed; **this is now the blocking gate** because it becomes the named CI phone.
 - 📋 **Play Data Safety form** (`SCRUM-234`) — the policy page is now accurate; the *form* still has to
@@ -200,6 +205,7 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - **Save a named Penpot version** — File → Version history, in the UI (the plugin API has no version endpoint).
 - ✅ **Schema-wide `TRUNCATE` privilege — RESOLVED (found via `SCRUM-273`, fixed via `t_12b38f21`).** SCRUM-273's devices probe proved `anon`/`authenticated` held `TRUNCATE` on 26 of 27 public tables (Supabase default `ALL` grant) and that **RLS does not gate `TRUNCATE`**. The schema-wide revoke **landed on main** as `20261226150000_revoke_client_truncate.sql` (t_12b38f21): TRUNCATE revoked from `anon`/`authenticated` on every public table + default privileges changed so future tables never re-inherit it. SCRUM-273's devices-specific revoke is kept as a replay-safe, self-contained gate. **No further action.**
 - 📋 **privacy.html effective date — decide.** `SCRUM-273` set the *Device records* row to **"Not collected"** (the table has no writer). The page still reads *"Effective 29 November 2026"*; its own §7 wants a **new effective date + an in-app note** for a material change. Compliance/PM to re-date + notify before this ships.
+- **Dependency audit (SCRUM-249)** — triaged 2026-12-27: 10/20 cleared by lockfile refresh, 10/20 accepted with revisit triggers; no CI red left.
 
 ---
 
