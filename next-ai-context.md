@@ -62,7 +62,7 @@ awaiting merge.
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
 | **Gates** | **1111** client-library checks · **32** SQL test files · `npm run check` **0** (28 steps) · `tsc` **0** · `check:doctor` **20/21** local (react-dom deno-shadow; lockfile pins 19.2.3 — CI installs from the lock) · `check:buildenv` **6** · `check:cicoverage` **30** |
 | **CI** | 4 jobs in `ci.yml` (design-system · app-checks · edge-functions · sql-suite) · ✅ **app-checks green — dependency audit at 13 baselined advisories** (the SCRUM-249 SPLIT of 2026-12-27: 10 of the 20 outside the original baseline remediated by a non-breaking lockfile refresh, 10 baselined with reason + revisit — supersedes the 23-entry stopgap baseline PR #102 cherry-picked, which baselined all 20; red window ran from the 2026-12-25 run until this lands). The "workers" job this line used to name no longer exists in `ci.yml`. · **SCRUM-272**: the five local-only gates now run on every PR — build-env · capture-size · sprite-render · seed-guard + `check:cicoverage` in design-system-checks; framing in app-checks **before** the audit (a failed step skips what follows it) — and `check:cicoverage` fails if any chain step is ever unnamed in CI again. |
-| **Proven on glass** | EAS build `8de806f2` on `HN615L0…5386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
+| **Proven on glass** | EAS build `8de806f2` on `HN…5386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
 ### What is built
 
@@ -153,7 +153,7 @@ only writer); the **UI half** landed the next day — onboarding asks doc 13 §5
 `recordConsent()` for every kind it asks about, and Settings can **withdraw** analytics as its own
 append-only row. `check:lib` §34 gained a **presence** check (a real caller exists), because the old
 absence check passed for a day on a feature that did not exist. **Proven on glass the same day**
-(`HN615L0…5386`, Expo Go over Metro 8084): the notice renders EN + 中文, granting made Settings read
+(`HN…5386`, Expo Go over Metro 8084): the notice renders EN + 中文, granting made Settings read
 **On** from the server, and withdrawing then re-entering Settings read **Off** — a fresh
 `readConsent()`, not a local flag.
 
