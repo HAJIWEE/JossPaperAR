@@ -1,6 +1,6 @@
-# 26 · consent_records.at — timestamp semantics & ordering — SCRUM-281
+# 26 · consent_records.at — timestamp semantics & ordering — t_bd995247
 
-> **SCRUM-281** · written 2026-12-27 (kanban `t_bd995247`, decomposed from finding `t_f79b4daa`) · the stable markdown home for the rationale that migration `20261225130000_consent_at_clock_timestamp.sql` carries in its header.
+> **Kanban `t_bd995247`** · written 2026-12-27 (decomposed from finding `t_f79b4daa`) · the stable markdown home for the rationale that migration `20261225130000_consent_at_clock_timestamp.sql` carries in its header.
 
 **Provenance.** The change was ratified 2026-12-25 by the JossPaperAR App Dev Group and landed on `main` via [PR #126](https://github.com/HAJIWEE/JossPaperAR/pull/126) (merged 2026-12-27, squash `ebc8636`; card `t_9578f3e3`). Hosted still runs `at default now()` until a `db push` applies `20261225130000` — the hosted push was out of scope for PR #126. Per the AGENTS.md code-comment standard (comments state WHAT; why/how/when live in Markdown), **this doc is the why**. The migration header keeps a condensed version — a documented deviation, consistent across this repo's migrations, but this doc is the durable home.
 
@@ -55,7 +55,7 @@ That sentence was the state of main between `ebc8636` (PR #126) and `6b5ed34` (P
 
 - Migration: [`supabase/migrations/20261225130000_consent_at_clock_timestamp.sql`](../supabase/migrations/20261225130000_consent_at_clock_timestamp.sql) — landed via [PR #126](https://github.com/HAJIWEE/JossPaperAR/pull/126) (merged 2026-12-27, `ebc8636`; card `t_9578f3e3`)
 - Sibling: [PR #128](https://github.com/HAJIWEE/JossPaperAR/pull/128) (card `t_e844167c`) — deterministic seq tie-break; **merged 2026-12-27, `6b5ed34`** — superseded §4's historical `id desc` fallback; migration [`20261227180000_consent_records_seq.sql`](../supabase/migrations/20261227180000_consent_records_seq.sql)
-- Jira: [SCRUM-281](https://hajiwee9411.atlassian.net/browse/SCRUM-281)
+- **Jira: none** — this work was tracked on kanban cards only. ⚠️ The keys first cited here for it (`SCRUM-281` / `SCRUM-282`) were never consent_records issues — on 2026-12-28 those two keys were assigned to the **SCRUM-275** PM decision tickets (hosted MFA TOTP drift · SecureStore session-size threshold). Cite the cards: `t_9578f3e3` (clock_timestamp, PR #126) · `t_d352dff9` (test teardown, PR #127) · `t_e844167c` (seq tie-break, PR #128) · `t_bd995247` (this doc, PR #129)
 - Writer: `record_consent()` — migration `20261129140000_consent_records_server_written.sql` (SCRUM-251)
 - Gates: migration `20261227160000_consent_newest_row_gate.sql`
 - Tests: `supabase/tests/consent_server_written.sql` (C5; C8 added by PR #128; teardown block + residue self-gate added by PR #127) · `supabase/tests/consent_enforcement.sql` (E13 added by PR #128)

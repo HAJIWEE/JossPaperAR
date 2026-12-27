@@ -498,7 +498,7 @@
 
 ---
 
-## 2026-12-27 · t_e844167c — SCRUM-281 consent_records seq tie-break — **US$0.00**
+## 2026-12-27 · t_e844167c — consent_records seq tie-break — **US$0.00**
 
 | what | cost |
 |---|---|
