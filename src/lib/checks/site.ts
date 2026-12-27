@@ -158,16 +158,16 @@ check(
 );
 check(
   '⚠️ EN privacy.firstRun no longer claims the AI provider "does not train"',
-  !/does not train/i.test(read('src/lib/i18n/en.ts')),
+  !/does not train/i.test(read('src/lib/i18n.ts')),
 );
-const zh = read('src/lib/i18n/zh.ts');
+const zh = read('src/lib/i18n.ts');
 check(
-  '⚠️ ZH privacy.firstRun no longer claims the AI provider "does not train" (不会用于训练 | 不作训练 | 未用于训练)',
-  !/(?:不会用于训练|不作训练|未用于训练)/.test(zh),
+  '⚠️ ZH privacy.firstRun no longer claims the AI provider "does not train" (不会用…训练 | 不作训练 | 未用于训练)',
+  !/(?:不会用[^。,]{0,12}训练|不作训练|未用于训练|不进行训练)/.test(zh),
 );
 check(
   'positive control: EN privacy.firstRun still names fal.ai (the check cannot pass by deletion)',
-  read('src/lib/i18n/en.ts').includes('fal.ai'),
+  read('src/lib/i18n.ts').includes('fal.ai'),
 );
 check(
   'positive control: ZH privacy.firstRun still names fal.ai (the check cannot pass by deletion)',
