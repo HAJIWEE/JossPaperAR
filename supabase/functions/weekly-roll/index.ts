@@ -56,11 +56,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
     p_week_start: weekStart,
   });
 
-  // ⚠️ SCRUM-245 / doc 12 §A.3 S7: the Postgres message is OPERATOR state — it
-  // goes to the log via `logDetail()`, never into the response body. The client
-  // (and pg_cron) switch on the stable code alone; `check:lib` §36 turns a
-  // re-added `detail` red. The message is still recoverable for whoever needs to
-  // explain a failed roll — it is just not handed to every caller.
+  // The Postgres message goes to the operator log via `logDetail()`; the
+  // response carries only the stable code (`check:lib` §36).
   if (error) {
     logDetail('weekly-roll', error.message);
     return fail('roll_failed', 500);
