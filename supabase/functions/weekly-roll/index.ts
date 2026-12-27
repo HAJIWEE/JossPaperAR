@@ -20,17 +20,32 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { acceptsSecretKey, secretKey, supabaseUrl } from '../_shared/env.ts';
-import { bearerToken, fail, json, logDetail, preflight } from '../_shared/http.ts';
+import {
+  bearerToken,
+  logDetail,
+  operatorFail,
+  operatorJson,
+  platformClientAddress,
+} from '../_shared/http.ts';
+import { createOperatorGateThrottle } from '../_shared/operator-gate.ts';
+
+const gateThrottle = createOperatorGateThrottle();
 
 Deno.serve(async (request: Request): Promise<Response> => {
-  if (request.method === 'OPTIONS') return preflight();
-  if (request.method !== 'POST') return fail('method_not_allowed', 405);
+  if (request.method !== 'POST') return operatorFail('method_not_allowed', 405);
 
   // ── 1 · the gate: a full-privilege key, or nothing ───────────────────────
   // ⚠️ EITHER secret key — a legacy-`service_role`-JWT cron was refusing here with
   // 403 while `sb_secret_…` passed. See `acceptsSecretKey()` (SCRUM-267).
-  if (!acceptsSecretKey(bearerToken(request))) {
-    return fail('forbidden', 403);
+  // The throttle runs before the key comparison; failed attempts count per address.
+  const presented = bearerToken(request);
+  const address = platformClientAddress(request);
+
+  if (gateThrottle.isThrottled(address)) return operatorFail('too_many_attempts', 429);
+
+  if (!(await acceptsSecretKey(presented))) {
+    gateThrottle.noteFailure(address);
+    return operatorFail('forbidden', 403);
   }
 
   // ── 2 · an optional explicit week ────────────────────────────────────────
@@ -60,10 +75,10 @@ Deno.serve(async (request: Request): Promise<Response> => {
   // response carries only the stable code (`check:lib` §36).
   if (error) {
     logDetail('weekly-roll', error.message);
-    return fail('roll_failed', 500);
+    return operatorFail('roll_failed', 500);
   }
 
   // The receipt is the function's own — `rolled`, the counts, the promoted and
   // demoted labels, and `already_closed` when a second tick arrived.
-  return json(data ?? { rolled: false, status: 'no_data' });
+  return operatorJson(data ?? { rolled: false, status: 'no_data' });
 });

@@ -93,6 +93,18 @@ awaiting merge.
   rules module is React-Native-free so `check:lib` can load and assert it; couplet pieces are never
   mirrored (the inscription must read correctly, and the couplet art is symmetric); the client trims
   and simplifies but deliberately does not duplicate the server's validation.
+- **Operator-gate hardening + local key hygiene** (`SCRUM-275`, built 2026-12-27): the two
+  `verify_jwt = false` gates (`weekly-roll`, `purge-storage`) now compare SHA-256 digests
+  (`acceptsSecretKey()` async + migration `20261227190000_purge_storage_token_digest.sql`),
+  throttle failed attempts per platform address before the key compare, reject non-token-shaped
+  bearers before the Vault RPC, and answer with `operatorJson`/`operatorFail` (no wildcard CORS,
+  no OPTIONS preflight). `check:opgate` (45 assertions) + `check:lib` §35 assert the wiring.
+  Local env files are owner-only (`check:buildenv` fails on a group/other-readable copy) and the
+  hosted exercise harness writes its scratch files under a 0700 `HARNESS_TMP` directory
+  (`supabase/checks/harness-tmp.sh`). Measured + recorded: session length vs the 2,000-byte
+  SecureStore cap (hosted anonymous **1,135 B**; email-upgraded ≈ **2,007 B** — residual in
+  doc 12 §A.3) and the hosted Auth settings diff vs `config.toml` (runbook §B.7; hosted MFA TOTP
+  is ON — drift). Rationale: doc 19 §12.63.
 
 ### What is NOT built — say so plainly
 

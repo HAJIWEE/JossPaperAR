@@ -81,19 +81,32 @@ export function secretKey(): string {
   return value;
 }
 
+/** SHA-256 digest of a UTF-8 string, as 32 bytes. */
+async function sha256Bytes(text: string): Promise<Uint8Array> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return new Uint8Array(digest);
+}
+
+/** Fixed-length byte compare with no early exit. */
+function digestsEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let differing = 0;
+  for (let index = 0; index < a.length; index += 1) differing |= a[index] ^ b[index];
+  return differing === 0;
+}
+
 /**
  * Does this caller hold a full-privilege key?
  *
- * This is THE gate for the operator/scheduler-only functions (`weekly-roll`,
- * `purge-storage`), whose `verify_jwt = false` leaves nothing else in front of them.
- *
- * ⚠️ **EXACT comparison — never a prefix and never `startsWith`.** A prefix test
- * would let `sb_secret_N7UND` pass for `sb_secret_N7UND0Ug…`, turning the gate into
- * a hint. `check:lib` §35 asserts this function is the one both callers use.
+ * Compares SHA-256 digests of both values in a fixed-length byte loop.
  */
-export function acceptsSecretKey(presented: string | null): boolean {
+export async function acceptsSecretKey(presented: string | null): Promise<boolean> {
   if (!presented) return false;
-  return secretKeys().some((key) => key === presented);
+  const presentedDigest = await sha256Bytes(presented);
+  for (const key of secretKeys()) {
+    if (digestsEqual(presentedDigest, await sha256Bytes(key))) return true;
+  }
+  return false;
 }
 
 /** The Path C API key — the only metered spend in the MVP (ADR-002). */

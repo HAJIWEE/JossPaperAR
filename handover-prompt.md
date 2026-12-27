@@ -100,8 +100,8 @@ What S35 delivered:
 9. ⚠️ **`supabase db reset` re-applies the migration files** — the fast, free way to make a migration change take effect locally, and the way to clear residue. You can also re-apply a single `create or replace function` migration by hand (`psql -f supabase/migrations/<file>.sql`) without a reset — but the SQL suite's `assert_true` **RAISES**, so a failing run aborts **before** its teardown and leaves residue; `db reset` before trusting the next run.
 10. **`app_config` is a kill switch** — any script that writes it must restore it from an `EXIT` trap, or one run locks every user out.
 11. **The Storage bulk-delete `{"prefixes":[…]}` answers `200` and deletes nothing** — delete objects **by path**.
-12. **`/tmp/keys.env`'s `SECRET` is rotated and stale (401)** — the legacy `SVC` JWT still works; **prove a credential before mutating config** (a stale key silently skipped a budget write and cost US$0.09).
-13. **JWTs in `/tmp/user.env` expire in ~1 h.**
+12. **The exercise harness keeps its keys and session files under a 0700 `HARNESS_TMP` dir** (`supabase/checks/harness-tmp.sh`; `exercise-award-service.sh` creates it and prints the path — export it for `exercise-functions.sh` / `exercise-cartoonize.sh` / `exercise-budget.sh`). `keys.env`'s `SECRET` is rotated and stale (401) — the legacy `SVC` JWT still works; **prove a credential before mutating config** (a stale key silently skipped a budget write and cost US$0.09).
+13. **JWTs in `$HARNESS_TMP/user.env` expire in ~1 h.**
 14. ⚠️ **`set_member_role` REFUSES `head`, deliberately.** The ladder appoints `co_head`s; **succession through `leave_clan` is the only path to headship** (migration `0014`). Do not "fix" the refusal — it is the difference between an appointment and a line of succession.
 15. ⚠️ **Two `head` rows exist momentarily inside a succession** (the promotion runs before the departing head's row is deleted). Safe and proved: there is **no uniqueness constraint** on `head`, and the deferred ≥1-head-power trigger is a **minimum**, not a maximum.
 16. ⚠️ **Re-defining `leave_clan`: match the SIGNATURE exactly.** `leave_clan(uuid)` and `leave_clan(uuid, uuid default null)` are **different functions**, and because of the `default` the 2-arg one is callable with **one** argument — leaving both in place makes every 1-arg call **ambiguous** (`could not choose the best candidate function`). `0013` dropped the 1-arg form for that reason; `0014` used `create or replace` on the **identical** signature rather than dropping again.
@@ -143,6 +143,7 @@ What S35 delivered:
 ```bash
 npm install                       # node_modules may be absent in a fresh worktree
 cp .env.example .env              # the worktree needs its own (trap 19)
+chmod 600 .env                    # owner-only; check:buildenv fails on a 0644 copy
 npx expo start --android          # run the app on the emulator via Expo Go
 npm run check                     # full local gate suite — 16 gates: lib 387, copy 7
 npm run check:copy                # ⚠️ SCRUM-97 — no user-visible literal outside t()/localized()
