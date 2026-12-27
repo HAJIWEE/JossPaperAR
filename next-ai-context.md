@@ -178,11 +178,7 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
   ⚠️ **(a) Merge `cline/invocation-logs-off` (`0fb7cfe`) into `main`** — `main` has `93:0E` but **not**
   `ED:5B`; live is correct but **`main` is behind live**, so the next deploy from `main` regresses the
   device link to `1024`. Needs GitHub write (GitHub MCP / you) — `gh` here is read-only.
-  ⚠️ **(b) Add Play App Signing's *app-signing-key* SHA-256** as a third fingerprint once a Play build
-  exists — a Play install is re-signed with **Google's** key (neither cert above), so Play installs fail
-  verification until it's added. Source: Play Console → Test and release → Setup → App integrity →
-  **App signing** key certificate (⚠️ NOT the *upload key* `93:0E…`). Needs Play Console access + a
-  Play-distributed build. Full evidence in the kanban card `t_751cecd9` comment.
+  ✅ **(b) Play App Signing fingerprints ADDED (2026-12-27)** — three Play certificates (deployment + hybrid classical + hybrid PQC) were exported from Play Console and added to `assetlinks.json` as fingerprints `[2]`, `[3]`, `[4]` (PR #117, SCRUM-110). See `public/.well-known/README.md` for the derivation table. A Play-distributed build is still needed to verify on glass.
 - 📱 **Buy the Tier F floor device** (`SCRUM-52`) — Galaxy A05s / Redmi A5 / Nokia C-series, ~S$100–150.
   Repo + CI already landed; **this is now the blocking gate** because it becomes the named CI phone.
 - 📋 **Play Data Safety form** (`SCRUM-234`) — the policy page is now accurate; the *form* still has to
