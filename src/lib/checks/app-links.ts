@@ -1,21 +1,14 @@
 /**
- * check:links — SCRUM-89. The UNIVERSAL-LINK CONFIG, asserted.
- *
- * The ticket's premise is that a wrong config is INVISIBLE: *"a universal link
- * that is configured wrong fails silently and identically to not being
- * configured at all — Android simply opens the browser."* Three files must
- * agree, and **nothing in the type system connects them**:
+ * check:links — SCRUM-89. Asserts the universal-link config across three files:
  *
  *   `app.json` · `.well-known/assetlinks.json` · `.well-known/apple-app-site-association`
  *
- * ⚠️ WHAT THIS GATE DOES **NOT** PROVE: that Android actually opens the app.
- * That is a **real tap** — or `adb shell pm get-app-links app.josspaperar`
- * reporting `verified` — and it needs a **live domain** and a **signed build**,
- * neither of which exists yet (`SCRUM-56` #6; there is no `eas.json`). So this
- * gate proves the CONFIG; the RELEASE GUARD below states what remains.
+ * This gate proves the CONFIG, not the LINK — that Android actually opens the
+ * app is a real tap (or `adb shell pm get-app-links app.josspaperar` reporting
+ * `verified`), and needs a live domain and a signed build. The RELEASE GUARD
+ * below states what remains. Rationale: `public/.well-known/README.md`.
  *
- * Dependency-free (Node 22 strips the types), so it belongs in the
- * dependency-free CI job beside `check:ads` / `check:throw`.
+ * Dependency-free (Node 22 strips the types), for the dependency-free CI job.
  */
 
 import { readFileSync } from 'node:fs';
@@ -223,8 +216,7 @@ check(
   headerProblems.join(' · '),
 );
 
-// ⚠️ The BUILD half of the deploy: without a signed build the fingerprint stays a
-// sentinel and the link can never be verified. `eas.json` is the first link there.
+// The EAS build config — asserted below.
 const eas = readText(EAS_CONFIG_FILE);
 check(
   `${EAS_CONFIG_FILE} exists — without a signed build the fingerprint stays a SENTINEL`,
@@ -238,9 +230,7 @@ check(
   easProblems.join(' · '),
 );
 
-// ⚠️ The id `eas build:configure` writes. Without it EAS cannot resolve WHICH
-// project to build, so there is no signed build and no fingerprint — the chain
-// this whole gate exists to protect.
+// The EAS project id `eas build:configure` writes — asserted below.
 const projectIdProblems = validateEasProjectId(expo);
 check(
   `app.json carries expo.extra.eas.projectId — \`eas build\` cannot resolve the project without it`,

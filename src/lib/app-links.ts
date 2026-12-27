@@ -1,32 +1,19 @@
 /**
- * app-links.ts — the UNIVERSAL-LINK contract, as data (SCRUM-89 · doc 07 §4.6).
+ * app-links.ts — the universal-link contract, as data (SCRUM-89 · doc 07 §4.6).
  *
- * WHY THIS FILE EXISTS. The ticket's own warning is the reason:
- *
- *   "A universal link that is configured WRONG fails **silently and identically
- *    to not being configured at all** — Android simply opens the browser."
- *
- * So the wiring is not "a task you do once in `app.json`". It is **three files
- * that must agree with each other**, across two platforms and two languages:
+ * The contract is three files that must agree, across two platforms:
  *
  *   `app.json`                                → `android.intentFilters` · `ios.associatedDomains`
  *   `.well-known/assetlinks.json`             → Android's half of the two-way association
  *   `.well-known/apple-app-site-association`  → iOS's half
  *
- * ⚠️ **Nothing in the type system connects them.** `app.json` is JSON, both
- * association files are JSON, and a typo in any one of the three is a **silent
- * no-op on a device** — which is exactly why the ticket's acceptance criterion
- * cannot be satisfied by reading a diff.
+ * `npm run check:links` (src/lib/checks/app-links.ts) asserts the three files
+ * agree. That gate proves the CONFIG, not the LINK — whether Android opens the
+ * app is a real tap (or `adb shell pm get-app-links app.josspaperar` reporting
+ * `verified`). Full wiring rationale and runbook: `public/.well-known/README.md`.
  *
- * So the expected shape lives here, and `npm run check:links` asserts that the
- * three files actually agree. ⚠️ **That gate proves the CONFIG, not the LINK** —
- * whether Android really opens the app is a real tap (or
- * `adb shell pm get-app-links app.josspaperar` reporting `verified`), and it
- * needs BOTH a live domain and a signed build. See `public/.well-known/README.md`.
- *
- * PURE ON PURPOSE — no React, no filesystem, no network — so plain Node checks it.
- * ⚠️ The host and the scheme are NOT re-declared here: they are imported from
- * `invites.ts`, the single source the QR payload already uses.
+ * Pure module — no React, no filesystem, no network. The host and the scheme are
+ * imported from `invites.ts`, not re-declared here.
  */
 
 import { INVITE_HOST, INVITE_SCHEME } from './invites.ts';
@@ -44,20 +31,19 @@ export const ASSET_LINKS_RELATION = 'delegate_permission/common.handle_all_urls'
 export const ASSET_LINKS_NAMESPACE = 'android_app';
 
 /**
- * ⚠️ THE TWO PLACEHOLDERS — and why they are sentinels rather than guesses.
+ * The two sentinel values `check:links` recognises. While one is still in place
+ * the gate reports it as a RELEASE GUARD note, not a build failure.
  *
- * Both values can **only** exist after a **signed build**:
+ *  · `PLACEHOLDER_SHA256_FINGERPRINT` — all-zeroes stand-in for
+ *    `assetlinks.json`'s `sha256_cert_fingerprints`. The served file now carries
+ *    five real fingerprints (EAS production upload key, local test-signing key,
+ *    and Play's deployment / hybrid-classical / hybrid-PQC certificates — see
+ *    `public/.well-known/assetlinks.json` and the runbook).
+ *  · `PLACEHOLDER_APPLE_TEAM_ID` — all-zeroes stand-in for the Apple Developer
+ *    Team ID in the AASA `appID`. iOS is deferred (`ADR-001` / `ADR-003`), so
+ *    `apple-app-site-association` still carries this sentinel.
  *
- *  · `sha256_cert_fingerprints` comes from the app's **signing certificate**.
- *    Expo's own guide says "if you're using EAS Build … **after creating a
- *    build**". There is no `eas.json` in this repo and EAS login is still open
- *    (`SCRUM-56`), so the value is genuinely unknown.
- *  · `appID` needs the **Apple Developer Team ID**, and iOS is deferred
- *    (`ADR-001` / `ADR-003`).
- *
- * ⚠️ **A placeholder that silently ships is the exact failure this ticket exists
- * to prevent** — so these are all-zeroes, which cannot be mistaken for a real
- * value, `check:links` recognises them, and `public/.well-known/README.md` says so.
+ * Sentinel design rationale: `public/.well-known/README.md`.
  */
 export const PLACEHOLDER_SHA256_FINGERPRINT =
   '00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00';
@@ -297,22 +283,10 @@ export const HEADERS_FILE = '_headers';
 export const PLAY_LISTING_PREFIX = 'https://play.google.com/store/apps/details?id=';
 
 /**
- * The EAS build config — `SCRUM-56` #4.
- *
- * ⚠️ Why this is GATED and not merely filed: without a **signed** build the cert
- * SHA-256 is unknowable, so `assetlinks.json` keeps its all-zero sentinel and the
- * link can never be verified. `eas.json` is the first link in that chain:
- *
- *   `eas login` → `eas build --profile preview` → an installable APK
- *     → the RELEASE cert SHA-256 → fills the sentinel
- *       → `adb shell pm get-app-links app.josspaperar` can finally report `verified`
- *
- * A missing `eas.json` fails as silently as everything else here: nothing in the
- * type system notices, `expo-doctor` does not care, and the only symptom is a link
- * that opens the browser instead of the app.
- *
- * ⚠️ `eas.json` is parsed as **strict JSON** by EAS CLI, so it CANNOT carry
- * comments — which is why this explanation lives here instead of in the file.
+ * The EAS build configuration file. `check:links` asserts it exists and declares
+ * the three default build profiles. EAS CLI parses it as strict JSON, so it
+ * cannot carry comments. The signed-build chain this file feeds: see
+ * `public/.well-known/README.md`.
  */
 export const EAS_CONFIG_FILE = 'eas.json';
 
@@ -320,11 +294,8 @@ export const EAS_CONFIG_FILE = 'eas.json';
 export const EAS_PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * Validate `expo.extra.eas.projectId` — the id `eas build:configure` writes.
- *
- * ⚠️ Without it `eas build` cannot tell WHICH EAS project to build (it prompts,
- * or fails), so there is no signed build, no cert SHA-256, and the sentinel in
- * `assetlinks.json` can never be replaced. That is the whole chain.
+ * Validate `expo.extra.eas.projectId` — the UUID `eas build:configure` writes
+ * and `eas build` resolves the project from. Returns PROBLEMS (empty = good).
  */
 export function validateEasProjectId(expoConfig: Record<string, unknown>): string[] {
   const extra = expoConfig.extra as Record<string, unknown> | undefined;
