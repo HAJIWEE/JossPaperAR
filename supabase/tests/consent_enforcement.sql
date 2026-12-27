@@ -356,6 +356,29 @@ begin
 end
 $e12$;
 
+-- ═══ E13 · WITHDRAWAL WRITTEN IN THE SAME TRANSACTION AS THE GRANT ══════════
+-- Both rows share `at` (now() is frozen at transaction start); the gate's
+-- newest-row read orders "at" desc, seq desc and lands on the withdrawal.
+do $e13$
+declare v_state text; v_u uuid := 'cccc0900-0000-4000-8000-000000000001';
+begin
+  update public.app_config set value = 'true'::jsonb where key = 'consent_enforcement_enabled';
+  update public.app_config set value = '"n9-2099-01"'::jsonb where key = 'current_notice_version';
+  insert into public.consent_records (user_id, kind, granted, notice_version)
+  values (v_u, 'ritual_data'::public.consent_kind, true, 'n9-2099-01');
+  insert into public.consent_records (user_id, kind, granted, notice_version)
+  values (v_u, 'ritual_data'::public.consent_kind, false, 'n9-2099-01');
+  begin
+    perform public.submit_burn(v_u, '{}'::jsonb, 'ce-key-e13-00000000');
+    raise exception '✗ FAIL: E13 same-txn withdrawal should block (newest row by seq)';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    perform pg_temp.assert_true(v_state = 'C0001', 'E13 grant+withdrawal in one txn -> blocked (seq tie-break)');
+  end;
+  delete from public.consent_records where user_id = v_u and kind = 'ritual_data';
+end
+$e13$;
+
 -- ── TEARDOWN: restore the knobs from the snapshot, delete every fixture row ────
 do $teardown$
 declare v_u uuid := 'cccc0900-0000-4000-8000-000000000001';
