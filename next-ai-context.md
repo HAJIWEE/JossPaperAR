@@ -72,7 +72,7 @@ awaiting merge.
 - **League**: cohorts by tier, weekly roll on `pg_cron`, board scoped to **the caller's own cohort**.
 - **Economy**: 400 base × band (2.0 / 1.5 / 1.0) × ground decay (0.75) + 50 streak, **capped 1,650/burn**; 10 photo + 20 store burns/day; the daily AI stop-rule **queues, never fails**. The 10/20 split is now **test-proven not to drain each other** — `supabase/tests/daily_budget_separation.sql` (SCRUM-244, 2026-12-26).
 - **Store**: offerings **and** decorations, both priced from the catalogue server-side.
-- **Retention**: five nightly purges run (photo 7 d · cells 90 d · devices 90 d · flags 12 m · counters 24 h), and a **sixth job erases the bytes** at 03:50 UTC — the photo's *content* is deleted, not just its row (`SCRUM-267`).
+- **Retention**: five nightly purges run (photo 7 d · cells 90 d · devices 90 d · flags 12 m · counters 24 h), and a **sixth job erases the bytes** at 03:50 UTC — the photo's *content* is deleted, not just its row (`SCRUM-267`). The **AI-abuse throttle's 2-day bucket purge** (`purge_ai_abuse_buckets`, 03:40 UTC) is the tenth cron and is now named in doc 13 §2/§11; the client-address disclosure is on `privacy.html` §1/§3 (`t_hostrefusal_ip`).
 - **One-tap delete**: `delete_my_data()` erases the ledger, tablets, photos, profile and the `auth.users` row (email included) — and since `SCRUM-268` **enqueues the user's `captures/<uid>/` and `styled/<uid>/` storage objects into `storage_purge_queue` before the cascade**; the receipt reports `storage_queued` instead of `storage_note`, and the same nightly drain erases the bytes.
 - **Consent**: the first-run notice **asks** (doc 13 §5's N1–N4, EN + 中文) and records the answers
   through `record_consent()` — `first_run` and `ritual_data` on the acknowledge tap, `analytics`
@@ -157,6 +157,7 @@ job's log; it is the only source of truth about what CI sees.
 
 Not build time — **a decision or an eyeball**. Everything else is in Jira.
 
+- 🔐 **Rotate the hosted credentials — files are scrubbed, the keys are NOT revoked (needs Supabase dashboard).** `t_hostrefusal_ip` deleted the `/tmp` key files, redacted the hosted `service_role` JWT + `anon` JWT out of 8 Cline transcripts, and removed `~/.supabase/keys.env.bak`; `chmod 600` on all 49 `.env` copies. The **`/tmp/credits_verify_signup.json` session still needs a revoke** (dashboard → sign out all sessions) and the **legacy `service_role` / `anon` JWTs need a JWT-secret rotation** — deleting a file does not revoke a key.
 - 🎯 **`SCRUM-257` — mitigation is LIVE (decide whether to keep it).** Cloudflare's `invocation_logs: true`
   can write an **invite code** into third-party logs (it is in the *path*, so `redact_query_string` does
   not help). The one-line mitigation (`invocation_logs: false`) was committed (`6373177`) and is **now
@@ -183,6 +184,8 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - **Decision B** — a credits chip was added to two **signed-off** Capture boards; confirm the change.
 - **Confirm the boot-flow wiring** — the file had `0b2 → 1a`, skipping `0b3 privacy notice`.
 - **Save a named Penpot version** — File → Version history, in the UI (the plugin API has no version endpoint).
+- ✅ **Schema-wide `TRUNCATE` privilege — RESOLVED (found via `SCRUM-273`, fixed via `t_12b38f21`).** SCRUM-273's devices probe proved `anon`/`authenticated` held `TRUNCATE` on 26 of 27 public tables (Supabase default `ALL` grant) and that **RLS does not gate `TRUNCATE`**. The schema-wide revoke **landed on main** as `20261226150000_revoke_client_truncate.sql` (t_12b38f21): TRUNCATE revoked from `anon`/`authenticated` on every public table + default privileges changed so future tables never re-inherit it. SCRUM-273's devices-specific revoke is kept as a replay-safe, self-contained gate. **No further action.**
+- 📋 **privacy.html effective date — decide.** `SCRUM-273` set the *Device records* row to **"Not collected"** (the table has no writer). The page still reads *"Effective 29 November 2026"*; its own §7 wants a **new effective date + an in-app note** for a material change. Compliance/PM to re-date + notify before this ships.
 
 ---
 
