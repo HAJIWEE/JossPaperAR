@@ -169,6 +169,7 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - **Decision B** — a credits chip was added to two **signed-off** Capture boards; confirm the change.
 - **Confirm the boot-flow wiring** — the file had `0b2 → 1a`, skipping `0b3 privacy notice`.
 - **Save a named Penpot version** — File → Version history, in the UI (the plugin API has no version endpoint).
+- **Dependency audit (SCRUM-249)** — triaged 2026-12-27: 10/20 cleared by lockfile refresh, 10/20 accepted with revisit triggers; no CI red left.
 
 ---
 
