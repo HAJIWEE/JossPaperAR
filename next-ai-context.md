@@ -204,14 +204,24 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
   not help). The one-line mitigation (`invocation_logs: false`) was committed (`6373177`) and is **now
   deployed and read back live** (`invocation_logs: false` on the Worker, 2026-12-26) — it rode along with
   the App-Links deploy below. Confirm you want it kept.
-- 🔗 **`SCRUM-238` App Links — device-verified, but TWO things need you/PM (2026-12-26).**
-  `assetlinks.json` now carries the EAS production cert **and** the local test-signing cert
-  (`ED:5B:79:AC:…`); the Tier-F handset reports **`verified`** and a tap on
-  `https://josspaperar.app/join/<code>` **opens the app to the Join-a-Clan screen** (was: Play Store).
-  ⚠️ **(a) Merge `cline/invocation-logs-off` (`0fb7cfe`) into `main`** — `main` has `93:0E` but **not**
-  `ED:5B`; live is correct but **`main` is behind live**, so the next deploy from `main` regresses the
-  device link to `1024`. Needs GitHub write (GitHub MCP / you) — `gh` here is read-only.
+- 🔗 **`SCRUM-238` App Links — device-verified; ONE thing still needs you/PM (updated 2026-12-26).**
+  `assetlinks.json` now carries **five** registered fingerprints — the EAS production cert, the local
+  test-signing cert (`ED:5B:79:AC:…`) and the three Play certificates (see (b)); the Tier-F handset reports
+  **`verified`** and a tap on `https://josspaperar.app/join/<code>` **opens the app to the Join-a-Clan
+  screen** (was: Play Store).
+  ✅ **(a) RESOLVED 2026-12-26** — `0fb7cfe` (and the `invocation_logs: false` commit `6373177`) are
+  **in `main`** (`git merge-base --is-ancestor` ✓); `main` carries both fingerprints and matches the
+  live URL, so the next deploy from `main` will **not** regress the device link. Nothing to merge.
   ✅ **(b) Play App Signing fingerprints ADDED (2026-12-27)** — three Play certificates (deployment + hybrid classical + hybrid PQC) were exported from Play Console and added to `assetlinks.json` as fingerprints `[2]`, `[3]`, `[4]` (PR #117, SCRUM-110). See `public/.well-known/README.md` for the derivation table. A Play-distributed build is still needed to verify on glass.
+- 🔐 **`SCRUM-269` assetlinks retired-signer cleanup + fingerprint registry — PR #103 (rebased onto `main` 2026-12-27)**
+  (2026-12-26). The retired October preview key `4B:D8:B2:…` was already out of the repo **and** the
+  live URL (verified by `curl` + `apksigner` on the old preview APK); this ticket's remaining half was
+  the **gate**: `check:links` now enforces a fingerprint registry (`RETIRED_` / `KNOWN_` / `REQUIRED_`
+  in `src/lib/app-links.ts`) — reconciled with #117 to the **five** live fingerprints (EAS production +
+  local test + the three Play certificates): one-nibble mutation, retired-key re-add, unauthorised key,
+  missing required signer, and a second statement object carrying a retired key all fail it,
+  **fault-tested red against the real file** (53 → 62 checks). Runbook §A.4/§B.3/§B.4 corrected (they
+  still claimed `4B:D8` was the current signer). Jira status/comment updates route to pm-coordinator.
 - 📱 **Buy the Tier F floor device** (`SCRUM-52`) — Galaxy A05s / Redmi A5 / Nokia C-series, ~S$100–150.
   Repo + CI already landed; **this is now the blocking gate** because it becomes the named CI phone.
 - 📋 **Play Data Safety form** (`SCRUM-234`) — the policy page is now accurate; the *form* still has to

@@ -63,6 +63,45 @@ export const PLACEHOLDER_SHA256_FINGERPRINT =
   '00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00';
 export const PLACEHOLDER_APPLE_TEAM_ID = '0000000000';
 
+/**
+ * The fingerprint registry `check:links` validates `assetlinks.json` against:
+ * `RETIRED_…` (must never appear) · `KNOWN_…` (the allow-list) · `REQUIRED_…`
+ * (must appear). Derivations for every entry: `public/.well-known/README.md`.
+ */
+
+/** The EAS production upload certificate SHA-256 (build credential `yaUJGKPovo`). Derived from `~/.josspaperar-secrets/eas-upload-key.pem` — see that directory's `RECOVERY.md`. */
+export const EAS_PRODUCTION_FINGERPRINT =
+  '93:0E:A6:35:21:A3:62:0C:52:E5:04:08:D9:0B:FC:F9:AE:46:ED:86:8B:3B:7C:70:BD:F6:79:43:15:1E:CD:F4';
+
+/** The local test-signing certificate SHA-256 of the sideloaded Tier-F handset build (`HN615L005386`). KNOWN only — not REQUIRED. */
+export const LOCAL_TEST_FINGERPRINT =
+  'ED:5B:79:AC:B0:48:4A:F4:EE:A5:63:03:A6:3B:ED:66:17:98:2E:CF:96:77:93:14:B1:50:A8:04:09:E9:D7:5B';
+
+/** SHA-256 fingerprints that must NEVER appear in the served file (retired signers). */
+export const RETIRED_SHA256_FINGERPRINTS: readonly string[] = [
+  '4B:D8:B2:4E:60:6A:14:82:4A:43:0F:2E:9B:DD:7C:FC:3B:70:40:27:FD:A4:6E:88:C6:FD:F1:24:05:AB:FF:A2', // the empty-DN test key of the October 2026 `preview` build (EAS build `bc92bdce`, credential `Mskq6Qlqzm`)
+];
+
+/** The Play App Signing certificates SHA-256 — deployment (app signing key) + hybrid classical + hybrid PQC. Derivations: `public/.well-known/README.md`. */
+export const PLAY_APP_SIGNING_FINGERPRINTS: readonly string[] = [
+  '29:72:17:E6:45:CA:D9:08:45:5C:89:E7:54:C4:9E:FC:36:73:2E:F6:28:1C:36:EF:46:D4:21:56:B8:80:6B:A3', // Play App Signing deployment certificate
+  'AC:3D:1F:B5:3D:0C:1D:FF:1A:EC:26:0C:90:96:7A:61:A5:0B:DC:2B:91:82:73:45:7A:B9:76:B5:7C:90:C7:A6', // Play hybrid classical certificate
+  '6E:91:8D:35:30:6D:4E:39:90:3A:BC:FE:D5:71:D3:14:7B:65:0F:11:F0:37:D4:BE:08:5F:FE:DD:57:08:09:54', // Play hybrid PQC certificate
+];
+
+/** The allow-list of signers the served file may currently carry. */
+export const KNOWN_SHA256_FINGERPRINTS: readonly string[] = [
+  EAS_PRODUCTION_FINGERPRINT,
+  LOCAL_TEST_FINGERPRINT,
+  ...PLAY_APP_SIGNING_FINGERPRINTS,
+];
+
+/** The signers the served file must currently carry. */
+export const REQUIRED_SHA256_FINGERPRINTS: readonly string[] = [
+  EAS_PRODUCTION_FINGERPRINT,
+  ...PLAY_APP_SIGNING_FINGERPRINTS,
+];
+
 /** `AA:BB:…` — 32 bytes, colon-separated, upper-case hex. */
 export const SHA256_FINGERPRINT_PATTERN = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
 /** `<10-char Apple Team ID>.<bundle id>` — Expo: `"appID": "QQ57RJ5UTD.com.example.myapp"`. */
@@ -122,6 +161,9 @@ export const APP_LINK_SCHEME = INVITE_SCHEME;
 /**
  * Validate a parsed `assetlinks.json`. Returns PROBLEMS (empty = good).
  *
+ * Every statement object is validated: relation, namespace, package_name and
+ * every fingerprint in each.
+ *
  * ⚠️ An unfilled sentinel is deliberately NOT a problem here — it is a
  * *readiness* fact, and failing a build for something no one can fix before a
  * signed build exists would make the gate red for the wrong reason. The gate
@@ -132,30 +174,60 @@ export function validateAssetLinks(value: unknown, packageName: string): string[
   if (!Array.isArray(value) || value.length === 0) {
     return ['assetlinks.json must be a non-empty JSON ARRAY'];
   }
-  const entry = value[0] as Record<string, unknown>;
-  const relation = entry?.relation;
-  if (!Array.isArray(relation) || !relation.includes(ASSET_LINKS_RELATION)) {
-    problems.push(`relation must include "${ASSET_LINKS_RELATION}"`);
-  }
-  const target = entry?.target as Record<string, unknown> | undefined;
-  if (!target || typeof target !== 'object') {
-    problems.push('target is missing');
-    return problems;
-  }
-  if (target.namespace !== ASSET_LINKS_NAMESPACE) {
-    problems.push(`target.namespace must be "${ASSET_LINKS_NAMESPACE}"`);
-  }
-  if (target.package_name !== packageName) {
-    problems.push(`target.package_name must be "${packageName}" (it is ${JSON.stringify(target.package_name)})`);
-  }
-  const fingerprints = target.sha256_cert_fingerprints;
-  if (!Array.isArray(fingerprints) || fingerprints.length === 0) {
-    problems.push('target.sha256_cert_fingerprints must be a non-empty array');
-  } else {
+  const realFingerprints: string[] = [];
+  value.forEach((raw, index) => {
+    const statement = `statements[${index}]`;
+    const entry = raw as Record<string, unknown>;
+    const relation = entry?.relation;
+    if (!Array.isArray(relation) || !relation.includes(ASSET_LINKS_RELATION)) {
+      problems.push(`${statement}.relation must include "${ASSET_LINKS_RELATION}"`);
+    }
+    const target = entry?.target as Record<string, unknown> | undefined;
+    if (!target || typeof target !== 'object') {
+      problems.push(`${statement}.target is missing`);
+      return;
+    }
+    if (target.namespace !== ASSET_LINKS_NAMESPACE) {
+      problems.push(`${statement}.target.namespace must be "${ASSET_LINKS_NAMESPACE}"`);
+    }
+    if (target.package_name !== packageName) {
+      problems.push(
+        `${statement}.target.package_name must be "${packageName}" (it is ${JSON.stringify(target.package_name)})`,
+      );
+    }
+    const fingerprints = target.sha256_cert_fingerprints;
+    if (!Array.isArray(fingerprints) || fingerprints.length === 0) {
+      problems.push(`${statement}.target.sha256_cert_fingerprints must be a non-empty array`);
+      return;
+    }
     for (const fp of fingerprints) {
       if (!isSha256Fingerprint(fp)) {
         problems.push(
-          `sha256_cert_fingerprints entry is not 32 colon-separated uppercase hex bytes: ${JSON.stringify(fp)}`,
+          `${statement}.sha256_cert_fingerprints entry is not 32 colon-separated uppercase hex bytes: ${JSON.stringify(fp)}`,
+        );
+      }
+    }
+    // Registry check: RETIRED / KNOWN membership of the real (non-sentinel) fingerprints.
+    const real = fingerprints.filter((fp) => !isPlaceholderFingerprint(fp));
+    realFingerprints.push(...real);
+    for (const fp of real) {
+      if (RETIRED_SHA256_FINGERPRINTS.includes(fp)) {
+        problems.push(
+          `${statement}.sha256_cert_fingerprints contains the RETIRED fingerprint ${fp} — it must never re-enter the served file`,
+        );
+      } else if (!KNOWN_SHA256_FINGERPRINTS.includes(fp)) {
+        problems.push(
+          `${statement}.sha256_cert_fingerprints contains an UNREGISTERED fingerprint ${fp} — fix the typo, or register it in src/lib/app-links.ts (KNOWN_SHA256_FINGERPRINTS) with its derivation`,
+        );
+      }
+    }
+  });
+  // REQUIRED check over the union of all statements' real fingerprints; skipped while only sentinels are present.
+  if (realFingerprints.length > 0) {
+    for (const required of REQUIRED_SHA256_FINGERPRINTS) {
+      if (!realFingerprints.includes(required)) {
+        problems.push(
+          `sha256_cert_fingerprints is missing the REQUIRED signer ${required} — builds signed with it would silently fail App Link verification`,
         );
       }
     }

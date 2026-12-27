@@ -26,11 +26,20 @@ import {
   AASA_FILE,
   APP_LINKS_PATH_PREFIX,
   ASSET_LINKS_FILE,
+  ASSET_LINKS_NAMESPACE,
+  ASSET_LINKS_RELATION,
   EAS_CONFIG_FILE,
+  EAS_PRODUCTION_FINGERPRINT,
   EAS_REQUIRED_PROFILES,
   HEADERS_FILE,
+  KNOWN_SHA256_FINGERPRINTS,
+  LOCAL_TEST_FINGERPRINT,
+  PLACEHOLDER_SHA256_FINGERPRINT,
+  PLAY_APP_SIGNING_FINGERPRINTS,
   PUBLIC_DIR,
   REDIRECTS_FILE,
+  REQUIRED_SHA256_FINGERPRINTS,
+  RETIRED_SHA256_FINGERPRINTS,
   WELL_KNOWN_DIR,
   WELL_KNOWN_URL_PATH,
   WRANGLER_FILE,
@@ -161,7 +170,7 @@ const assetLinks = readJson(join(WELL_KNOWN_DIR, ASSET_LINKS_FILE));
 check(`${ASSET_LINKS_FILE} parses`, assetLinks.ok, assetLinks.problem ?? '');
 const assetProblems = assetLinks.ok ? validateAssetLinks(assetLinks.value, packageName) : [];
 check(
-  `${ASSET_LINKS_FILE} declares our package, relation and a well-formed fingerprint`,
+  `${ASSET_LINKS_FILE} declares our package, relation and REGISTERED fingerprints only (SCRUM-269 registry)`,
   assetLinks.ok && assetProblems.length === 0,
   assetProblems.join(' · '),
 );
@@ -269,6 +278,86 @@ check(
     ],
     packageName,
   ).length > 0,
+);
+
+// ─── SCRUM-269 controls — the fingerprint REGISTRY fault tests ─────
+const assetLinksValueWith = (fingerprints: unknown[]): unknown => [
+  {
+    relation: [ASSET_LINKS_RELATION],
+    target: {
+      namespace: ASSET_LINKS_NAMESPACE,
+      package_name: packageName,
+      sha256_cert_fingerprints: fingerprints,
+    },
+  },
+];
+
+const RETIRED_FP = RETIRED_SHA256_FINGERPRINTS[0] ?? '';
+const mutatedProduction =
+  EAS_PRODUCTION_FINGERPRINT.slice(0, -1) + (EAS_PRODUCTION_FINGERPRINT.endsWith('4') ? '5' : '4');
+
+check(
+  '⚠️ a ONE-NIBBLE mutation of the production fingerprint is reported (SCRUM-269 AC2)',
+  validateAssetLinks(assetLinksValueWith([mutatedProduction, LOCAL_TEST_FINGERPRINT]), packageName).length > 0,
+);
+check(
+  '⚠️ RE-ADDING the retired preview fingerprint is reported (SCRUM-269 AC2)',
+  validateAssetLinks(assetLinksValueWith([EAS_PRODUCTION_FINGERPRINT, LOCAL_TEST_FINGERPRINT, RETIRED_FP]), packageName).length > 0,
+);
+check(
+  '⚠️ an unauthorised (random but well-formed) fingerprint is reported (SCRUM-269)',
+  validateAssetLinks(
+    assetLinksValueWith([
+      EAS_PRODUCTION_FINGERPRINT,
+      'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99',
+    ]),
+    packageName,
+  ).length > 0,
+);
+check(
+  '⚠️ a file MISSING the required production signer is reported (SCRUM-269)',
+  validateAssetLinks(assetLinksValueWith([LOCAL_TEST_FINGERPRINT]), packageName).length > 0,
+);
+check(
+  '⚠️ the retired fingerprint alone (and no production signer) is reported (SCRUM-269)',
+  validateAssetLinks(assetLinksValueWith([RETIRED_FP]), packageName).length > 0,
+);
+check(
+  '⚠️ a SECOND statement object carrying the retired fingerprint is reported (SCRUM-269 F1)',
+  validateAssetLinks(
+    [
+      {
+        relation: [ASSET_LINKS_RELATION],
+        target: {
+          namespace: ASSET_LINKS_NAMESPACE,
+          package_name: packageName,
+          sha256_cert_fingerprints: [EAS_PRODUCTION_FINGERPRINT, LOCAL_TEST_FINGERPRINT, ...PLAY_APP_SIGNING_FINGERPRINTS],
+        },
+      },
+      {
+        relation: [ASSET_LINKS_RELATION],
+        target: {
+          namespace: ASSET_LINKS_NAMESPACE,
+          package_name: packageName,
+          sha256_cert_fingerprints: [RETIRED_FP],
+        },
+      },
+    ],
+    packageName,
+  ).length > 0,
+);
+check(
+  'the registry is internally consistent: required ⊆ known, retired ∩ known = ∅ (SCRUM-269)',
+  REQUIRED_SHA256_FINGERPRINTS.every((fp) => KNOWN_SHA256_FINGERPRINTS.includes(fp)) &&
+    RETIRED_SHA256_FINGERPRINTS.every((fp) => !KNOWN_SHA256_FINGERPRINTS.includes(fp)),
+);
+check(
+  'the REAL file passes the registry (positive control — the gate is not red for everything)',
+  assetLinks.ok && validateAssetLinks(assetLinks.value, packageName).length === 0,
+);
+check(
+  'the sentinel (all-zeroes) does NOT trip the registry — it stays a RELEASE-GUARD readiness fact',
+  validateAssetLinks(assetLinksValueWith([PLACEHOLDER_SHA256_FINGERPRINT]), packageName).length === 0,
 );
 check(
   'a wrong appID is reported',
