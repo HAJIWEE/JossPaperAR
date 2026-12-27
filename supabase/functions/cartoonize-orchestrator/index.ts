@@ -21,7 +21,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { publishableKey, secretKey, supabaseUrl } from '../_shared/env.ts';
-import { bearerToken, fail, json, logDetail, preflight, rpcErrorToHttp } from '../_shared/http.ts';
+import { bearerToken, fail, json, logDetail, platformClientAddress, preflight, rpcErrorToHttp } from '../_shared/http.ts';
 import { type FalError, type Spent, runPathC } from '../_shared/pathc.ts';
 
 /** doc 19 §3.3 — the styled sprite budget (the bucket enforces it too). */
@@ -59,9 +59,11 @@ Deno.serve(async (request: Request): Promise<Response> => {
   });
 
   // ── 2 · the quota gate (service-role only; idempotent per capture) ───────
+  const clientAddress = platformClientAddress(request);
   const { data: job, error: gateError } = await admin.rpc('request_cartoonize', {
     p_actor: userId,
     p_capture_id: captureId,
+    p_client_address: clientAddress,
   });
   if (gateError) {
     const { status, code } = rpcErrorToHttp(gateError);
@@ -75,9 +77,19 @@ Deno.serve(async (request: Request): Promise<Response> => {
     status: string;
     already_requested?: boolean;
     budget_exhausted?: boolean;
+    refused?: boolean;
+    code?: string;
     spend_micros_today?: number;
     budget_micros?: number;
   };
+
+  // ── THE TRIPWIRE REFUSAL (SCRUM-270) ──────────────────────────────────────
+  // The gate returned a refusal receipt for this account: 429 abuse_throttled,
+  // no job, capture unspent.
+  if (jobRow.refused === true) {
+    logDetail('orchestrator:tripwire', `account ${userId} refused — bucket full for the burn day`);
+    return fail('abuse_throttled', 429);
+  }
 
   // ── THE STOP-RULE (SCRUM-59 · doc 10 §4) ─────────────────────────────────
   // The day's AI budget is spent, so the job stays QUEUED and the PROVIDER IS
