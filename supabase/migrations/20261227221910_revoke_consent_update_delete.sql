@@ -1,6 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 --  CONSENT_RECORDS: REVOKE UPDATE/DELETE FROM CLIENT ROLES
---  SCRUM-281 · finding t_df4bc6e1 · security-engineer sign-off t_aa81c416
+--  kanban t_df4bc6e1 · security-engineer sign-off t_aa81c416
 --
 --  THE DEFENCE-IN-DEPTH GAP: `public.consent_records` is an append-only
 --  consent audit table (PDPA consent record / GDPR Art. 7(1) accountability),
