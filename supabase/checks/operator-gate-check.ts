@@ -10,8 +10,8 @@
  *   3. looksLikeVaultToken() accepts 16–256 printable non-space characters and
  *      refuses null, empty, short, long and whitespace-bearing values.
  *   4. createOperatorGateThrottle() throttles at the limit per address, keeps
- *      addresses independent, forgets after the window, buckets a null address,
- *      and stays bounded by OPERATOR_THROTTLE_MAX_ADDRESSES.
+ *      addresses independent, forgets after the window, does not throttle a null
+ *      address, and stays bounded by OPERATOR_THROTTLE_MAX_ADDRESSES.
  *   5. weekly-roll and purge-storage call the throttle before the key compare,
  *      use operatorJson/operatorFail only, and never call preflight()/fail()/
  *      json().
@@ -131,8 +131,24 @@ expectTrue('4d another address is unaffected', throttle.isThrottled('203.0.113.8
 clock += OPERATOR_FAILURE_WINDOW_MS + 1;
 expectTrue('4e the address is released once the window has passed', throttle.isThrottled('203.0.113.7') === false);
 
-for (let i = 0; i < 3; i += 1) throttle.noteFailure(null);
-expectTrue('4f a null address shares one throttle bucket', throttle.isThrottled(null) === true);
+const nullThrottle = createOperatorGateThrottle(3, 60_000, () => clock);
+for (let i = 0; i < 5; i += 1) nullThrottle.noteFailure(null);
+expectTrue('4f-1 a null address is never throttled', nullThrottle.isThrottled(null) === false);
+expect('4f-2 null failures create no tracked bucket', nullThrottle.trackedAddresses(), 0);
+
+const realAddressBudget = createOperatorGateThrottle(3, 60_000, () => clock);
+realAddressBudget.noteFailure('203.0.113.9');
+realAddressBudget.noteFailure('203.0.113.9');
+for (let i = 0; i < 5; i += 1) realAddressBudget.noteFailure(null);
+expectTrue(
+  '4f-3 null failures do not consume a real address budget',
+  realAddressBudget.isThrottled('203.0.113.9') === false,
+);
+realAddressBudget.noteFailure('203.0.113.9');
+expectTrue(
+  '4f-4 one more failure for the real address throttles it',
+  realAddressBudget.isThrottled('203.0.113.9') === true,
+);
 
 const bounded = createOperatorGateThrottle(3, 60_000, () => clock);
 for (let i = 0; i < OPERATOR_THROTTLE_MAX_ADDRESSES + 200; i += 1) {

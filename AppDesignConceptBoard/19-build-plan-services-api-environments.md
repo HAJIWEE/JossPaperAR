@@ -556,7 +556,7 @@ to be recorded and diffed against `config.toml`. This ticket closes all of them.
 |---|---|---|
 | AC1 | **Digest compare, TypeScript half** — `acceptsSecretKey()` (`supabase/functions/_shared/env.ts`) is now `async` and compares SHA-256 digests (`crypto.subtle.digest`) in a fixed-length byte loop (`digestsEqual`), with no early exit. Both operator entries `await` it | `check:opgate` 1a–1f: exact new-style key ✓, exact legacy key ✓, 20-char prefix ✗, one-character change ✗, empty ✗, null ✗ |
 | AC1 | **Digest compare, SQL half** — new migration `20261227190000_purge_storage_token_digest.sql` re-declares `public.purge_storage_token_ok(text)` as `extensions.digest(p_token,'sha256') = extensions.digest(v_expected,'sha256')` (`pgcrypto` lives in `extensions`; `search_path` stays pinned to `public, pg_temp`). SECURITY DEFINER, revoke-from-client, fail-closed all unchanged | `supabase/tests/purge_storage_token_gate.sql` T1–T8: exact ✓ · same-length wrong ✗ · 63-char prefix ✗ · empty ✗ · null ✗ · anon/authenticated cannot execute ✓ · service_role can ✓ · body uses digests and not `p_token = v_expected` ✓ · unseeded Vault fails closed ✓ |
-| AC1 | **Failed-attempt throttle** — `supabase/functions/_shared/operator-gate.ts` provides `createOperatorGateThrottle()`: a per-address sliding window (default **10 failures / 60 s**), bounded to **1,024** tracked addresses (oldest evicted). Both entries call `isThrottled()` **before** the key compare and `noteFailure()` on refusal, answering `429 too_many_attempts` | `check:opgate` 4a–4i; `check:lib` §35 asserts the order (`isThrottled` before `await acceptsSecretKey`) on both entries |
+| AC1 | **Failed-attempt throttle** — `supabase/functions/_shared/operator-gate.ts` provides `createOperatorGateThrottle()`: a per-address sliding window (default **10 failures / 60 s**), bounded to **1,024** tracked addresses (oldest evicted). Only an observed address is tracked: a null or empty address is never throttled (`isThrottled(null) === false`, `noteFailure(null)` is a no-op; residual 6). Both entries call `isThrottled()` **before** the key compare and `noteFailure()` on refusal, answering `429 too_many_attempts` | `check:opgate` 4a–4i (4f-1–4f-4: a null address is never throttled, creates no bucket, does not consume a real address's budget); `check:lib` §35 asserts the order (`isThrottled` before `await acceptsSecretKey`) on both entries |
 | AC1 | **Bearer-shape pre-check** — `looksLikeVaultToken()` requires 16–256 printable non-space characters before `purge-storage` calls the Vault RPC. A user JWT (~700 chars), empty string or whitespace-bearing value never reaches Postgres | `check:opgate` 3a–3i; §35 asserts `looksLikeVaultToken(presented)` precedes the `purge_storage_token_ok` RPC |
 | AC1 | **No wildcard CORS on the operator entries** — `_shared/http.ts` gains `operatorJson()` / `operatorFail()` (`{ cors: false }`); `weekly-roll` and `purge-storage` no longer call `preflight()`, `json()` or `fail()`, and no longer answer an `OPTIONS` preflight. Client functions keep `json()`/`fail()`/`preflight()` unchanged | `check:opgate` 2a–2f: operator responses carry no `Access-Control-Allow-Origin`, client responses still carry `*`; §35 asserts neither operator entry names a client-facing helper |
 | AC2 | **Local env files owner-only** — verified the vault's `.env` and `supabase/functions/.env` are `600`; `check:buildenv` now asserts, in its offline wiring mode, that any present `.env` / `supabase/functions/.env` has no group/other permission bits (absent files pass — CI has neither) | fault-test FT6: `chmod 644 .env` → `check:buildenv` red naming `.env`; `chmod 600` → green |
@@ -600,6 +600,7 @@ OAuth providers disabled.
 | FT6 | `chmod 644` a scratch `.env` in the worktree | `check:buildenv` RED naming `.env` |
 | FT7 | run an exercise with `HARNESS_TMP` pointing at a `755` dir | exit 2 (`is mode 755, not 700 — refusing`) — `harness_tmp_require`, and (round 2) `harness_tmp_init` + `exercise-award-service.sh` before the keys check |
 | FT8 | call `json(...)` instead of `operatorJson(...)` in `weekly-roll` | `check:opgate` 5e RED + §35 CORS assertion RED |
+| FT9 | restore the shared `'unknown'` bucket in `keyFor()` (residual 6) | `check:opgate` 4f-1 and 4f-2 RED (2 of 48 failed) → restored → 48/48 green |
 
 #### Residuals (recorded, not hidden)
 
@@ -626,6 +627,15 @@ OAuth providers disabled.
    byte loop with no early exit). `extensions.digest` relies on `pgcrypto` already
    living in schema `extensions` (Supabase default; no repo migration creates it — it
    is present on local reset, CI and hosted).
+6. **A null-address ingress is not throttled** (residual 6, kanban finding
+   `t_a54bf944`, 2026-12-28) — the failed-attempt throttle tracks failures only for an
+   observed address: `isThrottled(null)` is `false`, `noteFailure(null)` is a no-op, no
+   `'unknown'` shared bucket exists and a null failure consumes no tracked-address slot.
+   So the throttle depends on Cloudflare being in front of the function
+   (`cf-connecting-ip`); with the header absent the gate still requires the secret key —
+   the key compare is unchanged. Recorded decision, consistent with SCRUM-270's
+   fail-open when the header is absent (doc 13 §13: "With the header absent the address
+   is NULL and the gate fails open (no bucket row)").
 
 ### 12.62 · SCRUM-272 — five gates were local-only; CI runs them now, and a gate makes sure it stays that way (2026-12-26)
 

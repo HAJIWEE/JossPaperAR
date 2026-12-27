@@ -216,7 +216,9 @@ account — the first location-adjacent datum since the coarse cell. Its control
   own code and copy rather than a generic retriable transient (`abuse_throttled`, `refused: true`).
 * **The header is only unforgeable while Cloudflare is in front of the function.** With the header
   absent the address is NULL and the gate **fails open** (no bucket row) — a stated decision, not a
-  defect. Re-check it if the function is ever reachable without the proxy.
+  defect. Re-check it if the function is ever reachable without the proxy. The operator-gate
+  failed-attempt throttle follows the same decision: a null address is never throttled
+  (doc 19 §12.63 residual 6).
 * **The applied migration is not edited:** the disclosure + this record ship in the follow-up change;
   the SQL itself is unchanged.
 

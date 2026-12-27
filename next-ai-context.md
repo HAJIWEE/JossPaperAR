@@ -98,7 +98,9 @@ awaiting merge.
   (`acceptsSecretKey()` async + migration `20261227190000_purge_storage_token_digest.sql`),
   throttle failed attempts per platform address before the key compare, reject non-token-shaped
   bearers before the Vault RPC, and answer with `operatorJson`/`operatorFail` (no wildcard CORS,
-  no OPTIONS preflight). `check:opgate` (45 assertions) + `check:lib` §35 assert the wiring.
+  no OPTIONS preflight). `check:opgate` (48 assertions) + `check:lib` §35 assert the wiring.
+  The failed-attempt throttle tracks only an observed address — a null `cf-connecting-ip`
+  is never throttled (fail open, matches SCRUM-270; doc 19 §12.63 residual 6).
   Local env files are owner-only (`check:buildenv` fails on a group/other-readable copy) and the
   hosted exercise harness writes its scratch files under a 0700 `HARNESS_TMP` directory
   (`supabase/checks/harness-tmp.sh`). Measured + recorded: session length vs the 2,000-byte
