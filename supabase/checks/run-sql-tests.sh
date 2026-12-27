@@ -30,8 +30,9 @@ if [[ -z "$DB_URL" ]]; then
 fi
 
 # ── HOST REFUSAL — loopback host only, unless ALLOW_HOSTED_TESTS=1 ───────────
-# The host is read from the last '@' to the next ':' or '/'; no scheme or an
-# empty host is refused.
+# The host is read from the last '@' to the next ':' or '/'; no scheme, an empty
+# host, a multi-host authority, or a query-parameter override (host / hostaddr /
+# service) is refused.
 case "$DB_URL" in
   *://*) _url="${DB_URL#*://}" ;;
   *)     _url="" ;;
@@ -42,7 +43,30 @@ if [[ -z "$_url" ]]; then
   exit 2
 fi
 _authority="${_url%%[/?]*}"
+if [[ "$_url" == *\?* ]]; then
+  _query="${_url#*\?}"
+  if [[ "$_query" == *%* ]]; then
+    echo "✗ refusing a percent-encoded connection query string — it can hide a host override" >&2
+    echo "  pass the host in the authority instead, or set ALLOW_HOSTED_TESTS=1 deliberately" >&2
+    exit 2
+  fi
+  IFS='&' read -r -a _pairs <<< "$_query"
+  for _pair in "${_pairs[@]}"; do
+    _key="${_pair%%=*}"
+    _key="${_key,,}"
+    case "$_key" in
+      host|hostaddr|service)
+        echo "✗ refusing a '?${_key}=' query override — pass the host in the authority instead" >&2
+        exit 2
+        ;;
+    esac
+  done
+fi
 _hostport="${_authority##*@}"
+if [[ "$_hostport" == *,* ]]; then
+  echo "✗ refusing a multi-host connection string — one loopback host only" >&2
+  exit 2
+fi
 if [[ "$_hostport" == \[* ]]; then
   DB_HOST="${_hostport%%]*}]"
 else

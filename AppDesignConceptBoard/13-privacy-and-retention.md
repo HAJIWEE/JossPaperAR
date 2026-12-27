@@ -233,11 +233,20 @@ unless `ALLOW_HOSTED_EXERCISE=1`.
   dangerous one.
 * **Parsing.** The host is read from the **last `@`** to the next `:` or `/`; no scheme, or an empty
   host, is refused. A substring check would be defeated by a password containing `127.0.0.1`.
+* **Connection-string overrides are refused.** libpq accepts a host outside the URI authority, so the
+  guard also refuses, unconditionally: a query-string key of `host`, `hostaddr` or `service`
+  (case-insensitive), any percent-encoded query string, and a comma-separated (multi-host) authority.
+  Refusing these is deliberate on both counts — a multi-host list passes the loopback check on its
+  first entry and falls through to the next host, and a percent-encoded key can spell `host` past a
+  literal match. `ALLOW_HOSTED_TESTS=1` does not bypass an override; put the host in the authority.
 * **Fault-tested** (`t_hostrefusal_ip`): hosted pooler-url default ⇒ exit 2 · explicit hosted URL ⇒
   exit 2 · password containing `127.0.0.1` ⇒ exit 2 (host named `db.…supabase.co`) · keyword-form
-  string ⇒ exit 2 (unparsable) · empty host ⇒ exit 2; loopback (`127.0.0.1:1`) passes the guard and
-  reaches psql; `ALLOW_HOSTED_TESTS=1` passes the guard with a warning; all four exercise scripts exit
-  2 without `ALLOW_HOSTED_EXERCISE=1`.
+  string ⇒ exit 2 (unparsable) · empty host ⇒ exit 2 · `?host=` / `?hostaddr=` / `?service=` ⇒ exit
+  2 · `?HOST=` (uppercase) ⇒ exit 2 · percent-encoded query ⇒ exit 2 · loopback-first multi-host
+  authority ⇒ exit 2 · `ALLOW_HOSTED_TESTS=1` does not bypass `?host=`; loopback
+  (`127.0.0.1:1`, `localhost:1`, `[::1]:1`, and loopback with `?sslmode=disable`) passes the guard
+  and reaches psql; `ALLOW_HOSTED_TESTS=1` passes the guard with a warning; all four exercise
+  scripts exit 2 without `ALLOW_HOSTED_EXERCISE=1`.
 
 ---
 
