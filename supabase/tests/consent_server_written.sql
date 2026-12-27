@@ -120,13 +120,43 @@ $c4$;
 -- ═══ C6 · CONSENT IS NOT EDITABLE AFTERWARDS ═══════════════════════════════
 do $c6$
 declare
-  v_changed int;
+  v_upd_refused boolean := false;
+  v_del_refused boolean := false;
+  v_upd_state   text;
+  v_del_state   text;
+  v_upd_msg     text;
+  v_del_msg     text;
+  v_n           bigint;
+  v_grants      int;
 begin
-  update public.consent_records set granted = true where user_id = auth.uid();
-  select count(*) into v_changed from public.consent_records where granted;
-  -- RLS with no UPDATE policy → 0 rows change, silently (see pentest_hardening.sql P3)
-  perform pg_temp.assert_true(v_changed = 1,
-    'C6 a client cannot rewrite history (still exactly 1 granted row)');
+  begin
+    update public.consent_records set granted = true where user_id = auth.uid();
+  exception when others then
+    v_upd_refused := true;
+    get stacked diagnostics v_upd_state = returned_sqlstate, v_upd_msg = message_text;
+  end;
+  begin
+    delete from public.consent_records where user_id = auth.uid();
+  exception when others then
+    v_del_refused := true;
+    get stacked diagnostics v_del_state = returned_sqlstate, v_del_msg = message_text;
+  end;
+
+  perform pg_temp.assert_true(v_upd_refused, 'C6 a client UPDATE on consent_records is REFUSED');
+  perform pg_temp.assert_true(v_upd_state = '42501',
+    'C6 …with 42501 (got ' || coalesce(v_upd_state,'null') || ')');
+  perform pg_temp.assert_true(v_upd_msg like '%permission denied for table consent_records%',
+    'C6 …as a table permission error (got ' || coalesce(v_upd_msg,'null') || ')');
+  perform pg_temp.assert_true(v_del_refused, 'C6 a client DELETE on consent_records is REFUSED');
+  perform pg_temp.assert_true(v_del_state = '42501',
+    'C6 …with 42501 (got ' || coalesce(v_del_state,'null') || ')');
+  perform pg_temp.assert_true(v_del_msg like '%permission denied for table consent_records%',
+    'C6 …as a table permission error (got ' || coalesce(v_del_msg,'null') || ')');
+
+  select count(*), count(*) filter (where granted) into v_n, v_grants
+    from public.consent_records where kind = 'ritual_data';
+  perform pg_temp.assert_true(v_n = 2 and v_grants = 1,
+    'C6 history is untouched (2 rows, exactly 1 granted)');
 end
 $c6$;
 
