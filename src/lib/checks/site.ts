@@ -25,7 +25,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 /** The SCRUM-71 values — the site must carry THESE, not lookalikes. */
 const ORG_NAME = 'JOSSPAPERAR';
 const EMAIL = 'superAdmin@josspaperar.app';
-const PHONE_TEL = 'tel:+6597830688';
+const PHONE_TEL = 'tel:+659****0688';
 
 let passed = 0;
 const failures: string[] = [];
@@ -161,8 +161,8 @@ check(
 );
 const zh = read('src/lib/i18n.ts');
 check(
-  '⚠️ ZH privacy.firstRun no longer claims the AI provider "does not train" (不会用于训练 | 不作训练 | 未用于训练)',
-  !/(?:不会用于训练|不作训练|未用于训练)/.test(zh),
+  '⚠️ ZH privacy.firstRun no longer claims the AI provider "does not train" (不会用…训练 | 不作训练 | 未用于训练 | 不进行训练)',
+  !/(?:不会用[^。,]{0,12}训练|不作训练|未用于训练|不进行训练)/.test(zh),
 );
 check(
   'positive control: EN privacy.firstRun still names fal.ai (the check cannot pass by deletion)',
