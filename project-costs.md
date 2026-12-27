@@ -441,3 +441,17 @@
 **Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert). This session spent nothing.
 
 
+
+---
+
+## 2026-12-27 · t_hostrefusal_ip — host-refusal guards · IP disclosure · credential scrub — **US$0.00**
+
+| what | cost |
+|---|---|
+| privacy.html IP disclosure + retention row + `check:site` gate (fault-tested) | **US$0.00** — a static HTML edit and a Node check |
+| `run-sql-tests.sh` host refusal + the four `exercise-*.sh` hosted opt-ins (fault-tested) | **US$0.00** — guard runs only; no database was connected |
+| credential scrub (8 Cline transcripts redacted + chmod 600 · `~/.supabase/keys.env.bak` deleted · 49 `.env` copies chmod 600 · no provider call) | **US$0.00** — local filesystem only |
+| `npm run check` (all local gates) | **US$0.00** — no network, no provider |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — no fal.ai call and nothing deployed in this session; re-derive the total from the rows above rather than trusting this line.

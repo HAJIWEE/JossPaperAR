@@ -29,6 +29,40 @@ if [[ -z "$DB_URL" ]]; then
   fi
 fi
 
+# ── HOST REFUSAL — loopback host only, unless ALLOW_HOSTED_TESTS=1 ───────────
+# The host is read from the last '@' to the next ':' or '/'; no scheme or an
+# empty host is refused.
+case "$DB_URL" in
+  *://*) _url="${DB_URL#*://}" ;;
+  *)     _url="" ;;
+esac
+if [[ -z "$_url" ]]; then
+  echo "✗ cannot parse a host from the connection string — refusing to run" >&2
+  echo "  pass postgresql://user:pw@host:port/db, or set ALLOW_HOSTED_TESTS=1 deliberately" >&2
+  exit 2
+fi
+_authority="${_url%%[/?]*}"
+_hostport="${_authority##*@}"
+if [[ "$_hostport" == \[* ]]; then
+  DB_HOST="${_hostport%%]*}]"
+else
+  DB_HOST="${_hostport%%:*}"
+fi
+DB_HOST="${DB_HOST,,}"
+case "$DB_HOST" in
+  127.0.0.1|localhost|'[::1]'|::1)
+    ;;
+  *)
+    if [[ "${ALLOW_HOSTED_TESTS:-0}" != "1" ]]; then
+      echo "✗ refusing a NON-LOOPBACK database host (${DB_HOST:-<empty>}): the SQL suite writes, and" >&2
+      echo "  retention_purges.sql / ai_budget.sql destroy real rows against a hosted database." >&2
+      echo "  Use 127.0.0.1 / localhost, or set ALLOW_HOSTED_TESTS=1 deliberately." >&2
+      exit 2
+    fi
+    echo "⚠ ALLOW_HOSTED_TESTS=1 — running the SQL suite against a NON-LOOPBACK host (${DB_HOST})" >&2
+    ;;
+esac
+
 if ! command -v docker >/dev/null 2>&1; then
   echo "✗ docker is required (it supplies the psql client)" >&2
   exit 2
