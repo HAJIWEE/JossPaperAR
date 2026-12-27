@@ -1,5 +1,22 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## 📌 Project information (project profile)
+
+- **Project:** JossPaperAR — Expo/React Native mobile app (`app.josspaperar`) with Supabase backend. Hermes project id `p_edb1c892`, slug `josspaperar`.
+- **Primary workspace / repo:** `/home/gweejiahan/Documents/Obsidian Vault/Projects/JossPaperAR`
+- **Owner / product decision-maker:** Mr Gwee (the user). **PM / orchestrator agent:** `pm-coordinator`.
+- **Jira — source of truth for project progress:** https://hajiwee9411.atlassian.net — project key `SCRUM`. Open work, priorities, sprint membership and ticket state live in Jira; decisions are recorded as Jira tickets (never only in prose docs).
+- **Context documents in this workspace (read every session, in this order):**
+  1. `AGENTS.md` (this file) — project law: Jira sprint rule, branching/merge, docs-as-part-of-done, commands, traps.
+  2. `next-ai-context.md` — mission / where we are / what needs the PM (read §1 → §2 → §4 first).
+  3. `follow-up-items.md` — repo-level notes and settled decisions not held in Jira.
+  4. `project-summary.md` — product overview, mechanics, monetisation.
+  5. `completed-work-archive.md` — completed-work archive (search when needed).
+  6. `project-costs.md` — cost ledger and billing calendar.
+  7. `review-2026-11-29.md` — latest review; `handover-prompt.md` — onboarding reference.
+- **Jira ↔ Kanban execution model:** the user and `pm-coordinator` discuss and decide which Jira tickets enter the sprint and when to start/close the sprint. `pm-coordinator` breaks approved sprint tickets into Hermes kanban tasks, decides the best-suited agent (`fullstack-engineer` for code/backend/frontend, `uiux-designer` for UI/UX — consult the user only when unsure), tracks progress, and is the only profile that writes Jira (status transitions and comments).
+- **Kanban SDLC & GitHub:** implementers work in a per-task worktree (`--project josspaperar`), rebase on `origin/main`, open a PR via GitHub MCP and end cards at review (never done); reviewers review the PR and sign off in order `code-reviewer` → `uiux-reviewer` (if required) → `security-engineer` → `compliance` (PR CI green required for approval); after approval `pm-coordinator` closes the card and assigns a merge task to `code-reviewer` (squash merge via GitHub MCP); Jira moves to Done only after the merge completes.
+
 ## 🚦 Read this first — the Jira sprint rule
 
 > **If you are working on a ticket, that ticket MUST be in the current sprint.**
@@ -31,6 +48,14 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 Full detail, the reasoning, and the three real cases this caught: **Project rules → "Anything worked on is in the sprint"** below.
 
 ## Project rules (JossPaperAR)
+
+### Code comments — "what" only; rationale goes in markdown docs
+
+- Comments in the codebase explain **what** the code is or does only.
+- Never put the **why** (rationale, design decisions, trade-offs, history, ticket/PR justification), the **how** (implementation walkthroughs, step narration) or the **when** (dates, timelines, "as of", "temporarily", changelog notes) in code comments. Those belong in the accompanying Markdown documentation for the module/feature (design docs, ADRs, `docs/`, module README, `next-ai-context.md`, Jira), shipped in the same PR.
+- No `TODO` / `FIXME` / `XXX` comments or commented-out code — log a Jira ticket or a kanban finding card instead.
+- Allowed: doc comments describing an API contract (*what*), disambiguating a non-obvious identifier/value/regex, tool directives (`eslint-disable`, `@ts-expect-error`, `pragma`, `noqa`), license/generated headers.
+- Reviewers enforce this: a why/how/when comment is a finding — return the change and require the rationale moved into the accompanying Markdown doc.
 
 This project's source of truth for decisions is **Jira** (`hajiwee9411.atlassian.net`, project `SCRUM`) — not the repo, not prose.
 
@@ -104,12 +129,22 @@ parallel call as a transition **races it** and reports the *old* status — `SCR
 `In Progress` one call after its transition had succeeded, which reads exactly like a failed write.
 Read back **sequenced**, and only then record the outcome.
 
-### Branching and merging
+### Branching, workspaces and merging (Hermes kanban flow)
 
-- Work on a **`cline/<id>` branch in a worktree**, then **open a PR into `main`**. Never push to `main` directly; never merge without being asked.
-- ⚠️ **Open PRs with the GitHub MCP server (`createPullRequest`) — never the `gh` CLI.** `git push` and `gh` authenticate through **different stores**: git uses the `kwallet6` helper (KWallet), while `gh` holds a **fine-grained PAT in its own keyring** (`~/.config/gh/hosts.yml`; there is no `GH_TOKEN` in the env). That PAT is **read-only on this repo** — `gh api /repos/HAJIWEE/JossPaperAR --jq .permissions` answers `{"pull":true,"push":false,…}` — so `gh pr create` fails with **`403 Resource not accessible by personal access token (createPullRequest)`** *even though the push just succeeded*. **Do not go and "fix token permissions": that is the wrong diagnosis and a wasted round-trip.** Read PRs, CI and checks through the MCP too, for the same reason. *(Measured 2026-10-08, opening PR #28 — see `handover-prompt.md` §6 traps 18–19.)*
+- **One worktree per kanban task.** Every implementation card is project-linked (`--project josspaperar`), so the dispatcher gives it its own git worktree at `<repo>/.worktrees/<task-id>` on branch `josspaperar/<task-id>-<title-slug>`. Work ONLY inside your card's worktree/branch (`$HERMES_KANBAN_WORKSPACE`). Legacy `cline/*` branches and `~/.cline/worktrees/*` are history for old tasks — do not start new work there.
+- **Never push to `main` directly. Never merge without an assigned merge kanban task** (see below).
+- **Before opening a PR (and before requesting review):**
+  1. Commit only your files (`git add <paths>`, never `git add -A`); `git -c commit.gpgsign=false commit -m "..."`.
+  2. `git fetch origin && git rebase origin/main`. Resolve conflicts. If a conflict cannot be resolved safely, `kanban_block` the card.
+  3. Re-run the repo's full gates/tests after the rebase.
+  4. `git push -u origin <branch>` (after a rebase: `git push --force-with-lease`).
+- **Open PRs with the GitHub MCP server (`mcp__github__create_pull_request`) — never the `gh` CLI.** `gh` holds a fine-grained PAT that is read-only on this repo (`gh api /repos/HAJIWEE/JossPaperAR --jq .permissions` → `{"pull":true,"push":false,…}`), so `gh pr create` fails with **`403 Resource not accessible by personal access token (createPullRequest)`** even though `git push` just succeeded (git uses the kwallet6 helper; `gh` uses its own keyring). **Do not "fix token permissions" — that is the wrong diagnosis.** Read PRs, CI checks, reviews and merge through the MCP too. *(Measured 2026-10-08, opening PR #28 — see `handover-prompt.md` §6 traps 18–19.)*
+- **PR body must include:** Jira key (`SCRUM-xxx`), kanban card id (`t_xxx`), summary of the change, tests/evidence run, docs updated. PR targets `main`.
+- **PR CI must be green before any approval.** Reviewers verify the PR checks: failing or pending required checks ⇒ request changes — never approve a red PR.
+- **Reviewers work from the PR** via GitHub MCP: submit a real GitHub review (APPROVE when CI is green and the change is clean; REQUEST_CHANGES with inline comments for defects; COMMENT for notes) in addition to the kanban sign-off verdict.
+- **Merging is a kanban task.** After the full sign-off chain approves, `pm-coordinator` creates a merge card assigned to `code-reviewer` (`Merge PR #<n> for …`). Only that task merges — via GitHub MCP `merge_pull_request` with **squash** merge (keeps `main` linear), verifies the merged state, deletes the remote branch, removes the merged worktree(s), and completes the card with the merge commit SHA. If checks are red or approvals are missing, the merge card is blocked instead.
 - `git commit` **hangs** in an agent shell (GPG signing waits on pinentry with no TTY). Commit with `-c commit.gpgsign=false`. Unsigned AI-session commits are accepted (`CONTRIBUTING.md` § Commits) — do not re-raise it.
-- Worktrees share one `main` checkout, so `git checkout main` fails in a sibling worktree. Verify the merged state with `git merge-base --is-ancestor <local-branch> origin/main` — **not** `origin/<branch>`, because `git fetch --prune` deletes those refs *after* a merge and `--is-ancestor` then reports a misleading "not merged".
+- Worktrees share one `main` checkout, so `git checkout main` fails in a sibling worktree. Verify the merged state with `git merge-base --is-ancestor <branch> origin/main` — **not** `origin/<branch>`, because `git fetch --prune` deletes those refs *after* a merge and `--is-ancestor` then reports a misleading "not merged".
 - Every applied migration is permanent: **never edit an applied migration** — add a new version number.
 
 ### ⚠️ A worktree has NO gitignored files — borrow the environment before testing on glass
