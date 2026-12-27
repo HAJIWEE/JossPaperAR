@@ -1,37 +1,21 @@
 -- ═══════════════════════════════════════════════════════════════════════════
---  DEVICES: THE CLIENT CANNOT WRITE — SCRUM-273
+--  devices_write_locked.sql — SCRUM-273 suite
 --
---  ⚠️ THE CORE ASSERTION IS AN ABSENCE, AND IT IS A *PRIVILEGE* ABSENCE, NOT AN
---  RLS ABSENCE. After SCRUM-273 a client INSERT/UPDATE on `devices` must fail
---  with 42501 "permission denied for table devices" — the privilege was revoked
---  — and NOT with "new row violates row-level security policy" (what dropping the
---  policy ALONE would have produced). The two share a SQLSTATE (42501) and are
---  told apart by MESSAGE TEXT alone, so every behaviour check asserts both.
+--  Precondition: migration 20261226180000_devices_drop_client_writes.sql applied.
 --
---  The table has NO writer (nothing in migrations/functions/seeds/client code
---  inserts into it), so the whole client write half is removed; only the read
---  path (devices_select_own, scoped to user_id = auth.uid()) survives.
+--  WHAT THIS SUITE ASSERTS:
+--    · B1–B4 (behaviour, as authenticated): INSERT and UPDATE on public.devices
+--      are refused with SQLSTATE 42501 and the message "permission denied for
+--      table devices" (privilege revoked — not an RLS violation message); the
+--      client still SELECTs its own row and cannot see a stranger's row.
+--    · C1–C4 (catalog): no INSERT/UPDATE policy remains on devices;
+--      devices_select_own is kept; public, anon and authenticated hold no
+--      INSERT/UPDATE/DELETE/TRUNCATE privilege; anon and authenticated keep
+--      SELECT.
+--    · Teardown removes every fixture row.
 --
--- ── HOW TO RUN IT ───────────────────────────────────────────────────────────
---   (an already-running local stack; `npx supabase start` if none)
---   docker exec -i supabase_db_JossPaperAR psql -U postgres -d postgres \
---     -v ON_ERROR_STOP=1 -q -f - < supabase/tests/devices_write_locked.sql
---
--- ── ORDER: BEHAVIOUR FIRST, THEN CATALOG ────────────────────────────────────
---   Deliberate, so each AC5 fault trips its MATCHING half before ON_ERROR_STOP
---   aborts on the first red (see FAULT-TEST below).
---
--- ── FAULT-TEST (AC5) — a test that cannot fail is not a test ────────────────
---   · re-add EITHER write policy ALONE (grant stays revoked):
---       writes still fail as "permission denied" (the grant gates first), so
---       B1–B4 stay GREEN — but C1 (pg_policies) goes RED: the stray policy is
---       caught even though it is inert without its grant.
---   · re-add EITHER write grant ALONE (no policy):
---       INSERT/UPDATE now pass the privilege check and fall through to RLS, so
---       B1/B2 go RED — the error flips from "permission denied for table" to a
---       row-level-security violation. (C3 would go red with it.)
---   Restore by re-applying 20261226180000_devices_drop_client_writes.sql
---   (drop … if exists + revoke are replay-safe no-ops once already applied).
+--  Run: docker exec -i supabase_db_JossPaperAR psql -U postgres -d postgres \
+--         -v ON_ERROR_STOP=1 -q -f - < supabase/tests/devices_write_locked.sql
 -- ═══════════════════════════════════════════════════════════════════════════
 
 create or replace function pg_temp.assert_true(p_ok boolean, p_name text)
@@ -81,8 +65,7 @@ begin
 end
 $setup$;
 
--- ═══ BEHAVIOUR HALF (AC3) — a client write is REFUSED as a PRIVILEGE error ═══
--- Runs FIRST so a re-added grant trips B1/B2 here, before the catalog checks.
+-- ═══ BEHAVIOUR HALF — a client write is REFUSED as a PRIVILEGE error ═══
 set role authenticated;
 select set_config('request.jwt.claims',
   '{"sub":"dddd0273-0000-4000-8000-000000000001","role":"authenticated"}', false);
@@ -151,8 +134,7 @@ $b4$;
 
 reset role;
 
--- ═══ CATALOG HALF (AC2) — the write policies and grants are GONE ════════════
--- Runs AFTER behaviour, as postgres. A re-added policy trips C1 here.
+-- ═══ CATALOG HALF — the write policies and grants are GONE ═══
 -- C1 · no INSERT / UPDATE policy remains on devices
 do $c1$
 declare v_n int;
@@ -175,7 +157,7 @@ begin
 end
 $c2$;
 
--- C3 · the client roles hold NO write privilege (AC2) — the AC1 pair + DELETE/TRUNCATE
+-- C3 · public, anon and authenticated hold NO write privilege
 do $c3$
 begin
   perform pg_temp.assert_true(
@@ -196,15 +178,36 @@ begin
   perform pg_temp.assert_true(
     not has_table_privilege('anon','public.devices','UPDATE'),
     'C3 anon has NO UPDATE privilege');
+  perform pg_temp.assert_true(
+    not has_table_privilege('anon','public.devices','DELETE'),
+    'C3 anon has NO DELETE privilege');
+  perform pg_temp.assert_true(
+    not has_table_privilege('anon','public.devices','TRUNCATE'),
+    'C3 anon has NO TRUNCATE privilege');
+  perform pg_temp.assert_true(
+    not has_table_privilege('public','public.devices','INSERT'),
+    'C3 PUBLIC has NO INSERT privilege');
+  perform pg_temp.assert_true(
+    not has_table_privilege('public','public.devices','UPDATE'),
+    'C3 PUBLIC has NO UPDATE privilege');
+  perform pg_temp.assert_true(
+    not has_table_privilege('public','public.devices','DELETE'),
+    'C3 PUBLIC has NO DELETE privilege');
+  perform pg_temp.assert_true(
+    not has_table_privilege('public','public.devices','TRUNCATE'),
+    'C3 PUBLIC has NO TRUNCATE privilege');
 end
 $c3$;
 
--- C4 · SELECT is KEPT for the client roles (AC4 — the read path survives)
+-- C4 · SELECT is KEPT for anon and authenticated (the read path survives)
 do $c4$
 begin
   perform pg_temp.assert_true(
     has_table_privilege('authenticated','public.devices','SELECT'),
     'C4 authenticated KEEPS the SELECT privilege (read path intact)');
+  perform pg_temp.assert_true(
+    has_table_privilege('anon','public.devices','SELECT'),
+    'C4 anon KEEPS the SELECT privilege (read path intact)');
 end
 $c4$;
 
