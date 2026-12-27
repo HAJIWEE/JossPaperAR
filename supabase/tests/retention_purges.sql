@@ -95,7 +95,13 @@ begin
     (v_old, 'fal', 'styled', now() - interval '8 days'),
     (v_new, 'fal', 'styled', now() - interval '1 day');
 
-  raise notice 'setup: 4 windows + 3 captures (8-day terminal, 1-day terminal, 30-day pending)';
+  -- 6 · ai_abuse_buckets — 2-day retention: 2 days old vs yesterday vs today
+  insert into public.ai_abuse_buckets (client_address, user_id, burn_day) values
+    ('192.0.2.1', v_u, current_date - 2),
+    ('192.0.2.2', v_u, current_date - 1),
+    ('192.0.2.3', v_u, current_date);
+
+  raise notice 'setup: 5 windows + 3 captures (8-day terminal, 1-day terminal, 30-day pending) + ai_abuse_buckets (2-day retention)';
 end
 $setup$;
 
@@ -203,6 +209,41 @@ begin
   perform pg_temp.assert_true(v_state = '42501', 'R9 …with 42501 (got ' || coalesce(v_state,'null') || ')');
 end
 $r9$;
+reset role;
+
+-- ═══ R10 · ai_abuse_buckets — 2 days ══════════════════════════════════════
+do $r10$
+declare v_removed integer;
+begin
+  v_removed := public.purge_ai_abuse_buckets();
+  perform pg_temp.assert_true(v_removed >= 1, 'R10 purge_ai_abuse_buckets removed the expired bucket');
+  perform pg_temp.assert_true(
+    pg_temp.n($q$select count(*) from public.ai_abuse_buckets where client_address='192.0.2.1' and user_id='ffff0250-0000-4000-8000-000000000001'$q$) = 0,
+    'R10 …the 2-day-old row is GONE');
+  perform pg_temp.assert_true(
+    pg_temp.n($q$select count(*) from public.ai_abuse_buckets where client_address='192.0.2.2' and user_id='ffff0250-0000-4000-8000-000000000001'$q$) = 1,
+    'R10 …yesterday''s row is KEPT');
+  perform pg_temp.assert_true(
+    pg_temp.n($q$select count(*) from public.ai_abuse_buckets where client_address='192.0.2.3' and user_id='ffff0250-0000-4000-8000-000000000001'$q$) = 1,
+    'R10 …and today''s row is KEPT');
+end
+$r10$;
+
+-- ═══ R11 · a client cannot call purge_ai_abuse_buckets ════════════════════
+set role authenticated;
+do $r11$
+declare v_refused boolean := false; v_state text;
+begin
+  begin
+    perform public.purge_ai_abuse_buckets();
+  exception when others then
+    v_refused := true;
+    get stacked diagnostics v_state = returned_sqlstate;
+  end;
+  perform pg_temp.assert_true(v_refused, 'R11 a client CANNOT call purge_ai_abuse_buckets');
+  perform pg_temp.assert_true(v_state = '42501', 'R11 …with 42501 (got ' || coalesce(v_state,'null') || ')');
+end
+$r11$;
 reset role;
 
 \echo '────────────────────────────────────────────────────────────'
