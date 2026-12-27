@@ -2,7 +2,7 @@
 
 > **SCRUM-281** · written 2026-12-27 (kanban `t_bd995247`, decomposed from finding `t_f79b4daa`) · the stable markdown home for the rationale that migration `20261225130000_consent_at_clock_timestamp.sql` carries in its header.
 
-**Provenance.** The change was ratified 2026-12-25 by the JossPaperAR App Dev Group and lands on `main` via [PR #126](https://github.com/HAJIWEE/JossPaperAR/pull/126) (card `t_9578f3e3` — open as of 2026-12-27). Hosted still runs `at default now()` until `db push` applies it. Per the AGENTS.md code-comment standard (comments state WHAT; why/how/when live in Markdown), **this doc is the why**. The migration header keeps a condensed version — a documented deviation, consistent across this repo's migrations, but this doc is the durable home.
+**Provenance.** The change was ratified 2026-12-25 by the JossPaperAR App Dev Group and landed on `main` via [PR #126](https://github.com/HAJIWEE/JossPaperAR/pull/126) (merged 2026-12-27, squash `ebc8636`; card `t_9578f3e3`). Hosted still runs `at default now()` until a `db push` applies `20261225130000` — the hosted push was out of scope for PR #126. Per the AGENTS.md code-comment standard (comments state WHAT; why/how/when live in Markdown), **this doc is the why**. The migration header keeps a condensed version — a documented deviation, consistent across this repo's migrations, but this doc is the durable home.
 
 ---
 
@@ -10,7 +10,7 @@
 
 - `at` is the **consent audit timestamp**: the moment consent was given or withdrawn, on an append-only history whose only writer is `record_consent()` (SCRUM-251, migration `20261129140000_consent_records_server_written.sql`). A client cannot write it, edit it, or back-date it.
 - The original default was `now()` — the **transaction-start** timestamp, frozen for the whole transaction.
-- The failure mode: any transaction that writes **two rows of the same kind** (grant then withdrawal in one txn — exactly what the consent test suite does, and what a batched client could do) gives both rows the **identical** `at`.
+- The failure mode: any transaction that writes **two rows of the same kind** (grant then withdrawal in one txn — exactly what the consent test suite does; a future server-side batch path could too, but no live client request can, since each PostgREST RPC runs as its own transaction and nothing calls `record_consent()` twice per request) gives both rows the **identical** `at`.
 - The newest-row reads — `record_consent()` (`order by kind, "at" desc, id desc`) and the consent gates (migration `20261227160000_consent_newest_row_gate.sql`, `order by "at" desc, id desc`) — then fall through to the `id desc` tie-break, and `id` is `gen_random_uuid()`: **the current consent state becomes a coin flip**.
 - Why it matters: `consent_records` gates the Art. 9 special-category data (ritual data). A non-deterministic consent state is the failure mode — the gate must be deterministic.
 
@@ -21,7 +21,7 @@ The change (migration `20261225130000`, PR #126): `alter column "at" set default
 Caveats, as ratified in the migration header and evidenced on PR #126:
 
 1. **Per-row evaluation cost.** `now()` is STABLE — every row's default evaluation returns the same frozen transaction-start value. `clock_timestamp()` is VOLATILE — each row's evaluation reads the actual clock. Negligible at consent volumes (a handful of rows per user lifecycle event), but not free for bulk inserts.
-2. **Advancing, but neither tie-free nor strictly monotonic.** Successive same-transaction inserts are microseconds apart (as measured), which closes the same-transaction tie in practice — but the wall clock **can tie on a coarse clock** and **can move backwards on an NTP step**. It is **not an ordering guarantee**.
+2. **Advancing, but neither tie-free, strictly monotonic, nor gap-free.** Successive same-transaction inserts are microseconds apart (as measured), which closes the same-transaction tie in practice — but the clock advances in non-uniform steps (values can jump/gap as well as tie), **can tie on a coarse clock**, and **can move backwards on an NTP step**. It is **not an ordering guarantee**.
 3. **Replication & rollback.** The recorded value is the writing node's wall clock and travels with the row as stored data — replicas and PITR restores see the same recorded timestamp, and any cross-node comparison inherits the writer's clock discipline (moot today: the hosted stack is single-primary). A rolled-back transaction takes its rows and their `at` values with it; unlike a sequence (`nextval`), which burns values on rollback and leaves gaps, it consumes no clock values at all. (PR #128's seq tie-break accepts the opposite trade: a monotonic sequence whose values *are* consumed on rollback.)
 
 ## 3 · The measured flake that motivated the change
@@ -49,11 +49,11 @@ Caveats, as ratified in the migration header and evidenced on PR #126:
 
 > "If two rows ever tie on `at`, the `id desc` tie-break in `record_consent()` still decides, and that tie-break is random (`gen_random_uuid()`)."
 
-This sentence is the **current** state (main + PR #126), and the column comment shipped with the migration says the same. **It is provisional pending sibling card `t_e844167c` (PR #128 — deterministic `seq` column).** If that migration lands first, `record_consent()` and the gates order by `"at" desc, seq desc` (a monotonic bigint sequence — deterministic), and this fallback sentence, and the migration's column comment, go stale. Merge-order coordination is a PM call (recorded on PR #126's reviewer notes).
+This sentence is the **current** state (main, as of `ebc8636`), and the column comment shipped with the migration says the same. **It is provisional pending sibling card `t_e844167c` (PR #128 — deterministic `seq` column).** If that migration lands first, `record_consent()` and the gates order by `"at" desc, seq desc` (a monotonic bigint sequence — deterministic), and this fallback sentence, and the migration's column comment, go stale. Merge-order coordination is a PM call (recorded on PR #126's reviewer notes).
 
 ## 5 · Related
 
-- Migration: [`supabase/migrations/20261225130000_consent_at_clock_timestamp.sql`](../supabase/migrations/20261225130000_consent_at_clock_timestamp.sql) — lands via [PR #126](https://github.com/HAJIWEE/JossPaperAR/pull/126) (card `t_9578f3e3`; open as of 2026-12-27)
+- Migration: [`supabase/migrations/20261225130000_consent_at_clock_timestamp.sql`](../supabase/migrations/20261225130000_consent_at_clock_timestamp.sql) — landed via [PR #126](https://github.com/HAJIWEE/JossPaperAR/pull/126) (merged 2026-12-27, `ebc8636`; card `t_9578f3e3`)
 - Sibling: [PR #128](https://github.com/HAJIWEE/JossPaperAR/pull/128) (card `t_e844167c`) — deterministic seq tie-break; invalidates §4's provisional sentence if it lands first
 - Jira: [SCRUM-281](https://hajiwee9411.atlassian.net/browse/SCRUM-281)
 - Writer: `record_consent()` — migration `20261129140000_consent_records_server_written.sql` (SCRUM-251)
