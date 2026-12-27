@@ -14,7 +14,7 @@ prove it — that bypasses the association check.
 
 ---
 
-## ✅ The Android fingerprints are REAL — the Play one is the pending placeholder
+## ✅ All five Android fingerprints are REAL — including Play's three
 
 | Value | State |
 |---|---|
