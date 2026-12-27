@@ -50,7 +50,7 @@ import { FullBleedCamera } from '@/components/full-bleed-camera';
 import { ScreenHud } from '@/components/screen-hud';
 import { INITIAL_OFFERING, transition, type Offering } from '@/domain/slice';
 import { collectedItemName } from '@/lib/collection';
-import { isConsentFresh, readConsent, NOTICE_VERSION } from '@/lib/consent';
+import { isConsentFresh, readConsent, readConsentRecords, NOTICE_VERSION } from '@/lib/consent';
 import { t } from '@/lib/i18n';
 import { toCropParams, toItemBurnParams } from '@/lib/route-params';
 import { DEMO_ITEM_CODE, isDemo } from '@/lib/tutorial';
@@ -126,7 +126,7 @@ export default function CaptureScreen() {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const result = await readConsent();
+      const result = await readConsentRecords();
       if (!live) return;
       if (!isConsentFresh(result, NOTICE_VERSION)) {
         setConsentProblem('Consent is required before photo upload');
