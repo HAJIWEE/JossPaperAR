@@ -424,4 +424,34 @@
 
 ⚠️ **What this session proves about the previous one:** the 2026-11-29 review *claimed* SCRUM-245 closed, and the claim was **true for five of six sites** — the merged commit simply never carried the sixth, and with no gate there was nothing to disagree with it. **A review claim without a gate is a claim that rots** — the ticket sat in To Do for a month while two docs said it was done.
 
+## 2026-12-26 · SCRUM-274 — supply-chain: pin CI Actions by SHA — **US$0.00**
+
+| what | cost |
+|---|---|
+| SHA resolution via the GitHub API (3 actions × 2 independent endpoints, cross-checked) · `deno.lock` generation (deno 2.9.10) · `npm ci` + the full local gate suite (`npm run check`, **EXIT 0**) · `check:doctor` **21/21** | **US$0.00** — registry and API reads only; no provider was called |
+| the new `check:actions` gate, fault-tested across **9 scenarios** (7 must-go-red: floating tag · abbreviated SHA · branch ref · deleted permissions · empty scan · undigested `docker://` · bare `- uses:`; 2 green controls) — and the first run caught a real bug in the gate itself (it skipped the bare `- uses:` form) | **US$0.00** |
+| the `check:audit` triage proving the pinned `supabase@3.8.0` touches zero advisories (the audit-red on main is pre-existing — see `follow-up-items.md` §2 note 9) | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — this session spent nothing. (The file carries two cumulative figures — **US$5.43 ≈ S$6.96** in the S84 rows vs **US$5.71 ≈ S$7.31** in the Budget summary; reconciling them is NOT this ticket's job. Re-derive from the rows above before quoting either.)
+
+## 2026-12-26 · SCRUM-272 — CI's five missing gates + the coverage gate that keeps them — **US$0.00**
+
+| what | cost |
+|---|---|
+| the five local-only gates wired into `ci.yml` (build-env 6 · capture-size 59 · sprite-render 9 · seed-guard 9 → design-system-checks; framing 241 → app-checks) — **324 assertions**, every count re-derived by running the script, not copied from the ticket | **US$0.00** — local Node runs only; no provider was called |
+| new `check:cicoverage` gate (`src/lib/checks/ci-coverage.ts`, 30 checks), fault-tested across **5** scenarios (delete-a-gate-step · empty scan · slipped `continue-on-error` · new-chain-step-without-CI · build-env hook deleted) — each RED, each restored byte-identical, final green re-run | **US$0.00** |
+| cherry-picks carrying SCRUM-274's SHA pinning (`85e59fe`) and SCRUM-260's build-env gate (`924b268`) into the same branch per AC3; full `npm run check` (27 steps) **EXIT 0** · `tsc` **0** · `check:actions` **12/12** · ci.yml YAML-parse probe | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert). This session spent nothing.
+
+## 2026-12-27 · SCRUM-274 follow-up pins + SCRUM-272 CI revert — **US$0.00**
+
+| what | cost |
+|---|---|
+| `deno-version` → `v2.9.10` · `expo-doctor` exact devDep `1.21.9` + `npx --no-install` (script + CI step) · `deno.lock` +6 lines (expo-doctor entry) · `package-lock.json` +14 lines — verified: `deno check --frozen-lockfile` EXIT 0 (pinned 2.9.10 binary) · `npm ci` clean · `npx --no-install expo-doctor` **21/21 EXIT 0** · `npm run check` EXIT 0 · `check:actions` 12/12 · `check:cicoverage` 30/30 · `check:audit` advisory set identical to main's 20 (expo-doctor adds none) | **US$0.00** — registry reads only; no provider was called |
+| `expo-localization` `~57.0.24` → `~57.0.2` revert (never-published version; `npm ci` ETARGET turned PR #102's edge-functions/SQL/app jobs red at install) — kanban `t_11abd2b8` | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert). This session spent nothing.
+
 

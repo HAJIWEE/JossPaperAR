@@ -28,6 +28,14 @@ The two that decide whether the *published promises* are true:
 **`267` closed 2026-11-29** — the storage drain is scheduled (`purge-storage-drain`, 03:50 UTC) *and has
 erased a real object on production*, verified against the bucket listing rather than a cached GET.
 
+**`260` verified 2026-11-30 — `production` has never been built, so nothing *could* prove its env.** `eas.json`
+carries **no `env` block at all** and `.easignore` excludes `.env`; the runbook's "both build routes load them"
+quotes the **`preview`** environment, and `buildProfile: production` returns **zero builds**. Closed structurally
+rather than by a note: `eas-build-post-install` → `src/lib/checks/build-env.ts` **fails the build** when
+`EXPO_PUBLIC_SUPABASE_URL` or the client key is missing (printing the host, never the key), and
+`npm run check:buildenv` asserts that wiring **offline**. ⚠️ The first production build settles the one remaining
+assumption — that EAS exports *user* env vars to the hook; a build that fails there is the correct outcome until
+it is proven.
 ⚠️ **Nothing else belongs in this file as a task.** If it needs doing and has no ticket, make the ticket.
 
 ---
@@ -47,6 +55,9 @@ thing that rots quietly if it only lives in prose.
 | 6 | 🔴 **`SCRUM-244` — the 10-photo / 20-store budgets are enforced and PROVEN BY NOTHING.** Split out of `SCRUM-176` so Sprint 3 could close. | `SCRUM-244` |
 | 7 | ⚠️ **The Play fee vs the `$1.19` floor is unanswered** — the economy was derived from AI cost + 30 % margin and does **not visibly account for Play's cut**. Check before the cash rail ships. | `SCRUM-18` |
 | 8 | ⚠️ **In a worktree, `npx expo install --check` LIES.** Its `node_modules` is a Deno-cached tree, not what `npm ci` builds from `package-lock.json` — measured 2026-11-30: it named `react-dom` while CI's `expo-doctor` named eight Expo packages. **Read the failing job's log**, then `npx expo install` exactly what it names. Also true separately: `package.json` keeps `"react-dom": "^19.2.3"` while the lock pins `19.2.3`, so `npm install` (not `ci`) can drift it to `19.3.1`, which the SDK does not expect. | repo |
+| 9 | ⚠️ **main's `App checks` is RED on the dependency audit** — 20 GHSAs outside `npm-audit-baseline.json` (12 already at the 2026-12-25 run, run 51783438896; the list grows as new advisories publish — a **critical `cross-spawn`** advisory is among them). Pre-existing, NOT caused by SCRUM-274: verified 2026-12-26 that the newly pinned `supabase@3.8.0` devDependency touches **zero** advisories (`npm audit --json`, no supabase-touching entry). Needs triage + a baseline decision — **PM: file the Jira ticket**; a kanban follow-up card is on the board for security-reviewer. | `SCRUM-274` follow-up |
+| 10 | ⚠️ **`deno check --node-modules-dir=auto` rewrites the npm tree.** Measured 2026-12-27: after `npm ci`, one local `deno check` replaced top-level `react-dom` 19.2.3 (the lock's pin) with 19.3.1 (its own range resolution) under `node_modules/.deno/` — `expo-doctor` then read Deno's tree and reported a mismatch the repo does not have. **Run `npm ci` after any local deno run**, before doctor/typecheck. CI is immune: the jobs run on separate fresh runners. | `SCRUM-274` follow-up |
+| 11 | ⚠️ **PR #102 carries the audit-baseline fix via cherry-pick of `df51c43` → `0014301`** (code-reviewer round 174, finding 1): the required `App checks` gate was red at bf7ebe1 because the SCRUM-249 baseline commit existed only on branch `josspaperar/t_1c352def-…` (no open PR there). Cherry-picked fast-forward — no rebase, no force-push. **After PR #102 merges, `josspaperar/t_1c352def-…` is redundant — PM: close it or rebase onto main.** Same review round: re-added `bundle:android`, `seed:demo`, `seed:teardown`, `seed:starter` that the `f243f09` package.json hunk had deleted (finding 2), and dropped the deno-version why-comment (finding 3). | `SCRUM-274` / `SCRUM-272` review |
 
 ---
 
