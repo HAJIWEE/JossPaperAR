@@ -207,10 +207,20 @@ export const MESSAGES = {
     'decor.stateNotOwned': 'Not owned · $%{cash} / %{points} pts',
     'decor.equipSet': 'Equip this set',
     'decor.equipOne': 'Equip this',
-    // ⚠️ 2026-12-26: the SCRUM-227 couplet-text keys were removed — their components
-    // were never committed to any branch (task t_b07b2af7 predates the loss), leaving
-    // the keys orphaned and failing origin/main's dead-copy check. If the couplet-text
-    // feature is rebuilt, re-add the keys WITH the components in one commit.
+    // ── SCRUM-227 — the user-written couplet text (the keys and the components
+    //    that render them ship together; check:copy fails a key without a caller) ──
+    'decor.writeOwn': 'Write your own text',
+    'inscribe.title': 'Your couplet text',
+    'inscribe.crown': 'Top banner',
+    'inscribe.left': 'Left scroll',
+    'inscribe.right': 'Right scroll',
+    'inscribe.hint': 'Each scroll takes up to 7 characters · the top banner up to 4.',
+    'inscribe.save': 'Save text',
+    'inscribe.required': 'Every line needs its own text — please fill all three.',
+    'inscribe.rejected': 'The shrine cannot show these words — please change them.',
+    'inscribe.tooLong': 'One line is too long — please shorten it.',
+    'inscribe.unsupported': 'Those characters cannot be shown — please use Chinese characters, letters or numbers.',
+    'inscribe.failed': 'The text could not be saved — please check your connection.',
     // ⚠️ The tab bar's four labels — `nav · tab * label`, EN board.
     'nav.shrine': 'Shrine',
     'nav.league': 'League',
@@ -766,8 +776,19 @@ export const MESSAGES = {
     'decor.stateNotOwned': '未拥有 · $%{cash} / %{points} 点',
     'decor.equipSet': '展示此套',
     'decor.equipOne': '展示此件',
-    // ⚠️ 2026-12-26：SCRUM-227 对联文案键已移除——其组件从未提交到任何分支，
-    // 孤键导致 origin/main 的 dead-copy 检查失败。若重建该功能，键与组件须同一提交。
+    // ── SCRUM-227 —— 用户自撰对联文字（键与渲染组件同一提交）──
+    'decor.writeOwn': '写自己的文字',
+    'inscribe.title': '我的联文',
+    'inscribe.crown': '横批',
+    'inscribe.left': '上联',
+    'inscribe.right': '下联',
+    'inscribe.hint': '每联最多七个字 · 横批最多四个字。',
+    'inscribe.save': '保存文字',
+    'inscribe.required': '每一联都需要文字，请把三处填写完整后再试。',
+    'inscribe.rejected': '神龛无法展示这些词语，请更换后再试。',
+    'inscribe.tooLong': '有一联太长了，请缩短后再试。',
+    'inscribe.unsupported': '这些字符无法展示，请使用汉字、字母或数字。',
+    'inscribe.failed': '文字未能保存，请检查网络连接。',
     'nav.shrine': '神龛',
     'nav.league': '联赛',
     'nav.store': '商店',
