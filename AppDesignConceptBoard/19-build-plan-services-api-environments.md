@@ -943,7 +943,7 @@ written to hosted.
 #### The splash, judged where it can be judged
 
 Expo Go shows the app icon since SDK 52, so SCRUM-172 could only be closed on a **release APK** (EAS `preview`,
-build `46d68f02…`, `gitCommitHash c0a6872` — the merged tree). On **HN615L005386**:
+build `46d68f02…`, `gitCommitHash c0a6872` — the merged tree). On **HN…5386**:
 
 | | |
 |---|---|
@@ -1272,7 +1272,7 @@ one colour is one `app.json` line plus a rebuild.
 >
 > ⚠️⚠️ **THE FINDING THAT MATTERS — THE DEVICE FALSIFIED THE DESIGN, AND THE GATES COULD NOT.** The first implementation keyed "may this device have an anonymous session?" on **`needsTutorial()`** (the demo flag), reasoning that a device owed its demo had never onboarded. ⚠️ **On glass, signing out and restarting came back to an anonymous SHRINE**, with **775** checks green. Cause: that flag is written by **exactly one screen** — the demo branch of `reward.tsx` — so a user whose first burn was a **REAL** one never gets it and reads *"demo owed"* forever. ⚠️ The fix is `onboarded.ts`, a dedicated record written where the fact becomes true (**an account linked** or **a signed out of**), and cleared **only** by the delete. ⚠️ Lesson: an existing flag that *looks* like it means "first install" is not evidence that it does — the demo flag answered a different question.
 >
-> **On glass, measured** (`HN615L005386`, hosted, Expo Go + `adb reverse`):
+> **On glass, measured** (`HN…5386`, hosted, Expo Go + `adb reverse`):
 >
 > | step | measured |
 > |---|---|
@@ -1305,7 +1305,7 @@ one colour is one `app.json` line plus a rebuild.
 >
 > **Gate status.** `check:lib` **761** green, and the new gates were each **fault-tested red** rather than assumed: dropping `ensureAnonymousSession()` from the function failed the RE-MINTS check **1 of 761**, and a `clearFirstRun` placed in the sign-out handler failed the ERASES-NOTHING check **1 of 761**. ⚠️ `tsc` reports **3** errors — `expo-image-manipulator` and `expo-blob` are absent from the local `node_modules`, in files this session never touched; the other **20** `npm run check` steps are green. ⚠️ **A fresh worktree has no `node_modules` at all** (the documented trap), borrowed here with `cp -al` from the main checkout. **US$0.00** — no fal.ai call, no dependency installed.
 >
-> ### ✅ ON GLASS — measured 2026-11-08, `HN615L005386`, Expo Go + Metro over `adb reverse` against **HOSTED**
+> ### ✅ ON GLASS — measured 2026-11-08, `HN…5386`, Expo Go + Metro over `adb reverse` against **HOSTED**
 >
 > `Android Bundled 5524 ms (2141 modules)` from the worktree. Then, via **Profile → Settings** (the header gear is covered by **Expo Go's own dev FAB**, which opened its dev menu — see below):
 >
@@ -2027,7 +2027,7 @@ which read `20261008200000` — one migration short. **`npx supabase db reset` r
 
 **The symptom, measured.** On `/burn` the preview is a **720 × 720 px SQUARE** — **360 × 360 dp** on a 360 × 800 dp screen — with the controls over the full screen and **pure black** below. ⚠️ **The JS layout is never wrong**: `onLayout` reports `360 × 800` and the Yoga box is correct, which is exactly why `tsc` and every gate were silent.
 
-**⚠️ "Not always replicable" was really "depends how you enter the screen".** Measured on `HN615L005386` / **25128PC17G · Android 16 / SDK 36 · 720 × 1600 px @ 320 dpi**, Expo Go 57.0.9, `demo=1` throughout (**US$0.00**):
+**⚠️ "Not always replicable" was really "depends how you enter the screen".** Measured on `HN…5386` / **25128PC17G · Android 16 / SDK 36 · 720 × 1600 px @ 320 dpi**, Expo Go 57.0.9, `demo=1` throughout (**US$0.00**):
 
 | entry path | runs | result |
 |---|---|---|
@@ -2105,7 +2105,7 @@ So a first measure pass whose height spec is not EXACT **latches the PreviewView
 
 **Verification:** `npx tsc --noEmit` **0** · `npm run check` **EXIT 0**. ⚠️ `tsc` caught a real typing error mid-fix (`/burn`'s `Preview` is not a `ThrowOutcome`), which is why `landedAction` takes a **structural** `LandedOutcome` — the screen keeps `throwNumber` in its own state.
 
-✅ **The fix is ON THE DEVICE** — EAS `preview` build `b6786875` (from `0c1137a`) is installed on `HN615L005386` (`lastUpdateTime` **15:01 → 17:56**). ⚠️ **The FIRST `adb install` was REJECTED by the phone** — `INSTALL_FAILED_USER_RESTRICTED` — **while the download had already succeeded**, so the log's last line was a failure but the APK was present on disk. ⚠️ **A rejected install is therefore a real failure mode here: confirm it with `adb shell dumpsys package <id> | grep lastUpdateTime`, never with the script's exit code.** The retry went straight through.
+✅ **The fix is ON THE DEVICE** — EAS `preview` build `b6786875` (from `0c1137a`) is installed on `HN…5386` (`lastUpdateTime` **15:01 → 17:56**). ⚠️ **The FIRST `adb install` was REJECTED by the phone** — `INSTALL_FAILED_USER_RESTRICTED` — **while the download had already succeeded**, so the log's last line was a failure but the APK was present on disk. ⚠️ **A rejected install is therefore a real failure mode here: confirm it with `adb shell dumpsys package <id> | grep lastUpdateTime`, never with the script's exit code.** The retry went straight through.
 
 ⏳ **`In Review`, not `Done`** — installed but **not yet glass-verified**. The glass pass needs a **real ritual run** (a capture + a Path C generation, ≈ US$0.09) **and two deliberate misses** — one to reach the button, a second to hit the reported defect.
 
@@ -2228,7 +2228,7 @@ Return to the shrine
 
 ### 12.44 · S67+9 — SCRUM-121: the join preview leaked raw placeholders, and the gate that should have caught it (2026-10-25)
 
-**The defect, seen on glass.** `src/components/clan-join.tsx:129` rendered `<Label>{t('clan_preview')}</Label>` — a **message carrying three placeholders, called with no args** — so a player read `[MISSING "%{NAME}" VALUE] · [MISSING "%{ANCESTORS}" VALUE] ANCESTORS · …` **directly above the correct interpolated line** at `:131`. A reviewer found it on `HN615L005386`; no gate did.
+**The defect, seen on glass.** `src/components/clan-join.tsx:129` rendered `<Label>{t('clan_preview')}</Label>` — a **message carrying three placeholders, called with no args** — so a player read `[MISSING "%{NAME}" VALUE] · [MISSING "%{ANCESTORS}" VALUE] ANCESTORS · …` **directly above the correct interpolated line** at `:131`. A reviewer found it on `HN…5386`; no gate did.
 
 ⚠️ **WHY EVERY GATE STAYED GREEN — and this is the part worth keeping.** `check:copy` rule 2 asserts that user-visible copy sits **inside `t()`**. This string **does**. **The rule was satisfied by the exact thing that was broken — a gate that checks the wrapper cannot see a broken call.**
 
@@ -2427,7 +2427,7 @@ Weights sum to 1, so a score is already in 0–1; the set is then **normalised i
 
 **The fix.** `maskRasterSize(regionPx)` — pure, in `crop-frame.ts`: the raster is requested at the region's size **in the photo's own pixels** (the same space `rectToImagePixels` crops in), capped at `CAPTURE_MAX_EDGE_PX`, because `boundedJpegBlob` shrinks to that ceiling anyway and an uncapped request for a full-photo selection would allocate 3000 × 4000 as ARGB_8888 (48 MB). `rasterRequestSize` — in the screen, where `Platform`/`PixelRatio` are importable — converts the units: **Android reads `options` as PIXELS, iOS as POINTS × the screen scale.** That trap is real and the old comment had identified it; the answer was to convert, not to give up the size.
 
-**Measured on glass** (HN615L005386 · Android 16 · density 2): `region 140 × 140 dp` → `maskPixels 1313 × 1313` → raster request **1080 × 1080**; base64 **114,880 → 962,464 chars**. The raster was **rendered on screen and compared with the mask preview** — the octagon, the photo inside it and the flat fill outside are unchanged, only sharper.
+**Measured on glass** (HN…5386 · Android 16 · density 2): `region 140 × 140 dp` → `maskPixels 1313 × 1313` → raster request **1080 × 1080**; base64 **114,880 → 962,464 chars**. The raster was **rendered on screen and compared with the mask preview** — the octagon, the photo inside it and the flat fill outside are unchanged, only sharper.
 
 **⚠️ How it was found for US$0.00.** A temporary probe that **displayed the raster instead of sending it**. Three hypotheses were killed by *looking*: an inverted mask, an unrendered `SvgImage`, and a mis-computed `region`. **The receipt could not have told us any of that.**
 

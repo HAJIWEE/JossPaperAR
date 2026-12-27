@@ -22,7 +22,7 @@ The two that decide whether the *published promises* are true:
 
 | ticket | what "done" means |
 |---|---|
-| **`251`** | ✅ **landed 2026-11-30** — onboarding **asks** (doc 13 §5 N1–N4) and `recordConsent()` is called for every kind it asks about; Settings records a **withdrawal**. ✅ **Proven on glass** (`HN615L005386`): grant → Settings reads **On** from the server; withdraw → re-entering Settings reads **Off**. |
+| **`251`** | ✅ **landed 2026-11-30** — onboarding **asks** (doc 13 §5 N1–N4) and `recordConsent()` is called for every kind it asks about; Settings records a **withdrawal**. ✅ **Proven on glass** (`HN…5386`): grant → Settings reads **On** from the server; withdraw → re-entering Settings reads **Off**. |
 | **`257`** | your decision on Cloudflare invocation logs (invite codes in a third-party log) |
 
 **`267` closed 2026-11-29** — the storage drain is scheduled (`purge-storage-drain`, 03:50 UTC) *and has

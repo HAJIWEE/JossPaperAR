@@ -8,7 +8,7 @@
 
 | field | value |
 |---|---|
-| device | `HN615L005386` |
+| device | `HN…5386` |
 | build | `46d68f02-b446-4c4d-8d9b-922113e315f3` · APK `g3YOXYK…` |
 | commit | `c0a6872` (merged as `83f7203`) |
 | installed at | `dumpsys package app.josspaperar → lastUpdateTime` |
