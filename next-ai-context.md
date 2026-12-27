@@ -117,6 +117,16 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
 **Gates:** check:lib 1111/1111 (§34 consent-presence: `/reward` + `/preparing` route `consent_required` to the reconsent notice; §34b notice-version lockstep), check:site 63/63, `npm run check` 28 steps exit 0, `tsc --noEmit` exit 0. PR #115.
 
+### 2026-12-27 · SCRUM-281: deterministic seq tie-break for consent newest-row ordering (t_e844167c)
+
+**The defect:** the newest-row reads — `record_consent()` and the `submit_burn` / `request_cartoonize` consent gates — ordered consent rows by `"at" desc, id desc`. `at` defaults to `now()`, the TRANSACTION timestamp (constant within one transaction), and `id` is a random uuid, so two same-(user, kind) rows written in ONE transaction tie-break randomly: "latest row wins" was a coin flip. Production exposure was LOW (one row per call, each its own transaction), but a future batch consent import would make the gate read an arbitrary row.
+
+**The fix (migration `20261227180000_consent_records_seq.sql`):** monotonic `seq bigint` (`nextval('consent_records_seq')`, sequence owned by the column) becomes the tie-break after `"at"`; the three readers now order `"at" desc, seq desc`. Existing rows backfill as `epoch_ms(at) + row_number() per (user, kind)`; the sequence advances past the highest backfilled value. The uuid primary key stays — it just left the ordering. The client mirror moved in lockstep (`src/lib/consent.ts` selects + orders `seq`; the check:lib gate that pinned `id` now pins `seq`, mutation-tested red→green).
+
+**Proof (isolated second stack — sibling tasks were sharing the main stack mid-run):** AC8 13/13 autocommit (12 original + new C8) · AC9 5/5 under `-1` · enforcement 22/22 incl. new E13 · full `check:db` green · `npm run check` green (1111/1111 check:lib). New tests C8/E13 write grant+withdrawal in ONE transaction — the tie was CI-invisible (CI runs autocommit, where each do-block is its own transaction). Fault injection with the OLD ordering: RED 3/6 runs per mode (C5+C8 under `-1`, C8 under autocommit, E13 under `-1`); coin-flip demo: uuid tie-break wrong 10/20, seq tie-break 0/20. Backfill proven on real rows (seq = base+1/base+2, idempotent re-run, sequence above max).
+
+⚠️ **Deploy ordering:** the app release must NOT ship before `db push` adds the column (missing column → records-read error → empty consent state → lockout). The migration is safe to push any time (old clients ignore the column). → §4. Sibling cards in the same area: `t_9578f3e3` (clock_timestamp cherry-pick — compatible, finer-grained `at`) and `t_d352dff9` (SCRUM-282 teardown — same test file; expect an end-of-file merge conflict).
+
 ---
 
 ## 3 · The 2026-11-29 review, and Sprint 4
@@ -214,6 +224,7 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - ✅ **Schema-wide `TRUNCATE` privilege — RESOLVED (found via `SCRUM-273`, fixed via `t_12b38f21`).** SCRUM-273's devices probe proved `anon`/`authenticated` held `TRUNCATE` on 26 of 27 public tables (Supabase default `ALL` grant) and that **RLS does not gate `TRUNCATE`**. The schema-wide revoke **landed on main** as `20261226150000_revoke_client_truncate.sql` (t_12b38f21): TRUNCATE revoked from `anon`/`authenticated` on every public table + default privileges changed so future tables never re-inherit it. SCRUM-273's devices-specific revoke is kept as a replay-safe, self-contained gate. **No further action.**
 - 📋 **privacy.html effective date — decide.** `SCRUM-273` set the *Device records* row to **"Not collected"** (the table has no writer). The page still reads *"Effective 29 November 2026"*; its own §7 wants a **new effective date + an in-app note** for a material change. Compliance/PM to re-date + notify before this ships.
 - **Dependency audit (SCRUM-249)** — triaged 2026-12-27: 10/20 cleared by lockfile refresh, 10/20 accepted with revisit triggers; no CI red left.
+- 🔀 **SCRUM-281 — deploy ordering: `db push` BEFORE the next app release.** The consent records read now orders by the new `seq` column (`src/lib/consent.ts` + migration `20261227180000`); an app release shipped before the column exists errors the read → empty consent state → lockout. The migration is safe to push any time (older clients ignore the column). Sequence the three consent-area merges: this PR, `t_9578f3e3` (clock_timestamp cherry-pick), `t_d352dff9` (SCRUM-282 teardown — same test file).
 
 ---
 

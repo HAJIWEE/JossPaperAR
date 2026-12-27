@@ -495,3 +495,16 @@
 
 **Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
 ⚠️ **Cumulative is unchanged** — nothing deployed in this session; re-derive the total from the rows above.
+
+---
+
+## 2026-12-27 · t_e844167c — SCRUM-281 consent_records seq tie-break — **US$0.00**
+
+| what | cost |
+|---|---|
+| migration `20261227180000_consent_records_seq.sql` + C8/E13 tests + client/gate lockstep (`consent.ts`, `run.ts`) | **US$0.00** — SQL + TS edits; no provider call |
+| isolated second local stack (`t281iso`, ports 5436x) for clean evidence while sibling tasks shared the main stack | **US$0.00** — local docker only |
+| evidence: AC8 13/13 · AC9 5/5 `-1` · enforcement 22/22 · fault injection RED 3/6 ×3 modes · coin-flip 10/20 vs 0/20 · backfill proof · full `check:db` + `npm run check` green | **US$0.00** — no network, no provider |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — nothing deployed in this session; re-derive the total from the rows above.
