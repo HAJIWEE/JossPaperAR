@@ -60,7 +60,7 @@ awaiting merge.
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
 | **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **58 migrations** · **30 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **1110** client-library checks · **32** SQL test files · `npm run check` **0** (27 steps) · `tsc` **0** · `check:doctor` **0** · `check:buildenv` **6** · `check:cicoverage` **30** |
+| **Gates** | **1111** client-library checks · **32** SQL test files · `npm run check` **0** (28 steps) · `tsc` **0** · `check:doctor` **20/21** local (react-dom deno-shadow; lockfile pins 19.2.3 — CI installs from the lock) · `check:buildenv` **6** · `check:cicoverage` **30** |
 | **CI** | 4 jobs in `ci.yml` (design-system · app-checks · edge-functions · sql-suite) · ✅ **app-checks green — dependency audit at 13 baselined advisories** (the SCRUM-249 SPLIT of 2026-12-27: 10 of the 20 outside the original baseline remediated by a non-breaking lockfile refresh, 10 baselined with reason + revisit — supersedes the 23-entry stopgap baseline PR #102 cherry-picked, which baselined all 20; red window ran from the 2026-12-25 run until this lands). The "workers" job this line used to name no longer exists in `ci.yml`. · **SCRUM-272**: the five local-only gates now run on every PR — build-env · capture-size · sprite-render · seed-guard + `check:cicoverage` in design-system-checks; framing in app-checks **before** the audit (a failed step skips what follows it) — and `check:cicoverage` fails if any chain step is ever unnamed in CI again. |
 | **Proven on glass** | EAS build `8de806f2` on `HN615L005386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
@@ -109,21 +109,13 @@ real uploaded object, which then vanished from `storage.objects`. Before that ru
 do not describe the *deletion audit trail* as done, because there is none (the queue row is deleted,
 which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
-### 2026-12-27 · Host-refusal guards + IP disclosure (t_hostrefusal_ip)
-
-**Compliance sign-off complete (round 202).** PR #110 head `e2dc393` all 5 CI checks green. All required sign-offs approved (code-reviewer, security-engineer, compliance). The implementation card `t_hostrefusal_ip` is ready for `pm-coordinator` to complete and create a merge card.
-
-Non-blocking findings noted: notice precision ('within 2 days' vs nightly purge), §2 purpose/lawful basis, §4 Cloudflare processor, effective date, non-repo residuals (Supabase revoke/rotation, state.db VACUUM), missing purge SQL test (finding card `t_9333b96a`). None blocks merge.
-
----
-
 ### 2026-12-27 · SCRUM-271/152: consent/notice work (t_scrum271_152)
 
-**Consent/notice complete:** NOTICE_VERSION bumped n4-2026-12, migration 20261227170000 sets app_config.current_notice_version to n4-2026-12, readConsentRecords orders by at desc, id desc (matches server predicate), capture.tsx consent gate redirects with reconsent flag, check:lib gates verify lockstep + consent presence.
+**Consent/notice complete:** NOTICE_VERSION bumped to `n4-2026-12`; migration `20261227170000` sets `app_config.current_notice_version` to `n4-2026-12` — a migration, not a live UPDATE, so the repo owns the value and gate 34b ties it to the client constant (the newest version-setting migration governs). `readConsentRecords` selects `id` and orders `at desc, id desc`, matching the server's newest-row predicate. `capture.tsx` gates the shutter on `consentReady`, set once after the async read: fresh → enabled, stale → redirect to `/onboarding?reconsent=1`. `settings.policies` opens the hosted privacy page. The dead `src/lib/i18n/en.ts`/`zh.ts` duplicates are deleted; every gate reads the live `src/lib/i18n.ts`.
 
-**What it fixes:** per-kind consent freshness (isConsentFresh checks ritual_data with versions.ritual_data === NOTICE_VERSION), id tiebreak for duplicate at timestamps, settings.policies wired to hosted privacy policy, fal.ai disclosure removed from EN/ZH first-run notices (matching privacy.html §4), code comments reduced to what-only.
+**Notice copy:** the EN/ZH first-run notices name the processor and country — `fal.ai (United States)` / `fal.ai（美国）` — plus the request-history storage disablement; the "does not train" claim is removed from `public/privacy.html` §4 and the live EN/ZH strings. The `privacy.html` effective date moves 29 November → 26 December 2026 (the card's condition — the SCRUM-268 storage-queue fix — merged as `f35c5fe`).
 
-**Gates:** check:lib §34b (NOTICE_VERSION === newest migration version), §34c (consent presence), check:site 60/60, npm run check 1110/1110, tsc --noEmit clean. PR #115 open.
+**Gates:** check:lib 1111/1111 (§34 consent-presence: `/reward` + `/preparing` route `consent_required` to the reconsent notice; §34b notice-version lockstep), check:site 63/63, `npm run check` 28 steps exit 0, `tsc --noEmit` exit 0. PR #115.
 
 ---
 
