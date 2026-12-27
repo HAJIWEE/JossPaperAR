@@ -57,9 +57,11 @@ SecureStore) and **1,983 B** (local, email-upgraded account: access token 806 B,
 session's bulk value in **AsyncStorage** under `josspaper.bulk.`: **not encrypted at rest**, in the
 app-private sandbox, excluded from Android Auto Backup/device transfer (checked: the
 `expo-secure-store` data-extraction rules cover only the `sharedpref` domain). Anonymous sessions
-(which carry the whole ritual flow before any signup wall — ADR-004) stay encrypted. **Accepted
-residual** pending a PM decision on sharding the bulk value into encrypted storage; measured and
-recorded rather than assumed (finding 8 of the 2026-11-29 review).
+(which carry the whole ritual flow before any signup wall — ADR-004) stay encrypted. **PM decision
+2026-12-28 (`SCRUM-282`) — Option B: follow-up build ticket `SCRUM-283`** (backlog, not this
+sprint) shards the bulk value into encrypted SecureStore, so the AsyncStorage spill stands as an
+accepted residual until that ticket lands; measured and recorded rather than assumed (finding 8 of
+the 2026-11-29 review).
 
 ### A.4 Standing security rule (one line for the repo)
 
