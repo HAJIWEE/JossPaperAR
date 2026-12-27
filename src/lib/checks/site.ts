@@ -150,12 +150,7 @@ check(
   'privacy.html names the AI processor AND the transfer outside Singapore (doc 13 D5)',
   privacy.includes('fal.ai') && /outside Singapore/i.test(privacy),
 );
-/* ⚠️ SCRUM-152 — TRAINING CLAUSE REMOVAL.
-   The DPA has not confirmed "does not train" or "不会用于训练", so the gate
-   asserts its ABSENCE in the three places it could appear: the standalone
-   policy, and the EN/ZH first-run strings. A positive control proves the
-   check can fail: the EN string MUST still name fal.ai, so a wholesale
-   deletion that "passes" the negative check is caught. */
+/* Training clause removal — asserts absence across privacy.html + EN/ZH first-run. */
 check(
   '⚠️ privacy.html no longer claims the AI provider "does not train"',
   !/does not train/i.test(privacy),

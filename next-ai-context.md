@@ -117,6 +117,16 @@ Non-blocking findings noted: notice precision ('within 2 days' vs nightly purge)
 
 ---
 
+### 2026-12-27 · SCRUM-271/152: consent/notice work (t_scrum271_152)
+
+**Consent/notice complete:** NOTICE_VERSION bumped n4-2026-12, migration 20261227170000 sets app_config.current_notice_version to n4-2026-12, i18n split wired (en.ts/zh.ts imported, inline tables deleted), readConsentRecords orders by at desc, id desc (matches server predicate), capture.tsx consent gate redirects with reconsent flag, check:lib gates verify lockstep + consent presence.
+
+**What it fixes:** per-kind consent freshness (isConsentFresh checks ritual_data with versions.ritual_data === NOTICE_VERSION), id tiebreak for duplicate at timestamps, settings.policies wired to hosted privacy policy, fal.ai disclosure removed from EN/ZH first-run notices (matching privacy.html §4), code comments reduced to what-only.
+
+**Gates:** check:lib §34b (NOTICE_VERSION === newest migration version), §34c (consent presence), check:site 46/46, npm run check 1042/1042, tsc --noEmit clean. PR #115 open.
+
+---
+
 ## 3 · The 2026-11-29 review, and Sprint 4
 
 A full code · document · **penetration** · compliance review ran on 2026-11-29. **23 findings.**
