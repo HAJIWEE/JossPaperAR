@@ -59,7 +59,7 @@ export const PLACEHOLDER_APPLE_TEAM_ID = '0000000000';
 export const EAS_PRODUCTION_FINGERPRINT =
   '93:0E:A6:35:21:A3:62:0C:52:E5:04:08:D9:0B:FC:F9:AE:46:ED:86:8B:3B:7C:70:BD:F6:79:43:15:1E:CD:F4';
 
-/** The local test-signing certificate SHA-256 of the sideloaded Tier-F handset build (`HN615L0…5386`). KNOWN only — not REQUIRED. */
+/** The local test-signing certificate SHA-256 of the sideloaded Tier-F handset build (`HN…5386`). KNOWN only — not REQUIRED. */
 export const LOCAL_TEST_FINGERPRINT =
   'ED:5B:79:AC:B0:48:4A:F4:EE:A5:63:03:A6:3B:ED:66:17:98:2E:CF:96:77:93:14:B1:50:A8:04:09:E9:D7:5B';
 

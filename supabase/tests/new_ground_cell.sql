@@ -7,7 +7,7 @@
 -- `grep -rn 'cell_hash' src/` → nothing). The client now sends one.
 --
 -- ⚠️ This is the SERVER half of that proof. The client half is on glass:
--- a real fix produced a 15-char token (HN615L0…5386, 2026-11-15).
+-- a real fix produced a 15-char token (HN…5386, 2026-11-15).
 --
 -- ── HOW TO RUN IT ───────────────────────────────────────────────────────────
 --   npx supabase start

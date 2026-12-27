@@ -5,7 +5,7 @@
  * It was three copies, and all three shipped the SAME defect: the board's 42 dp circle sits at x18
  * with a 2.5 stroke, so its ring ends at exactly x60 — where `hud · screen title` begins. **On glass
  * the ring reads as touching the `S`**, and the heavy circle out-weighs the 17 dp title beside it.
- * Seen on `HN615L0…5386`, 2026-11-01.
+ * Seen on `HN…5386`, 2026-11-01.
  *
  * ⚠️ **One implementation, so the fix cannot land in two of three places** — which is exactly what
  * the copies did wrong.
@@ -15,7 +15,7 @@
  * fills the viewport and is painted LAST, so a HUD declared BEFORE it **draws** — you see it, because
  * the scroll view's background is transparent — and **never receives a tap**. ⚠️ On glass the back
  * button looked perfect and did nothing at all: the tap went to the scroll view. Measured
- * `HN615L0…5386`, 2026-11-01.
+ * `HN…5386`, 2026-11-01.
  *
  * ⚠️ So: `<ScrollView>…</ScrollView>` first, `<ScreenHud />` second, in the same parent. `zIndex` and
  * `elevation` are set as a SECOND line of defence, but ordering is the one that is guaranteed —
