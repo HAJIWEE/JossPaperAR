@@ -117,13 +117,15 @@ export default function CaptureScreen() {
    */
   const demo = isDemo(useLocalSearchParams<{ demo?: string }>().demo);
 
-  /** Consent check — best-effort redirect before photo upload. */
+  /** Consent check — blocks shutter until the async read resolves. */
   useEffect(() => {
     let live = true;
     void (async () => {
       const result = await readConsentRecords();
       if (!live) return;
+      setConsentReady(true);
       if (!isConsentFresh(result, NOTICE_VERSION)) {
+        setConsentReady(false);
         router.replace({ pathname: '/onboarding', params: { reconsent: '1' } });
       }
     })();
@@ -136,6 +138,8 @@ export default function CaptureScreen() {
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   /** The offering — owned by the state machine, never by this screen. */
   const [offering, setOffering] = useState<Offering>(INITIAL_OFFERING);
+  /** Consent gate — blocks shutter until the async read resolves. */
+  const [consentReady, setConsentReady] = useState<boolean | null>(null);
 
   /**
    * THE ZOOM — ANALOGUE, WITH PRESETS (S64; SCRUM-131 shipped stops only).
@@ -567,14 +571,14 @@ export default function CaptureScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Take the offering's photo"
-            disabled={phase.kind === 'shooting'}
+            disabled={phase.kind === 'shooting' || consentReady !== true}
             onPress={() => {
               void shoot();
             }}
             style={({ pressed }) => [
               styles.shutter,
               pressed && styles.pressed,
-              phase.kind === 'shooting' && styles.shutterBusy,
+              (phase.kind === 'shooting' || consentReady !== true) && styles.shutterBusy,
             ]}
           >
             <View style={styles.shutterInner} />
