@@ -109,6 +109,17 @@ export function rpcErrorToHttp(error: { code?: string | null; message?: string |
 }
 
 /**
+ * The platform-observed client address, or null when the header is absent.
+ *
+ * Reads ONLY `cf-connecting-ip`; never reads `x-forwarded-for`. The extraction
+ * contract is asserted by `check:clientaddr`.
+ */
+export function platformClientAddress(req: Request): string | null {
+  const value = req.headers.get('cf-connecting-ip')?.trim();
+  return value && value.length > 0 ? value : null;
+}
+
+/**
  * Read the caller's JWT from the Authorization header. Returns null when the
  * header is missing or is not a bearer token — never a partial value.
  */
