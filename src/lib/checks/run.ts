@@ -5148,7 +5148,6 @@ function consentChecks(): void {
     'readConsentRecords does not take the first row per kind — the tiebreak is missing',
   );
 }
-}
 
 /**
  * 34b · NOTICE-VERSION LOCKSTEP — the constant and the migration must agree (Option 2, t_ed3d6fc6).
