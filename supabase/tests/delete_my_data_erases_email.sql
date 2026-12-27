@@ -7,6 +7,10 @@
 -- styled/<uid>/) are ENQUEUED into storage_purge_queue before the cascade, and
 -- the receipt reports storage_queued in place of storage_note.
 --
+-- SCRUM-227 reconciliation (t_136fa5e5) adds D12–D13: delete_my_data() counts
+-- and verifies couplet_inscriptions explicitly instead of relying on the FK
+-- cascade alone.
+--
 -- ⚠️⚠️ THE DEFECT THIS PINS. `delete_my_data()` erased the ledger, the tablets,
 -- the photos, the profile — and left the `auth.users` row, which is where the
 -- EMAIL lives. Its own receipt said so:
@@ -52,13 +56,22 @@
 --   D10 the receipt reports `storage_queued = 2` — one object per bucket
 --   D11 ⚠️ THE SOURCE GATE (SCRUM-268): the live body enqueues into
 --       storage_purge_queue and no longer emits storage_note
+--   D12 the receipt COUNTS the explicit couplet_inscriptions delete — the
+--       cascade alone would report no count at all
+--   D13 ⚠️ THE SOURCE GATE (SCRUM-227 reconciliation): the live body deletes
+--       couplet_inscriptions AND enumerates it in the zero-row VERIFY array
 --
 -- ⚠️ FAULT-TESTED: comment out the `delete from auth.users` line in the
 -- migration, re-apply, and D1/D2/D3/D7 go red. A test that cannot fail is not
 -- a test — and every one of these passes on the OLD function for D4–D6, which
 -- is why D1–D3 exist. Comment out EITHER enqueue statement in
 -- 20261227120000_delete_my_data_storage_enqueue.sql and its bucket's D8/D9
--- (and D10's count) go red.
+-- (and D10's count) go red. Faults measured 2026-12-27 (F1–F3): removing the
+-- couplet_inscriptions delete block turns D12 red; removing ONLY the
+-- VERIFY-array entry turns D13 red with D12 still green — the cascade erases
+-- the row either way, so the source gate is the only witness of that half;
+-- commenting the delete out turns D12 red only, because prosrc retains
+-- commented text and D13's LIKE still matches.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 create or replace function pg_temp.assert_true(p_ok boolean, p_name text)
@@ -88,6 +101,7 @@ declare
   v_u uuid := 'dddd0219-0000-4000-8000-000000000001';
 begin
   -- pre-clean, so a RE-RUN after a failed attempt is safe
+  delete from public.couplet_inscriptions where user_id = v_u;
   delete from public.ledger_events where user_id = v_u;
   delete from public.tributes      where user_id = v_u;
   delete from public.inventory     where user_id = v_u;
@@ -132,7 +146,12 @@ begin
   insert into storage.objects (id, bucket_id, name)
     values (gen_random_uuid(), 'styled', v_u::text || '/sprite1.webp');
 
-  raise notice 'setup: one user WITH an email, the profile the trigger bootstrapped, and one storage object per bucket';
+  -- SCRUM-227 reconciliation fixture: the user's trio-text row. The receipt
+  -- must COUNT the explicit delete (D12) — the cascade alone reports nothing.
+  insert into public.couplet_inscriptions (user_id, crown_text, left_text, right_text)
+  values (v_u, '福', '天增岁月人增寿', '春满乾坤福满门');
+
+  raise notice 'setup: one user WITH an email, the profile the trigger bootstrapped, one storage object per bucket, and one inscription row';
 end
 $setup$;
 
@@ -240,7 +259,23 @@ begin
     ),
     'D11 ⚠️ SOURCE GATE: the live body enqueues into storage_purge_queue and no longer emits storage_note');
 
-  raise notice '✓ all 12 assertions passed — SCRUM-219 + SCRUM-268 AC met';
+  -- ── SCRUM-227 reconciliation: the trio-text row is COUNTED, not just cascaded ──
+  perform pg_temp.assert_true(
+    (r->'counts'->>'couplet_inscriptions')::int = 1,
+    'D12 the receipt counts the explicit couplet_inscriptions delete — the cascade alone reports nothing');
+
+  -- ⚠️ SOURCE GATE (SCRUM-227 reconciliation), same shape as D7/D11: reverting
+  -- either addition — the delete line or the VERIFY-array entry — turns this RED.
+  perform pg_temp.assert_true(
+    exists (
+      select 1 from pg_proc
+       where proname = 'delete_my_data'
+         and prosrc like '%delete from public.couplet_inscriptions%'
+         and prosrc like '%''clan_members'', ''couplet_inscriptions''%'
+    ),
+    'D13 ⚠️ SOURCE GATE: the live body deletes couplet_inscriptions and enumerates it in the VERIFY array');
+
+  raise notice '✓ all 14 assertions passed — SCRUM-219 + SCRUM-268 + SCRUM-227 reconciliation AC met';
 end
 $assert$;
 

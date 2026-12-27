@@ -753,6 +753,21 @@ commenting out either enqueue statement (D8 or D9 goes red, D10's count drops). 
 FK to `auth.users` (only `bucket_id → buckets`), so the auth erase cannot remove the queued objects'
 metadata before the drain.
 
+#### Couplets: SCRUM-227's table joined the erasure receipt (t_136fa5e5, 2026-12-27)
+
+`delete_my_data()` reached `couplet_inscriptions` (SCRUM-227's trio-text row) through the
+profiles FK (`ON DELETE CASCADE` — proven by C9 in `supabase/tests/couplet_inscriptions.sql`)
+even before the reconciliation, but the receipt's `counts` did not enumerate it and the
+zero-row VERIFY loop skipped it. Migration
+`20261227150000_delete_my_data_couplet_inscriptions.sql` re-declares the function from the
+SCRUM-268 body (`20261227120000`) with exactly two additions: the explicit
+`delete from public.couplet_inscriptions where user_id = v_uid` + its
+`counts.couplet_inscriptions` receipt entry, and `'couplet_inscriptions'` in the VERIFY
+array. Asserted by D12/D13 in `supabase/tests/delete_my_data_erases_email.sql`; ⚠️ D13 is
+a **source gate** — the cascade erases the row with or without the explicit delete, so
+only the live body proves the enumeration (fault-tested: removing the delete block turns
+D12 red; removing only the VERIFY-array entry turns D13 red with D12 still green).
+
 #### Three traps measured, all worth keeping
 
 1. ⚠️ **`select … where bucket_id = 'captures'` answered "No rows returned" while `count(*)` on the same
