@@ -50,6 +50,7 @@ const index = read('public/index.html');
 check('index.html names the org', index.includes(ORG_NAME));
 check('index.html carries the contact email', index.includes(EMAIL));
 check('index.html carries the contact phone', index.includes(PHONE_TEL));
+check('⚠️ index.html tel href is asterisk-free (dialable)', !index.includes('tel:') || !/tel:[^"']*[*]/.test(index));
 check('index.html links the privacy policy', index.includes('/privacy.html'));
 check('index.html names the Play package', index.includes('app.josspaperar'));
 /* ⚠️ The demo and the landing page are two halves of one journey: a Play
@@ -150,6 +151,23 @@ check(
   'privacy.html names the AI processor AND the transfer outside Singapore (doc 13 D5)',
   privacy.includes('fal.ai') && /outside Singapore/i.test(privacy),
 );
+
+// ─── TERMS OF SERVICE (public/terms.html) ─────────────────────────────────────
+const terms = read('public/terms.html');
+check('terms.html exists and is non-trivial', terms.length > 1000);
+check('terms.html has the correct title', terms.includes('<title>Terms of Service - Joss Paper AR</title>'));
+check('terms.html links the privacy policy', terms.includes('href="/privacy.html"'));
+check('terms.html carries the contact email', terms.includes(EMAIL));
+check('terms.html carries the contact phone', terms.includes(PHONE_TEL));
+check('⚠️ terms.html tel href is asterisk-free (dialable)', !terms.includes('tel:') || !/tel:[^"']*[*]/.test(terms));
+check('terms.html has the language switch', terms.includes('aria-label="Language switch"'));
+check('terms.html has the English section', terms.includes('lang="en" id="en"'));
+check('terms.html has the Chinese section', terms.includes('lang="zh-Hans" id="zh"'));
+check('terms.html applies the Noto Sans SC font stack', /section\[lang="zh-Hans"\]\s*\{[^}]*font-family:[^}]*Noto Sans SC/.test(terms));
+check('index.html links terms.html', index.includes('href="/terms.html"'));
+check('terms.html has exactly one h1', (terms.match(/<h1/g) ?? []).length === 1);
+check('terms.html has Chinese curly quotes', terms.includes('&ldquo;') && terms.includes('&rdquo;'));
+
 
 /* ⚠️ SCRUM-259 — SECURITY HEADERS. `Referrer-Policy` is the one that matters here:
    a visitor can arrive from `/join/{CODE}`, and without it the browser sends that full
