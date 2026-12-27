@@ -5110,6 +5110,44 @@ function consentChecks(): void {
     preparingJs.includes('isConsentRequired') && preparingJs.includes('reconsent'),
     'preparing.tsx no longer diverts the consent refusal — the probe loop would retry forever',
   );
+
+  /**
+   * ⚠️ SCRUM-152 / isConsentFresh — THE CONSENT GATE THAT BLOCKS PHOTO UPLOAD.
+   * The function must check `ritual_data` (not `first_run`) because that is the
+   * Art. 9 gate; it must use per-kind versions (not a single version) because
+   * each kind can be stale independently. A failure here is a silent bypass of
+   * the consent wall.
+   */
+  check(
+    '⚠️ isConsentFresh exists and checks ritual_data with per-kind versions',
+    consentSrc.includes('isConsentFresh')
+      && consentSrc.includes('state.answers.ritual_data')
+      && consentSrc.includes('state.versions.ritual_data'),
+    'isConsentFresh not found or does not check ritual_data with per-kind versions',
+  );
+  check(
+    '⚠️ isConsentFresh: the gate compares against NOTICE_VERSION (the current wording)',
+    consentSrc.includes('currentVersion: string = NOTICE_VERSION'),
+    'isConsentFresh does not default to NOTICE_VERSION — the gate would compare against a stale version',
+  );
+
+  /**
+   * ⚠️ SCRUM-152 / readConsentRecords — NEWEST ROW PER KIND WINS (id tiebreak).
+   * The function orders by `at` descending and takes the first row per kind.
+   * Without this, a device with multiple rows for the same kind cannot know
+   * which answer is current. The tiebreak is the ordering + the first-wins loop.
+   */
+  check(
+    '⚠️ readConsentRecords: orders by at descending (newest first)',
+    consentSrc.includes(".order('at', { ascending: false })"),
+    'readConsentRecords does not order by at descending — the newest row per kind cannot be identified',
+  );
+  check(
+    '⚠️ readConsentRecords: first row per kind wins (id tiebreak loop)',
+    consentSrc.includes('!(row.kind in answers)'),
+    'readConsentRecords does not take the first row per kind — the tiebreak is missing',
+  );
+}
 }
 
 /**
