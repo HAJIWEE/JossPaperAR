@@ -2532,11 +2532,8 @@ function itemBurnChecks(): void {
   check('⚠️ SCRUM-171: both exits hand to the CLAN FORK (owner, option A)',
     CLAN_FORK_ROUTE === '/clan');
 
-  // ⚠️ Every panel key must exist in BOTH locales. After the i18n split (SCRUM-261), the keys live in
-  // src/lib/i18n/en.ts + zh.ts, not in the runtime i18n.ts. Count occurrences across both locale files.
-  const enSrc = readFileSync(join(PROJECT_ROOT, 'src/lib/i18n/en.ts'), 'utf8');
-  const zhSrc = readFileSync(join(PROJECT_ROOT, 'src/lib/i18n/zh.ts'), 'utf8');
-  const i18nSrc = enSrc + zhSrc;
+  // ⚠️ Every panel key must exist in BOTH locales. The keys live in src/lib/i18n.ts.
+  const i18nSrc = readFileSync(join(PROJECT_ROOT, 'src/lib/i18n.ts'), 'utf8');
   const panelKeys = INTRO_PANELS.flatMap((p) => [...p.eyebrows, p.titleKey, p.bodyKey, p.ctaKey]);
   const everyKeyTwice = panelKeys.every((k) => i18nSrc.split(`'${k}'`).length - 1 === 2);
   check('⚠️⚠️ …every panel key exists in exactly TWO locales (EN + ZH)', everyKeyTwice);
@@ -5022,6 +5019,12 @@ function consentChecks(): void {
     consentSrc.includes('markReconsentAnswered') && consentSrc.includes('wasReconsentAnswered'),
     'without them an offline grant failure loops root → notice → root with no escape',
   );
+  check(
+    '⚠️ SCRUM-152: the records read selects id and orders by id desc (tiebreak)',
+    /select\('kind, granted, at, notice_version, id'\)/.test(consentSrc)
+      && /\.order\('id', \{ ascending: false \}\)/.test(consentSrc),
+    'without id ordering the client and server can pick different newest rows when at ties',
+  );
 
   /**
    * ⚠️ SCRUM-271 (PDPA transparency, 2026-12-26): the first-run notice must NAME the
@@ -5030,12 +5033,10 @@ function consentChecks(): void {
    * drops the provider name silently re-labels consent (consent.ts's own NOTICE_VERSION
    * rule). READ AS TEXT, NOT IMPORTED: importing i18n.ts would drag the message table's
    * dependencies into this zero-dependency harness (same rule as CONSENT_KINDS above).
-   * After the i18n split (SCRUM-261), the notices live in en.ts and zh.ts.
    */
-  const enSrc = read('src/lib/i18n/en.ts');
-  const zhSrc = read('src/lib/i18n/zh.ts');
-  const enNotice = /'privacy\.firstRun':\s*\n?\s*"((?:[^"\\]|\\.)*)"/.exec(enSrc)?.[1] ?? '';
-  const zhNotice = /'privacy\.firstRun':\s*\n?\s*'((?:[^'\\]|\\.)*)'/.exec(zhSrc)?.[1] ?? '';
+  const i18nSrc = read('src/lib/i18n.ts');
+  const enNotice = /'privacy\.firstRun':\s*\n?\s*"((?:[^"\\]|\\.)*)"/.exec(i18nSrc)?.[1] ?? '';
+  const zhNotice = /'privacy\.firstRun':\s*\n?\s*'((?:[^'\\]|\\.)*)'/.exec(i18nSrc)?.[1] ?? '';
   check(
     'guard: both locale notices were extracted, or the assertions below prove nothing',
     enNotice.length > 40 && zhNotice.length > 20,
