@@ -20,7 +20,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { acceptsSecretKey, secretKey, supabaseUrl } from '../_shared/env.ts';
-import { bearerToken, fail, json, preflight } from '../_shared/http.ts';
+import { bearerToken, fail, json, logDetail, preflight } from '../_shared/http.ts';
 
 Deno.serve(async (request: Request): Promise<Response> => {
   if (request.method === 'OPTIONS') return preflight();
@@ -56,7 +56,12 @@ Deno.serve(async (request: Request): Promise<Response> => {
     p_week_start: weekStart,
   });
 
-  if (error) return fail('roll_failed', 500, error.message);
+  // The Postgres message goes to the operator log via `logDetail()`; the
+  // response carries only the stable code (`check:lib` §36).
+  if (error) {
+    logDetail('weekly-roll', error.message);
+    return fail('roll_failed', 500);
+  }
 
   // The receipt is the function's own — `rolled`, the counts, the promoted and
   // demoted labels, and `already_closed` when a second tick arrived.
