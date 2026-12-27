@@ -9,6 +9,12 @@
 -- evidence — GDPR Art. 7(1) puts the burden of proving consent on the controller,
 -- which is exactly the party whose assertion is in question.
 --
+-- ── RUNNER HYGIENE ──────────────────────────────────────────────────────────
+--   · app_config knobs are snapshotted at setup and restored at teardown
+--     (upsert — a row deleted mid-suite is re-inserted)
+--   · the fixture user and its consent rows are deleted at teardown
+--   · a residue self-gate asserts the fixture user is gone
+--
 -- ── HOW TO RUN IT ───────────────────────────────────────────────────────────
 --   npx supabase start
 --   docker run --rm -i --network host postgres:17 \
@@ -26,6 +32,13 @@ begin
 end;
 $$;
 
+-- ── SETUP: snapshot the consent knobs before the run ─────────────────────────
+-- The snapshot table survives under the runner because this suite carries no
+-- top-level txn control (an inner rollback would discard it).
+create temp table knob_snapshot as
+  select key, value from public.app_config
+   where key in ('consent_enforcement_enabled', 'current_notice_version');
+
 do $setup$
 declare
   v_u uuid := 'aaaa0251-0000-4000-8000-000000000001';
@@ -40,9 +53,9 @@ begin
   ) values (
     v_u, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
     'consent@example.invalid', '', now(),
-    '{"provider":"email","providers":["email"]}', '{}', now(), now()
+    '{"provider":"email","providers":["email"],"fixture":"residue-test"}', '{}', now(), now()
   );
-  raise notice 'setup: one user, zero consent rows';
+  raise notice 'setup: one fixture user (marker in raw_app_meta_data), knobs snapshotted';
 end
 $setup$;
 
@@ -88,7 +101,7 @@ begin
   select count(*), (array_agg(user_id))[1], (array_agg(notice_version))[1]
     into v_n, v_owner, v_version
     from public.consent_records
-   where kind = 'ritual_data';
+   where user_id = auth.uid() and kind = 'ritual_data';
 
   perform pg_temp.assert_true(v_n = 1, 'C3 exactly one row was written (got ' || v_n || ')');
   perform pg_temp.assert_true(v_owner = auth.uid(),
@@ -108,7 +121,7 @@ begin
   v_r := public.record_consent('ritual_data'::public.consent_kind, false, 'n1-2026-11');
 
   select count(*), count(*) filter (where granted) into v_n, v_grants
-    from public.consent_records where kind = 'ritual_data';
+    from public.consent_records where user_id = auth.uid() and kind = 'ritual_data';
 
   perform pg_temp.assert_true(v_n = 2, 'C4 a withdrawal APPENDS (2 rows, got ' || v_n || ')');
   perform pg_temp.assert_true(v_grants = 1, 'C4 …the original grant is still there — history is preserved');
@@ -123,7 +136,7 @@ declare
   v_changed int;
 begin
   update public.consent_records set granted = true where user_id = auth.uid();
-  select count(*) into v_changed from public.consent_records where granted;
+  select count(*) into v_changed from public.consent_records where user_id = auth.uid() and granted;
   -- RLS with no UPDATE policy → 0 rows change, silently (see pentest_hardening.sql P3)
   perform pg_temp.assert_true(v_changed = 1,
     'C6 a client cannot rewrite history (still exactly 1 granted row)');
@@ -147,6 +160,39 @@ begin
 end
 $c7$;
 reset role;
+
+-- ── TEARDOWN: restore the knobs from the snapshot, delete every fixture row ────
+do $teardown$
+declare v_u uuid := 'aaaa0251-0000-4000-8000-000000000001';
+begin
+  -- restore both knobs to their exact pre-run values; upsert so a row
+  -- deleted mid-suite is re-inserted, not just updated
+  insert into public.app_config (key, value)
+  select key, value from knob_snapshot
+  on conflict (key) do update set value = excluded.value;
+
+  delete from public.consent_records where user_id = v_u;
+  delete from public.profiles        where user_id = v_u;
+  delete from auth.users             where id = v_u;
+  raise notice 'teardown: knobs restored from snapshot, fixture rows deleted';
+end
+$teardown$;
+
+drop table knob_snapshot;
+
+-- ── RESIDUE SELF-GATE: the fixture user must be gone after teardown ───────────
+do $residue$
+declare v_after integer;
+begin
+  select count(*) into v_after
+    from auth.users
+   where jsonb_exists(raw_app_meta_data, 'fixture');
+  perform pg_temp.assert_true(
+    (select count(*) from auth.users where id = 'aaaa0251-0000-4000-8000-000000000001') = 0,
+    'residue: fixture user deleted by teardown');
+  raise notice 'residue: % fixture-marked auth.users rows remain (other suites may contribute)', v_after;
+end
+$residue$;
 
 \echo '────────────────────────────────────────────────────────────'
 \echo 'all consent checks passed'
