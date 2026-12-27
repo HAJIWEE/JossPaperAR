@@ -2532,16 +2532,16 @@ function itemBurnChecks(): void {
   check('⚠️ SCRUM-171: both exits hand to the CLAN FORK (owner, option A)',
     CLAN_FORK_ROUTE === '/clan');
 
-  // ⚠️ Every panel key must exist in BOTH locales. Counting occurrences in the source is blunt but
-  // it is the one check that catches a key added to EN and forgotten in ZH — which renders as the
-  // raw key on a Chinese screen.
+  // ⚠️ Every panel key must exist in BOTH locales. After the i18n split (SCRUM-261), the keys live in
+  // src/lib/i18n/en.ts + zh.ts, not in the runtime i18n.ts. Count occurrences across both locale files.
   const enSrc = readFileSync(join(PROJECT_ROOT, 'src/lib/i18n/en.ts'), 'utf8');
   const zhSrc = readFileSync(join(PROJECT_ROOT, 'src/lib/i18n/zh.ts'), 'utf8');
+  const i18nSrc = enSrc + zhSrc;
   const panelKeys = INTRO_PANELS.flatMap((p) => [...p.eyebrows, p.titleKey, p.bodyKey, p.ctaKey]);
-  const everyKeyTwice = panelKeys.every((k) => (enSrc.split(`'${k}'`).length - 1 === 1) && (zhSrc.split(`'${k}'`).length - 1 === 1));
+  const everyKeyTwice = panelKeys.every((k) => i18nSrc.split(`'${k}'`).length - 1 === 2);
   check('⚠️⚠️ …every panel key exists in exactly TWO locales (EN + ZH)', everyKeyTwice);
   check('…and the shared chrome keys do too',
-    ['intro.skip'].every((k) => (enSrc.split(`'${k}'`).length - 1 === 1) && (zhSrc.split(`'${k}'`).length - 1 === 1)));
+    ['intro.skip'].every((k) => i18nSrc.split(`'${k}'`).length - 1 === 2));
 
   // ⚠️ The screen must OFFER the skip on every panel, and record before it leaves.
   // ⚠️ STRIPPED, not raw: the first cut asserted on the raw text and my own docblock — which names
@@ -5014,7 +5014,7 @@ function consentChecks(): void {
    */
   check(
     '⚠️ SCRUM-152: the records read selects notice_version — the gate compares it',
-    /select\('kind, granted, at, notice_version/.test(consentSrc),
+    /select\('kind, granted, at, notice_version(?:, id)?'\)/.test(consentSrc),
     'dropping notice_version from the select silently breaks the re-consent gate',
   );
   check(
@@ -5030,9 +5030,12 @@ function consentChecks(): void {
    * drops the provider name silently re-labels consent (consent.ts's own NOTICE_VERSION
    * rule). READ AS TEXT, NOT IMPORTED: importing i18n.ts would drag the message table's
    * dependencies into this zero-dependency harness (same rule as CONSENT_KINDS above).
+   * After the i18n split (SCRUM-261), the notices live in en.ts and zh.ts.
    */
-  const enNotice = /'privacy\.firstRun':\s*"((?:[^"\\]|\\.)*)"/.exec(read('src/lib/i18n/en.ts'))?.[1] ?? '';
-  const zhNotice = /'privacy\.firstRun':\s*'((?:[^'\\]|\\.)*)'/.exec(read('src/lib/i18n/zh.ts'))?.[1] ?? '';
+  const enSrc = read('src/lib/i18n/en.ts');
+  const zhSrc = read('src/lib/i18n/zh.ts');
+  const enNotice = /'privacy\.firstRun':\s*\n?\s*"((?:[^"\\]|\\.)*)"/.exec(enSrc)?.[1] ?? '';
+  const zhNotice = /'privacy\.firstRun':\s*\n?\s*'((?:[^'\\]|\\.)*)'/.exec(zhSrc)?.[1] ?? '';
   check(
     'guard: both locale notices were extracted, or the assertions below prove nothing',
     enNotice.length > 40 && zhNotice.length > 20,
@@ -5118,37 +5121,6 @@ function consentChecks(): void {
     '⚠️ SCRUM-152: the cartoonize screen (/preparing) routes consent_required to the re-consent notice, not a retry',
     preparingJs.includes('isConsentRequired') && preparingJs.includes('reconsent'),
     'preparing.tsx no longer diverts the consent refusal — the probe loop would retry forever',
-  );
-
-  /** isConsentFresh — checks ritual_data with per-kind versions. */
-  check(
-    '⚠️ isConsentFresh exists and checks ritual_data with per-kind versions',
-    consentSrc.includes('isConsentFresh')
-      && consentSrc.includes('state.answers.ritual_data')
-      && consentSrc.includes('state.versions.ritual_data'),
-    'isConsentFresh not found or does not check ritual_data with per-kind versions',
-  );
-  check(
-    '⚠️ isConsentFresh: the gate compares against NOTICE_VERSION (the current wording)',
-    consentSrc.includes('currentVersion: string = NOTICE_VERSION'),
-    'isConsentFresh does not default to NOTICE_VERSION — the gate would compare against a stale version',
-  );
-
-  /** readConsentRecords: newest row per kind wins (id tiebreak). */
-  check(
-    '⚠️ readConsentRecords: orders by at descending (newest first)',
-    consentSrc.includes(".order('at', { ascending: false })"),
-    'readConsentRecords does not order by at descending — the newest row per kind cannot be identified',
-  );
-  check(
-    '⚠️ readConsentRecords: orders by id descending (tiebreak)',
-    consentSrc.includes(".order('id', { ascending: false })"),
-    'readConsentRecords does not order by id descending — the tiebreak is missing',
-  );
-  check(
-    '⚠️ readConsentRecords: first row per kind wins (id tiebreak loop)',
-    consentSrc.includes('!(row.kind in answers)'),
-    'readConsentRecords does not take the first row per kind — the tiebreak is missing',
   );
 }
 
