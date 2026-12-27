@@ -495,3 +495,32 @@
 
 **Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
 ⚠️ **Cumulative is unchanged** — nothing deployed in this session; re-derive the total from the rows above.
+
+---
+
+## 2026-12-27 · t_e844167c — SCRUM-281 consent_records seq tie-break — **US$0.00**
+
+| what | cost |
+|---|---|
+| migration `20261227180000_consent_records_seq.sql` + C8/E13 tests + client/gate lockstep (`consent.ts`, `run.ts`) | **US$0.00** — SQL + TS edits; no provider call |
+| isolated second local stack (`t281iso`, ports 5436x) for clean evidence while sibling tasks shared the main stack | **US$0.00** — local docker only |
+| evidence: AC8 13/13 · AC9 5/5 `-1` · enforcement 22/22 · fault injection RED 3/6 ×3 modes · coin-flip 10/20 vs 0/20 · backfill proof · full `check:db` + `npm run check` green | **US$0.00** — no network, no provider |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — nothing deployed in this session; re-derive the total from the rows above.
+
+---
+
+## 2026-12-26 · SCRUM-269 — assetlinks retired-signer cleanup + fingerprint registry — **US$0.00**
+
+| what | cost |
+|---|---|
+| fingerprint registry (`RETIRED_`/`KNOWN_`/`REQUIRED_`) in `src/lib/app-links.ts` + 8 fault-test controls in `check:links` (53 → 61) | **US$0.00** — local node, no provider |
+| live fault test: one-nibble mutation · retired-key re-add · production-signer removal → gate red; restore → green | **US$0.00** |
+| provenance re-verification: `apksigner` on the retired-key preview APK · `openssl x509 -fingerprint` on `eas-upload-key.pem` · `curl` of the live URL | **US$0.00** — read-only |
+| runbook §A.4/§B.3/§B.4 + `.well-known/README` + handoff-doc corrections | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — still **US$5.43 ≈ S$6.96**, re-derived from the rows above.
+⚠️ **No EAS build was run** — "preview builds still validate" is proven at the artifact/config level (credential `yaUJGKPovo` → cert `93:0E:…` → required in the served file); an on-device tap test of a fresh EAS preview build stays a release-guard item (no device connected this session).
+⚠️ **2026-12-27 rebase note:** rebased onto `main` and reconciled with #117 — the registry now carries the **five** live fingerprints (the three Play certificates joined `KNOWN_`; the four non-test signers joined `REQUIRED_`), and one new fault-test control closes the second-statement bypass (security finding F1): `check:links` 61 → 62. Still US$0.00.

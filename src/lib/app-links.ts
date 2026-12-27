@@ -1,32 +1,19 @@
 /**
- * app-links.ts — the UNIVERSAL-LINK contract, as data (SCRUM-89 · doc 07 §4.6).
+ * app-links.ts — the universal-link contract, as data (SCRUM-89 · doc 07 §4.6).
  *
- * WHY THIS FILE EXISTS. The ticket's own warning is the reason:
- *
- *   "A universal link that is configured WRONG fails **silently and identically
- *    to not being configured at all** — Android simply opens the browser."
- *
- * So the wiring is not "a task you do once in `app.json`". It is **three files
- * that must agree with each other**, across two platforms and two languages:
+ * The contract is three files that must agree, across two platforms:
  *
  *   `app.json`                                → `android.intentFilters` · `ios.associatedDomains`
  *   `.well-known/assetlinks.json`             → Android's half of the two-way association
  *   `.well-known/apple-app-site-association`  → iOS's half
  *
- * ⚠️ **Nothing in the type system connects them.** `app.json` is JSON, both
- * association files are JSON, and a typo in any one of the three is a **silent
- * no-op on a device** — which is exactly why the ticket's acceptance criterion
- * cannot be satisfied by reading a diff.
+ * `npm run check:links` (src/lib/checks/app-links.ts) asserts the three files
+ * agree. That gate proves the CONFIG, not the LINK — whether Android opens the
+ * app is a real tap (or `adb shell pm get-app-links app.josspaperar` reporting
+ * `verified`). Full wiring rationale and runbook: `public/.well-known/README.md`.
  *
- * So the expected shape lives here, and `npm run check:links` asserts that the
- * three files actually agree. ⚠️ **That gate proves the CONFIG, not the LINK** —
- * whether Android really opens the app is a real tap (or
- * `adb shell pm get-app-links app.josspaperar` reporting `verified`), and it
- * needs BOTH a live domain and a signed build. See `public/.well-known/README.md`.
- *
- * PURE ON PURPOSE — no React, no filesystem, no network — so plain Node checks it.
- * ⚠️ The host and the scheme are NOT re-declared here: they are imported from
- * `invites.ts`, the single source the QR payload already uses.
+ * Pure module — no React, no filesystem, no network. The host and the scheme are
+ * imported from `invites.ts`, not re-declared here.
  */
 
 import { INVITE_HOST, INVITE_SCHEME } from './invites.ts';
@@ -44,24 +31,62 @@ export const ASSET_LINKS_RELATION = 'delegate_permission/common.handle_all_urls'
 export const ASSET_LINKS_NAMESPACE = 'android_app';
 
 /**
- * ⚠️ THE TWO PLACEHOLDERS — and why they are sentinels rather than guesses.
+ * The two sentinel values `check:links` recognises. While one is still in place
+ * the gate reports it as a RELEASE GUARD note, not a build failure.
  *
- * Both values can **only** exist after a **signed build**:
+ *  · `PLACEHOLDER_SHA256_FINGERPRINT` — all-zeroes stand-in for
+ *    `assetlinks.json`'s `sha256_cert_fingerprints`. The served file now carries
+ *    five real fingerprints (EAS production upload key, local test-signing key,
+ *    and Play's deployment / hybrid-classical / hybrid-PQC certificates — see
+ *    `public/.well-known/assetlinks.json` and the runbook).
+ *  · `PLACEHOLDER_APPLE_TEAM_ID` — all-zeroes stand-in for the Apple Developer
+ *    Team ID in the AASA `appID`. iOS is deferred (`ADR-001` / `ADR-003`), so
+ *    `apple-app-site-association` still carries this sentinel.
  *
- *  · `sha256_cert_fingerprints` comes from the app's **signing certificate**.
- *    Expo's own guide says "if you're using EAS Build … **after creating a
- *    build**". There is no `eas.json` in this repo and EAS login is still open
- *    (`SCRUM-56`), so the value is genuinely unknown.
- *  · `appID` needs the **Apple Developer Team ID**, and iOS is deferred
- *    (`ADR-001` / `ADR-003`).
- *
- * ⚠️ **A placeholder that silently ships is the exact failure this ticket exists
- * to prevent** — so these are all-zeroes, which cannot be mistaken for a real
- * value, `check:links` recognises them, and `public/.well-known/README.md` says so.
+ * Sentinel design rationale: `public/.well-known/README.md`.
  */
 export const PLACEHOLDER_SHA256_FINGERPRINT =
   '00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00';
 export const PLACEHOLDER_APPLE_TEAM_ID = '0000000000';
+
+/**
+ * The fingerprint registry `check:links` validates `assetlinks.json` against:
+ * `RETIRED_…` (must never appear) · `KNOWN_…` (the allow-list) · `REQUIRED_…`
+ * (must appear). Derivations for every entry: `public/.well-known/README.md`.
+ */
+
+/** The EAS production upload certificate SHA-256 (build credential `yaUJGKPovo`). Derived from `~/.josspaperar-secrets/eas-upload-key.pem` — see that directory's `RECOVERY.md`. */
+export const EAS_PRODUCTION_FINGERPRINT =
+  '93:0E:A6:35:21:A3:62:0C:52:E5:04:08:D9:0B:FC:F9:AE:46:ED:86:8B:3B:7C:70:BD:F6:79:43:15:1E:CD:F4';
+
+/** The local test-signing certificate SHA-256 of the sideloaded Tier-F handset build (`HN615L005386`). KNOWN only — not REQUIRED. */
+export const LOCAL_TEST_FINGERPRINT =
+  'ED:5B:79:AC:B0:48:4A:F4:EE:A5:63:03:A6:3B:ED:66:17:98:2E:CF:96:77:93:14:B1:50:A8:04:09:E9:D7:5B';
+
+/** SHA-256 fingerprints that must NEVER appear in the served file (retired signers). */
+export const RETIRED_SHA256_FINGERPRINTS: readonly string[] = [
+  '4B:D8:B2:4E:60:6A:14:82:4A:43:0F:2E:9B:DD:7C:FC:3B:70:40:27:FD:A4:6E:88:C6:FD:F1:24:05:AB:FF:A2', // the empty-DN test key of the October 2026 `preview` build (EAS build `bc92bdce`, credential `Mskq6Qlqzm`)
+];
+
+/** The Play App Signing certificates SHA-256 — deployment (app signing key) + hybrid classical + hybrid PQC. Derivations: `public/.well-known/README.md`. */
+export const PLAY_APP_SIGNING_FINGERPRINTS: readonly string[] = [
+  '29:72:17:E6:45:CA:D9:08:45:5C:89:E7:54:C4:9E:FC:36:73:2E:F6:28:1C:36:EF:46:D4:21:56:B8:80:6B:A3', // Play App Signing deployment certificate
+  'AC:3D:1F:B5:3D:0C:1D:FF:1A:EC:26:0C:90:96:7A:61:A5:0B:DC:2B:91:82:73:45:7A:B9:76:B5:7C:90:C7:A6', // Play hybrid classical certificate
+  '6E:91:8D:35:30:6D:4E:39:90:3A:BC:FE:D5:71:D3:14:7B:65:0F:11:F0:37:D4:BE:08:5F:FE:DD:57:08:09:54', // Play hybrid PQC certificate
+];
+
+/** The allow-list of signers the served file may currently carry. */
+export const KNOWN_SHA256_FINGERPRINTS: readonly string[] = [
+  EAS_PRODUCTION_FINGERPRINT,
+  LOCAL_TEST_FINGERPRINT,
+  ...PLAY_APP_SIGNING_FINGERPRINTS,
+];
+
+/** The signers the served file must currently carry. */
+export const REQUIRED_SHA256_FINGERPRINTS: readonly string[] = [
+  EAS_PRODUCTION_FINGERPRINT,
+  ...PLAY_APP_SIGNING_FINGERPRINTS,
+];
 
 /** `AA:BB:…` — 32 bytes, colon-separated, upper-case hex. */
 export const SHA256_FINGERPRINT_PATTERN = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
@@ -122,6 +147,9 @@ export const APP_LINK_SCHEME = INVITE_SCHEME;
 /**
  * Validate a parsed `assetlinks.json`. Returns PROBLEMS (empty = good).
  *
+ * Every statement object is validated: relation, namespace, package_name and
+ * every fingerprint in each.
+ *
  * ⚠️ An unfilled sentinel is deliberately NOT a problem here — it is a
  * *readiness* fact, and failing a build for something no one can fix before a
  * signed build exists would make the gate red for the wrong reason. The gate
@@ -132,30 +160,60 @@ export function validateAssetLinks(value: unknown, packageName: string): string[
   if (!Array.isArray(value) || value.length === 0) {
     return ['assetlinks.json must be a non-empty JSON ARRAY'];
   }
-  const entry = value[0] as Record<string, unknown>;
-  const relation = entry?.relation;
-  if (!Array.isArray(relation) || !relation.includes(ASSET_LINKS_RELATION)) {
-    problems.push(`relation must include "${ASSET_LINKS_RELATION}"`);
-  }
-  const target = entry?.target as Record<string, unknown> | undefined;
-  if (!target || typeof target !== 'object') {
-    problems.push('target is missing');
-    return problems;
-  }
-  if (target.namespace !== ASSET_LINKS_NAMESPACE) {
-    problems.push(`target.namespace must be "${ASSET_LINKS_NAMESPACE}"`);
-  }
-  if (target.package_name !== packageName) {
-    problems.push(`target.package_name must be "${packageName}" (it is ${JSON.stringify(target.package_name)})`);
-  }
-  const fingerprints = target.sha256_cert_fingerprints;
-  if (!Array.isArray(fingerprints) || fingerprints.length === 0) {
-    problems.push('target.sha256_cert_fingerprints must be a non-empty array');
-  } else {
+  const realFingerprints: string[] = [];
+  value.forEach((raw, index) => {
+    const statement = `statements[${index}]`;
+    const entry = raw as Record<string, unknown>;
+    const relation = entry?.relation;
+    if (!Array.isArray(relation) || !relation.includes(ASSET_LINKS_RELATION)) {
+      problems.push(`${statement}.relation must include "${ASSET_LINKS_RELATION}"`);
+    }
+    const target = entry?.target as Record<string, unknown> | undefined;
+    if (!target || typeof target !== 'object') {
+      problems.push(`${statement}.target is missing`);
+      return;
+    }
+    if (target.namespace !== ASSET_LINKS_NAMESPACE) {
+      problems.push(`${statement}.target.namespace must be "${ASSET_LINKS_NAMESPACE}"`);
+    }
+    if (target.package_name !== packageName) {
+      problems.push(
+        `${statement}.target.package_name must be "${packageName}" (it is ${JSON.stringify(target.package_name)})`,
+      );
+    }
+    const fingerprints = target.sha256_cert_fingerprints;
+    if (!Array.isArray(fingerprints) || fingerprints.length === 0) {
+      problems.push(`${statement}.target.sha256_cert_fingerprints must be a non-empty array`);
+      return;
+    }
     for (const fp of fingerprints) {
       if (!isSha256Fingerprint(fp)) {
         problems.push(
-          `sha256_cert_fingerprints entry is not 32 colon-separated uppercase hex bytes: ${JSON.stringify(fp)}`,
+          `${statement}.sha256_cert_fingerprints entry is not 32 colon-separated uppercase hex bytes: ${JSON.stringify(fp)}`,
+        );
+      }
+    }
+    // Registry check: RETIRED / KNOWN membership of the real (non-sentinel) fingerprints.
+    const real = fingerprints.filter((fp) => !isPlaceholderFingerprint(fp));
+    realFingerprints.push(...real);
+    for (const fp of real) {
+      if (RETIRED_SHA256_FINGERPRINTS.includes(fp)) {
+        problems.push(
+          `${statement}.sha256_cert_fingerprints contains the RETIRED fingerprint ${fp} — it must never re-enter the served file`,
+        );
+      } else if (!KNOWN_SHA256_FINGERPRINTS.includes(fp)) {
+        problems.push(
+          `${statement}.sha256_cert_fingerprints contains an UNREGISTERED fingerprint ${fp} — fix the typo, or register it in src/lib/app-links.ts (KNOWN_SHA256_FINGERPRINTS) with its derivation`,
+        );
+      }
+    }
+  });
+  // REQUIRED check over the union of all statements' real fingerprints; skipped while only sentinels are present.
+  if (realFingerprints.length > 0) {
+    for (const required of REQUIRED_SHA256_FINGERPRINTS) {
+      if (!realFingerprints.includes(required)) {
+        problems.push(
+          `sha256_cert_fingerprints is missing the REQUIRED signer ${required} — builds signed with it would silently fail App Link verification`,
         );
       }
     }
@@ -225,22 +283,10 @@ export const HEADERS_FILE = '_headers';
 export const PLAY_LISTING_PREFIX = 'https://play.google.com/store/apps/details?id=';
 
 /**
- * The EAS build config — `SCRUM-56` #4.
- *
- * ⚠️ Why this is GATED and not merely filed: without a **signed** build the cert
- * SHA-256 is unknowable, so `assetlinks.json` keeps its all-zero sentinel and the
- * link can never be verified. `eas.json` is the first link in that chain:
- *
- *   `eas login` → `eas build --profile preview` → an installable APK
- *     → the RELEASE cert SHA-256 → fills the sentinel
- *       → `adb shell pm get-app-links app.josspaperar` can finally report `verified`
- *
- * A missing `eas.json` fails as silently as everything else here: nothing in the
- * type system notices, `expo-doctor` does not care, and the only symptom is a link
- * that opens the browser instead of the app.
- *
- * ⚠️ `eas.json` is parsed as **strict JSON** by EAS CLI, so it CANNOT carry
- * comments — which is why this explanation lives here instead of in the file.
+ * The EAS build configuration file. `check:links` asserts it exists and declares
+ * the three default build profiles. EAS CLI parses it as strict JSON, so it
+ * cannot carry comments. The signed-build chain this file feeds: see
+ * `public/.well-known/README.md`.
  */
 export const EAS_CONFIG_FILE = 'eas.json';
 
@@ -248,11 +294,8 @@ export const EAS_CONFIG_FILE = 'eas.json';
 export const EAS_PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * Validate `expo.extra.eas.projectId` — the id `eas build:configure` writes.
- *
- * ⚠️ Without it `eas build` cannot tell WHICH EAS project to build (it prompts,
- * or fails), so there is no signed build, no cert SHA-256, and the sentinel in
- * `assetlinks.json` can never be replaced. That is the whole chain.
+ * Validate `expo.extra.eas.projectId` — the UUID `eas build:configure` writes
+ * and `eas build` resolves the project from. Returns PROBLEMS (empty = good).
  */
 export function validateEasProjectId(expoConfig: Record<string, unknown>): string[] {
   const extra = expoConfig.extra as Record<string, unknown> | undefined;

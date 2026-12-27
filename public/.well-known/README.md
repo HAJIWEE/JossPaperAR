@@ -14,6 +14,55 @@ prove it — that bypasses the association check.
 
 ---
 
+## The three-file contract
+
+A universal link is not one file. It is **three files that must agree**, across
+two platforms and two languages:
+
+| File | Half it owns |
+|---|---|
+| `app.json` | `android.intentFilters` (with `autoVerify`) · `ios.associatedDomains` |
+| `.well-known/assetlinks.json` | Android's half of the two-way association |
+| `.well-known/apple-app-site-association` | iOS's half |
+
+Nothing in the type system connects them — all three are JSON, and a typo in any
+one is a **silent no-op on a device** (Android simply opens the browser). That is
+why `src/lib/app-links.ts` holds the expected shape and `npm run check:links`
+asserts the three files actually agree.
+
+### What `check:links` proves vs. what needs a real tap
+
+| `check:links` proves (the CONFIG) | Needs a real tap (the LINK) |
+|---|---|
+| the three files exist, parse, and agree — host, path prefix, package, relation, fingerprint format, appID shape, paths coverage | that Android actually opens the app: `adb shell pm get-app-links app.josspaperar` reporting `verified` |
+| the deploy config serves both files (`wrangler.jsonc` assets-only, `_redirects` store fallback, `_headers` content types) | that the live domain serves them with no redirects (`curl` below) |
+| `eas.json` + `expo.extra.eas.projectId` exist, so a signed build is possible | — |
+
+⚠️ `adb shell am start -a android.intent.action.VIEW -d "https://…"` does **NOT**
+prove the link — it bypasses the association check.
+
+## Why the sentinels are all-zeroes, and what fills them
+
+`src/lib/app-links.ts` exports two sentinel constants — `PLACEHOLDER_SHA256_FINGERPRINT`
+and `PLACEHOLDER_APPLE_TEAM_ID`. A placeholder that silently ships is the exact
+failure this contract exists to prevent, so the sentinels are **all-zeroes**: they
+cannot be mistaken for a real value, `check:links` recognises them, and the gate
+reports an unfilled sentinel as a **RELEASE GUARD** note rather than a build
+failure (failing a build for something no one can fix before a signed build exists
+would make the gate red for the wrong reason).
+
+The chain that fills the Android fingerprint:
+
+```
+eas login → eas build --profile preview → an installable APK
+  → the RELEASE cert SHA-256 → fills the sentinel
+    → adb shell pm get-app-links app.josspaperar can finally report verified
+```
+
+**Current state:** the Android side is **filled** — `assetlinks.json` carries five
+real fingerprints (table below). The iOS `appID` still carries the all-zero Team ID
+sentinel, because iOS is deferred (`ADR-001` / `ADR-003`).
+
 ## ✅ All five Android fingerprints are REAL — including Play's three
 
 | Value | State |
@@ -28,7 +77,7 @@ prove it — that bypasses the association check.
 
 **How each fingerprint was derived — from the actual signed artifact, not a dashboard readout.**
 
-The old entry (`4B:D8:B2:…:AB:FF:A2`, the October `preview` build's empty-DN test key, EAS build `bc92bdce`) was **removed 2026-12-26** — superseded by the two above. The derivation method still applies:
+The old entry (`4B:D8:B2:…:AB:FF:A2`, the October `preview` build's empty-DN test key, EAS build `bc92bdce`) was **removed 2026-12-26** — superseded by the five above — and now sits on `check:links`' **RETIRED deny-list** (`RETIRED_SHA256_FINGERPRINTS` in `src/lib/app-links.ts`, SCRUM-269): re-adding it fails the gate. The derivation method still applies:
 
 ```
 apksigner verify --print-certs <the.apk>        # Android SDK build-tools — NOT platform-tools
@@ -39,9 +88,7 @@ apksigner verify --print-certs <the.apk>        # Android SDK build-tools — NO
 
 ⚠️ **Play App Signing re-signs the app.** The certificate on an installed **Play** build is **Google's**, so the file must carry the EAS signer, the local dev signer, and Play's certificates — deployment + hybrid classical + hybrid PQC (all three added 2026-12-27).
 
-`npm run check:links` **checks the structure and the cross-file agreement** and
-prints a **RELEASE GUARD** while a sentinel is still in place. It cannot fill
-them for you, and it does not pretend to.
+`npm run check:links` **checks the structure, the cross-file agreement, and — since SCRUM-269 — the fingerprint registry** (`RETIRED_` / `KNOWN_` / `REQUIRED_` lists in `src/lib/app-links.ts`): a re-added retired key, a one-nibble mutation of a real cert, an unauthorised key, or a missing required signer all fail the gate (fault-tested red). It also prints a **RELEASE GUARD** while a sentinel is still in place. It cannot fill them for you, and it does not pretend to.
 
 ## Serving rules (both files)
 

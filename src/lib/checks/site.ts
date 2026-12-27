@@ -112,6 +112,8 @@ const privacy = read('public/privacy.html');
 check('privacy.html exists and is standalone', privacy.length > 1000);
 check('privacy.html names the controller', privacy.includes(ORG_NAME));
 check('privacy.html carries the deletion contact', privacy.includes(EMAIL));
+check('privacy.html carries the contact phone', privacy.includes(PHONE_TEL));
+check('⚠️ privacy.html tel href is asterisk-free (dialable)', !privacy.includes('tel:') || !/tel:[^"']*[*]/.test(privacy));
 check('privacy.html states the photo window', privacy.includes('7 days'));
 check('privacy.html states what Google keeps', privacy.includes('Held by Google'));
 /* t_9d47a4a0 — the processor-retention line. The header (X-Fal-Store-IO: 0 in
