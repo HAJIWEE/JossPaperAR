@@ -76,9 +76,9 @@ export async function readConsentRecords(): Promise<ConsentRecordState> {
   try {
     const { data, error } = await supabase()
       .from('consent_records')
-      .select('kind, granted, at, notice_version, id')
+      .select('kind, granted, at, notice_version, seq')
       .order('at', { ascending: false })
-      .order('id', { ascending: false });
+      .order('seq', { ascending: false });
     if (error) return empty;
 
     const answers: Record<string, boolean> = {};

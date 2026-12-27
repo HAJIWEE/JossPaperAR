@@ -5011,7 +5011,7 @@ function consentChecks(): void {
    */
   check(
     '⚠️ SCRUM-152: the records read selects notice_version — the gate compares it',
-    /select\('kind, granted, at, notice_version(?:, id)?'\)/.test(consentSrc),
+    /select\('kind, granted, at, notice_version/.test(consentSrc),
     'dropping notice_version from the select silently breaks the re-consent gate',
   );
   check(
@@ -5020,10 +5020,10 @@ function consentChecks(): void {
     'without them an offline grant failure loops root → notice → root with no escape',
   );
   check(
-    '⚠️ SCRUM-152: the records read selects id and orders by id desc (tiebreak)',
-    /select\('kind, granted, at, notice_version, id'\)/.test(consentSrc)
-      && /\.order\('id', \{ ascending: false \}\)/.test(consentSrc),
-    'without id ordering the client and server can pick different newest rows when at ties',
+    '⚠️ SCRUM-152/281: the records read selects seq and orders by seq desc (tiebreak)',
+    consentSrc.includes("select('kind, granted, at, notice_version, seq')")
+      && consentSrc.includes(".order('seq', { ascending: false })"),
+    'without seq ordering the client and server can pick different newest rows when at ties',
   );
 
   /**

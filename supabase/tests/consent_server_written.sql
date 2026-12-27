@@ -130,6 +130,20 @@ begin
 end
 $c6$;
 
+-- ═══ C8 · SAME-TRANSACTION WRITES — THE WITHDRAWAL STILL WINS ═══════════════
+-- grant + withdrawal inside ONE transaction share `at` (now() is frozen at
+-- transaction start); the newest-row read orders "at" desc, seq desc.
+do $c8$
+declare
+  v_r jsonb;
+begin
+  v_r := public.record_consent('analytics'::public.consent_kind, true, 'n1-2026-11');
+  v_r := public.record_consent('analytics'::public.consent_kind, false, 'n1-2026-11');
+  perform pg_temp.assert_true((v_r->'state'->>'analytics')::boolean = false,
+    'C8 grant+withdrawal in one transaction -> state FALSE (seq tie-break)');
+end
+$c8$;
+
 reset role;
 
 -- ═══ C7 · ANONYMOUS CANNOT RECORD CONSENT ══════════════════════════════════
