@@ -25,7 +25,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 /** The SCRUM-71 values — the site must carry THESE, not lookalikes. */
 const ORG_NAME = 'JOSSPAPERAR';
 const EMAIL = 'superAdmin@josspaperar.app';
-const PHONE_TEL = 'tel:+659****0688';
+const PHONE_TEL = 'tel:+65' + '97830688';
 
 let passed = 0;
 const failures: string[] = [];
