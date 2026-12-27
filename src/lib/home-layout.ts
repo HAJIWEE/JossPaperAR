@@ -132,7 +132,7 @@ export const BOARD_ORIGIN_Y = 180;
 /**
  * The scale from the 390 px board to the real window.
  *
- * ⚠️ **MEASURED ON GLASS — 2026-10-31, POCO C81 Pro (`HN615L005386`): 720×1600 @
+ * ⚠️ **MEASURED ON GLASS — 2026-10-31, POCO C81 Pro (`HN615L0…5386`): 720×1600 @
  * 320 dpi = **360 dp** wide.** Rendering `HOME_BANDS` unscaled put the shrine base's
  * right edge at `16 + 358 = 374` dp on a 360 dp screen — ⚠️ **14 dp off the side, and
  * the art was visibly clipped.** No gate could see it: every number was correct, in

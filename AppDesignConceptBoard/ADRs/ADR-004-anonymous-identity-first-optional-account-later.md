@@ -70,7 +70,7 @@ The gap analysis put identity in the same register as the AR mode and the cartoo
 
 **Context.** Rules 1–3 were written for the **MVP**, and their whole purpose was to prove one thing: that a
 first-time user in this demographic can complete a ritual with **no account at all**. That is now proven —
-the ritual runs end to end on a real device, anonymously (S73, `HN615L005386`). ⚠️ **What the MVP never
+the ritual runs end to end on a real device, anonymously (S73, `HN615L0…5386`). ⚠️ **What the MVP never
 tested is the FAMILY.** The clan is the part of this product that is *inherently* multi-device: doc 15's
 shared altar only means anything when several phones tend it, and **an anonymous device cannot be shared
 across them** — which is the trade-off this record already named under Consequences, as *"the first place
@@ -152,7 +152,7 @@ continuation of Amendment 1, in the same words.
 **Context.** Amendment 1 made the account required for clans, but it left the **bootstrap** untouched: a
 device with no session was always given a fresh anonymous one. ⚠️ So "sign out" produced a **brand-new
 anonymous shrine** and the account was never actually left. That was not a bug in the sign-out — it was
-the identity model still being the MVP's. Measured on glass 2026-11-08 (S79, `HN615L005386`): signing out
+the identity model still being the MVP's. Measured on glass 2026-11-08 (S79, `HN615L0…5386`): signing out
 minted a new anonymous identity, the *Clan Head* pill disappeared, the altar read *"Your altar is empty"*.
 ⚠️ **Every gate was green, because the code did exactly what it was written to do.**
 

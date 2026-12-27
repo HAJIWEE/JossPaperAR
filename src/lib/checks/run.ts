@@ -1783,7 +1783,7 @@ function localeChecks(): void {
    * **A `ScreenHud` declared BEFORE the `ScrollView` DRAWS AND NEVER RECEIVES A TAP.** The scroll
    * view fills the viewport and is painted last; the HUD's own background is transparent, so it stays
    * VISIBLE through it — which is exactly why the defect reads as *"the back button is not wired"*
-   * rather than as a layout problem. Measured on `HN615L005386`, 2026-11-01.
+   * rather than as a layout problem. Measured on `HN615L0…5386`, 2026-11-01.
    *
    * ⚠️ **No pure assertion can see this** — it is a fact about the SOURCE ORDER of two siblings — so
    * this reads the files, the same way `check:copy` does. ⚠️ And it is worth a gate precisely because

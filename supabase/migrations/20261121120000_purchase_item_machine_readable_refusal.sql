@@ -3,7 +3,7 @@
 --
 -- ── WHY (SCRUM-242) ─────────────────────────────────────────────────────────
 -- The store showed the DATABASE's own words to a player. Measured on glass
--- 2026-11-21 (build 8de806f2, HN615L005386), UI in 中文:
+-- 2026-11-21 (build 8de806f2, HN615L0…5386), UI in 中文:
 --
 --     not enough tribute: 2000 needed, 0 available
 --

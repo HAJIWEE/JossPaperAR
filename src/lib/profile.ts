@@ -22,7 +22,7 @@ import type { Locale } from './i18n.ts';
  * `EN · 8` / `8b` / `8c` all draw `btn · back (ink)` at **18,40 42×42** with a **2.5** stroke, and
  * `hud · screen title` starting at **x60** — i.e. the ring ends at exactly 60, where the text begins.
  * ⚠️ **On glass the ring reads as touching the `S`**, and a bold filled circle out-weighs the 17 dp
- * title beside it. Measured on `HN615L005386`, 2026-11-01.
+ * title beside it. Measured on `HN615L0…5386`, 2026-11-01.
  *
  * ⚠️ So this is a **deliberate departure**, filed for the board rather than copied: a port that
  * reproduces an unreadable header is not more faithful, it is wrong in the same way.
