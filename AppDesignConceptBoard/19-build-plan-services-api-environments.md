@@ -612,21 +612,36 @@ matches nothing — the CTE yields `NULL` and **every table reads `0`, including
 A snapshot taken that way is indistinguishable from a flawless erase. ⚠️ **A check that cannot fail is not a
 check**, the same class as the Storage bulk-delete that answers `200` and removes nothing (§12.3). So a
 post-delete table must be produced with a **literal uid**, never a by-email lookup — and the uid is gone from
-the product once the row is deleted. **The one path back is a surviving Storage object** (`<uid>/…`), which
-the delete does not remove: order `storage.objects` by `created_at`, recover the uid, and re-count all 19
-tables with it **inside the SQL** — the uid never needs to leave the query.
+the product once the row is deleted. **The one path back is a surviving Storage object** (`<uid>/…`): order
+`storage.objects` by `created_at`, recover the uid, and re-count all 19 tables with it **inside the SQL** —
+the uid never needs to leave the query. ⚠️ Since `SCRUM-268` the delete ENQUEUES those objects into
+`storage_purge_queue`, so this path only survives until the nightly `purge-storage` drain runs.
 
-#### Storage: measured, explained, and ACCEPTED — not a bug
+#### Storage: ACCEPTED (2026-11-21), then CLOSED by SCRUM-268 (2026-12-27)
 
-`delete_my_data` does **not** remove Storage objects, and says so in its own receipt
+`delete_my_data` used to **not** remove Storage objects, and said so in its own receipt
 (`storage_note: "NOT purged here — the Storage API (service key) must remove these objects; a SQL row delete
 would orphan the bytes"`). ⚠️ **Measured after the delete: 28 `captures` + 26 `styled` objects remained** —
-the behaviour is real, not theoretical. **The owner has decided to leave it (2026-11-21)**, on a structural
+the behaviour was real, not theoretical. **The owner decided to leave it (2026-11-21)**, on a structural
 argument rather than a probabilistic one: the path is `<uid>/<captureId>.jpg` over a **v4 UUID** (no email in
 it, none derivable), *and* a re-signup with the same email is minted a **new uid** — so `<old-uid>/…` can
-never be re-attached through the product. ⚠️ It holds only while the `auth.users` row stays deleted; a backup
-restore would resurrect the pair, and only backups and request logs can join them. **No Edge Function, no
-service-role purge, no code change** — recorded in `follow-up-items.md` and not to be re-filed as a bug.
+never be re-attached through the product. ⚠️ It held only while the `auth.users` row stayed deleted; a backup
+restore would resurrect the pair, and only backups and request logs can join them.
+
+**SCRUM-268 (P0, Sprint 5, 2026-12-27) supersedes that decision** — the deletion obligation is now closed in
+SQL. `delete_my_data()` enumerates `storage.objects` for both buckets by the uid path segment
+(`(storage.foldername(name))[1] = uid` — the same ownership predicate the storage RLS policies use) and
+inserts every object into `public.storage_purge_queue` (`ON CONFLICT DO NOTHING` against the existing
+`unique (bucket, object_path)`) **before** the cascade destroys the `captures.storage_path` pointers —
+migration `20261227120000_delete_my_data_storage_enqueue.sql`. Two separate enqueue statements (captures /
+styled) so each branch has its own fault-test target. The receipt drops `storage_note` and reports
+`storage_queued` — the count this call placed in the queue; `storage_prefixes` is unchanged (still two
+entries). The **bytes** are erased by the existing `purge-storage` Edge Function (SCRUM-267), which drains
+the queue through the Storage API — a queue row is a promise not yet kept, so the objects stay listed until
+the nightly drain runs. Asserted by `supabase/tests/delete_my_data_erases_email.sql` D8–D11; fault-tested by
+commenting out either enqueue statement (D8 or D9 goes red, D10's count drops). `storage.objects` carries no
+FK to `auth.users` (only `bucket_id → buckets`), so the auth erase cannot remove the queued objects'
+metadata before the drain.
 
 #### Three traps measured, all worth keeping
 
