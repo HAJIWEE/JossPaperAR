@@ -9,6 +9,16 @@ name: CI
 # ⚠️ The Penpot part asserts `design-system/penpot-pairs.json`, a FROZEN snapshot
 # of board colours — CI cannot reach Penpot. Refresh it with the sweep in
 # `penpot-sweeps/penpot-contrast-sweep.js` after any design-file colour change.
+#
+# SCRUM-274 — SUPPLY CHAIN. Every `uses:` below is pinned to a FULL commit SHA
+# (the `# vX.Y.Z` comment names the release it points at). A floating tag is a
+# promise the upstream repo can break — or replace — without this repo agreeing;
+# `denoland/setup-deno@v2` was literally a BRANCH. `check:actions`
+# (`src/lib/checks/actions-pinned.ts`) rejects anything but a 40-hex SHA, an
+# in-repo `./action`, or a digest-pinned `docker://` image — and it fails if it
+# scans nothing. To update a pin: resolve the tag to its commit SHA (GitHub API
+# `git/ref/tags/<tag>`, dereferencing annotated tags), replace the ref, keep the
+# comment, run `npm run check:actions`.
 
 on:
   push:
@@ -16,18 +26,36 @@ on:
   pull_request:
     branches: [main]
 
+# SCRUM-274 — least privilege: nothing in this workflow writes back to GitHub,
+# so the GITHUB_TOKEN ceiling is `contents: read`, and every checkout sets
+# `persist-credentials: false` so the token never lands in `.git/config` for a
+# later step (or a compromised action) to pick up.
+permissions:
+  contents: read
+
 jobs:
   design-system-checks:
     name: Design system checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
+
+      # SCRUM-274 — the supply-chain gate itself: every `uses:` in every workflow
+      # must be a FULL commit SHA (or an in-repo action, or a digest-pinned image),
+      # and every workflow must declare its own GITHUB_TOKEN ceiling. It also fails
+      # when the scan is EMPTY — a gate that looks in the wrong place must not read
+      # as "0 problems". Fault-tested red: unpin an action, truncate a SHA, empty
+      # the scan, delete the permissions block. Dependency-free, so it belongs here.
+      - name: Action pinning (full-SHA uses · declared permissions)
+        run: node src/lib/checks/actions-pinned.ts
 
       # No npm install needed: these are dependency-free Node scripts.
       - name: Contrast check (WCAG tokens + decorative-token lint)
@@ -149,21 +177,65 @@ jobs:
       - name: Site contract (Play contacts · privacy URL · demo surface policy)
         run: node src/lib/checks/site.ts
 
+      # ═══════════════════════════════════════════════════════════════════════════
+      # SCRUM-272 — THE GATES THAT WERE LOCAL-ONLY.
+      # `package.json` chained 25 steps and `ci.yml` named none of five: build-env
+      # (6 assertions) · capture-size (59) · sprite-render (9) · seed-guard (9) —
+      # with framing (241) in app-checks below, because framing.ts imports i18n-js
+      # and needs `npm ci`. 324 assertions ran on developer machines and nowhere
+      # else; a gate that is green because it never ran is worse than no gate.
+      # All four below are dependency-free (node builtins + repo files only), so
+      # they belong in THIS job, which runs without an install.
+      # `check:cicoverage` is the gate that keeps them here: it parses this file's
+      # run lines ONLY and fails if any step of the check chain is not named in
+      # CI. Fault-tested red by deleting each step, green by restoring it (AC3).
+      # No `continue-on-error` anywhere (AC2) — every gate must be able to turn
+      # the build red.
+      # ═══════════════════════════════════════════════════════════════════════════
+      - name: Build-env wiring (eas-build-post-install hook · EXPO_PUBLIC_* guard)
+        run: node src/lib/checks/build-env.ts
+
+      - name: Capture size (policy coherence · migration↔client bucket-limit drift · shrink-before-upload)
+        run: node src/lib/checks/capture-size.ts
+
+      - name: Sprite render (the paid cut-out's alpha survives — contain · no opaque card · no frame · no clip)
+        run: node src/lib/checks/sprite-render.ts
+
+      - name: Seed guard (target classification · allow-list parsing · the hosted refusal)
+        run: node supabase/checks/seed-guard.check.ts
+
+      - name: CI coverage (every check-chain step is named in a workflow run line)
+        run: node src/lib/checks/ci-coverage.ts
+
   app-checks:
     name: App checks (typecheck · expo-doctor)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+
+      # SCRUM-272 — the FRAMING gate (241 assertions: per-platform zoom arithmetic,
+      # crop/lasso geometry, safe-area invariants). framing.ts:74 imports i18n-js
+      # through src/lib/i18n.ts, so it needs node_modules and belongs HERE, not in
+      # the dependency-free job.
+      # ⚠️ It runs BEFORE the dependency audit on purpose: the audit is RED on main
+      # (pre-existing advisories outside the baseline — follow-up-items §2 note 9,
+      # being triaged separately), and a failed step skips every step after it — a
+      # gate placed behind it would never run on a PR. That is the exact failure
+      # mode SCRUM-272 exists to close. No continue-on-error is used anywhere (AC2).
+      - name: Framing checks (zoom · crop · lasso — 241 assertions, needs npm ci)
+        run: npm run check:framing
 
       # SCRUM-249 / doc 12 S6 — "lockfile committed, `npm audit` in CI". It compares
       # against `npm-audit-baseline.json`: the three known advisories (decode-uri-component
@@ -209,7 +281,7 @@ jobs:
       #     correctly ABSENT, and the doctor counts that as a failed check. Do not install those
       #     packages and do not pin the doctor — measured unfixed on 1.21.6 and 1.20.0 alike.
       - name: Expo doctor
-        run: npx expo-doctor
+        run: npx --no-install expo-doctor
 
       # ⚠️ SCRUM-120 — a red check has to say what to DO about it.
       #
@@ -249,22 +321,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Set up Deno
-        uses: denoland/setup-deno@v2
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
-          deno-version: v2.x
+          deno-version: v2.9.10
 
       # Every function plus the shared modules they import.
+      # SCRUM-274 — `--frozen-lockfile` makes the build reproducible: the npm:
+      # deps (`@supabase/supabase-js@2`, `zod@3`) are range specifiers, so without
+      # the committed `deno.lock` CI would resolve — and typecheck against —
+      # whatever versions the registry serves TODAY. The lockfile pins them; a
+      # stale lockfile fails here instead of silently drifting.
       - name: Typecheck the Edge Functions
         working-directory: supabase/functions
-        run: deno check --node-modules-dir=auto */index.ts _shared/*.ts
+        run: deno check --frozen-lockfile --node-modules-dir=auto */index.ts _shared/*.ts
 
       - name: deno check — what to do about it
         if: failure()
         run: |
-          echo "::error title=deno check failed::A type error in an Edge Function. Run it locally first: cd supabase/functions && npx -y deno@2 check --node-modules-dir=auto */index.ts _shared/*.ts . Do NOT 'fix' the npm:zod or node_modules error by editing package.json - it means the flag is missing, not a dependency. See SCRUM-258."
+          echo "::error title=deno check failed::A type error in an Edge Function, or deno.lock is out of date. Reproduce locally: cd supabase/functions && npx -y deno@2 check --node-modules-dir=auto */index.ts _shared/*.ts . If the failure is 'lockfile is out of date', the lock is stale — re-run WITHOUT --frozen-lockfile to update deno.lock, review the resolved-version diff, and commit it. Do NOT 'fix' the npm:zod or node_modules error by editing package.json - it means the flag is missing, not a dependency. See SCRUM-258/SCRUM-274."
 
   # ═══════════════════════════════════════════════════════════════════════════
   # SCRUM-266 — THE SQL SUITE IS A GATE NOW, NOT A THING SOMEONE REMEMBERS.
@@ -288,10 +367,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
