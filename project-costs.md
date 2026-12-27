@@ -480,3 +480,16 @@
 
 **Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
 ⚠️ **Cumulative is unchanged** — no fal.ai call and nothing deployed in this session; re-derive the total from the rows above rather than trusting this line.
+
+---
+
+## 2026-12-27 · t_136fa5e5 — couplet_inscriptions joined the erasure receipt — **US$0.00**
+
+| what | cost |
+|---|---|
+| migration `20261227150000_delete_my_data_couplet_inscriptions.sql` + D12/D13 test extension | **US$0.00** — SQL + test edits; no provider call |
+| local proof: `db reset` + D1–D13 (autocommit AND `-1`) + SCRUM-227 C1–C9 + fault spot-check F2 | **US$0.00** — local docker stack only |
+| docs (follow-up-items row 15 closure + archive, next-ai-context, doc 19 receipt contract) + `npm run check` | **US$0.00** — no network, no provider |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — nothing deployed in this session; re-derive the total from the rows above.
