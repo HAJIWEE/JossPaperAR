@@ -10,6 +10,7 @@
     "npm:expo-constants@~57.0.25": "57.0.25_expo@57.0.34_react-native@0.86.3_@babel+core@7.29.16_@expo+dom-webview@57.0.1_@expo+metro-runtime@57.0.19_@react-native+metro-config@0.88.1_@types+react@19.2.18_react@19.2.3_react-dom@19.3.1",
     "npm:expo-crypto@~57.0.3": "57.0.4_expo@57.0.34_@babel+core@7.29.16_@expo+dom-webview@57.0.1_@expo+metro-runtime@57.0.19_@react-native+metro-config@0.88.1_@types+react@19.2.18_expo-linking@57.0.14_expo-router@57.0.32_react@19.2.3_react-dom@19.3.1_react-native@0.86.3_react-native-gesture-handler@3.5.0_react-native-reanimated@4.8.0_react-native-safe-area-context@5.7.0_react-native-screens@4.26.2_react-native-worklets@0.14.0_typescript@6.0.3",
     "npm:expo-dev-client@~57.0.22": "57.0.22_expo@57.0.34_@babel+core@7.29.16_@expo+dom-webview@57.0.1_@expo+metro-runtime@57.0.19_@react-native+metro-config@0.88.1_@types+react@19.2.18_expo-linking@57.0.14_expo-router@57.0.32_react@19.2.3_react-dom@19.3.1_react-native@0.86.3_react-native-gesture-handler@3.5.0_react-native-reanimated@4.8.0_react-native-safe-area-context@5.7.0_react-native-screens@4.26.2_react-native-worklets@0.14.0_typescript@6.0.3",
+    "npm:expo-doctor@1.21.9": "1.21.9",
     "npm:expo-image-manipulator@~57.0.23": "57.0.23_expo@57.0.34_@babel+core@7.29.16_@expo+dom-webview@57.0.1_@expo+metro-runtime@57.0.19_@react-native+metro-config@0.88.1_@types+react@19.2.18_expo-linking@57.0.14_expo-router@57.0.32_react@19.2.3_react-dom@19.3.1_react-native@0.86.3_react-native-gesture-handler@3.5.0_react-native-reanimated@4.8.0_react-native-safe-area-context@5.7.0_react-native-screens@4.26.2_react-native-worklets@0.14.0_typescript@6.0.3",
     "npm:expo-linking@~57.0.14": "57.0.14_react@19.2.3_react-native@0.86.3_@babel+core@7.29.16_@expo+dom-webview@57.0.1_@expo+metro-runtime@57.0.19_@react-native+metro-config@0.88.1_@types+react@19.2.18_expo@57.0.34_react-dom@19.3.1",
     "npm:expo-localization@~57.0.2": "57.0.2_expo@57.0.34_react@19.2.3_@babel+core@7.29.16_@expo+dom-webview@57.0.1_@expo+metro-runtime@57.0.19_@react-native+metro-config@0.88.1_@types+react@19.2.18_expo-linking@57.0.14_expo-router@57.0.32_react-dom@19.3.1_react-native@0.86.3_react-native-gesture-handler@3.5.0_react-native-reanimated@4.8.0_react-native-safe-area-context@5.7.0_react-native-screens@4.26.2_react-native-worklets@0.14.0_typescript@6.0.3",
@@ -2307,6 +2308,10 @@
         "react-native"
       ]
     },
+    "expo-doctor@1.21.9": {
+      "integrity": "sha512-m9XYoXHKV65geL/49vrw0CeBv9aEB23cmOo5aC9xK6EKsazd3zH6MysXHhnOnEz5+dH6LULG7syqtJuS9cIsmw==",
+      "bin": true
+    },
     "expo-file-system@57.0.7_expo@57.0.34_react-native@0.86.3_@babel+core@7.29.16_@expo+dom-webview@57.0.1_@expo+metro-runtime@57.0.19_@react-native+metro-config@0.88.1_@types+react@19.2.18_react@19.2.3_react-dom@19.3.1": {
       "integrity": "sha512-1vkZRadOsIputFDBcclqBa1pO3iXOO6iIsdqJipQWw4V5TSnWgmRTuOF7ro8IzrVue+PHbum++KCG3Tawem4cg==",
       "dependencies": [
@@ -4449,6 +4454,7 @@
         "npm:expo-constants@~57.0.25",
         "npm:expo-crypto@~57.0.3",
         "npm:expo-dev-client@~57.0.22",
+        "npm:expo-doctor@1.21.9",
         "npm:expo-image-manipulator@~57.0.23",
         "npm:expo-linking@~57.0.14",
         "npm:expo-localization@~57.0.2",

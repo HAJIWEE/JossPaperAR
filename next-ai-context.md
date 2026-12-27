@@ -221,6 +221,13 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
   ticket froze the two build-time movers: `supabase` is an exact devDependency (`3.8.0` — the version
   CI's SQL suite actually ran) and the Edge Functions' `npm:` deps are pinned by the committed
   `deno.lock` (`deno check --frozen-lockfile`; regenerate WITHOUT the flag when deps change).
+  The 2026-12-27 follow-up (`t_scrum274`) closed the two runtime fetchers §12.61 deliberately left
+  floating: `deno-version` is now **`v2.9.10`** — the exact release the committed lock was generated
+  with — and `expo-doctor` is an **exact devDependency (`1.21.9`, zero transitive deps → zero new
+  audit surface)** run via `npx --no-install` in `check:doctor` and the CI step, so CI executes the
+  locked version, never a runtime registry fetch. ⚠️ `deno.lock`'s `workspace.packageJson` mirrors the
+  root `package.json` (dependencies AND devDependencies): change either and regenerate the lock
+  (`deno check` WITHOUT `--frozen-lockfile`), or the edge-functions job reads a stale lock.
 - **Docs are part of "done"**: this file, `follow-up-items.md`, `project-costs.md`, and a Jira comment.
 - ⚠️ **Read `AGENTS.md` before touching a device or the hosted project** — the worktree/`.env`/8081-port
   traps there each cost a session once already.

@@ -281,7 +281,7 @@ jobs:
       #     correctly ABSENT, and the doctor counts that as a failed check. Do not install those
       #     packages and do not pin the doctor — measured unfixed on 1.21.6 and 1.20.0 alike.
       - name: Expo doctor
-        run: npx expo-doctor
+        run: npx --no-install expo-doctor
 
       # ⚠️ SCRUM-120 — a red check has to say what to DO about it.
       #
@@ -328,7 +328,7 @@ jobs:
       - name: Set up Deno
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
-          deno-version: v2.x
+          deno-version: v2.9.10 # the release the committed deno.lock was generated with
 
       # Every function plus the shared modules they import.
       # SCRUM-274 — `--frozen-lockfile` makes the build reproducible: the npm:

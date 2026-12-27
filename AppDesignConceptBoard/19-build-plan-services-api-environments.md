@@ -625,6 +625,24 @@ floating red · legal forms (in-repo + digest-pinned) green.
   of a developer's cached CLI) — that is the point (CI-verified version everywhere), but local stacks
   started with an older CLI should be restarted once.
 
+#### Amendment — 2026-12-27 (`t_scrum274`): the deferred runtime pin, done
+
+§12.61's first bullet deferred pinning `deno-version` as "a legitimate follow-up"; this is that
+follow-up. The ticket's content reached the review lane through **PR #102** (`cline/scrum-272`),
+which already carried `5df768f` — a cherry-pick of this ticket's SHA pinning — so AC4's "one PR"
+now reads: the 272 and 274 `ci.yml` edits together.
+
+| what | change | evidence |
+|---|---|---|
+| `deno-version` | `v2.x` → **`v2.9.10`** — the release `deno.lock` was generated with (setup-deno resolved `v2.x` to exactly 2.9.10 on 2026-12-27: "Going to install stable version 2.9.10") | `deno check --frozen-lockfile` EXIT 0 with the pinned 2.9.10 binary |
+| `expo-doctor` | **exact devDependency `1.21.9`** (zero transitive deps → zero new audit surface) + `npx --no-install` in `check:doctor` and the CI step | `npm ci` → `npx --no-install expo-doctor` → **21/21, EXIT 0**; `check:audit` advisory set byte-identical to main's 20 |
+| `deno.lock` | `npm:expo-doctor@1.21.9` + integrity + `workspace.packageJson` mirror entry — **6 added lines, nothing re-resolved** | the lock mirrors the root `package.json` deps AND devDeps; a devDep change leaves it stale for `--frozen-lockfile` |
+
+Also on the same branch (SCRUM-272's PR, not this ticket): `expo-localization` reverted `~57.0.24` →
+`~57.0.2` — `57.0.24` was never published (it is `expo-location`'s range, transposed), and `npm ci`
+ETARGET on it turned PR #102's edge-functions, SQL-suite and app-checks jobs red at install
+(kanban `t_11abd2b8`). `package-lock.json` had pinned 57.0.2 all along; only `package.json` was wrong.
+
 ### 12.60 · S83b — the board was wrong in BOTH directions: four stale children, one real gap, and a sprint that could not close (2026-11-21)
 
 #### The symptom

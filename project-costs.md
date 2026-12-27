@@ -431,4 +431,13 @@
 
 **Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert). This session spent nothing.
 
+## 2026-12-27 · SCRUM-274 follow-up pins + SCRUM-272 CI revert — **US$0.00**
+
+| what | cost |
+|---|---|
+| `deno-version` → `v2.9.10` · `expo-doctor` exact devDep `1.21.9` + `npx --no-install` (script + CI step) · `deno.lock` +6 lines (expo-doctor entry) · `package-lock.json` +14 lines — verified: `deno check --frozen-lockfile` EXIT 0 (pinned 2.9.10 binary) · `npm ci` clean · `npx --no-install expo-doctor` **21/21 EXIT 0** · `npm run check` EXIT 0 · `check:actions` 12/12 · `check:cicoverage` 30/30 · `check:audit` advisory set identical to main's 20 (expo-doctor adds none) | **US$0.00** — registry reads only; no provider was called |
+| `expo-localization` `~57.0.24` → `~57.0.2` revert (never-published version; `npm ci` ETARGET turned PR #102's edge-functions/SQL/app jobs red at install) — kanban `t_11abd2b8` | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert). This session spent nothing.
+
 
