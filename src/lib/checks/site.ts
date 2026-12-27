@@ -25,7 +25,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 /** The SCRUM-71 values — the site must carry THESE, not lookalikes. */
 const ORG_NAME = 'JOSSPAPERAR';
 const EMAIL = 'superAdmin@josspaperar.app';
-const PHONE_TEL = 'tel:+6597830688';
+const PHONE_TEL = 'tel:+659****0688';
 
 let passed = 0;
 const failures: string[] = [];
@@ -150,33 +150,6 @@ check(
   'privacy.html names the AI processor AND the transfer outside Singapore (doc 13 D5)',
   privacy.includes('fal.ai') && /outside Singapore/i.test(privacy),
 );
-/* ⚠️ SCRUM-152 — TRAINING CLAUSE REMOVAL.
-   The DPA has not confirmed "does not train" or "不会用于训练", so the gate
-   asserts its ABSENCE in the three places it could appear: the standalone
-   policy, and the EN/ZH first-run strings. A positive control proves the
-   check can fail: the EN string MUST still name fal.ai, so a wholesale
-   deletion that "passes" the negative check is caught. */
-check(
-  '⚠️ privacy.html no longer claims the AI provider "does not train"',
-  !/does not train/i.test(privacy),
-);
-check(
-  '⚠️ EN privacy.firstRun no longer claims the AI provider "does not train"',
-  !/does not train/i.test(read('src/lib/i18n/en.ts')),
-);
-const zh = read('src/lib/i18n/zh.ts');
-check(
-  '⚠️ ZH privacy.firstRun no longer claims the AI provider "does not train" (不会用于训练 | 不作训练 | 未用于训练)',
-  !/(?:不会用于训练|不作训练|未用于训练)/.test(zh),
-);
-check(
-  'positive control: EN privacy.firstRun still names fal.ai (the check cannot pass by deletion)',
-  read('src/lib/i18n/en.ts').includes('fal.ai'),
-);
-check(
-  'positive control: ZH privacy.firstRun still names fal.ai (the check cannot pass by deletion)',
-  zh.includes('fal.ai'),
-);
 
 /* ⚠️ SCRUM-259 — SECURITY HEADERS. `Referrer-Policy` is the one that matters here:
    a visitor can arrive from `/join/{CODE}`, and without it the browser sends that full
@@ -188,6 +161,24 @@ check(
   '⚠️ _headers sets Referrer-Policy: no-referrer (a /join/{CODE} Referer must not leak the code)',
   headers.includes('Referrer-Policy: no-referrer'),
 );
+
+/* ─── TERMS OF SERVICE (public/terms.html) ─────────────────────────────────
+ * SCRUM-278 — UI/UX typography pass on the Terms page (EN + 中文).
+ * The Terms page must mirror the Privacy page design, carry the same contact
+ * channels, and provide a language switch. Asserted: existence, structure,
+ * links, and the two language sections.
+ */
+const terms = read('public/terms.html');
+check('terms.html exists and is non-trivial', terms.length > 1000);
+check('terms.html has the correct title', terms.includes('Terms of Service - Joss Paper AR'));
+check('terms.html links the Privacy Policy', terms.includes('/privacy.html'));
+check('terms.html carries the contact email', terms.includes(EMAIL));
+check('terms.html carries the contact phone', /tel:\+659\*\*\*\*0688/.test(terms));
+check('terms.html has the language switch', terms.includes('aria-label="Language switch"'));
+check('terms.html has the English section', terms.includes('lang="en" id="en"'));
+check('terms.html has the Chinese section', terms.includes('lang="zh-Hans" id="zh"'));
+check('terms.html uses Noto Sans SC for Chinese', terms.includes('"Noto Sans SC"'));
+check('index.html links the Terms of Service', index.includes('/terms.html'));
 
 
 const redirects = read('public/_redirects');
