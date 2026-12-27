@@ -5030,9 +5030,8 @@ function consentChecks(): void {
    * rule). READ AS TEXT, NOT IMPORTED: importing i18n.ts would drag the message table's
    * dependencies into this zero-dependency harness (same rule as CONSENT_KINDS above).
    */
-  const i18nSrc = read('src/lib/i18n.ts');
-  const enNotice = /'privacy\.firstRun':\s*"((?:[^"\\]|\\.)*)"/.exec(i18nSrc)?.[1] ?? '';
-  const zhNotice = /'privacy\.firstRun':\s*'((?:[^'\\]|\\.)*)'/.exec(i18nSrc)?.[1] ?? '';
+  const enNotice = /'privacy\.firstRun':\s*"((?:[^"\\]|\\.)*)"/.exec(read('src/lib/i18n/en.ts'))?.[1] ?? '';
+  const zhNotice = /'privacy\.firstRun':\s*'((?:[^'\\]|\\.)*)'/.exec(read('src/lib/i18n/zh.ts'))?.[1] ?? '';
   check(
     'guard: both locale notices were extracted, or the assertions below prove nothing',
     enNotice.length > 40 && zhNotice.length > 20,
@@ -5150,6 +5149,11 @@ function consentChecks(): void {
     '⚠️ readConsentRecords: orders by at descending (newest first)',
     consentSrc.includes(".order('at', { ascending: false })"),
     'readConsentRecords does not order by at descending — the newest row per kind cannot be identified',
+  );
+  check(
+    '⚠️ readConsentRecords: orders by id descending (tiebreak)',
+    consentSrc.includes(".order('id', { ascending: false })"),
+    'readConsentRecords does not order by id descending — the tiebreak is missing',
   );
   check(
     '⚠️ readConsentRecords: first row per kind wins (id tiebreak loop)',

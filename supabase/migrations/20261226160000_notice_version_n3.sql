@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
---  NOTICE VERSION BUMP → n3-2026-12  (t_ed3d6fc6 · Option 2 lockstep)
+--  NOTICE VERSION BUMP → n4-2026-12  (t_ed3d6fc6 · Option 2 lockstep)
 --
 --  WHY A MIGRATION, NOT A LIVE UPDATE: the policy version must live in the REPO
 --  so it is versioned, reviewable, and tied to the frontend NOTICE_VERSION by the
@@ -8,9 +8,9 @@
 --  silently). Bump the version HERE, in the same release window as the frontend
 --  NOTICE_VERSION commit, and let the gate assert the two agree.
 --
---  LATEST-WINS: this sorts after the n2 seed (20261226130000), so the gate's
---  newest-setter logic picks n3 as the governing version.
+--  LATEST-WINS: this sorts after the n3 seed (20261226160000), so the gate's
+--  newest-setter logic picks n4 as the governing version.
 -- ═══════════════════════════════════════════════════════════════════════════
 update public.app_config
-   set value = '"n3-2026-12"'::jsonb, updated_at = now()
+   set value = '"n4-2026-12"'::jsonb, updated_at = now()
  where key = 'current_notice_version';
