@@ -63,8 +63,9 @@ Recorded because each was carried as "open" for weeks, and a closed item that va
 | *"`shrine_busy` is an error"* | it is a **queue** — `200 {code:'shrine_busy', queued:true}`; the stop-rule queues, never fails open. |
 | *"Four league tables are readable by all authenticated users"* | **cohort-scoped** (`SCRUM-247`), owner's decision. |
 | *"`consent_records` is never written"* | the **service** is server-written and unforgeable, and the app now actually **asks**: onboarding records `first_run` + `ritual_data` (+ the analytics opt-in) through `record_consent()`, and Settings withdraws analytics as its own append-only row (`SCRUM-251`, UI half 2026-11-30). |
-| *"Retention windows are unimplemented"* | five purges run (`SCRUM-250`); ⚠️ the **photo bytes** still need `SCRUM-267`. |
-| *"`pr3_verification` red"* | it was **stale by three weeks** — the SCRUM-230 price swap; four assertions corrected, and **the real problem is `SCRUM-266`** (the suite is not in CI). |
+|| *"Retention windows are unimplemented"* | five purges run (`SCRUM-250`); ⚠️ the **photo bytes** still need `SCRUM-267`. |
+|| *"`pr3_verification` red"* | it was **stale by three weeks** — the SCRUM-230 price swap; four assertions corrected, and **the real problem is `SCRUM-266`** (the suite is not in CI). |
+|| *"No SQL test for `purge_ai_abuse_buckets()` (2-day retention)"* | **R10** asserts purge deletes rows older than yesterday and keeps yesterday/today; **R11** asserts `authenticated` cannot call purge (mirror R9). Fault-tested: predicate `-10` turns R10 red; granting execute turns R11 red. Follow-up to security-engineer gate t_6974842b (PR #110). |
 
 ---
 
