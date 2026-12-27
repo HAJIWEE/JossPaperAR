@@ -1,6 +1,6 @@
 # 07 · System architecture & data model — SCRUM-10
 
-**Status:** ✅ v2.10 — **stack LOCKED (ADR-001)** · service boundaries + API sketch + data model (session 17) · **v2.7: clan model applied (SCRUM-22)** · **v2.8: clan invitation/QR path → §4.6 (SCRUM-50)** · **v2.9: build-plan tidy (SCRUM-54) — `save_ancestor` cap corrected to `ancestors.ancestor_cap` · the `tributes` bucket removed · the SCRUM-18 open line struck** · **v2.10: consent_records.at semantics cross-link (SCRUM-281)**
+**Status:** ✅ v2.10 — **stack LOCKED (ADR-001)** · service boundaries + API sketch + data model (session 17) · **v2.7: clan model applied (SCRUM-22)** · **v2.8: clan invitation/QR path → §4.6 (SCRUM-50)** · **v2.9: build-plan tidy (SCRUM-54) — `save_ancestor` cap corrected to `ancestors.ancestor_cap` · the `tributes` bucket removed · the SCRUM-18 open line struck** · **v2.10: consent_records.at semantics cross-link (`t_bd995247`)**
 **Date:** 2026-09-26
 **Jira:** SCRUM-10 · In Progress
 **Related:** [[06-tech-stack-options]] (the stack decision this builds on) · [[05-concept-to-mvp-gap-analysis]] §8 (the brief) · [[04-ar-app-patterns]] · [[next-ai-context]]
@@ -163,7 +163,7 @@ erDiagram
 |---|---|---|
 | `profiles` | `user_id` PK (= `auth.users`), `display_label` (pseudonym — what the league shows), `locale` (`en`/`zh`), `created_at`, `deleted_at` | anonymous sign-in first; account upgrade links the same `user_id` (no data migration) |
 | `devices` | `device_id`, `user_id`, `last_seen_at`, `platform` | rate-limit / anomaly signals (SCRUM-21); purged after 90d idle ([[13-privacy-and-retention]] §2) |
-| `consent_records` | `user_id`, `kind` (`first_run`\|`ritual_data`\|`analytics`\|`ads`), `granted`, `at` | append-style consent log (ADR-007 §5) — withdrawal = new row, never an edit · `at` timestamp semantics + newest-row ordering → [[26-consent-records-at-semantics]] (SCRUM-281) |
+| `consent_records` | `user_id`, `kind` (`first_run`\|`ritual_data`\|`analytics`\|`ads`), `granted`, `at` | append-style consent log (ADR-007 §5) — withdrawal = new row, never an edit · `at` timestamp semantics + newest-row ordering → [[26-consent-records-at-semantics]] (`t_bd995247`) |
 
 **Clans (SCRUM-22 · ✅ applied 2026-09-30)**
 
@@ -263,7 +263,7 @@ From the machine-checked prototype (`aim-check.js`, gap-analysis §2):
 
 ---
 
-*Updated 2026-12-27 (**v2.10**) — **consent_records.at semantics cross-linked (SCRUM-281)**: §5.3's consent_records row now points at [[26-consent-records-at-semantics]] — the stable markdown home for the `at`-column rationale (`now()` → `clock_timestamp()`, migration `20261225130000`, PR #126) and the newest-row ordering semantics. Doc-only cross-reference; no data-model or decision change.*
+*Updated 2026-12-27 (**v2.10**) — **consent_records.at semantics cross-linked (`t_bd995247`)**: §5.3's consent_records row now points at [[26-consent-records-at-semantics]] — the stable markdown home for the `at`-column rationale (`now()` → `clock_timestamp()`, migration `20261225130000`, PR #126) and the newest-row ordering semantics. Doc-only cross-reference; no data-model or decision change.*
 *Updated 2026-10-03 (**v2.9**) — **build-plan tidy (SCRUM-54 · [[19-build-plan-services-api-environments|doc 19]] §9)**, found by mapping the build against this document: §4.5 `save_ancestor` corrected — it claimed *"≤ 4 non-archived tablets per user"*, but ancestors have been **clan-owned since SCRUM-22** with cap `clans.ancestor_cap` (default 10), which §5.3 already said; the "4" is the **altar *display*** cap, a different rule. §3's storage row dropped the implied **`tributes` bucket** ([[15-clan-model-and-book-of-tributes]] §7 gives the Book **no image**). §6's *"Open for SCRUM-18"* line struck — SCRUM-18 ✅ Done, numbers locked in [[10-economy-spec]] §1. No decision changed; three statements were made true again.*
 *Updated 2026-10-02 (**v2.8**) — **clan invitation & QR path documented (§4.6 · SCRUM-50)**: the invitation is one secret (`clans.code`, an 8-char capability, re-rollable) dressed three ways (link · QR · copy); the **QR payload is the invite deep link**; generation is **client-side** (offline, no server cost); scanning via `expo-camera` (`barcodeScannerSettings`); resolve → `preview_clan` → `join_clan` (no approval queue); privacy = code only, excluded from analytics; §5.3 `clans` note corrected (name displayed **plain** — the `#suffix` UI display was dropped in SCRUM-48 rev 2)*
 *Updated 2026-09-30 (**v2.7**) — **clan model applied (SCRUM-22 ✅ · [[15-clan-model-and-book-of-tributes]])**: §5.2/§5.3 add `clans` + `clan_members` · `ancestors` becomes **clan-owned** (no personal altar) with cap = `clans.ancestor_cap` (default 10) · `burns`/`tributes` gain `clan_id` · `tributes.visibility` default `clan` (members full · non-members anonymised) · §7 Q3 answered — the clan is the burn's addressing unit*

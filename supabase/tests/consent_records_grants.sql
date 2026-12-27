@@ -1,6 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 --  CONSENT_RECORDS GRANTS — UPDATE/DELETE REVOKED FROM CLIENT ROLES
---  SCRUM-281 · finding t_df4bc6e1 · migration 20261227221910
+--  kanban t_df4bc6e1 · migration 20261227221910
 --
 --  ASSERTIONS:
 --    C1 · `public.consent_records` exists and is postgres-owned
