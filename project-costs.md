@@ -39,6 +39,7 @@
 
 | Date | Item | Purpose | Original | Rate | **SGD** | Status |
 |---|---|---|---|---|---|---|
+| 2026-12-27 | **`SCRUM-271`/`152` — consent/notice work (PR #115)** | n4 notice: fal.ai + country disclosure, training-clause removal, per-kind consent freshness, notice-version lockstep migration, privacy effective date 26 Dec 2026 | US$0.00 | — | **S$0.00** | No external spend — local gates only (check:lib 1111, check:site 63, tsc, `npm run check`) |
 | 2026-11-21 | **`SCRUM-241` — the decorations' buy path and the confirm's cash price** | Wire every decoration card to the shared buy confirm (each was `onPress={() => undefined}`), give decorations their own body/title, and name the cash price wherever a card draws one | **US$0.00** — nothing paid was called: the fix is TypeScript + i18n + gates, verified with `npm run check` **EXIT 0** and `tsc` **0**; ⚠️ **no Path C run** | — (no conversion) | **S$0.00** | ✅ **no spend** — logged so the zero is on the record rather than absent. fal.ai total unchanged (**≈ S$6.61 / US$5.16**). ⚠️ It did consume **1 Android build** from the EAS free-tier allowance (15 / month, so no money moved): EAS `preview` APK **`8de806f2`** (commit `19d99fc`) installed on `HN615L005386`, and the fix **verified on glass** — Store → Decorations → Zhong Kui Print opens the confirm with both prices. |
 | 2026-11-21 | **`SCRUM-242` — the refusal is typed by the SERVER, and rendered where the player looks** | Option B: `purchase_item` puts a machine-readable reason in Postgres `DETAIL`; a new pure module (`purchase-refusal.ts`) parses it; the screen renders localised copy **above** the switcher instead of under the item grid | **US$0.00** — nothing paid was called: a migration, a parser, copy and gates, plus 14 SQL assertions run against the **local** stack in Docker (no hosted write, no AI call) | — (no conversion) | **S$0.00** | ✅ **no spend** — logged so the zero is on the record. fal.ai total unchanged (**≈ S$6.61 / US$5.16**). ⚠️ **No EAS build and no device run** — the installed APK predates this change. |
 | 2026-11-21 | **The acceptance gate's real photo offering — `SCRUM-157`, run by the OWNER on the glass** | One **Path C generation**: the owner photographed a physical joss-paper offering, it was styled, thrown and awarded (*"Photo offering · Graze ×1 · +800"*), plus a stock Joss Paper Stack burn (+1600) | **≈ US$0.091** (the documented per-run Path C figure: identify ≈$0.01 + generate ≈$0.08 + cutout ≈$0.001) | **1.2808** (Mastercard, the rate recorded on this project since 2026-10-05) | **≈ S$0.12** (0.091 × 1.2808) | ✅ **incurred 2026-11-21, authorised** — inside the pre-approved US$10–20 budget and triggered by the owner, not by an agent. ⚠️ **ESTIMATE, not a reconciled figure**: the exact `cost_micros` for that run was not read back from the database, so this row is marked for reconciliation against the fal.ai dashboard at the next session. ⚠️ It is logged here rather than left out, because a real charge that is not on the record is the one kind of error this file exists to prevent. |
@@ -104,6 +105,7 @@
 | 2026-10-16 | **S57 — the business-registration close-out (B3 · B5 · B6), two doc corrections, the PayNow donation section on the live site, and the expo-doctor CI-trap fix** | The PM supplied the outstanding evidence (the **UEN**, the **bank**, the **three Play details**), then asked for the company QR on the website and for the recurring CI red to be fixed | **US$0.00** — **no fal.ai call**: Jira reads/writes, repo reads, `npm ci`, `npx expo install --fix`, the local gate suite, a `/tmp` `jsqr` decode, and `curl` against the live site. **Nothing deployed by me, nothing that bills** | — | **S$0.00** | ✅ **no spend** — logged so the zero is on the record rather than absent. ⚠️ **The finding that changed a ticket: `SCRUM-70` (B5) could NOT be closed.** Its own evidence needs *"confirmed usable for a Play payout"*, and the Play payments profile is verified against a **D-U-N-S that does not exist** — so it went `To Do` → **`In Review`**, into Sprint 2, and is **flagged Impediment**. ✅ **`SCRUM-71` (B6) → `Done`**, closed from the backlog with no sprint (matching B3/B4) — the three published details were **verified live, not taken on trust**: `curl` 200s **fault-tested** against paths that must fail (404 · DNS). ✅ **The PayNow QR was DECODED before publication** (`jsqr`, in `/tmp` — no repo dependency): `SG.PAYNOW` · proxy type **2 (UEN)** · **`53533816C`** — matching the UEN recorded that same session — · open amount · and the **EMVCo CRC recomputed to `4278`, matching the QR**, which is what proves the decode is *correct* rather than a plausible misread. ⚠️ **`tag 59` is literally `NA`**, so a donor's app may display "NA" as the payee — flagged, **unresolved**. ⚠️ **`SCRUM-68` (B3) had been `Done` with its own evidence item — *"UEN recorded in this ticket"* — never ticked**; the UEN is now recorded on both B3 and B5. ⚠️ **Two docs had gone false and neither was fixed by the commits that made them false:** doc 23 claimed the privacy-policy URL *did not exist* (**it is live**, `/privacy` → 200) and `AGENTS.md` presented a **CLOSED** sprint (`id 1`) as the current one (**id 34**). ⚠️ **And `main` was RED before any of that:** Expo published an SDK-57 patch, so `expo-doctor` moved its expectation and an **untouched** repo failed — the **second** occurrence of the class (`48f0865`). The fal.ai total is **unchanged at ≈ US$5.16 / S$6.61**; all-time **≈ S$167.05**. |
 
 | 2026-10-31 | **S67+13 — `SCRUM-144` answered (option A): the Book's empty-state copy signed off, doc 15 §8 gains row `C18`, and `check:copy` rule 4 holds the two together** | Close the **last blocker on `SCRUM-122`** — the one string it could not take from the copy table of record — and make that class of gap **gate-visible** instead of human-visible | **US$0.00** — Jira reads/writes, repo reads/edits, and the local gate suite (`check:copy` + `npm run check`). **No fal.ai call, no migration, no device run, no EAS build** | — | **S$0.00** | ✅ **no spend** — logged so the zero is on the record rather than absent. ⚠️ **No copy changed at all**: option A signs off the wording **as proposed**, so the value is the *authority*, not a new string. ✅ **`check:copy` 15 → 30**, fault-tested **both** ways (missing `C18` row → red · one word changed in the shipped EN → red) and restored **byte-identically** (`sha256sum -c`). ✅ **`SCRUM-144` and `SCRUM-122` → `Done`**, so **sprint 34 has no open work**. fal.ai total unchanged at ≈ **US$5.16 / S$6.61** of the approved US$10–20. |
+| 2026-12-27 | **Compliance sign-off round 202 (t_hostrefusal_ip)** — PR #110 host-refusal guards + IP disclosure + credential scrub | Prove the privacy disclosure, guard assertions, host-refusal guards, retention list/docs, ordering (disclosure before collection), credential scrub | **US$0.00** — no fal.ai call, no migration, no device run, no EAS build — the work was GitHub MCP review, Jira writes, docs and local gates | — | **S$0.00** | ✅ **no spend** — logged so the zero is on the record rather than absent. fal.ai total unchanged at ≈ **US$5.98 / S$7.66** of the approved US$10–20. |
 
 <!-- APPEND-NEW-ONEOFF-COSTS-ABOVE -->
 
@@ -410,6 +412,105 @@
 
 ---
 
+## 2026-12-26 · SCRUM-245 (re-filed, Sprint 5) — the raw-error gate and the weekly-roll fix — **US$0.00**
+
+| what | cost |
+|---|---|
+| `weekly-roll` error branch: `logDetail()` + stable code — the site `9f0e2bf` never carried | **US$0.00** — no provider call |
+| `check:lib` §36 leak-class gate (multi-line-aware `fail(…)` scanner + positive controls), fault-tested **red → green**, 1004 → 1012 checks | **US$0.00** — local `node` run |
+| Behavioural A/B on the local stack: a real Postgres `22007` (`invalid input syntax for type date`) through `roll_league_week` — the old code leaked it in the response body, the new code sanitised it while still logging it | **US$0.00** — local docker stack, no fal.ai |
+| `deno check` on all 4 functions + `_shared` — the CI `edge-functions` gate, run locally via `npx -y deno@2` | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — the last reconciled figure remains **US$5.43 ≈ S$6.96**; re-derive it from the rows above rather than trusting this line.
+
+⚠️ **What this session proves about the previous one:** the 2026-11-29 review *claimed* SCRUM-245 closed, and the claim was **true for five of six sites** — the merged commit simply never carried the sixth, and with no gate there was nothing to disagree with it. **A review claim without a gate is a claim that rots** — the ticket sat in To Do for a month while two docs said it was done.
+
+## 2026-12-26 · SCRUM-274 — supply-chain: pin CI Actions by SHA — **US$0.00**
+
+| what | cost |
+|---|---|
+| SHA resolution via the GitHub API (3 actions × 2 independent endpoints, cross-checked) · `deno.lock` generation (deno 2.9.10) · `npm ci` + the full local gate suite (`npm run check`, **EXIT 0**) · `check:doctor` **21/21** | **US$0.00** — registry and API reads only; no provider was called |
+| the new `check:actions` gate, fault-tested across **9 scenarios** (7 must-go-red: floating tag · abbreviated SHA · branch ref · deleted permissions · empty scan · undigested `docker://` · bare `- uses:`; 2 green controls) — and the first run caught a real bug in the gate itself (it skipped the bare `- uses:` form) | **US$0.00** |
+| the `check:audit` triage proving the pinned `supabase@3.8.0` touches zero advisories (the audit-red on main is pre-existing — see `follow-up-items.md` §2 note 9) | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — this session spent nothing. (The file carries two cumulative figures — **US$5.43 ≈ S$6.96** in the S84 rows vs **US$5.71 ≈ S$7.31** in the Budget summary; reconciling them is NOT this ticket's job. Re-derive from the rows above before quoting either.)
+
+## 2026-12-26 · SCRUM-272 — CI's five missing gates + the coverage gate that keeps them — **US$0.00**
+
+| what | cost |
+|---|---|
+| the five local-only gates wired into `ci.yml` (build-env 6 · capture-size 59 · sprite-render 9 · seed-guard 9 → design-system-checks; framing 241 → app-checks) — **324 assertions**, every count re-derived by running the script, not copied from the ticket | **US$0.00** — local Node runs only; no provider was called |
+| new `check:cicoverage` gate (`src/lib/checks/ci-coverage.ts`, 30 checks), fault-tested across **5** scenarios (delete-a-gate-step · empty scan · slipped `continue-on-error` · new-chain-step-without-CI · build-env hook deleted) — each RED, each restored byte-identical, final green re-run | **US$0.00** |
+| cherry-picks carrying SCRUM-274's SHA pinning (`85e59fe`) and SCRUM-260's build-env gate (`924b268`) into the same branch per AC3; full `npm run check` (27 steps) **EXIT 0** · `tsc` **0** · `check:actions` **12/12** · ci.yml YAML-parse probe | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert). This session spent nothing.
+
+## 2026-12-27 · SCRUM-274 follow-up pins + SCRUM-272 CI revert — **US$0.00**
+
+| what | cost |
+|---|---|
+| `deno-version` → `v2.9.10` · `expo-doctor` exact devDep `1.21.9` + `npx --no-install` (script + CI step) · `deno.lock` +6 lines (expo-doctor entry) · `package-lock.json` +14 lines — verified: `deno check --frozen-lockfile` EXIT 0 (pinned 2.9.10 binary) · `npm ci` clean · `npx --no-install expo-doctor` **21/21 EXIT 0** · `npm run check` EXIT 0 · `check:actions` 12/12 · `check:cicoverage` 30/30 · `check:audit` advisory set identical to main's 20 (expo-doctor adds none) | **US$0.00** — registry reads only; no provider was called |
+| `expo-localization` `~57.0.24` → `~57.0.2` revert (never-published version; `npm ci` ETARGET turned PR #102's edge-functions/SQL/app jobs red at install) — kanban `t_11abd2b8` | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert). This session spent nothing.
+## 2026-12-26 · SCRUM-273 — devices: drop client write policies — **US$0.00**
+
+| what | cost |
+|---|---|
+| 1 migration (`20261226180000_devices_drop_client_writes`) + 1 suite (`devices_write_locked.sql`, 19 checks) | **US$0.00** — local docker stack |
+| AC5 fault-test run twice (policy-only → catalog red; grant-only → behaviour red) + replay-safe restore | **US$0.00** — no provider is reachable from any of it |
+| regression (`retention_purges.sql` R3 `purge_devices`) + static gates (`check:sql` 53 migrations, `check:rls` 27 tables, `check:site` 38 checks) | **US$0.00** — local `postgres:17` + plain node |
+| privacy.html *Device records* row amended to "Not collected" (AC6) | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — still **US$5.43 ≈ S$6.96**, re-derived from the rows above. No Path C run, no generation, no `cost_micros` read. The work cost **time, not credit**: a pre-fix probe, a green run, two fault-red runs, a restore, and a regression — every one of them free once the local stack is up.
+
+
+
+---
+
+## 2026-12-27 · t_hostrefusal_ip — host-refusal guards · IP disclosure · credential scrub — **US$0.00**
+
+| what | cost |
+|---|---|
+| privacy.html IP disclosure + retention row + `check:site` gate (fault-tested) | **US$0.00** — a static HTML edit and a Node check |
+| `run-sql-tests.sh` host refusal + the four `exercise-*.sh` hosted opt-ins (fault-tested) | **US$0.00** — guard runs only; no database was connected |
+| credential scrub (8 Cline transcripts redacted + chmod 600 · `~/.supabase/keys.env.bak` deleted · 49 `.env` copies chmod 600 · no provider call) | **US$0.00** — local filesystem only |
+| `npm run check` (all local gates) | **US$0.00** — no network, no provider |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — no fal.ai call and nothing deployed in this session; re-derive the total from the rows above rather than trusting this line.
+
+---
+
+## 2026-12-27 · t_136fa5e5 — couplet_inscriptions joined the erasure receipt — **US$0.00**
+
+| what | cost |
+|---|---|
+| migration `20261227150000_delete_my_data_couplet_inscriptions.sql` + D12/D13 test extension | **US$0.00** — SQL + test edits; no provider call |
+| local proof: `db reset` + D1–D13 (autocommit AND `-1`) + SCRUM-227 C1–C9 + fault spot-check F2 | **US$0.00** — local docker stack only |
+| docs (follow-up-items row 15 closure + archive, next-ai-context, doc 19 receipt contract) + `npm run check` | **US$0.00** — no network, no provider |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — nothing deployed in this session; re-derive the total from the rows above.
+
+---
+
+## 2026-12-27 · t_e844167c — SCRUM-281 consent_records seq tie-break — **US$0.00**
+
+| what | cost |
+|---|---|
+| migration `20261227180000_consent_records_seq.sql` + C8/E13 tests + client/gate lockstep (`consent.ts`, `run.ts`) | **US$0.00** — SQL + TS edits; no provider call |
+| isolated second local stack (`t281iso`, ports 5436x) for clean evidence while sibling tasks shared the main stack | **US$0.00** — local docker only |
+| evidence: AC8 13/13 · AC9 5/5 `-1` · enforcement 22/22 · fault injection RED 3/6 ×3 modes · coin-flip 10/20 vs 0/20 · backfill proof · full `check:db` + `npm run check` green | **US$0.00** — no network, no provider |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — nothing deployed in this session; re-derive the total from the rows above.
+
+---
+
 ## 2026-12-26 · SCRUM-269 — assetlinks retired-signer cleanup + fingerprint registry — **US$0.00**
 
 | what | cost |
@@ -422,5 +523,4 @@
 **Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
 ⚠️ **Cumulative is unchanged** — still **US$5.43 ≈ S$6.96**, re-derived from the rows above.
 ⚠️ **No EAS build was run** — "preview builds still validate" is proven at the artifact/config level (credential `yaUJGKPovo` → cert `93:0E:…` → required in the served file); an on-device tap test of a fresh EAS preview build stays a release-guard item (no device connected this session).
-
-
+⚠️ **2026-12-27 rebase note:** rebased onto `main` and reconciled with #117 — the registry now carries the **five** live fingerprints (the three Play certificates joined `KNOWN_`; the four non-test signers joined `REQUIRED_`), and one new fault-test control closes the second-statement bypass (security finding F1): `check:links` 61 → 62. Still US$0.00.

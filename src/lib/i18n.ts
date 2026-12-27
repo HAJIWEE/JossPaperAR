@@ -207,10 +207,20 @@ export const MESSAGES = {
     'decor.stateNotOwned': 'Not owned · $%{cash} / %{points} pts',
     'decor.equipSet': 'Equip this set',
     'decor.equipOne': 'Equip this',
-    // ⚠️ 2026-12-26: the SCRUM-227 couplet-text keys were removed — their components
-    // were never committed to any branch (task t_b07b2af7 predates the loss), leaving
-    // the keys orphaned and failing origin/main's dead-copy check. If the couplet-text
-    // feature is rebuilt, re-add the keys WITH the components in one commit.
+    // ── SCRUM-227 — the user-written couplet text (the keys and the components
+    //    that render them ship together; check:copy fails a key without a caller) ──
+    'decor.writeOwn': 'Write your own text',
+    'inscribe.title': 'Your couplet text',
+    'inscribe.crown': 'Top banner',
+    'inscribe.left': 'Left scroll',
+    'inscribe.right': 'Right scroll',
+    'inscribe.hint': 'Each scroll takes up to 7 characters · the top banner up to 4.',
+    'inscribe.save': 'Save text',
+    'inscribe.required': 'Every line needs its own text — please fill all three.',
+    'inscribe.rejected': 'The shrine cannot show these words — please change them.',
+    'inscribe.tooLong': 'One line is too long — please shorten it.',
+    'inscribe.unsupported': 'Those characters cannot be shown — please use Chinese characters, letters or numbers.',
+    'inscribe.failed': 'The text could not be saved — please check your connection.',
     // ⚠️ The tab bar's four labels — `nav · tab * label`, EN board.
     'nav.shrine': 'Shrine',
     'nav.league': 'League',
@@ -623,7 +633,7 @@ export const MESSAGES = {
 
     // ── privacy (doc 13 §5/§8, ADR-007) ───────────────────────────────────
     'privacy.firstRun':
-      "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — your photo is sent to our AI stylization provider fal.ai (United States) to render it. fal.ai does not train on your photos, and our calls to it disable its request-history storage. Never sold, never in ads.",
+      "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — your photo is sent to our AI stylization provider fal.ai (United States) to render it. Our calls to fal.ai disable its request-history storage. Never sold, never in ads.",
     'privacy.rawPhotoNote':
       'Your original photo is deleted automatically a week after the offering is ready.',
     // ⚠️ NEW 2026-11-30 (SCRUM-251) — doc 13 §5's N3 and N4, verbatim, beside N1/N2 so the
@@ -766,8 +776,19 @@ export const MESSAGES = {
     'decor.stateNotOwned': '未拥有 · $%{cash} / %{points} 点',
     'decor.equipSet': '展示此套',
     'decor.equipOne': '展示此件',
-    // ⚠️ 2026-12-26：SCRUM-227 对联文案键已移除——其组件从未提交到任何分支，
-    // 孤键导致 origin/main 的 dead-copy 检查失败。若重建该功能，键与组件须同一提交。
+    // ── SCRUM-227 —— 用户自撰对联文字（键与渲染组件同一提交）──
+    'decor.writeOwn': '写自己的文字',
+    'inscribe.title': '我的联文',
+    'inscribe.crown': '横批',
+    'inscribe.left': '上联',
+    'inscribe.right': '下联',
+    'inscribe.hint': '每联最多七个字 · 横批最多四个字。',
+    'inscribe.save': '保存文字',
+    'inscribe.required': '每一联都需要文字，请把三处填写完整后再试。',
+    'inscribe.rejected': '神龛无法展示这些词语，请更换后再试。',
+    'inscribe.tooLong': '有一联太长了，请缩短后再试。',
+    'inscribe.unsupported': '这些字符无法展示，请使用汉字、字母或数字。',
+    'inscribe.failed': '文字未能保存，请检查网络连接。',
     'nav.shrine': '神龛',
     'nav.league': '联赛',
     'nav.store': '商店',
@@ -1078,7 +1099,7 @@ export const MESSAGES = {
     'league.momentHeldBody': '功德点每周重置。',
 
     'privacy.firstRun':
-      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品——您的照片将交由 AI 风格化服务商 fal.ai（美国）处理以完成制作。fal.ai 不会用您的照片进行训练，我们对其的每次调用都会禁用其请求历史记录存储。我们绝不出售这些资料，绝不用于广告。',
+      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品——您的照片将交由 AI 风格化服务商 fal.ai（美国）处理以完成制作。我们对其的每次调用都会禁用其请求历史记录存储。我们绝不出售这些资料，绝不用于广告。',
     'privacy.rawPhotoNote': '供品完成后，您的原始照片将于一周内自动删除。',
     // ⚠️ 2026-11-30 新增（SCRUM-251）— doc 13 §5 的 N3 与 N4，与 N1／N2 放在一起。
     'privacy.ritualConsent': '此应用将记录您的祭拜供品。是否继续？',

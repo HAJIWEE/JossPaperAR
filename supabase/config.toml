@@ -459,6 +459,12 @@ verify_jwt = true
 [functions.cartoonize-orchestrator]
 verify_jwt = true
 
+# SCRUM-227 — client-facing: the app invokes it with the signed-in user's
+# access token, and it is the ONLY writer of couplet_inscriptions (the RPC it
+# calls is service_role-only).
+[functions.moderate-couplet-text]
+verify_jwt = true
+
 # ⚠️ `weekly-roll` is the exception, for a concrete reason: it is a CRON entry
 # point, and it gates itself by requiring the project's SECRET key in the
 # Authorization header. A modern `sb_secret_…` key is NOT a JWT, so the gateway

@@ -45,6 +45,15 @@ import {
   rectsOverlap,
   sheetLayout,
 } from '../decorate.ts';
+import {
+  COUPLET_LIMITS,
+  CROWN_INSCRIPTION_LAYOUT,
+  SCROLL_INSCRIPTION_LAYOUT,
+  inscriptionCells,
+  inscriptionRoleForSlot,
+  isInscriptionCharsetValid,
+  normalizeInscription,
+} from '../couplet-inscription.ts';
 import { CASH_IS_READABLE, FEATURED_CODE, STORE, STORE_SWITCHER, STORE_TABS, baseMetaValue, cashText, pointsPrice, refusalCopy, storeList } from '../store.ts';
 /**
  * ⚠️ From `purchase-refusal.ts`, NOT `offerings-api.ts` — that file loads the Supabase client and importing
@@ -2523,9 +2532,7 @@ function itemBurnChecks(): void {
   check('⚠️ SCRUM-171: both exits hand to the CLAN FORK (owner, option A)',
     CLAN_FORK_ROUTE === '/clan');
 
-  // ⚠️ Every panel key must exist in BOTH locales. Counting occurrences in the source is blunt but
-  // it is the one check that catches a key added to EN and forgotten in ZH — which renders as the
-  // raw key on a Chinese screen.
+  // ⚠️ Every panel key must exist in BOTH locales. The keys live in src/lib/i18n.ts.
   const i18nSrc = readFileSync(join(PROJECT_ROOT, 'src/lib/i18n.ts'), 'utf8');
   const panelKeys = INTRO_PANELS.flatMap((p) => [...p.eyebrows, p.titleKey, p.bodyKey, p.ctaKey]);
   const everyKeyTwice = panelKeys.every((k) => i18nSrc.split(`'${k}'`).length - 1 === 2);
@@ -5004,13 +5011,19 @@ function consentChecks(): void {
    */
   check(
     '⚠️ SCRUM-152: the records read selects notice_version — the gate compares it',
-    /select\('kind, granted, at, notice_version'\)/.test(consentSrc),
+    /select\('kind, granted, at, notice_version/.test(consentSrc),
     'dropping notice_version from the select silently breaks the re-consent gate',
   );
   check(
     '⚠️ SCRUM-152: the re-consent session-suppression flag exists (mark + was)',
     consentSrc.includes('markReconsentAnswered') && consentSrc.includes('wasReconsentAnswered'),
     'without them an offline grant failure loops root → notice → root with no escape',
+  );
+  check(
+    '⚠️ SCRUM-152/281: the records read selects seq and orders by seq desc (tiebreak)',
+    consentSrc.includes("select('kind, granted, at, notice_version, seq')")
+      && consentSrc.includes(".order('seq', { ascending: false })"),
+    'without seq ordering the client and server can pick different newest rows when at ties',
   );
 
   /**
@@ -5022,8 +5035,8 @@ function consentChecks(): void {
    * dependencies into this zero-dependency harness (same rule as CONSENT_KINDS above).
    */
   const i18nSrc = read('src/lib/i18n.ts');
-  const enNotice = /'privacy\.firstRun':\s*"((?:[^"\\]|\\.)*)"/.exec(i18nSrc)?.[1] ?? '';
-  const zhNotice = /'privacy\.firstRun':\s*'((?:[^'\\]|\\.)*)'/.exec(i18nSrc)?.[1] ?? '';
+  const enNotice = /'privacy\.firstRun':\s*\n?\s*"((?:[^"\\]|\\.)*)"/.exec(i18nSrc)?.[1] ?? '';
+  const zhNotice = /'privacy\.firstRun':\s*\n?\s*'((?:[^'\\]|\\.)*)'/.exec(i18nSrc)?.[1] ?? '';
   check(
     'guard: both locale notices were extracted, or the assertions below prove nothing',
     enNotice.length > 40 && zhNotice.length > 20,
@@ -5321,6 +5334,386 @@ function edgeFunctionChecks(): void {
   );
 }
 
+/**
+ * §36 · Edge-function error surfaces never carry provider text.
+ *
+ * Scans every `fail(...)` call site in the Edge Functions and `_shared` for
+ * error-derived detail. `fail(code, status, detail)` puts `detail` into the
+ * response body; the safe shape is `fail(code, status)` +
+ * `logDetail(context, message)`. Scope is response bodies only — the
+ * orchestrator's job-row write is operator state under RLS, not a response.
+ */
+function edgeErrorSurfaceChecks(): void {
+  section('36 · Edge-function errors are logged, never returned (SCRUM-245 · doc 12 S7)');
+
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+
+  // Strip comments before matching, so a doc comment naming the leak pattern
+  // cannot satisfy — or fail — the check.
+  const code = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
+
+  const http = code(read('supabase/functions/_shared/http.ts'));
+  check(
+    'logDetail() exists — the server-side-only logger the whole pattern depends on',
+    /export function logDetail\(context: string, detail: unknown\): void/.test(http),
+  );
+
+  const fnRoot = join(ROOT, 'supabase/functions');
+  const names = readdirSync(fnRoot, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !e.name.startsWith('_'))
+    .map((e) => e.name);
+  // Reader control: a missing or renamed functions directory fails loudly here.
+  check(`the scanner found the real Edge Functions (${names.length})`, names.length >= 4, names.join(', '));
+
+  /**
+   * Every `fail(...)` call's argument list, extracted by balanced parens
+   * (string- and escape-aware) across multiple lines.
+   */
+  function failCalls(src: string): string[] {
+    const calls: string[] = [];
+    const re = /\bfail\s*\(/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(src)) !== null) {
+      let i = m.index + m[0].length;
+      let depth = 1;
+      let args = '';
+      let inStr: string | null = null;
+      while (i < src.length && depth > 0) {
+        const c = src[i];
+        if (inStr !== null) {
+          if (c === '\\') { args += c + (src[i + 1] ?? ''); i += 2; continue; }
+          if (c === inStr) inStr = null;
+          args += c;
+        } else if (c === '"' || c === "'" || c === '`') {
+          inStr = c;
+          args += c;
+        } else if (c === '(') {
+          depth += 1;
+          args += c;
+        } else if (c === ')') {
+          depth -= 1;
+          if (depth === 0) break;
+          args += c;
+        } else {
+          args += c;
+        }
+        i += 1;
+      }
+      calls.push(args);
+    }
+    return calls;
+  }
+
+  // A fail() argument list leaks when it carries error-derived text: any
+  // `.message` property access, `String(error…)`, or a bare `error`/`err`
+  // argument. Static string details stay allowed — they are not provider text.
+  const LEAK = /\.message\b|\bString\s*\(\s*(?:error|err)\b|(?:^|,)\s*(?:error|err)\s*(?:,|$)/;
+
+  const offenders: string[] = [];
+  let scanned = 0;
+  const sources: [string, string][] = names.map((n) => [n, code(read(`supabase/functions/${n}/index.ts`))]);
+  for (const shared of readdirSync(join(fnRoot, '_shared')).filter((f) => f.endsWith('.ts'))) {
+    sources.push([`_shared/${shared}`, code(read(`supabase/functions/_shared/${shared}`))]);
+  }
+  for (const [name, src] of sources) {
+    for (const args of failCalls(src)) {
+      scanned += 1;
+      if (LEAK.test(args)) offenders.push(`${name}: fail(${args.replace(/\s+/g, ' ').trim().slice(0, 70)})`);
+    }
+  }
+  check(
+    `no fail(...) in the ${names.length} functions (+ _shared) carries error-derived text — ${scanned} calls scanned`,
+    offenders.length === 0,
+    offenders.join(' · '),
+  );
+
+  // Positive controls — the detector must fire on known leak shapes:
+  // (1) single-line:
+  const singleLineLeak = "if (error) return fail('roll_failed', 500, error.message);";
+  check('guard: the detector FIRES on the SCRUM-245 leak shape (positive control)',
+    failCalls(code(singleLineLeak)).some((a) => LEAK.test(a)));
+  // (2) multi-line:
+  const multiLineLeak = "return fail(\n  'generation_failed',\n  502,\n  error.message,\n);";
+  check('guard: …and on the MULTI-LINE shape the line-grep missed',
+    failCalls(code(multiLineLeak)).some((a) => LEAK.test(a)));
+  // (3) the safe shape must NOT fire:
+  const safeShape = "logDetail('weekly-roll', error.message);\nreturn fail('roll_failed', 500);";
+  check('guard: the safe shape (logDetail + stable code, no detail) does NOT fire',
+    !failCalls(code(safeShape)).some((a) => LEAK.test(a)));
+
+  // weekly-roll: the `logDetail(` call precedes the `fail('roll_failed'` answer.
+  const roll = code(read('supabase/functions/weekly-roll/index.ts'));
+  const logAt = roll.indexOf('logDetail(');
+  const failAt = roll.indexOf("fail('roll_failed'");
+  check('weekly-roll logs the RPC message server-side before answering roll_failed',
+    logAt >= 0 && failAt > logAt,
+    logAt < 0 ? 'no logDetail( call in weekly-roll' : `log@${logAt} fail@${failAt}`);
+
+  // The orchestrator's job-row provider-message log must remain.
+  const orch = code(read('supabase/functions/cartoonize-orchestrator/index.ts'));
+  check('the orchestrator still logs the provider message for the job row (doc 07 §5.3)',
+    orch.includes('logDetail('));
+}
+
+/**
+ * 36 · THE COUPLET INSCRIPTION — the user-written couplet text (SCRUM-227).
+ *
+ * The limits live in THREE places (the client lib, the Edge Function, the
+ * migration's CHECK constraints) and the charset pattern in TWO (the client
+ * lib, the Edge Function) — a contract constant duplicated across runtimes
+ * drifts when the halves land separately, so this section TIES them: every
+ * limit and the pattern literal are extracted from each source and compared.
+ *
+ * It also asserts the wiring is PRESENT (a feature nothing renders is an
+ * absence-only gate's blind spot), the refusal codes exist, the RPC is
+ * service_role-only, and the copy exists in both locales.
+ */
+function coupletInscriptionChecks(): void {
+  section('36 · The couplet inscription — the trio\'s limits, charset and refusal path (SCRUM-227)');
+
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+
+  const migration = read('supabase/migrations/20261227140000_couplet_inscriptions.sql');
+  const edgeFn = read('supabase/functions/moderate-couplet-text/index.ts');
+  const clientLib = read('src/lib/couplet-inscription.ts');
+  const config = read('supabase/config.toml');
+
+  // ── A · the limits tie across the three sources ──
+  const crownMax = migration.match(/char_length\(crown_text\) between 1 and (\d+)/)?.[1];
+  const leftMax = migration.match(/char_length\(left_text\) between 1 and (\d+)/)?.[1];
+  const rightMax = migration.match(/char_length\(right_text\) between 1 and (\d+)/)?.[1];
+  check(
+    'the migration CHECK caps the crown at COUPLET_LIMITS.crown',
+    Number(crownMax) === COUPLET_LIMITS.crown,
+    `migration=${crownMax ?? 'none'} client=${COUPLET_LIMITS.crown}`,
+  );
+  check(
+    'the migration CHECK caps each scroll at COUPLET_LIMITS.left/right',
+    Number(leftMax) === COUPLET_LIMITS.left && Number(rightMax) === COUPLET_LIMITS.right,
+    `migration=${leftMax ?? 'none'}/${rightMax ?? 'none'} client=${COUPLET_LIMITS.left}/${COUPLET_LIMITS.right}`,
+  );
+  const edgeLimits = edgeFn.match(/const LIMITS = \{ crown: (\d+), left: (\d+), right: (\d+) \}/);
+  check(
+    'the Edge Function carries the SAME limits',
+    edgeLimits !== null
+      && Number(edgeLimits[1]) === COUPLET_LIMITS.crown
+      && Number(edgeLimits[2]) === COUPLET_LIMITS.left
+      && Number(edgeLimits[3]) === COUPLET_LIMITS.right,
+    edgeLimits?.[0] ?? 'no LIMITS literal found',
+  );
+  const rpcCrownGuard = migration.match(/char_length\(v_crown\) < 1 or char_length\(v_crown\) > (\d+)/)?.[1];
+  check('the RPC re-checks the crown limit server-side', Number(rpcCrownGuard) === COUPLET_LIMITS.crown, `rpc=${rpcCrownGuard ?? 'none'}`);
+
+  // ── B · the charset pattern ties across the two runtime sources ──
+  const patternRe = /\/\^\[[^\]]+\]\+\$\//;
+  const clientPattern = clientLib.match(patternRe)?.[0];
+  const edgePattern = edgeFn.match(patternRe)?.[0];
+  check(
+    'the client and the Edge Function carry the IDENTICAL charset pattern',
+    clientPattern !== undefined && clientPattern === edgePattern,
+    `client=${clientPattern ?? 'none'} edge=${edgePattern ?? 'none'}`,
+  );
+  check(
+    'the charset covers CJK ideographs, CJK punctuation and fullwidth forms',
+    clientPattern !== undefined
+      && clientPattern.includes('\\u4E00-\\u9FFF')
+      && clientPattern.includes('\\u3000-\\u303F')
+      && clientPattern.includes('\\uFF01-\\uFF60'),
+  );
+
+  // ── C · the pure rules ──
+  check('normalizeInscription trims and maps traditional to simplified', normalizeInscription(' 族長 ') === '族长');
+  check('a single CJK character passes the charset', isInscriptionCharsetValid('福'));
+  check('Latin letters and the space pass the charset', isInscriptionCharsetValid('good fortune'));
+  check('CJK punctuation passes the charset', isInscriptionCharsetValid('福，寿'));
+  check('an empty text does NOT pass the charset', !isInscriptionCharsetValid(''));
+  check('an emoji does NOT pass the charset', !isInscriptionCharsetValid('\u{1F600}'));
+  check('an @ does NOT pass the charset — no contact info fits it', !isInscriptionCharsetValid('abc@def'));
+  check('a control character does NOT pass the charset', !isInscriptionCharsetValid('福\u0000'));
+
+  // ── D · the geometry: every cell stays inside the motif's own box ──
+  const scrollBox = SCROLL_INSCRIPTION_LAYOUT;
+  for (const n of [1, 2, 3, 4, 5, 6, 7]) {
+    const cells = inscriptionCells('天'.repeat(n), scrollBox);
+    check(`the scroll lays out ${n} character${n === 1 ? '' : 's'}`, cells.length === n);
+    check(
+      '…every scroll cell stays inside the 41×160 box',
+      cells.every((c) => c.x >= 0 && c.y >= 0 && c.x + c.w <= 41.01 && c.y + c.h <= 160.01),
+    );
+    check(
+      '…every scroll font size is positive and capped',
+      cells.every((c) => c.fontSize > 0 && c.fontSize <= scrollBox.fontCap),
+    );
+  }
+  const snapScroll = inscriptionCells('天增岁月', scrollBox);
+  check(
+    'a 4-character scroll snaps one character per gold panel',
+    snapScroll.every((c, i) => c.y === scrollBox.panels[i].y && c.x === scrollBox.panels[i].x),
+  );
+  check('…and every snapped character is ink on gold', snapScroll.every((c) => c.color === 'ink'));
+  const fiveScroll = inscriptionCells('天增岁月人', scrollBox);
+  check(
+    'a 5-character scroll divides the panel column and colours the gap character for cinnabar',
+    fiveScroll.length === 5 && fiveScroll.some((c) => c.color === 'paper'),
+  );
+  const crownSnap = inscriptionCells('福寿康', CROWN_INSCRIPTION_LAYOUT);
+  check(
+    'a 3-character crown snaps one character per gold panel',
+    crownSnap.every((c, i) => c.x === CROWN_INSCRIPTION_LAYOUT.panels[i].x),
+  );
+  const crownFour = inscriptionCells('福寿康宁', CROWN_INSCRIPTION_LAYOUT);
+  check(
+    'the 4-character crown (the convention) divides the banner inside its box',
+    crownFour.length === 4 && crownFour.every((c) => c.x + c.w <= 141.01 && c.y + c.h <= 40.01),
+  );
+  check('an empty inscription lays out NO cells', inscriptionCells('', scrollBox).length === 0);
+
+  // ── E · the role mapping ──
+  check(
+    'the slot→role mapping is the trio and nothing else',
+    inscriptionRoleForSlot('top_middle') === 'crown'
+      && inscriptionRoleForSlot('side_left') === 'left'
+      && inscriptionRoleForSlot('side_right') === 'right'
+      && inscriptionRoleForSlot('top_left') === undefined,
+  );
+
+  // ── F · drawPlan carries the text and never mirrors a couplet ──
+  const noneEquipped = {
+    top_left: null, top_middle: null, top_right: null,
+    side_left: null, side_right: null, background: null,
+  } as const;
+  const trio = drawPlan(
+    { ...noneEquipped, side_left: 'spring_couplets' },
+    { crown: '福', left: '天增岁月人增寿', right: '春满乾坤福满门' },
+  );
+  check(
+    'the equipped trio carries its inscription per slot',
+    trio.find((p) => p.slot === 'top_middle')?.inscription === '福'
+      && trio.find((p) => p.slot === 'side_left')?.inscription === '天增岁月人增寿'
+      && trio.find((p) => p.slot === 'side_right')?.inscription === '春满乾坤福满门',
+  );
+  check('a couplet piece is NEVER mirrored — the inscription must read', trio.every((p) => p.mirror === false));
+  const plainTrio = drawPlan({ ...noneEquipped, side_left: 'spring_couplets' });
+  check('with no inscription saved, no piece carries text', plainTrio.every((p) => p.inscription === undefined));
+  const gods = drawPlan({ ...noneEquipped, side_left: 'door_gods' });
+  check(
+    'guard: the door gods STILL mirror the right leaf — the no-mirror rule is couplet-only',
+    gods.find((p) => p.slot === 'side_right')?.mirror === true,
+  );
+  const zhong = drawPlan(
+    { ...noneEquipped, background: 'zhong_kui' },
+    { crown: '福', left: 'a', right: 'b' },
+  );
+  check('guard: a non-couplet piece never receives the inscription', zhong.every((p) => p.inscription === undefined));
+
+  // ── G · the wiring is present ──
+  const layer = read('src/components/home/decor-layer.tsx');
+  const layerCalls = layer.match(/drawPlan\(props\.equipped, props\.inscription\)/g) ?? [];
+  check(
+    'BOTH decor layers hand the inscription to drawPlan, and the pieces to the art',
+    layerCalls.length === 2 && layer.includes('inscription={p.inscription}'),
+    `drawPlan-with-inscription calls: ${layerCalls.length}`,
+  );
+  const art = read('src/components/decoration-art.tsx');
+  check(
+    'the art component paints the character layer over the motif',
+    art.includes('inscriptionCells(')
+      && art.includes('SCROLL_INSCRIPTION_LAYOUT')
+      && art.includes('CROWN_INSCRIPTION_LAYOUT')
+      && art.includes('inscriptionLayer'),
+  );
+  const home = read('src/app/index.tsx');
+  check(
+    'the home screen reads, saves and mounts the editor',
+    home.includes('readCoupletInscription')
+      && home.includes('saveCoupletInscription')
+      && home.includes('CoupletInscriptionSheet')
+      && home.includes('inscription={inscription}'),
+  );
+  const sheet = read('src/components/home/decor-sheet.tsx');
+  const editor = read('src/components/home/couplet-inscription-sheet.tsx');
+  check(
+    'the picker offers the way in, and the editor has its save control',
+    sheet.includes("t('decor.writeOwn')")
+      && sheet.includes('decor-write-own')
+      && editor.includes('inscribe-save'),
+  );
+  check(
+    'the editor maps every refusal code to copy — including the empty-field code',
+    editor.includes("inscription_required: 'inscribe.required'")
+      && editor.includes("inscription_rejected: 'inscribe.rejected'")
+      && editor.includes("inscription_too_long: 'inscribe.tooLong'")
+      && editor.includes("inscription_unsupported_characters: 'inscribe.unsupported'"),
+  );
+
+  // ── H · the Edge Function, the RPC and the grants ──
+  check(
+    'moderate-couplet-text is declared verify_jwt = true',
+    /\[functions\.moderate-couplet-text\]\s*\n\s*verify_jwt\s*=\s*true/.test(config),
+  );
+  check('the function verifies the caller JWT before anything else', edgeFn.includes('auth.getUser(token)'));
+  check(
+    'the function is the RPC caller and maps its errors',
+    edgeFn.includes("rpc('save_couplet_inscription'") && edgeFn.includes('rpcErrorToHttp(error)'),
+  );
+  check(
+    'the refusal paths exist: required 400, rejected 403, too long 400, unsupported 400',
+    edgeFn.includes("fail('inscription_required', 400")
+      && edgeFn.includes("fail('inscription_rejected', 403")
+      && edgeFn.includes("fail('inscription_too_long', 400")
+      && edgeFn.includes("fail('inscription_unsupported_characters', 400"),
+  );
+  // ── H2 · the blocklist match form: script + whitespace cannot evade it ──
+  const clientZh = read('src/lib/zh-script.ts');
+  const sharedZh = read('supabase/functions/_shared/zh-script.ts');
+  const TWIN_MARKER = '/** Traditional-only forms';
+  const clientTail = clientZh.slice(clientZh.indexOf(TWIN_MARKER));
+  const sharedTail = sharedZh.indexOf(TWIN_MARKER) >= 0 ? sharedZh.slice(sharedZh.indexOf(TWIN_MARKER)) : '';
+  check(
+    "the Edge Function's script table is byte-identical to the client's",
+    sharedTail.length > 0 && clientTail === sharedTail,
+    'supabase/functions/_shared/zh-script.ts must match src/lib/zh-script.ts from the data table onward',
+  );
+  const formBody = edgeFn.match(/function moderationForm[\s\S]*?\n}/)?.[0] ?? '';
+  const blockedBody = edgeFn.match(/function isBlocked[\s\S]*?\n}/)?.[0] ?? '';
+  check(
+    'the Edge Function imports the shared table and normalises before matching',
+    edgeFn.includes("from '../_shared/zh-script.ts'")
+      && formBody.includes('toSimplified(')
+      && formBody.includes("replace(/\\s+/g, '')"),
+  );
+  check(
+    'the blocklist matches the moderation form, not the raw text',
+    blockedBody.includes('moderationForm('),
+  );
+  check(
+    '⚠️ the RPC is SECURITY DEFINER and NOT executable by a client',
+    /security definer/i.test(migration)
+      && /revoke execute on function public\.save_couplet_inscription\(uuid, text, text, text\) from public;/i.test(migration)
+      && /revoke execute on function public\.save_couplet_inscription\(uuid, text, text, text\) from anon;/i.test(migration)
+      && /revoke execute on function public\.save_couplet_inscription\(uuid, text, text, text\) from authenticated;/i.test(migration)
+      && /grant  execute on function public\.save_couplet_inscription\(uuid, text, text, text\) to service_role;/i.test(migration),
+  );
+  check(
+    '⚠️ the table is RLS-enabled, own-read only, and client writes are revoked',
+    /enable row level security/i.test(migration)
+      && /couplet_inscriptions_select_own/i.test(migration)
+      && /revoke insert, update, delete on public\.couplet_inscriptions from anon, authenticated;/i.test(migration),
+  );
+
+  // ── I · the copy exists in both locales ──
+  for (const key of [
+    'decor.writeOwn', 'inscribe.title', 'inscribe.crown', 'inscribe.left', 'inscribe.right',
+    'inscribe.hint', 'inscribe.save', 'inscribe.required', 'inscribe.rejected', 'inscribe.tooLong',
+    'inscribe.unsupported', 'inscribe.failed',
+  ]) {
+    check(`the inscription copy exists in both locales: ${key}`, keyInBothLocales(key));
+  }
+}
+
 async function main(): Promise<void> {
   await storageChecks();
   await drainChecks();
@@ -5408,6 +5801,8 @@ async function main(): Promise<void> {
   consentChecks();
   noticeVersionLockstepChecks();
   edgeFunctionChecks();
+  edgeErrorSurfaceChecks();
+  coupletInscriptionChecks();
 
   check('guard: a 5-character key is NOT valid', !isValidIdempotencyKey('12345'));
   check('guard: junk is NOT a clan code', normaliseClanCode('not-a-code!!') === null);

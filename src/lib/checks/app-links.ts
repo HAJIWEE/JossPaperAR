@@ -35,7 +35,7 @@ import {
   KNOWN_SHA256_FINGERPRINTS,
   LOCAL_TEST_FINGERPRINT,
   PLACEHOLDER_SHA256_FINGERPRINT,
-  PLAY_APP_SIGNING_FINGERPRINT,
+  PLAY_APP_SIGNING_FINGERPRINTS,
   PUBLIC_DIR,
   REDIRECTS_FILE,
   REQUIRED_SHA256_FINGERPRINTS,
@@ -280,10 +280,7 @@ check(
   ).length > 0,
 );
 
-// ─── SCRUM-269 controls — the fingerprint REGISTRY must be able to FAIL ─────
-// A well-formed fingerprint is NOT enough: the registry decides which VALUES
-// may appear. Break each rule once and prove the gate goes red — a check that
-// cannot fail is not a check.
+// ─── SCRUM-269 controls — the fingerprint REGISTRY fault tests ─────
 const assetLinksValueWith = (fingerprints: unknown[]): unknown => [
   {
     relation: [ASSET_LINKS_RELATION],
@@ -324,6 +321,30 @@ check(
 check(
   '⚠️ the retired fingerprint alone (and no production signer) is reported (SCRUM-269)',
   validateAssetLinks(assetLinksValueWith([RETIRED_FP]), packageName).length > 0,
+);
+check(
+  '⚠️ a SECOND statement object carrying the retired fingerprint is reported (SCRUM-269 F1)',
+  validateAssetLinks(
+    [
+      {
+        relation: [ASSET_LINKS_RELATION],
+        target: {
+          namespace: ASSET_LINKS_NAMESPACE,
+          package_name: packageName,
+          sha256_cert_fingerprints: [EAS_PRODUCTION_FINGERPRINT, LOCAL_TEST_FINGERPRINT, ...PLAY_APP_SIGNING_FINGERPRINTS],
+        },
+      },
+      {
+        relation: [ASSET_LINKS_RELATION],
+        target: {
+          namespace: ASSET_LINKS_NAMESPACE,
+          package_name: packageName,
+          sha256_cert_fingerprints: [RETIRED_FP],
+        },
+      },
+    ],
+    packageName,
+  ).length > 0,
 );
 check(
   'the registry is internally consistent: required ⊆ known, retired ∩ known = ∅ (SCRUM-269)',
@@ -448,11 +469,6 @@ if (isPlaceholderFingerprint(fingerprint)) {
 }
 if (isPlaceholderTeamId(firstDetail.appID)) {
   notes.push(`⚠️ appID still carries the sentinel Team ID — fill it from the Apple Developer Team ID before deploying ${AASA_FILE}.`);
-}
-if (PLAY_APP_SIGNING_FINGERPRINT === null) {
-  notes.push(
-    '⚠️ SCRUM-269: Play App Signing\'s app-signing-key fingerprint is still PENDING — set PLAY_APP_SIGNING_FINGERPRINT in src/lib/app-links.ts and add it to assetlinks.json once Play Console surfaces it (runbook §A.4). Until then, Play-signed installs fail verification; direct/EAS installs verify against the signers above.',
-  );
 }
 notes.push('⚠️ NOT PROVEN HERE: that a real tap opens the app. That needs the domain live AND a signed build — `adb shell pm get-app-links app.josspaperar` must report `verified`. See public/.well-known/README.md.');
 notes.push('⚠️ A wrong host, path or fingerprint costs nothing to fix here and everything to miss in production: a broken universal link fails SILENTLY.');

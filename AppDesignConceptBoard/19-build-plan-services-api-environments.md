@@ -533,6 +533,116 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.62 · SCRUM-272 — five gates were local-only; CI runs them now, and a gate makes sure it stays that way (2026-12-26)
+
+#### The symptom
+
+`package.json` chained 25 steps and `ci.yml` named **none** of five: build-env (6 assertions),
+capture-size (59), framing (241), sprite-render (9), seed-guard (9) — **324 assertions that ran
+on developer machines and nowhere else**. The chain and CI had diverged silently: nothing forced
+a new check to also become a CI step, so "it is in `npm run check`" came to mean "it runs
+locally, and nowhere else". A gate that is green because it never ran is worse than no gate —
+it is a green tick that proves nothing.
+
+#### What changed (one branch, one PR — carrying SCRUM-274's pinning per AC3)
+
+| AC | change | evidence |
+|---|---|---|
+| AC1 | `design-system-checks` += **build-env · capture-size · sprite-render · seed-guard** (all dependency-free — node builtins + repo files only); `app-checks` += **check:framing** (`framing.ts:74` imports i18n-js through `src/lib/i18n.ts`, so it needs `npm ci`) | all five green in the worktree: 6 + 59 + 9 + 9 + 241 = **324** — the ticket's counts, re-derived from the scripts, not copied |
+| AC1 | framing runs **before** the dependency audit, on purpose | the audit is RED on main (pre-existing advisories outside the baseline — `follow-up-items.md` §2 note 9, triaged separately) and a failed step skips every step after it; a gate placed behind it would never run on a PR — the exact failure mode this ticket exists to close |
+| AC2 | no `continue-on-error` anywhere (measured **0** before and after); every gate prints `✓ all N … checks passed` | `check:cicoverage` enforces the ban going forward (FT3) |
+| AC3 | **new gate `check:cicoverage`** (`src/lib/checks/ci-coverage.ts`, wired into `npm run check` + the design-system CI job): parses the workflows' **`run:` lines only** — `if: failure()` diagnostic steps excluded, because an error message that names a script is not coverage — and fails if any step of the check chain is not named in CI; an EMPTY scan fails (house rule, SCRUM-274) | fault-tested across **5** scenarios — below; 30/30 green against the final pinned `ci.yml` |
+| AC3 | SCRUM-274's SHA pinning (`85e59fe`) cherry-picked into the same branch, so the coverage gate runs against the FINAL ci.yml | `check:actions` 12/12 on this branch; cicoverage is deliberately indifferent to `uses:` lines — coverage is about what RUNS |
+
+`build-env.ts` itself (SCRUM-260, `924b268`) came along on a cherry-pick: AC1's build-env gate
+needs the file, and it had not landed on `main` yet. Its own red path was re-proven here (FT5).
+
+#### The fault tests (each broken → RED → restored byte-identical → green)
+
+| # | break | result |
+|---|---|---|
+| FT1 | delete the seed-guard step from `ci.yml` (the AC3 core) | RED — names `check:seedguard` with the exact fix hint |
+| FT2 | `mv .github/workflows <aside>` | RED — "scanned nothing"; 0 problems and wrong place never read the same |
+| FT3 | slip `continue-on-error: true` into a step | RED — names `ci.yml:63` |
+| FT4 | the ORIGINAL drift: a new chain step (`check:faketest`) with no CI step | RED — names it; the drift cannot recur silently |
+| FT5 | build-env's own fault test: `eas-build-post-install` hook deleted | RED — 2 of 6 wiring checks fail |
+
+#### Follow-ups (NOT this ticket)
+
+- The audit-red on main keeps the `app-checks` JOB red (pre-existing; note 9; PM to file the
+  baseline-decision ticket). The new framing gate runs before it, so its result is visible on
+  every PR regardless.
+- The kanban card title listed `npm run lint/test/build` — this repo has **no** eslint/test/build
+  scripts, and the ticket description (the project's source of truth) defines the five gates as
+  buildenv/capturesize/framing/sprite/seedguard; that is what was implemented. If real
+  lint/test/build infrastructure is wanted, it is a separate decision for the PM.
+
+### 12.61 · SCRUM-274 — every CI action is now a commit SHA, and the gate says so (2026-12-26)
+
+#### The symptom
+
+`.github/workflows/ci.yml` referenced its actions by floating ref: `actions/checkout@v4`,
+`actions/setup-node@v4`, and — worst of all — `denoland/setup-deno@v2`, which is not even a tag:
+`v2` is a **branch** of denoland/setup-deno (the API has no `git/ref/tags/v2`; `git/ref/heads/v2`
+does). Every CI run therefore executed whatever those refs pointed at *that day*, holding this
+repo's `GITHUB_TOKEN` and secrets. Upstream can move a tag; a compromised maintainer can force-push
+a branch; neither needs this repo's consent.
+
+#### What changed (one branch, one PR — the ticket's AC4)
+
+| AC | change | evidence |
+|---|---|---|
+| AC1 | all **8** `uses:` pinned to full commit SHAs — checkout `11d5960a…` (v4.4.0), setup-node `49933ea5…` (v4.4.0), setup-deno `22d081ff…` (v2.0.5, the branch tip); workflow-level `permissions: contents: read`; `persist-credentials: false` on all 4 checkouts | each SHA resolved via **two** independent GitHub API paths (tag ref + tag list) that agreed commit-for-commit |
+| AC1 | **new gate `check:actions`** (`src/lib/checks/actions-pinned.ts`, wired into `npm run check` + the design-system CI job): every `uses:` must be a 40-hex SHA, an in-repo `./action`, or a digest-pinned `docker://`; every workflow must declare a top-level `permissions:`; an EMPTY scan **fails** | fault-tested across 9 scenarios — see below |
+| AC2 | `supabase` pinned as an **exact** devDependency (`3.8.0`) — the version CI's SQL suite actually ran and passed with (run 51783438896, 2026-12-25: `npx supabase start` → `supabase@3.8.0`) | `npm ls supabase` → 3.8.0 · `npx supabase --version` → 3.8.0 · `npm ci` clean |
+| AC3 | `deno.lock` committed (generated with deno **2.9.10** — what CI's `deno-version: v2.x` resolves to today); `deno check --frozen-lockfile` in the edge-functions job | the lock (v5, 4,476 lines) pins the ticket's two deps: `@supabase/supabase-js@2 → 2.119.2`, `zod@3 → 3.25.76`; deno places it at the **repo root** (the workspace root it discovers via the root `package.json`) and it pins the whole dep graph, not just the functions'; `--frozen-lockfile` verified from a clean-checkout simulation (no `node_modules`, exactly the CI job's shape) |
+| AC4 | all of it in one branch | `cline/scrum-274` |
+
+#### The fault-test that caught the gate's own bug
+
+The first version of `check:actions` matched `^\s*uses:` — which silently skips the bare
+`- uses: …` form (a step written without a `name:`). Its own fault-test fixture caught it: a bare
+`- uses: actions/checkout@v4` scanned as **zero problems**. Fixed (`(?:-\s+)?` prefix), and the
+bare-`uses:` case is now a permanent fault-test row + a warning in the gate's header. **A gate that
+cannot fail is not a check — this one almost shipped unable to fail.** (A second accidental find:
+the gate also rejects a 65-hex "digest" — a sha256 digest is exactly 64 hex — discovered when a
+fixture carried one extra character.)
+
+The 9 scenarios: baseline (real `ci.yml`) green · floating tag red · abbreviated SHA red · branch
+ref red · permissions deleted red · empty scan red · undigested `docker://` red · bare `- uses:`
+floating red · legal forms (in-repo + digest-pinned) green.
+
+#### What was NOT changed, deliberately
+
+- `deno-version: v2.x` and `node-version: 22` stay floating within their major — the AC scopes
+  pinning to the *actions*; the lockfile pins what actually executes (the `npm:` deps). Pinning the
+  runtime too is a legitimate follow-up, not this ticket.
+- The audit-red on main (20 GHSAs outside baseline, pre-existing since the 2026-12-25 run, now
+  including a **critical `cross-spawn`** advisory) is a separate triage — verified that
+  `supabase@3.8.0` adds **zero** advisories (`npm audit --json`: no supabase-touching entry).
+  Follow-up card on the board; PM to file the Jira ticket.
+- The `supabase` pin changes what local `npx supabase` resolves to inside this repo (3.8.0 instead
+  of a developer's cached CLI) — that is the point (CI-verified version everywhere), but local stacks
+  started with an older CLI should be restarted once.
+
+#### Amendment — 2026-12-27 (`t_scrum274`): the deferred runtime pin, done
+
+§12.61's first bullet deferred pinning `deno-version` as "a legitimate follow-up"; this is that
+follow-up. The ticket's content reached the review lane through **PR #102** (`cline/scrum-272`),
+which already carried `5df768f` — a cherry-pick of this ticket's SHA pinning — so AC4's "one PR"
+now reads: the 272 and 274 `ci.yml` edits together.
+
+| what | change | evidence |
+|---|---|---|
+| `deno-version` | `v2.x` → **`v2.9.10`** — the release `deno.lock` was generated with (setup-deno resolved `v2.x` to exactly 2.9.10 on 2026-12-27: "Going to install stable version 2.9.10") | `deno check --frozen-lockfile` EXIT 0 with the pinned 2.9.10 binary |
+| `expo-doctor` | **exact devDependency `1.21.9`** (zero transitive deps → zero new audit surface) + `npx --no-install` in `check:doctor` and the CI step | `npm ci` → `npx --no-install expo-doctor` → **21/21, EXIT 0**; `check:audit` advisory set byte-identical to main's 20 |
+| `deno.lock` | `npm:expo-doctor@1.21.9` + integrity + `workspace.packageJson` mirror entry — **6 added lines, nothing re-resolved** | the lock mirrors the root `package.json` deps AND devDeps; a devDep change leaves it stale for `--frozen-lockfile` |
+
+Also on the same branch (SCRUM-272's PR, not this ticket): `expo-localization` reverted `~57.0.24` →
+`~57.0.2` — `57.0.24` was never published (it is `expo-location`'s range, transposed), and `npm ci`
+ETARGET on it turned PR #102's edge-functions, SQL-suite and app-checks jobs red at install
+(kanban `t_11abd2b8`). `package-lock.json` had pinned 57.0.2 all along; only `package.json` was wrong.
+
 ### 12.60 · S83b — the board was wrong in BOTH directions: four stale children, one real gap, and a sprint that could not close (2026-11-21)
 
 #### The symptom
@@ -612,21 +722,51 @@ matches nothing — the CTE yields `NULL` and **every table reads `0`, including
 A snapshot taken that way is indistinguishable from a flawless erase. ⚠️ **A check that cannot fail is not a
 check**, the same class as the Storage bulk-delete that answers `200` and removes nothing (§12.3). So a
 post-delete table must be produced with a **literal uid**, never a by-email lookup — and the uid is gone from
-the product once the row is deleted. **The one path back is a surviving Storage object** (`<uid>/…`), which
-the delete does not remove: order `storage.objects` by `created_at`, recover the uid, and re-count all 19
-tables with it **inside the SQL** — the uid never needs to leave the query.
+the product once the row is deleted. **The one path back is a surviving Storage object** (`<uid>/…`): order
+`storage.objects` by `created_at`, recover the uid, and re-count all 19 tables with it **inside the SQL** —
+the uid never needs to leave the query. ⚠️ Since `SCRUM-268` the delete ENQUEUES those objects into
+`storage_purge_queue`, so this path only survives until the nightly `purge-storage` drain runs.
 
-#### Storage: measured, explained, and ACCEPTED — not a bug
+#### Storage: ACCEPTED (2026-11-21), then CLOSED by SCRUM-268 (2026-12-27)
 
-`delete_my_data` does **not** remove Storage objects, and says so in its own receipt
+`delete_my_data` used to **not** remove Storage objects, and said so in its own receipt
 (`storage_note: "NOT purged here — the Storage API (service key) must remove these objects; a SQL row delete
 would orphan the bytes"`). ⚠️ **Measured after the delete: 28 `captures` + 26 `styled` objects remained** —
-the behaviour is real, not theoretical. **The owner has decided to leave it (2026-11-21)**, on a structural
+the behaviour was real, not theoretical. **The owner decided to leave it (2026-11-21)**, on a structural
 argument rather than a probabilistic one: the path is `<uid>/<captureId>.jpg` over a **v4 UUID** (no email in
 it, none derivable), *and* a re-signup with the same email is minted a **new uid** — so `<old-uid>/…` can
-never be re-attached through the product. ⚠️ It holds only while the `auth.users` row stays deleted; a backup
-restore would resurrect the pair, and only backups and request logs can join them. **No Edge Function, no
-service-role purge, no code change** — recorded in `follow-up-items.md` and not to be re-filed as a bug.
+never be re-attached through the product. ⚠️ It held only while the `auth.users` row stayed deleted; a backup
+restore would resurrect the pair, and only backups and request logs can join them.
+
+**SCRUM-268 (P0, Sprint 5, 2026-12-27) supersedes that decision** — the deletion obligation is now closed in
+SQL. `delete_my_data()` enumerates `storage.objects` for both buckets by the uid path segment
+(`(storage.foldername(name))[1] = uid` — the same ownership predicate the storage RLS policies use) and
+inserts every object into `public.storage_purge_queue` (`ON CONFLICT DO NOTHING` against the existing
+`unique (bucket, object_path)`) **before** the cascade destroys the `captures.storage_path` pointers —
+migration `20261227120000_delete_my_data_storage_enqueue.sql`. Two separate enqueue statements (captures /
+styled) so each branch has its own fault-test target. The receipt drops `storage_note` and reports
+`storage_queued` — the count this call placed in the queue; `storage_prefixes` is unchanged (still two
+entries). The **bytes** are erased by the existing `purge-storage` Edge Function (SCRUM-267), which drains
+the queue through the Storage API — a queue row is a promise not yet kept, so the objects stay listed until
+the nightly drain runs. Asserted by `supabase/tests/delete_my_data_erases_email.sql` D8–D11; fault-tested by
+commenting out either enqueue statement (D8 or D9 goes red, D10's count drops). `storage.objects` carries no
+FK to `auth.users` (only `bucket_id → buckets`), so the auth erase cannot remove the queued objects'
+metadata before the drain.
+
+#### Couplets: SCRUM-227's table joined the erasure receipt (t_136fa5e5, 2026-12-27)
+
+`delete_my_data()` reached `couplet_inscriptions` (SCRUM-227's trio-text row) through the
+profiles FK (`ON DELETE CASCADE` — proven by C9 in `supabase/tests/couplet_inscriptions.sql`)
+even before the reconciliation, but the receipt's `counts` did not enumerate it and the
+zero-row VERIFY loop skipped it. Migration
+`20261227150000_delete_my_data_couplet_inscriptions.sql` re-declares the function from the
+SCRUM-268 body (`20261227120000`) with exactly two additions: the explicit
+`delete from public.couplet_inscriptions where user_id = v_uid` + its
+`counts.couplet_inscriptions` receipt entry, and `'couplet_inscriptions'` in the VERIFY
+array. Asserted by D12/D13 in `supabase/tests/delete_my_data_erases_email.sql`; ⚠️ D13 is
+a **source gate** — the cascade erases the row with or without the explicit delete, so
+only the live body proves the enumeration (fault-tested: removing the delete block turns
+D12 red; removing only the VERIFY-array entry turns D13 red with D12 still green).
 
 #### Three traps measured, all worth keeping
 

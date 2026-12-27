@@ -301,6 +301,84 @@ begin
 end
 $e10$;
 
+-- ═══ E11 · WITHDRAWAL AFTER GRANT -> BLOCKED (newest-row predicate) ═══════════
+-- consent_records is append-only: a withdrawal is a NEW granted=false row. The
+-- gate reads the NEWEST row per (user, kind), so a later withdrawal supersedes an
+-- earlier grant. `at` is set explicitly for deterministic ordering.
+do $e11$
+declare v_state text; v_u uuid := 'cccc0900-0000-4000-8000-000000000001';
+begin
+  update public.app_config set value = 'true'::jsonb where key = 'consent_enforcement_enabled';
+  update public.app_config set value = '"n9-2099-01"'::jsonb where key = 'current_notice_version';
+  insert into public.consent_records (user_id, kind, granted, notice_version, "at")
+  values (v_u, 'ritual_data'::public.consent_kind, true, 'n9-2099-01', now() - interval '1 hour');
+  insert into public.consent_records (user_id, kind, granted, notice_version, "at")
+  values (v_u, 'ritual_data'::public.consent_kind, false, 'n9-2099-01', now());
+  begin
+    perform public.submit_burn(v_u, '{}'::jsonb, 'ce-key-e11-00000000');
+    raise exception '✗ FAIL: E11 withdrawal should block (newest row is granted=false)';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    perform pg_temp.assert_true(v_state = 'C0001', 'E11 withdrawal after grant -> blocked (newest-row predicate)');
+  end;
+  insert into public.consent_records (user_id, kind, granted, notice_version, "at")
+  values (v_u, 'ritual_data'::public.consent_kind, true, 'n9-2099-01', now() + interval '1 hour');
+  begin
+    perform public.submit_burn(v_u, '{}'::jsonb, 'ce-key-e11b-00000000');
+    raise exception '✗ FAIL: E11b expected payload validation error';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    perform pg_temp.assert_true(v_state = '22023', 'E11b re-grant after withdrawal -> gate passes (22023)');
+  end;
+  delete from public.consent_records where user_id = v_u and kind = 'ritual_data';
+end
+$e11$;
+
+-- ═══ E12 · GRANTED BUT STALE notice_version -> notice_version_stale ════════════
+-- The newest row is granted=true under a different notice version than the knob.
+-- The gate blocks with C0001 and a message naming notice_version_stale.
+do $e12$
+declare v_state text; v_msg text; v_u uuid := 'cccc0900-0000-4000-8000-000000000001';
+begin
+  update public.app_config set value = 'true'::jsonb where key = 'consent_enforcement_enabled';
+  update public.app_config set value = '"n9-2099-01"'::jsonb where key = 'current_notice_version';
+  insert into public.consent_records (user_id, kind, granted, notice_version, "at")
+  values (v_u, 'ritual_data'::public.consent_kind, true, 'n8-2099-01', now());
+  begin
+    perform public.submit_burn(v_u, '{}'::jsonb, 'ce-key-e12-00000000');
+    raise exception '✗ FAIL: E12 stale version should block';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_msg = message_text;
+    perform pg_temp.assert_true(v_state = 'C0001', 'E12a stale notice_version -> blocked (C0001)');
+    perform pg_temp.assert_true(v_msg like '%notice_version_stale%', 'E12b error names notice_version_stale');
+  end;
+  delete from public.consent_records where user_id = v_u and kind = 'ritual_data';
+end
+$e12$;
+
+-- ═══ E13 · WITHDRAWAL WRITTEN IN THE SAME TRANSACTION AS THE GRANT ══════════
+-- Both rows share `at` (now() is frozen at transaction start); the gate's
+-- newest-row read orders "at" desc, seq desc and lands on the withdrawal.
+do $e13$
+declare v_state text; v_u uuid := 'cccc0900-0000-4000-8000-000000000001';
+begin
+  update public.app_config set value = 'true'::jsonb where key = 'consent_enforcement_enabled';
+  update public.app_config set value = '"n9-2099-01"'::jsonb where key = 'current_notice_version';
+  insert into public.consent_records (user_id, kind, granted, notice_version)
+  values (v_u, 'ritual_data'::public.consent_kind, true, 'n9-2099-01');
+  insert into public.consent_records (user_id, kind, granted, notice_version)
+  values (v_u, 'ritual_data'::public.consent_kind, false, 'n9-2099-01');
+  begin
+    perform public.submit_burn(v_u, '{}'::jsonb, 'ce-key-e13-00000000');
+    raise exception '✗ FAIL: E13 same-txn withdrawal should block (newest row by seq)';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    perform pg_temp.assert_true(v_state = 'C0001', 'E13 grant+withdrawal in one txn -> blocked (seq tie-break)');
+  end;
+  delete from public.consent_records where user_id = v_u and kind = 'ritual_data';
+end
+$e13$;
+
 -- ── TEARDOWN: restore the knobs from the snapshot, delete every fixture row ────
 do $teardown$
 declare v_u uuid := 'cccc0900-0000-4000-8000-000000000001';

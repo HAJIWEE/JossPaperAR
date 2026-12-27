@@ -31,7 +31,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Crypto from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import {
   Linking,
   PanResponder,
@@ -50,6 +50,7 @@ import { FullBleedCamera } from '@/components/full-bleed-camera';
 import { ScreenHud } from '@/components/screen-hud';
 import { INITIAL_OFFERING, transition, type Offering } from '@/domain/slice';
 import { collectedItemName } from '@/lib/collection';
+import { isConsentFresh, readConsentRecords, NOTICE_VERSION } from '@/lib/consent';
 import { t } from '@/lib/i18n';
 import { toCropParams, toItemBurnParams } from '@/lib/route-params';
 import { DEMO_ITEM_CODE, isDemo } from '@/lib/tutorial';
@@ -116,10 +117,29 @@ export default function CaptureScreen() {
    */
   const demo = isDemo(useLocalSearchParams<{ demo?: string }>().demo);
 
+  /** Consent check — blocks shutter until the async read resolves. */
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const result = await readConsentRecords();
+      if (!live) return;
+      const fresh = isConsentFresh(result, NOTICE_VERSION);
+      setConsentReady(fresh);
+      if (!fresh) {
+        router.replace({ pathname: '/onboarding', params: { reconsent: '1' } });
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [router]);
+
   const [permission, requestPermission] = useCameraPermissions();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   /** The offering — owned by the state machine, never by this screen. */
   const [offering, setOffering] = useState<Offering>(INITIAL_OFFERING);
+  /** Consent gate — blocks shutter until the async read resolves. */
+  const [consentReady, setConsentReady] = useState<boolean | null>(null);
 
   /**
    * THE ZOOM — ANALOGUE, WITH PRESETS (S64; SCRUM-131 shipped stops only).
@@ -551,14 +571,14 @@ export default function CaptureScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Take the offering's photo"
-            disabled={phase.kind === 'shooting'}
+            disabled={phase.kind === 'shooting' || consentReady !== true}
             onPress={() => {
               void shoot();
             }}
             style={({ pressed }) => [
               styles.shutter,
               pressed && styles.pressed,
-              phase.kind === 'shooting' && styles.shutterBusy,
+              (phase.kind === 'shooting' || consentReady !== true) && styles.shutterBusy,
             ]}
           >
             <View style={styles.shutterInner} />

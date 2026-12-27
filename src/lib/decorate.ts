@@ -43,6 +43,7 @@ import {
   type DecorationSlot,
   type DecorationSlotCategory,
 } from '../domain/catalogue.ts';
+import { inscriptionRoleForSlot, type CoupletInscription } from './couplet-inscription.ts';
 
 export interface Rect {
   readonly x: number;
@@ -341,6 +342,8 @@ export interface DrawPlan {
   readonly art?: 'crown' | 'single' | 'scroll' | 'leaf';
   /** ⚠️ Draw the art flipped horizontally — the right-hand member of a pair. See `MIRRORED_SLOTS`. */
   readonly mirror?: boolean;
+  /** SCRUM-227 — the user's own text for this piece (couplet pieces only). */
+  readonly inscription?: string;
 }
 
 /**
@@ -447,20 +450,28 @@ const SET_SLOTS: Record<DecorationCode, readonly DecorationSlot[]> = {
  */
 export function drawPlan(
   equipped: Readonly<Record<DecorationSlot, DecorationCode | null>>,
+  inscription?: CoupletInscription | null,
 ): readonly DrawPlan[] {
   const plan: DrawPlan[] = [];
   const taken = new Set<DecorationSlot>();
 
   const add = (slot: DecorationSlot, code: DecorationCode) => {
     if (taken.has(slot)) return;
+    /** SCRUM-227 — the couplet piece's own text, when the user saved one. */
+    const role = code === 'spring_couplets' ? inscriptionRoleForSlot(slot) : undefined;
+    const text =
+      role !== undefined && inscription !== null && inscription !== undefined
+        ? inscription[role]
+        : undefined;
     plan.push({
       slot,
       code,
       rect: SLOT_ART[slot],
       behind: SLOT_CATEGORY[slot] === 'background',
       art: artVariantFor(code, slot),
-      /** ⚠️ The right-hand member of a pair draws flipped — see `MIRRORED_SLOTS`. */
-      mirror: MIRRORED_SLOTS.has(slot),
+      /** Couplet pieces are never mirrored. */
+      mirror: MIRRORED_SLOTS.has(slot) && code !== 'spring_couplets',
+      inscription: text !== undefined && text.length > 0 ? text : undefined,
     });
     taken.add(slot);
   };

@@ -19,9 +19,14 @@
  */
 
 import { View } from 'react-native';
-import Svg, { G, Path, Rect } from 'react-native-svg';
+import Svg, { G, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import type { DecorationCode } from '@/domain/catalogue';
+import {
+  CROWN_INSCRIPTION_LAYOUT,
+  SCROLL_INSCRIPTION_LAYOUT,
+  inscriptionCells,
+} from '@/lib/couplet-inscription';
 import { brand, surface } from '@/theme/tokens';
 
 /**
@@ -370,6 +375,7 @@ export function DecorationArt({
   size,
   box,
   art,
+  inscription,
 }: {
   code: DecorationCode;
   size: number;
@@ -387,6 +393,13 @@ export function DecorationArt({
    * pair of scrolls the sides use. Chosen by SLOT in `decorate.ts#artVariantFor`, never by the caller guessing.
    */
   art?: ArtVariant;
+  /**
+   * SCRUM-227 — the user's own text for this piece, drawn as a character layer
+   * over the 横批 ('crown') or a scroll ('scroll'). The motif's border, body and
+   * gold panels are painted underneath unchanged; each character sits on its own
+   * cell, colored for the background it lands on.
+   */
+  inscription?: string;
 }) {
   const parts = COMPOSED[code];
   if (parts !== undefined) {
@@ -430,6 +443,33 @@ export function DecorationArt({
       />
     </G>
   ));
+  /**
+   * SCRUM-227 — the character layer, painted over the motif: one character per
+   * cell, each colored for the background its cell lands on (`ink` over a gold
+   * panel, `paper` over the cinnabar body). The baseline offset centres the
+   * glyph in its cell.
+   */
+  const inscriptionLayer =
+    inscription !== undefined &&
+    inscription.length > 0 &&
+    (art === 'scroll' || art === 'crown')
+      ? inscriptionCells(
+          inscription,
+          art === 'scroll' ? SCROLL_INSCRIPTION_LAYOUT : CROWN_INSCRIPTION_LAYOUT,
+        ).map((cell, i) => (
+          <SvgText
+            key={`ins${i}`}
+            x={cell.x + cell.w / 2}
+            y={cell.y + cell.h / 2 + cell.fontSize * 0.36}
+            fontSize={cell.fontSize}
+            fill={C(cell.color)}
+            textAnchor="middle"
+            fontWeight="600"
+          >
+            {cell.char}
+          </SvgText>
+        ))
+      : null;
   return (
     <Svg
       width={w}
@@ -453,6 +493,7 @@ export function DecorationArt({
         />
       ))}
       {motif.pathsFirst === true ? null : paths}
+      {inscriptionLayer}
     </Svg>
   );
 }

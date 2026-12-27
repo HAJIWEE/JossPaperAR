@@ -136,9 +136,10 @@ export default function SettingsScreen() {
 
   /**
    * ⚠️ **SCRUM-251 — the analytics answer, read from the SERVER, never from a local flag.**
-   * `readConsent()` returns the newest row per kind; `{}` means *not asked yet*, which the toggle
-   * shows as OFF (doc 13 §5: analytics is opt-IN, default OFF). ⚠️ A failed read is also OFF — the
-   * UI must never show a consent that is not on file.
+   * `readConsent()` returns `ConsentState` (a plain `kind → boolean` map); `state.analytics`
+   * absent means *not asked yet*, which the toggle shows as OFF (doc 13 §5: analytics is
+   * opt-IN, default OFF). ⚠️ A failed read is also OFF — the UI must never show a consent
+   * that is not on file.
    */
   const [analytics, setAnalytics] = useState(false);
   const [analyticsBusy, setAnalyticsBusy] = useState(false);

@@ -58,10 +58,10 @@ awaiting merge.
 | layer | state |
 |---|---|
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
-| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **50 migrations** · **27 tables, every one with RLS** |
+| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **58 migrations** · **30 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **1004** client-library checks · **25** SQL tests · `npm run check` **0** · `tsc` **0** · `check:doctor` **0** |
-| **CI** | 5 checks, all green on `95fd0fe`: design-system · app-checks · edge-functions · **sql-suite** · workers |
+| **Gates** | **1111** client-library checks · **32** SQL test files · `npm run check` **0** (28 steps) · `tsc` **0** · `check:doctor` **20/21** local (react-dom deno-shadow; lockfile pins 19.2.3 — CI installs from the lock) · `check:buildenv` **6** · `check:cicoverage` **30** |
+| **CI** | 4 jobs in `ci.yml` (design-system · app-checks · edge-functions · sql-suite) · ✅ **app-checks green — dependency audit at 13 baselined advisories** (the SCRUM-249 SPLIT of 2026-12-27: 10 of the 20 outside the original baseline remediated by a non-breaking lockfile refresh, 10 baselined with reason + revisit — supersedes the 23-entry stopgap baseline PR #102 cherry-picked, which baselined all 20; red window ran from the 2026-12-25 run until this lands). The "workers" job this line used to name no longer exists in `ci.yml`. · **SCRUM-272**: the five local-only gates now run on every PR — build-env · capture-size · sprite-render · seed-guard + `check:cicoverage` in design-system-checks; framing in app-checks **before** the audit (a failed step skips what follows it) — and `check:cicoverage` fails if any chain step is ever unnamed in CI again. |
 | **Proven on glass** | EAS build `8de806f2` on `HN615L005386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
 ### What is built
@@ -72,11 +72,27 @@ awaiting merge.
 - **League**: cohorts by tier, weekly roll on `pg_cron`, board scoped to **the caller's own cohort**.
 - **Economy**: 400 base × band (2.0 / 1.5 / 1.0) × ground decay (0.75) + 50 streak, **capped 1,650/burn**; 10 photo + 20 store burns/day; the daily AI stop-rule **queues, never fails**. The 10/20 split is now **test-proven not to drain each other** — `supabase/tests/daily_budget_separation.sql` (SCRUM-244, 2026-12-26).
 - **Store**: offerings **and** decorations, both priced from the catalogue server-side.
-- **Retention**: five nightly purges run (photo 7 d · cells 90 d · devices 90 d · flags 12 m · counters 24 h), and a **sixth job erases the bytes** at 03:50 UTC — the photo's *content* is deleted, not just its row (`SCRUM-267`).
+- **Retention**: five nightly purges run (photo 7 d · cells 90 d · devices 90 d · flags 12 m · counters 24 h), and a **sixth job erases the bytes** at 03:50 UTC — the photo's *content* is deleted, not just its row (`SCRUM-267`). The **AI-abuse throttle's 2-day bucket purge** (`purge_ai_abuse_buckets`, 03:40 UTC) is the tenth cron and is now named in doc 13 §2/§11; the client-address disclosure is on `privacy.html` §1/§3 (`t_hostrefusal_ip`).
+- **One-tap delete**: `delete_my_data()` erases the ledger, tablets, photos, profile and the `auth.users` row (email included) — and since `SCRUM-268` **enqueues the user's `captures/<uid>/` and `styled/<uid>/` storage objects into `storage_purge_queue` before the cascade**; the receipt reports `storage_queued` instead of `storage_note`, and the same nightly drain erases the bytes. Since `t_136fa5e5` (2026-12-27) the receipt's `counts` also enumerate the user's `couplet_inscriptions` row and the zero-row verification includes that table (`20261227150000`; asserted by D12/D13).
 - **Consent**: the first-run notice **asks** (doc 13 §5's N1–N4, EN + 中文) and records the answers
   through `record_consent()` — `first_run` and `ritual_data` on the acknowledge tap, `analytics`
   as an explicit opt-in — and **Settings can withdraw analytics**, which appends its own row
   (`SCRUM-251`, UI half landed and proven on glass 2026-11-30).
+- **Couplet inscriptions** (`SCRUM-227`, built 2026-12-27, merged #113 `277b4d6`): the user writes their OWN
+  text for the couplet trio — the 横批 (1–4 characters) and one line per side scroll (1–7 each) —
+  stored per user in `couplet_inscriptions` and painted as a character layer over the ported art.
+  The only writer is the `moderate-couplet-text` Edge Function (length, character set, profanity
+  refusal); the RPC behind it is service_role-only. Personal by design (RLS own-read), like every
+  other decoration row. Review round 2 (2026-12-27, code-reviewer findings): an empty field now
+  refuses with its own `inscription_required` code + `inscribe.required` copy (it used to report
+  "too long"); the blocklist is matched against a simplified, whitespace-free, lowercased form of
+  each text — the Edge Function carries `supabase/functions/_shared/zh-script.ts`, a byte-identical
+  twin of `src/lib/zh-script.ts` that check §36 ties — closing the traditional-character and
+  inserted-whitespace bypasses. Benign traditional text still stores as sent: the UGC script stance
+  stays open (SCRUM-277). Design notes (moved out of code comments per the comment standard): the
+  rules module is React-Native-free so `check:lib` can load and assert it; couplet pieces are never
+  mirrored (the inscription must read correctly, and the couplet art is symmetric); the client trims
+  and simplifies but deliberately does not duplicate the server's validation.
 
 ### What is NOT built — say so plainly
 
@@ -93,6 +109,24 @@ real uploaded object, which then vanished from `storage.objects`. Before that ru
 do not describe the *deletion audit trail* as done, because there is none (the queue row is deleted,
 which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
+### 2026-12-27 · SCRUM-271/152: consent/notice work (t_scrum271_152)
+
+**Consent/notice complete:** NOTICE_VERSION bumped to `n4-2026-12`; migration `20261227170000` sets `app_config.current_notice_version` to `n4-2026-12` — a migration, not a live UPDATE, so the repo owns the value and gate 34b ties it to the client constant (the newest version-setting migration governs). `readConsentRecords` selects `id` and orders `at desc, id desc`, matching the server's newest-row predicate. `capture.tsx` gates the shutter on `consentReady`, set once after the async read: fresh → enabled, stale → redirect to `/onboarding?reconsent=1`. `settings.policies` opens the hosted privacy page. The dead `src/lib/i18n/en.ts`/`zh.ts` duplicates are deleted; every gate reads the live `src/lib/i18n.ts`.
+
+**Notice copy:** the EN/ZH first-run notices name the processor and country — `fal.ai (United States)` / `fal.ai（美国）` — plus the request-history storage disablement; the "does not train" claim is removed from `public/privacy.html` §4 and the live EN/ZH strings. The `privacy.html` effective date moves 29 November → 26 December 2026 (the card's condition — the SCRUM-268 storage-queue fix — merged as `f35c5fe`).
+
+**Gates:** check:lib 1111/1111 (§34 consent-presence: `/reward` + `/preparing` route `consent_required` to the reconsent notice; §34b notice-version lockstep), check:site 63/63, `npm run check` 28 steps exit 0, `tsc --noEmit` exit 0. PR #115.
+
+### 2026-12-27 · SCRUM-281: deterministic seq tie-break for consent newest-row ordering (t_e844167c)
+
+**The defect:** the newest-row reads — `record_consent()` and the `submit_burn` / `request_cartoonize` consent gates — ordered consent rows by `"at" desc, id desc`. `at` defaults to `now()`, the TRANSACTION timestamp (constant within one transaction), and `id` is a random uuid, so two same-(user, kind) rows written in ONE transaction tie-break randomly: "latest row wins" was a coin flip. Production exposure was LOW (one row per call, each its own transaction), but a future batch consent import would make the gate read an arbitrary row.
+
+**The fix (migration `20261227180000_consent_records_seq.sql`):** monotonic `seq bigint` (`nextval('consent_records_seq')`, sequence owned by the column) becomes the tie-break after `"at"`; the three readers now order `"at" desc, seq desc`. Existing rows backfill as `epoch_ms(at) + row_number() per (user, kind)`; the sequence advances past the highest backfilled value. The uuid primary key stays — it just left the ordering. The client mirror moved in lockstep (`src/lib/consent.ts` selects + orders `seq`; the check:lib gate that pinned `id` now pins `seq`, mutation-tested red→green).
+
+**Proof (isolated second stack — sibling tasks were sharing the main stack mid-run):** AC8 13/13 autocommit (12 original + new C8) · AC9 5/5 under `-1` · enforcement 22/22 incl. new E13 · full `check:db` green · `npm run check` green (1111/1111 check:lib). New tests C8/E13 write grant+withdrawal in ONE transaction — the tie was CI-invisible (CI runs autocommit, where each do-block is its own transaction). Fault injection with the OLD ordering: RED 3/6 runs per mode (C5+C8 under `-1`, C8 under autocommit, E13 under `-1`); coin-flip demo: uuid tie-break wrong 10/20, seq tie-break 0/20. Backfill proven on real rows (seq = base+1/base+2, idempotent re-run, sequence above max).
+
+⚠️ **Deploy ordering:** the app release must NOT ship before `db push` adds the column (missing column → records-read error → empty consent state → lockout). The migration is safe to push any time (old clients ignore the column). → §4. Sibling cards in the same area: `t_9578f3e3` (clock_timestamp cherry-pick — compatible, finer-grained `at`) and `t_d352dff9` (SCRUM-282 teardown — same test file; expect an end-of-file merge conflict).
+
 ---
 
 ## 3 · The 2026-11-29 review, and Sprint 4
@@ -106,6 +140,14 @@ Full record: **[[review-2026-11-29]]** (coverage log · verified-clean tables ·
 | **withdrawn** | 1 | `255` — I measured it wrong; no defect existed |
 | **open in Sprint 4** | 13 | see below |
 
+⚠️ **Correction (2026-12-26): `245` was NOT closed on 2026-11-29 — the count above was wrong.** The
+review converted five of the six leak sites, but the merged commit (`9f0e2bf`) never carried the
+sixth (`weekly-roll`'s RPC error) **and no gate existed to notice** — the raw-error leak survived on
+`main` for a month until Sprint 5 re-filed it. A review claim without a gate is a claim that rots.
+Now actually closed: the fix, the `check:lib` §36 leak-class gate (fault-tested red → green), and a
+live A/B fault test on the local stack (a real Postgres `22007` leaked from the old code and was
+sanitised by the new one). See [[follow-up-items]] §3 and the branch `cline/245-raw-errors`.
+
 **`251` closed 2026-11-30.** The service landed on 2026-11-29 (INSERT revoked, `record_consent()` the
 only writer); the **UI half** landed the next day — onboarding asks doc 13 §5's notice and calls
 `recordConsent()` for every kind it asks about, and Settings can **withdraw** analytics as its own
@@ -114,6 +156,19 @@ absence check passed for a day on a feature that did not exist. **Proven on glas
 (`HN615L005386`, Expo Go over Metro 8084): the notice renders EN + 中文, granting made Settings read
 **On** from the server, and withdrawing then re-entering Settings read **Off** — a fresh
 `readConsent()`, not a local flag.
+
+**`260` verified 2026-11-30 — nothing *could* prove it yet, so the build now fails closed.** `eas.json` has **no
+`env` block at all**, `.easignore` excludes `.env`, so a cloud build has no source for the two
+`EXPO_PUBLIC_SUPABASE_*` values except EAS's own environment — and the runbook's proof quotes the **`preview`**
+environment, because **`buildProfile: production` returns zero builds**: every Android build on the project is
+`preview`. The production route was never wrong; it was never *run*. ⚠️ The failure mode is the bad one — a **green
+build** shipping an APK that opens and cannot reach Supabase (measured on `bc92bdce`, 2026-10-18: bundle held **0**
+occurrences of the project ref). So the fix is not a doc: `eas-build-post-install` → `src/lib/checks/build-env.ts`
+**exits 1** when either value is absent, printing the resolved **host** and never the key; `check:buildenv` (**6**
+checks, inside `npm run check`) asserts the hook is still wired and that the guard covers every key
+`src/lib/supabase.ts` reads. ⚠️ **One assumption only the first production build settles**: that EAS exports
+*user* env vars to the hook — Expo's docs guarantee `EAS_BUILD_PLATFORM`, not user vars. If that is wrong the build
+fails **loudly**, which is one wasted attempt instead of a silent store release. Quota resets **2026-12-01**.
 
 **The one thing that breaks the most, in one line** — worth more than any ticket:
 
@@ -143,33 +198,30 @@ job's log; it is the only source of truth about what CI sees.
 
 Not build time — **a decision or an eyeball**. Everything else is in Jira.
 
+- 🔐 **Rotate the hosted credentials — files are scrubbed, the keys are NOT revoked (needs Supabase dashboard).** `t_hostrefusal_ip` deleted the `/tmp` key files, redacted the hosted `service_role` JWT + `anon` JWT out of 8 Cline transcripts, and removed `~/.supabase/keys.env.bak`; `chmod 600` on all 49 `.env` copies. The **`/tmp/credits_verify_signup.json` session still needs a revoke** (dashboard → sign out all sessions) and the **legacy `service_role` / `anon` JWTs need a JWT-secret rotation** — deleting a file does not revoke a key.
 - 🎯 **`SCRUM-257` — mitigation is LIVE (decide whether to keep it).** Cloudflare's `invocation_logs: true`
   can write an **invite code** into third-party logs (it is in the *path*, so `redact_query_string` does
   not help). The one-line mitigation (`invocation_logs: false`) was committed (`6373177`) and is **now
   deployed and read back live** (`invocation_logs: false` on the Worker, 2026-12-26) — it rode along with
   the App-Links deploy below. Confirm you want it kept.
 - 🔗 **`SCRUM-238` App Links — device-verified; ONE thing still needs you/PM (updated 2026-12-26).**
-  `assetlinks.json` now carries the EAS production cert **and** the local test-signing cert
-  (`ED:5B:79:AC:…`); the Tier-F handset reports **`verified`** and a tap on
-  `https://josspaperar.app/join/<code>` **opens the app to the Join-a-Clan screen** (was: Play Store).
+  `assetlinks.json` now carries **five** registered fingerprints — the EAS production cert, the local
+  test-signing cert (`ED:5B:79:AC:…`) and the three Play certificates (see (b)); the Tier-F handset reports
+  **`verified`** and a tap on `https://josspaperar.app/join/<code>` **opens the app to the Join-a-Clan
+  screen** (was: Play Store).
   ✅ **(a) RESOLVED 2026-12-26** — `0fb7cfe` (and the `invocation_logs: false` commit `6373177`) are
   **in `main`** (`git merge-base --is-ancestor` ✓); `main` carries both fingerprints and matches the
   live URL, so the next deploy from `main` will **not** regress the device link. Nothing to merge.
-  ⚠️ **(b) Add Play App Signing's *app-signing-key* SHA-256** as a third fingerprint once a Play build
-  exists — a Play install is re-signed with **Google's** key (neither cert above), so Play installs fail
-  verification until it's added. Source: Play Console → Test and release → Setup → App integrity →
-  **App signing** key certificate (⚠️ NOT the *upload key* `93:0E…`). Needs Play Console access + a
-  Play-distributed build. ⚠️ **SCRUM-269 made this a TWO-file change**: set `PLAY_APP_SIGNING_FINGERPRINT`
-  in `src/lib/app-links.ts` **and** add it to `assetlinks.json` in the same commit — `check:links` then
-  *requires* it in the served file. Full evidence in the kanban card `t_751cecd9` comment.
-- 🔐 **`SCRUM-269` assetlinks retired-signer cleanup — DONE on branch `cline/scr-269-assetlinks`**
+  ✅ **(b) Play App Signing fingerprints ADDED (2026-12-27)** — three Play certificates (deployment + hybrid classical + hybrid PQC) were exported from Play Console and added to `assetlinks.json` as fingerprints `[2]`, `[3]`, `[4]` (PR #117, SCRUM-110). See `public/.well-known/README.md` for the derivation table. A Play-distributed build is still needed to verify on glass.
+- 🔐 **`SCRUM-269` assetlinks retired-signer cleanup + fingerprint registry — PR #103 (rebased onto `main` 2026-12-27)**
   (2026-12-26). The retired October preview key `4B:D8:B2:…` was already out of the repo **and** the
   live URL (verified by `curl` + `apksigner` on the old preview APK); this ticket's remaining half was
   the **gate**: `check:links` now enforces a fingerprint registry (`RETIRED_` / `KNOWN_` / `REQUIRED_`
-  in `src/lib/app-links.ts`) — one-nibble mutation, retired-key re-add, unauthorised key, and missing
-  production signer all fail it, **fault-tested red against the real file** (53 → 61 checks). Runbook
-  §A.4/§B.3/§B.4 corrected (they still claimed `4B:D8` was the current signer). Needs: GitHub write to
-  open the PR / merge — `gh` here is read-only. Jira status/comment updates route to pm-coordinator.
+  in `src/lib/app-links.ts`) — reconciled with #117 to the **five** live fingerprints (EAS production +
+  local test + the three Play certificates): one-nibble mutation, retired-key re-add, unauthorised key,
+  missing required signer, and a second statement object carrying a retired key all fail it,
+  **fault-tested red against the real file** (53 → 62 checks). Runbook §A.4/§B.3/§B.4 corrected (they
+  still claimed `4B:D8` was the current signer). Jira status/comment updates route to pm-coordinator.
 - 📱 **Buy the Tier F floor device** (`SCRUM-52`) — Galaxy A05s / Redmi A5 / Nokia C-series, ~S$100–150.
   Repo + CI already landed; **this is now the blocking gate** because it becomes the named CI phone.
 - 📋 **Play Data Safety form** (`SCRUM-234`) — the policy page is now accurate; the *form* still has to
@@ -179,6 +231,10 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - **Decision B** — a credits chip was added to two **signed-off** Capture boards; confirm the change.
 - **Confirm the boot-flow wiring** — the file had `0b2 → 1a`, skipping `0b3 privacy notice`.
 - **Save a named Penpot version** — File → Version history, in the UI (the plugin API has no version endpoint).
+- ✅ **Schema-wide `TRUNCATE` privilege — RESOLVED (found via `SCRUM-273`, fixed via `t_12b38f21`).** SCRUM-273's devices probe proved `anon`/`authenticated` held `TRUNCATE` on 26 of 27 public tables (Supabase default `ALL` grant) and that **RLS does not gate `TRUNCATE`**. The schema-wide revoke **landed on main** as `20261226150000_revoke_client_truncate.sql` (t_12b38f21): TRUNCATE revoked from `anon`/`authenticated` on every public table + default privileges changed so future tables never re-inherit it. SCRUM-273's devices-specific revoke is kept as a replay-safe, self-contained gate. **No further action.**
+- 📋 **privacy.html effective date — decide.** `SCRUM-273` set the *Device records* row to **"Not collected"** (the table has no writer). The page still reads *"Effective 29 November 2026"*; its own §7 wants a **new effective date + an in-app note** for a material change. Compliance/PM to re-date + notify before this ships.
+- **Dependency audit (SCRUM-249)** — triaged 2026-12-27: 10/20 cleared by lockfile refresh, 10/20 accepted with revisit triggers; no CI red left.
+- 🔀 **SCRUM-281 — deploy ordering: `db push` BEFORE the next app release.** The consent records read now orders by the new `seq` column (`src/lib/consent.ts` + migration `20261227180000`); an app release shipped before the column exists errors the read → empty consent state → lockout. The migration is safe to push any time (older clients ignore the column). Sequence the three consent-area merges: this PR, `t_9578f3e3` (clock_timestamp cherry-pick), `t_d352dff9` (SCRUM-282 teardown — same test file).
 
 ---
 
@@ -210,6 +266,21 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
   *(`pr3_verification` sat red for three weeks because nothing ran it — `SCRUM-266` closed that by
   putting the whole suite in CI, and `SCRUM-258` by typechecking the Edge Functions with `deno check`,
   which before was done **nowhere**.)*
+- **CI actions are pinned by commit SHA** (`check:actions`, SCRUM-274): a floating tag or branch is
+  upstream's to move — `denoland/setup-deno@v2` was literally a *branch* — so every `uses:` must be a
+  full 40-hex SHA (or an in-repo action / digest-pinned image), and the gate fails when its scan is
+  EMPTY. To update a pin: resolve the tag → commit SHA via the GitHub API (`git/ref/tags/<tag>`,
+  dereferencing annotated tags), keep the `# vX.Y.Z` comment, run `npm run check:actions`. The same
+  ticket froze the two build-time movers: `supabase` is an exact devDependency (`3.8.0` — the version
+  CI's SQL suite actually ran) and the Edge Functions' `npm:` deps are pinned by the committed
+  `deno.lock` (`deno check --frozen-lockfile`; regenerate WITHOUT the flag when deps change).
+  The 2026-12-27 follow-up (`t_scrum274`) closed the two runtime fetchers §12.61 deliberately left
+  floating: `deno-version` is now **`v2.9.10`** — the exact release the committed lock was generated
+  with — and `expo-doctor` is an **exact devDependency (`1.21.9`, zero transitive deps → zero new
+  audit surface)** run via `npx --no-install` in `check:doctor` and the CI step, so CI executes the
+  locked version, never a runtime registry fetch. ⚠️ `deno.lock`'s `workspace.packageJson` mirrors the
+  root `package.json` (dependencies AND devDependencies): change either and regenerate the lock
+  (`deno check` WITHOUT `--frozen-lockfile`), or the edge-functions job reads a stale lock.
 - **Docs are part of "done"**: this file, `follow-up-items.md`, `project-costs.md`, and a Jira comment.
 - ⚠️ **Read `AGENTS.md` before touching a device or the hosted project** — the worktree/`.env`/8081-port
   traps there each cost a session once already.

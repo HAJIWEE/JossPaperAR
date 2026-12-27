@@ -50,6 +50,7 @@ const index = read('public/index.html');
 check('index.html names the org', index.includes(ORG_NAME));
 check('index.html carries the contact email', index.includes(EMAIL));
 check('index.html carries the contact phone', index.includes(PHONE_TEL));
+check('⚠️ index.html tel href is asterisk-free (dialable)', !index.includes('tel:') || !/tel:[^"']*[*]/.test(index));
 check('index.html links the privacy policy', index.includes('/privacy.html'));
 check('index.html names the Play package', index.includes('app.josspaperar'));
 /* ⚠️ The demo and the landing page are two halves of one journey: a Play
@@ -111,6 +112,8 @@ const privacy = read('public/privacy.html');
 check('privacy.html exists and is standalone', privacy.length > 1000);
 check('privacy.html names the controller', privacy.includes(ORG_NAME));
 check('privacy.html carries the deletion contact', privacy.includes(EMAIL));
+check('privacy.html carries the contact phone', privacy.includes(PHONE_TEL));
+check('⚠️ privacy.html tel href is asterisk-free (dialable)', !privacy.includes('tel:') || !/tel:[^"']*[*]/.test(privacy));
 check('privacy.html states the photo window', privacy.includes('7 days'));
 check('privacy.html states what Google keeps', privacy.includes('Held by Google'));
 /* t_9d47a4a0 — the processor-retention line. The header (X-Fal-Store-IO: 0 in
@@ -119,6 +122,14 @@ check('privacy.html states what Google keeps', privacy.includes('Held by Google'
    becomes a false disclosure — so it is gated, not optional. Scope-accurate:
    payload storage only; CDN media follows fal's expiration (not the header). */
 check('privacy.html states the fal retention posture', privacy.includes('disable its request-history storage'));
+
+/* The IP-address disclosure sentence and its retention-table row: the client
+   address the AI-abuse throttle keeps for 2 days (`ai_abuse_buckets`). */
+check('privacy.html declares the IP address retention', privacy.includes('keep your IP address for 2 days'));
+check(
+  'privacy.html states the IP window in the retention table',
+  /<tr><td>IP address<\/td><td>[^<]*2 days[^<]*<\/td><\/tr>/.test(privacy),
+);
 
 /* ⚠️ SCRUM-252 — THE POLICY DESCRIBED AN APP THAT NO LONGER EXISTS.
    It said "anonymous account" and "no-signup identity" while ADR-004 Amendment 1
@@ -142,6 +153,48 @@ check(
   'privacy.html names the AI processor AND the transfer outside Singapore (doc 13 D5)',
   privacy.includes('fal.ai') && /outside Singapore/i.test(privacy),
 );
+/* Training clause removal — asserts absence across privacy.html + EN/ZH first-run. */
+check(
+  '⚠️ privacy.html no longer claims the AI provider "does not train"',
+  !/does not train/i.test(privacy),
+);
+check(
+  '⚠️ EN privacy.firstRun no longer claims the AI provider "does not train"',
+  !/does not train/i.test(read('src/lib/i18n.ts')),
+);
+const zh = read('src/lib/i18n.ts');
+check(
+  '⚠️ ZH privacy.firstRun no longer claims the AI provider "does not train" (不会用…训练 | 不作训练 | 未用于训练)',
+  !/(?:不会用[^。,]{0,12}训练|不作训练|未用于训练|不进行训练)/.test(zh),
+);
+check(
+  'positive control: EN privacy.firstRun still names fal.ai (the check cannot pass by deletion)',
+  read('src/lib/i18n.ts').includes('fal.ai'),
+);
+check(
+  'positive control: ZH privacy.firstRun still names fal.ai (the check cannot pass by deletion)',
+  zh.includes('fal.ai'),
+);
+
+// ─── TERMS OF SERVICE (public/terms.html) ─────────────────────────────────────
+const terms = read('public/terms.html');
+check('terms.html exists and is non-trivial', terms.length > 1000);
+check('terms.html has the correct title', terms.includes('<title>Terms of Service - Joss Paper AR</title>'));
+check('terms.html links the privacy policy', terms.includes('href="/privacy.html"'));
+check('terms.html carries the contact email', terms.includes(EMAIL));
+check('terms.html carries the contact phone', terms.includes(PHONE_TEL));
+check('⚠️ terms.html tel href is asterisk-free (dialable)', !terms.includes('tel:') || !/tel:[^"']*[*]/.test(terms));
+check('terms.html has the language switch', terms.includes('aria-label="Language switch"'));
+check('terms.html has the English section', terms.includes('lang="en" id="en"'));
+check('terms.html has the Chinese section', terms.includes('lang="zh-Hans" id="zh"'));
+check('terms.html applies the Noto Sans SC font stack', /section\[lang="zh-Hans"\]\s*\{[^}]*font-family:[^}]*Noto Sans SC/.test(terms));
+check('index.html links terms.html', index.includes('href="/terms.html"'));
+check('terms.html has exactly one h1', (terms.match(/<h1/g) ?? []).length === 1);
+check('terms.html has Chinese curly quotes', terms.includes('&ldquo;') && terms.includes('&rdquo;'));
+check('terms.html names the org', terms.includes(ORG_NAME));
+check('terms.html states the UEN', terms.includes(QR_UEN));
+check('terms.html states no claim of spiritual efficacy', /no claim of spiritual efficacy/i.test(terms));
+
 
 /* ⚠️ SCRUM-259 — SECURITY HEADERS. `Referrer-Policy` is the one that matters here:
    a visitor can arrive from `/join/{CODE}`, and without it the browser sends that full

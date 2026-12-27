@@ -57,6 +57,7 @@ export function DecorSheet({
   equipped,
   busy,
   problem,
+  inscribe,
   onEquip,
   onClose,
 }: {
@@ -68,12 +69,16 @@ export function DecorSheet({
   equipped: DecorationCode | null;
   busy: boolean;
   problem: string | null;
+  /** SCRUM-227 — the way into the inscription editor; `available` = the caller owns the couplets. */
+  inscribe?: { readonly available: boolean; readonly onOpen: () => void };
   onEquip: (code: DecorationCode) => void;
   onClose: () => void;
 }) {
   const copy = CATEGORY_COPY[categoryOf(slot)];
   const options = optionsForSlot(slot, owned, equipped);
   const layout = sheetLayout(options.length);
+  /** SCRUM-227 — the couplet text belongs to the SIDE category's picker. */
+  const showInscribe = inscribe !== undefined && inscribe.available && categoryOf(slot) === 'side';
   /**
    * ⚠️ Defaults to what is ALREADY equipped, so opening a slot shows its current piece selected — and to `null`
    * when nothing is, because pre-selecting somebody's other decoration would put a one-tap change in front of
@@ -186,6 +191,21 @@ export function DecorSheet({
           })}
         </ScrollView>
 
+        {showInscribe ? (
+          <Pressable
+            accessibilityRole="button"
+            testID="decor-write-own"
+            onPress={inscribe.onOpen}
+            style={({ pressed }) => [
+              styles.writeOwn,
+              { height: 44 * scale, borderRadius: 14 * scale, borderWidth: 2 * scale, marginBottom: 10 * scale },
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={[styles.writeOwnLabel, { fontSize: 13.5 * scale }]}>{t('decor.writeOwn')}</Text>
+          </Pressable>
+        ) : null}
+
         {problem === null ? null : (
           <Text testID="decor-problem" style={[styles.problem, { fontSize: 12 * scale }]}>
             {problem}
@@ -223,6 +243,14 @@ const styles = StyleSheet.create({
   name: { color: text.ink, fontWeight: '600' },
   state: { marginTop: 2 },
   problem: { color: brand.cinnabar, marginBottom: 6 },
+  /** SCRUM-227 — the secondary action: a paper ghost button under the option list. */
+  writeOwn: {
+    backgroundColor: surface.paper,
+    borderColor: brand.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  writeOwnLabel: { color: text.ink, fontWeight: '600' },
   cta: { backgroundColor: brand.cinnabar, alignItems: 'center', justifyContent: 'center', borderColor: brand.ink },
   ctaOff: { opacity: 0.45 },
   ctaLabel: { color: onColorCream, fontWeight: '600' },
