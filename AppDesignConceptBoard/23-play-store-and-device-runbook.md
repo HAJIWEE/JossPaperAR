@@ -323,8 +323,8 @@ reports two more rows than `config diff` on the same hosted state.
 | `auth.additional_redirect_urls` | `["https://127.0.0.1:3000"]` | `["https://josspaperar.app/**","josspaperar://**"]` | expected |
 | `auth.email.max_frequency` | `1s` | `1m0s` | expected (hosted anti-abuse) |
 | `auth.rate_limit.email_sent` | `2` | `30` | expected — `config pull` only |
-| `auth.mfa.totp.enroll_enabled` | `false` | **`true`** at capture | ⚠️ **unintended drift** — re-run 00:20: row gone, hosted now `false` |
-| `auth.mfa.totp.verify_enabled` | `false` | **`true`** at capture | ⚠️ **unintended drift** — re-run 00:20: row gone, hosted now `false` |
+| `auth.mfa.totp.enroll_enabled` | `false` | **`true`** at capture · now matches `false` | ⚠️ **unintended drift — CLOSED 2026-12-28 (`SCRUM-281`, option A: TOTP off on hosted)** — re-run 00:20: row gone, hosted now `false` |
+| `auth.mfa.totp.verify_enabled` | `false` | **`true`** at capture · now matches `false` | ⚠️ **unintended drift — CLOSED 2026-12-28 (`SCRUM-281`, option A: TOTP off on hosted)** — re-run 00:20: row gone, hosted now `false` |
 | `auth.password_requirements` | `""` | unset | benign (Supabase default) |
 | `auth.email.smtp.*` | absent | `smtp-relay.gmail.com:587` · `superadmin@josspaperar.app` · `JossPaperAR` | expected — doc 24 |
 | `db.pooler.default_pool_size` / `max_client_conn` | `20` / `100` | `15` / `200` | hosted defaults |
@@ -340,8 +340,15 @@ emits no row for `enable_confirmations`) — the earlier draft's row for it is r
 `t_cce4f00a/evidence/02-hosted-auth-diff.json` (capture) · `04-hosted-auth-config-pull.json` ·
 `06-hosted-auth-diff-rerun.json`.
 
-⚠️ **Re-run the diff before store submission** — the MFA drift was real when captured and is fixed
-on hosted today; only a re-run proves it stays fixed.
+**PM decision 2026-12-28 (`SCRUM-281`, Mr Gwee) — Option A: TOTP MFA stays OFF on hosted.** The app
+ships no MFA enrolment UI, so `config.toml`'s `false` is the intended state and the repo is not
+changed to declare a capability it does not implement. Re-checked by `fullstack-engineer` at
+2026-12-28 00:31: `npx supabase config diff --project-ref yercgevebxvtzkgctfai --output-format json`
+listed **14** changes (`update 6 · remote_only 7 · local_only 1`), **none** under `auth.mfa.totp.*` —
+drift closed.
+
+⚠️ **Re-run the diff before store submission** — the MFA drift was real when captured and is closed
+on hosted today; only a re-run proves it stays closed.
 
 **Session length against the SecureStore cap (measured 2026-12-27):**
 
@@ -354,8 +361,9 @@ on hosted today; only a re-run proves it stays fixed.
 
 The probe user on hosted was erased with `delete_my_data()` (`rows_left_behind: 0`,
 `verified_zero_rows: true`); the local probe user was deleted with the local admin API. The residual
-is recorded in doc 12 §A.3 — a decision to accept it or shard the bulk session into encrypted
-storage is the PM's.
+is recorded in doc 12 §A.3 — **PM decision 2026-12-28 (`SCRUM-282`, Mr Gwee) — Option B**: the
+AsyncStorage spill is accepted until follow-up build ticket **`SCRUM-283`** (backlog, not this
+sprint) shards the bulk session value into encrypted SecureStore.
 
 ### B.6 ⚠️ Honest limits of this run
 

@@ -106,7 +106,10 @@ awaiting merge.
   (`supabase/checks/harness-tmp.sh`). Measured + recorded: session length vs the 2,000-byte
   SecureStore cap (hosted anonymous **1,135 B**; email-upgraded ≈ **2,007 B** — residual in
   doc 12 §A.3) and the hosted Auth settings diff vs `config.toml` (runbook §B.7; hosted MFA TOTP
-  was ON at capture and is off on re-run). Rationale: doc 19 §12.63.
+  was ON at capture and is off on re-run). Rationale: doc 19 §12.63. **PM decisions 2026-12-28:**
+  `SCRUM-281` (option A) closed the hosted MFA TOTP drift — TOTP stays off on hosted; `SCRUM-282`
+  (option B) routes the email-upgraded session residual to follow-up build ticket `SCRUM-283`
+  (backlog, not this sprint).
 
 ### What is NOT built — say so plainly
 

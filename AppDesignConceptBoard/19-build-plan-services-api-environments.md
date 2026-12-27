@@ -572,8 +572,8 @@ to be recorded and diffed against `config.toml`. This ticket closes all of them.
 | `auth.additional_redirect_urls` | `["https://127.0.0.1:3000"]` | `["https://josspaperar.app/**","josspaperar://**"]` | expected |
 | `auth.email.max_frequency` | `1s` | `1m0s` | expected (hosted anti-abuse) |
 | `auth.rate_limit.email_sent` | `2` | `30` | expected — `config pull` only (not a `config diff` row) |
-| `auth.mfa.totp.enroll_enabled` | `false` | **`true`** at capture | ⚠️ **unintended drift** — re-run 00:20: row gone, hosted now `false` |
-| `auth.mfa.totp.verify_enabled` | `false` | **`true`** at capture | ⚠️ **unintended drift** — re-run 00:20: row gone, hosted now `false` |
+| `auth.mfa.totp.enroll_enabled` | `false` | **`true`** at capture · now matches `false` | ⚠️ **unintended drift — CLOSED 2026-12-28 (`SCRUM-281`)** — re-run 00:20: row gone, hosted now `false` |
+| `auth.mfa.totp.verify_enabled` | `false` | **`true`** at capture · now matches `false` | ⚠️ **unintended drift — CLOSED 2026-12-28 (`SCRUM-281`)** — re-run 00:20: row gone, hosted now `false` |
 | `auth.password_requirements` | `""` | unset (`null`) | benign (current Supabase default) |
 | `auth.email.smtp.*` (enabled · host · port · user · admin_email · sender_name) | absent (local) | `smtp-relay.gmail.com:587`, `superadmin@josspaperar.app`, sender `JossPaperAR` | expected — the doc 24 email delivery setup |
 | `db.pooler.default_pool_size` / `max_client_conn` | `20` / `100` | `15` / `200` | hosted defaults |
@@ -612,11 +612,18 @@ OAuth providers disabled.
 2. **An email-upgraded hosted session is expected to cross the 2,000-byte SecureStore
    threshold** (≈2,007 B extrapolated; 1,983 B measured locally, 1,135 B hosted
    anonymous). It spills to AsyncStorage (`josspaper.bulk.`) unencrypted at rest in the
-   app sandbox, excluded from Android Auto Backup. Recorded in doc 12 §A.3 — a decision
-   to accept or to shard the bulk value into encrypted storage is the PM's.
-3. **Hosted MFA TOTP drift — resolved on hosted** — captured `true` on hosted vs `false`
-   in `config.toml` at 2026-12-28 00:03; a re-run at 00:20 shows the rows gone (hosted
-   TOTP now off, matching `config.toml`). Recorded in runbook §B.7 — re-check before
+   app sandbox, excluded from Android Auto Backup. Recorded in doc 12 §A.3 — **PM decision
+   2026-12-28 (`SCRUM-282`) — Option B: follow-up build ticket `SCRUM-283`** (backlog, not
+   this sprint) shards the bulk value into encrypted SecureStore; the spill is accepted
+   until that ticket lands.
+3. **Hosted MFA TOTP drift — CLOSED (`SCRUM-281`, Option A: TOTP off on hosted)** — captured
+   `true` on hosted vs `false` in `config.toml` at 2026-12-28 00:03; a re-run at 00:20
+   shows the rows gone (hosted TOTP now off, matching `config.toml`). **PM decision
+   2026-12-28 (`SCRUM-281`):** TOTP stays OFF on hosted — the app ships no MFA enrolment UI,
+   so `config.toml`'s `false` is the intended state and the repo is not changed to declare
+   an MFA capability. Re-checked 2026-12-28 00:31: `config diff --project-ref
+   yercgevebxvtzkgctfai --output-format json` → **14** rows (`update 6 · remote_only 7 ·
+   local_only 1`), none `auth.mfa.totp.*`. Recorded in runbook §B.7 — re-check before
    store submission.
 4. **Client-facing functions keep `Access-Control-Allow-Origin: *`** — the app is a
    native client with no browser origin; narrowing those was out of scope and would
