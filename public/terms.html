@@ -19,6 +19,19 @@ li{margin:.3rem 0}
 .card{background:#FBF7EE;border:1px solid var(--paper-edge);border-radius:.9rem;padding:1rem 1.1rem}
 a{color:var(--azurite-text)}
 footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--paper-edge);font-size:.85rem;color:var(--muted-text)}
+.lang-switch{display:flex;gap:.75rem;margin:1.25rem 0;font-size:.9rem}
+.lang-switch a{color:var(--azurite-text);text-decoration:none;border-bottom:1px solid transparent}
+.lang-switch a.active{border-bottom-color:var(--cinnabar-text);font-weight:600}
+.lang-switch a:hover{border-bottom-color:var(--paper-edge)}
+section[lang="zh-Hans"]{margin-top:2.5rem;padding-top:2rem;border-top:2px solid var(--paper-edge)}
+section[lang="zh-Hans"] h1,section[lang="zh-Hans"] h2{font-family:"Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+section[lang="zh-Hans"] p,section[lang="zh-Hans"] li{line-height:1.75}
+section[lang="zh-Hans"] ul{padding-left:1.4rem}
+@media (max-width:420px){
+.wrap{padding:1.5rem 1rem 3rem}
+h1{font-size:1.4rem}
+.lang-switch{flex-wrap:wrap;gap:.5rem}
+}
 </style>
 </head>
 <body><main class="wrap">
@@ -27,7 +40,12 @@ footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--paper-edge);f
 <p class="updated">Effective 27 December 2026. Provider: <strong>JOSSPAPERAR</strong>, Singapore sole proprietorship (UEN 53533816C). Contact: <a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a>, <a href="tel:+659****0688">+65 9783 0688</a></p>
 <div class="card"><strong>In one line:</strong> a quiet family ritual companion - your photos stay yours, offerings are AI-stylised as-is, and there is no claim of spiritual efficacy.</div>
 
-<h2>1. About these terms</h2>
+<div class="lang-switch" aria-label="Language switch">
+<a href="#en" class="active" id="en-link">English</a>
+<a href="#zh" id="zh-link">中文</a>
+</div>
+
+<h2 id="en">1. About these terms</h2>
 <p>These Terms govern your use of the Joss Paper AR mobile app (the &ldquo;App&rdquo;), provided by JOSSPAPERAR, a sole proprietorship registered in Singapore (UEN 53533816C) (&ldquo;we&rdquo;, &ldquo;us&rdquo;). By installing or using the App you agree to these Terms. If you do not agree, do not use the App.</p>
 
 <h2>2. Who can use the App</h2>
@@ -97,7 +115,7 @@ footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--paper-edge);f
 <div class="card"><strong>一句话概括：</strong>一个安静的家庭祭祀陪伴工具——你的照片仍属于你，供品由 AI 风格化并按现状提供，我们不宣称任何灵性效力。</div>
 
 <h2>1. 关于本条款</h2>
-<p>本条款适用于你使用 Joss Paper AR 移动应用（“本应用”）。本应用由在新加坡注册的独资经营者 JOSSPAPERAR（UEN 53533816C）（“我们”）提供。安装或使用本应用即表示你同意本条款；如不同意，请勿使用本应用。</p>
+<p>本条款适用于你使用 Joss Paper AR 移动应用（"本应用"）。本应用由在新加坡注册的独资经营者 JOSSPAPERAR（UEN 53533816C）（"我们"）提供。安装或使用本应用即表示你同意本条款；如不同意，请勿使用本应用。</p>
 
 <h2>2. 谁可以使用本应用</h2>
 <p>本应用面向成年人及纪念祖先的家庭。你必须年满 13 岁（如未满 18 岁，须获父母或监护人许可）。在法律禁止的地区请勿使用本应用。</p>
@@ -106,7 +124,7 @@ footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--paper-edge);f
 <ul>
 <li>登录前可使用本应用的部分功能。创建或加入宗亲需要绑定电子邮件地址的账户；我们会向该邮箱发送一次性验证码供你登录。</li>
 <li>你须对自己的邮箱及账户下的行为负责。若认为账户被他人访问，请立即联系我们。</li>
-<li><strong>删除账户：</strong>在应用内“设置”中使用“删除一切”控件，或发送邮件至 <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a>（主题“Delete my data”）。删除会清除你的账户、内容与同意记录，并向你返回确认数量；删除后无法恢复。</li>
+<li><strong>删除账户：</strong>在应用内"设置"中使用"删除一切"控件，或发送邮件至 <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a>（主题"Delete my data"）。删除会清除你的账户、内容与同意记录，并向你返回确认数量；删除后无法恢复。</li>
 <li>对于违反本条款的账户，我们可予暂停或关闭。</li>
 </ul>
 
@@ -125,7 +143,7 @@ footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--paper-edge);f
 
 <h2>6. AI 生成内容</h2>
 <ul>
-<li>风格化供品图像由 AI（fal.ai 及其第三方模型提供方）生成，并按“现状”提供。</li>
+<li>风格化供品图像由 AI（fal.ai 及其第三方模型提供方）生成，并按"现状"提供。</li>
 <li>输出结果可能出人意料、不准确或不唯一——其他用户可能获得相同或相似的输出。我们不保证任何输出具有原创性，也不保证你对其拥有知识产权。</li>
 <li>我们可移除违反本条款或法律的内容。</li>
 </ul>
@@ -149,10 +167,10 @@ footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--paper-edge);f
 <p>对违反本条款的行为，我们可暂停访问。</p>
 
 <h2>9. 可用性与变更</h2>
-<p>本应用按“可用”状态提供。我们可能变更、暂停或终止某些功能，并会在重大变更时尽力通知。我们可能更新本条款：更新版本会在此发布并注明新的生效日期，重大变更会在生效前于应用内提示。继续使用本应用即视为接受更新后的条款。</p>
+<p>本应用按"可用"状态提供。我们可能变更、暂停或终止某些功能，并会在重大变更时尽力通知。我们可能更新本条款：更新版本会在此发布并注明新的生效日期，重大变更会在生效前于应用内提示。继续使用本应用即视为接受更新后的条款。</p>
 
 <h2>10. 免责声明与责任</h2>
-<p>在适用法律允许的最大范围内，本应用及其内容按“现状”提供，不作任何形式的保证，我们亦不保证本应用不会中断或无错误。在适用法律允许的范围内，我们不对因使用本应用而产生的间接、附带或后果性损失，以及数据或利润损失承担责任。本条款不排除或限制依适用于你的法律不可排除或限制的任何责任。</p>
+<p>在适用法律允许的最大范围内，本应用及其内容按"现状"提供，不作任何形式的保证，我们亦不保证本应用不会中断或无错误。在适用法律允许的范围内，我们不对因使用本应用而产生的间接、附带或后果性损失，以及数据或利润损失承担责任。本条款不排除或限制依适用于你的法律不可排除或限制的任何责任。</p>
 
 <h2>11. 适用法律</h2>
 <p>本条款适用新加坡法律，新加坡法院享有专属管辖权。</p>
