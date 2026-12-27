@@ -31,7 +31,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Crypto from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import {
   Linking,
   PanResponder,
@@ -50,6 +50,7 @@ import { FullBleedCamera } from '@/components/full-bleed-camera';
 import { ScreenHud } from '@/components/screen-hud';
 import { INITIAL_OFFERING, transition, type Offering } from '@/domain/slice';
 import { collectedItemName } from '@/lib/collection';
+import { isConsentFresh, readConsent, NOTICE_VERSION } from '@/lib/consent';
 import { t } from '@/lib/i18n';
 import { toCropParams, toItemBurnParams } from '@/lib/route-params';
 import { DEMO_ITEM_CODE, isDemo } from '@/lib/tutorial';
@@ -115,6 +116,28 @@ export default function CaptureScreen() {
    * quota row exists to bound it.
    */
   const demo = isDemo(useLocalSearchParams<{ demo?: string }>().demo);
+
+  /**
+   * ⚠️ CONSENT CHECK — before any photo is taken, verify the consent is current.
+   * A stale or missing `first_run` grant means the notice must be re-given.
+   * Navigate to onboarding, which re-renders the consent step.
+   */
+  const [consentProblem, setConsentProblem] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const result = await readConsent();
+      if (!live) return;
+      if (!isConsentFresh(result, NOTICE_VERSION)) {
+        setConsentProblem('Consent is required before photo upload');
+        // Navigate to onboarding to re-give consent
+        router.replace('/onboarding');
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [router]);
 
   const [permission, requestPermission] = useCameraPermissions();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
