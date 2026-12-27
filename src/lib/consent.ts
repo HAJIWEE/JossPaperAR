@@ -1,15 +1,4 @@
-/**
- * consent.ts — THE CONSENT GATE (SCRUM-152 · t_80f22dea · Option A).
- *
- * ⚠️ **THE BOOT GATE DECIDES WHEN THIS IS SHOWN** — this file only reads/writes the answer.
- * A first-run that has never been asked is routed to the notice before photo upload; a stale
- * answer under a material notice change is re-asked; a refusal is a refusal.
- *
- * ⚠️ **PER-KIND VERSIONS** — each consent kind tracks the notice version it was last answered
- * under. A kind with no row is "never asked"; a row before `notice_version` existed is `null`
- * ("asked under wording we cannot name"). The isConsentFresh() check uses ritual_data's version
- * because that is the Art. 9 gate that blocks photo upload.
- */
+/** consent.ts — the consent gate (SCRUM-152 · t_80f22dea · Option A). */
 
 import { supabase, isConfigured } from './supabase';
 
@@ -18,25 +7,13 @@ import { supabase, isConfigured } from './supabase';
 export const CONSENT_KINDS = ['first_run', 'ritual_data', 'analytics', 'ads'] as const;
 export type ConsentKind = (typeof CONSENT_KINDS)[number];
 
-/** ⚠️ SCRUM-271 (2026-12-26): bumped with the provider disclosure — the notice copy now names
- * fal.ai (United States); rows recorded under `n1-2026-11` reference the old wording.
- * ⚠️ n3-2026-12 (t_ed3d6fc6): bumped with the fal.ai TRAINING clause + the request-history-
- * storage-disable line, mirroring the ratified privacy.html §4 wording ("does not train on it"
- * + the request-history storage line). Rows recorded under `n2-2026-12` reference the
- * pre-training-clause wording. The backend knob app_config.current_notice_version bumps in
- * lockstep via migration 20261226160000 — the check:lib 34b gate ties the two. */
+/** The current notice version. Bump when the notice copy changes. */
 export const NOTICE_VERSION = 'n3-2026-12';
 
 /** The current answer per kind. A kind that was never asked is ABSENT, not `false`. */
 export type ConsentState = Partial<Record<ConsentKind, boolean>>;
 
-/**
- * ⚠️ SCRUM-152 re-consent (t_80f22dea) — what the server has on file, not just the booleans.
- * `versions` is the notice version each kind was LAST answered under (newest row per kind wins).
- * A kind with no row at all has no entry; a row recorded before `notice_version` existed reads
- * `null` there. Absence and null are NOT the same fact: absence means "never asked", null means
- * "asked under wording we cannot name".
- */
+/** What the server has on file: answers and the notice version each was answered under. */
 export type ConsentRecordState = {
   readonly answers: ConsentState;
   readonly versions: Partial<Record<ConsentKind, string | null>>;
@@ -48,15 +25,6 @@ export type RecordConsentResult =
 
 function reasonOf(error: { message?: string } | null): string {
   return error?.message ?? 'unknown';
-}
-
-/** Keep only known kinds with boolean answers, so a shape change cannot leak through. */
-function sanitize(state: Record<string, boolean>): ConsentState {
-  const out: Record<string, boolean> = {};
-  for (const kind of CONSENT_KINDS) {
-    if (kind in state && typeof state[kind] === 'boolean') out[kind] = state[kind];
-  }
-  return out as ConsentState;
 }
 
 /** Keep only known kinds with boolean answers, so a shape change cannot leak through. */
@@ -72,12 +40,7 @@ function toState(raw: unknown): ConsentState {
   return state as ConsentState;
 }
 
-/**
- * Record a consent answer — the ONLY writer for `consent_records`. ⚠️ Not exported to
- * the client: the RPC is the only writer, and this function calls it (account.ts's same
- * discipline). A failure is a reason, not an exception: the notice must not strand the
- * user on the first screen they ever see (the house pattern `account.ts` uses).
- */
+/** Record a consent answer — the only writer for `consent_records`. */
 export async function recordConsent(
   kind: ConsentKind,
   granted: boolean,
@@ -99,30 +62,23 @@ export async function recordConsent(
   }
 }
 
-/** The boot gate's read: "is there a first-run grant on file?" — not the full state. */
+/** Read the current consent answers. */
 export async function readConsent(): Promise<ConsentState> {
   if (!isConfigured()) return {};
   const full = await readConsentRecords();
   return full.answers;
 }
 
-/**
- * ⚠️ SCRUM-152 re-consent (t_80f22dea) — the FULL read: current answer AND the notice
- * version it was answered under, newest row per kind winning. Same degradation rule as
- * `readConsent()`: a read failure degrades to "nothing known", which the boot gate treats
- * as "not asked yet" — never as "consented".
- *
- * ⚠️ Works for anonymous devices: `consent_select_own` keys on `auth.uid()`, which an
- * anonymous device has (ADR-004). No signed-in assumption anywhere in this path.
- */
+/** Read the full consent state: answers and notice versions. */
 export async function readConsentRecords(): Promise<ConsentRecordState> {
   const empty: ConsentRecordState = { answers: {}, versions: {} };
   if (!isConfigured()) return empty;
   try {
     const { data, error } = await supabase()
       .from('consent_records')
-      .select('kind, granted, at, notice_version')
-      .order('at', { ascending: false });
+      .select('kind, granted, at, notice_version, id')
+      .order('at', { ascending: false })
+      .order('id', { ascending: false });
     if (error) return empty;
 
     const answers: Record<string, boolean> = {};
@@ -145,15 +101,7 @@ export function hasConsent(state: ConsentState, kind: ConsentKind): boolean {
   return state[kind] === true;
 }
 
-/**
- * ⚠️ SCRUM-152 re-consent — IN-SESSION suppression (t_80f22dea). The boot gate
- * re-prompts while the stored consent is stale; if the fresh grant's write FAILED
- * (offline), routing the user back to the shrine would bounce straight to the
- * notice again — a loop with no escape. This flag suppresses the prompt for the
- * rest of the session. ⚠️ In-memory BY DESIGN: session state, not device state —
- * it resets on the next launch, so a consent that never made it to the server
- * re-prompts then. The compliant direction, without the in-session loop.
- */
+/** In-session suppression flag for re-consent prompts. */
 let reconsentAnsweredThisSession = false;
 
 export function markReconsentAnswered(): void {
@@ -164,14 +112,7 @@ export function wasReconsentAnswered(): boolean {
   return reconsentAnsweredThisSession;
 }
 
-/**
- * Is the consent current? `true` only for an explicit `ritual_data` grant under the
- * CURRENT `NOTICE_VERSION`. A missing version, a stale version, or a refusal are all
- * "not asked yet" — the consent must be re-given before photo upload.
- *
- * ⚠️ Uses `ritual_data` (not `first_run`) because that is the Art. 9 gate that blocks
- * photo upload. The `versions` map is per-kind, so we check the ritual_data entry.
- */
+/** Is the consent current? `true` only for an explicit `ritual_data` grant under the current notice version. */
 export function isConsentFresh(state: ConsentRecordState, currentVersion: string = NOTICE_VERSION): boolean {
   return state.answers.ritual_data === true && state.versions.ritual_data === currentVersion;
 }

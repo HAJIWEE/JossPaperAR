@@ -5013,7 +5013,7 @@ function consentChecks(): void {
    */
   check(
     '⚠️ SCRUM-152: the records read selects notice_version — the gate compares it',
-    /select\('kind, granted, at, notice_version'\)/.test(consentSrc),
+    /select\('kind, granted, at, notice_version/.test(consentSrc),
     'dropping notice_version from the select silently breaks the re-consent gate',
   );
   check(
