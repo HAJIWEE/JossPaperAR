@@ -15,14 +15,11 @@
 --   · The bytes are erased by the purge-storage Edge Function (SCRUM-267),
 --     which drains storage_purge_queue through the Storage API.
 --
--- Everything else — the rate limit, the advisory lock, the per-table counts,
--- the auth.users erase, the zero-row verification — is byte-identical to
--- 20261115120000_delete_my_data_erases_email.sql plus the two enqueue
--- statements. storage.objects carries no FK to auth.users (only bucket_id →
--- buckets), so the auth erase cannot remove the queued objects' metadata.
+-- storage.objects carries no FK to auth.users (only bucket_id -> buckets).
+-- Everything else in the function is unchanged from
+-- 20261115120000_delete_my_data_erases_email.sql.
 --
--- Rationale, measurement history and the superseded 2026-11-21 owner decision:
--- AppDesignConceptBoard/19-build-plan-services-api-environments.md §12.x.
+-- Reference: AppDesignConceptBoard/19-build-plan-services-api-environments.md §12.59.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 create or replace function public.delete_my_data()
@@ -70,10 +67,6 @@ begin
     from public.captures where user_id = v_uid;
 
   -- ── SCRUM-268: queue this user's storage objects BEFORE the cascade ──────
-  -- The captures delete below destroys the storage_path pointers, and styled
-  -- sprites exist in no table at all — storage.objects is the only place the
-  -- object list survives. The purge-storage drain (SCRUM-267) erases the
-  -- bytes; a queue row is a promise not yet kept.
   insert into public.storage_purge_queue (bucket, object_path)
   select 'captures', o.name
     from storage.objects o
@@ -212,8 +205,8 @@ begin
     'storage_prefixes',              jsonb_build_array(
                                        'captures/' || v_uid::text,
                                        'styled/'   || v_uid::text),
-    -- SCRUM-268: the user's storage objects are QUEUED here (this receipt);
-    -- the bytes are erased by the purge-storage drain (SCRUM-267).
+    -- storage_queued: count of objects this call inserted into storage_purge_queue
+    -- (objects an earlier call already queued are not counted again).
     'storage_queued',                v_storage_queued,
     -- ⚠️ SCRUM-219: this used to be `true`, with a note saying SQL could not do
     -- it. Both are now wrong, and a receipt that still said `true` would be a
