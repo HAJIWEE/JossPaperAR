@@ -8,7 +8,7 @@ export const CONSENT_KINDS = ['first_run', 'ritual_data', 'analytics', 'ads'] as
 export type ConsentKind = (typeof CONSENT_KINDS)[number];
 
 /** The current notice version. Bump when the notice copy changes. */
-export const NOTICE_VERSION = 'n3-2026-12';
+export const NOTICE_VERSION = 'n4-2026-12';
 
 /** The current answer per kind. A kind that was never asked is ABSENT, not `false`. */
 export type ConsentState = Partial<Record<ConsentKind, boolean>>;

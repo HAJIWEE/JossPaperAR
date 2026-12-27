@@ -118,9 +118,11 @@ export default function CaptureScreen() {
   const demo = isDemo(useLocalSearchParams<{ demo?: string }>().demo);
 
   /**
-   * ⚠️ CONSENT CHECK — before any photo is taken, verify the consent is current.
+   * ⚠️ CONSENT CHECK — best-effort redirect before photo upload.
    * A stale or missing `ritual_data` grant means the notice must be re-given.
    * Navigate to onboarding with the reconsent flag, which re-renders the consent step.
+   * ⚠️ This effect runs concurrently with the shutter action and does not block it;
+   * the redirect is best-effort.
    */
   useEffect(() => {
     let live = true;
