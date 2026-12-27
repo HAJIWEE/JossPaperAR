@@ -12,7 +12,6 @@ export const OPERATOR_FAILURE_WINDOW_MS = 60_000;
 /** Upper bound on addresses tracked at once. */
 export const OPERATOR_THROTTLE_MAX_ADDRESSES = 1024;
 
-const UNKNOWN_ADDRESS = 'unknown';
 const MIN_VAULT_TOKEN_LENGTH = 16;
 const MAX_VAULT_TOKEN_LENGTH = 256;
 const PRINTABLE_ASCII = /^[\x21-\x7e]+$/;
@@ -30,9 +29,15 @@ export function looksLikeVaultToken(presented: string | null): boolean {
 }
 
 export interface OperatorGateThrottle {
-  /** True when `address` has reached the failure limit inside the current window. */
+  /**
+   * True when `address` has reached the failure limit inside the current window.
+   * A null or empty address is never throttled.
+   */
   isThrottled(address: string | null): boolean;
-  /** Records one failed gate attempt for `address`. */
+  /**
+   * Records one failed gate attempt for `address`.
+   * A null or empty address is not recorded.
+   */
   noteFailure(address: string | null): void;
   /** Number of addresses currently tracked. */
   trackedAddresses(): number;
@@ -40,7 +45,7 @@ export interface OperatorGateThrottle {
 
 /**
  * Create a per-address sliding-window failure throttle. `address` is the
- * platform-observed client address; a null address shares one bucket.
+ * platform-observed client address; a null or empty address is not tracked.
  */
 export function createOperatorGateThrottle(
   limit: number = OPERATOR_FAILURE_LIMIT,
@@ -49,8 +54,8 @@ export function createOperatorGateThrottle(
 ): OperatorGateThrottle {
   const failures = new Map<string, number[]>();
 
-  const keyFor = (address: string | null): string =>
-    address !== null && address.length > 0 ? address : UNKNOWN_ADDRESS;
+  const keyFor = (address: string | null): string | null =>
+    address !== null && address.length > 0 ? address : null;
 
   const recent = (key: string, at: number): number[] =>
     (failures.get(key) ?? []).filter((timestamp) => at - timestamp < windowMs);
@@ -70,8 +75,9 @@ export function createOperatorGateThrottle(
 
   return {
     isThrottled(address: string | null): boolean {
-      const at = now();
       const key = keyFor(address);
+      if (key === null) return false;
+      const at = now();
       const kept = recent(key, at);
       if (kept.length === 0) failures.delete(key);
       else failures.set(key, kept);
@@ -79,8 +85,9 @@ export function createOperatorGateThrottle(
     },
 
     noteFailure(address: string | null): void {
-      const at = now();
       const key = keyFor(address);
+      if (key === null) return;
+      const at = now();
       const kept = recent(key, at);
       if (kept.length === 0 && !failures.has(key) && failures.size >= OPERATOR_THROTTLE_MAX_ADDRESSES) {
         evictOldest();
