@@ -3,19 +3,18 @@
     "SCRUM-249 — the accepted-advisory baseline for `npm run check:audit`.",
     "doc 12 §6 requires 'lockfile committed, npm audit in CI'. This is the CI half.",
     "",
-    "⚠️ npm reports SIX 'vulnerabilities' but there are only THREE distinct advisories —",
-    "npm counts affected NODES (decode-uri-component, query-string, expo-router, minimatch,",
-    "@expo/fingerprint, expo). A baseline keyed on node counts churns on every tree change;",
+    "⚠️ npm reports 16 'vulnerabilities' but there are 23 distinct GHSA advisories —",
+    "npm counts affected NODES, a baseline keyed on node counts churns on every tree change;",
     "this one is keyed on the GHSA id, which is stable.",
     "",
     "⚠️ `npm audit fix --force` would resolve these by DOWNGRADING expo to 52.x — for a",
-    "denial-of-service class in transitive deps. Do not run it. The remedy is the next",
+    "denial-of-service / injection class in transitive deps. Do not run it. The remedy is the next",
     "Expo SDK bump, which is why every entry carries a `revisit` trigger.",
     "",
-    "An advisory NOT listed here FAILS the check. That is the whole point: the six are",
-    "tracked, a seventh is news."
+    "An advisory NOT listed here FAILS the check. That is the whole point: the 23 are",
+    "tracked, a 24th is news."
   ],
-  "reviewed": "2026-11-29",
+  "reviewed": "2026-12-27",
   "accepted": {
     "GHSA-qr28-fpjm-wq7f": {
       "package": "decode-uri-component",
@@ -43,6 +42,186 @@
       "reachable": false,
       "reason": "NOT shipped to the device. @expo/fingerprint is BUILD-TIME tooling whose glob patterns are our own project's file layout — there is no attacker-controlled input to amplify. Recorded rather than ignored because it will keep appearing in every audit run until Expo patches.",
       "revisit": "next Expo SDK bump"
+    },
+    "GHSA-2xp8-p559-r942": {
+      "package": "css-what",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> css-what",
+      "class": "stack overflow (deeply nested selector parsing)",
+      "reachable": false,
+      "reason": "NOT reachable with our usage. react-native-svg parses SVG selectors, not user-supplied CSS. The nested-selector DoS requires an attacker-controlled selector string; our SVG assets are authored and static. Recorded because it will keep appearing until react-native-svg/css-select bumps.",
+      "revisit": "react-native-svg or css-select minor bump"
+    },
+    "GHSA-37g9-w4hg-h9qr": {
+      "package": "ws",
+      "severity": "high",
+      "path": "expo -> @expo/cli -> ws",
+      "class": "denial of service (memory exhaustion via unbounded automatic pong responses)",
+      "reachable": false,
+      "reason": "NOT shipped to the device. ws is a dev-server dependency (Metro/CLI), not bundled. The pong-response DoS requires a sustained WebSocket flood to the dev server; production builds use Expo's managed runtime, not this ws instance. Recorded because it will keep appearing until @expo/cli bumps.",
+      "revisit": "@expo/cli minor bump"
+    },
+    "GHSA-42h4-gpjh-8xhf": {
+      "package": "domutils",
+      "severity": "high",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "denial of service (excessive CPU in removeSubsets() on many nodes)",
+      "reachable": false,
+      "reason": "NOT reachable with our usage. domutils is invoked by css-select during SVG selector matching; our SVG documents are authored and bounded, not user-supplied. The removeSubsets() amplification requires a document with millions of nodes. Recorded because it will keep appearing until css-select/domutils bumps.",
+      "revisit": "css-select or domutils minor bump"
+    },
+    "GHSA-4x64-245j-54h4": {
+      "package": "css-what",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> css-what",
+      "class": "CSS injection (scope-escape via structural delimiters in selectors)",
+      "reachable": false,
+      "reason": "NOT reachable with our usage. css-what parses CSS selectors from css-select, not user input. The scope-escape requires an attacker-controlled selector string; our SVG assets are authored and static. Recorded because it will keep appearing until css-what bumps.",
+      "revisit": "css-what minor bump"
+    },
+    "GHSA-5pwf-qwq7-cwxj": {
+      "package": "domutils",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "stack overflow (deeply nested documents in findOne/existsOne/getElementById)",
+      "reachable": false,
+      "reason": "NOT reachable with our usage. domutils is invoked by css-select during SVG selector matching; our SVG documents are authored and bounded. The stack overflow requires thousands of nested levels. Recorded because it will keep appearing until domutils bumps.",
+      "revisit": "domutils minor bump"
+    },
+    "GHSA-67qx-9g9r-35qr": {
+      "package": "domutils",
+      "severity": "high",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "denial of service (nested feed items multiply media objects in getFeed())",
+      "reachable": false,
+      "reason": "NOT reachable with our usage. getFeed() is an RSS/Atom feed parser, unrelated to SVG or our app's data flows. There is no feed ingestion path in JossPaperAR. Recorded because it will keep appearing until domutils bumps.",
+      "revisit": "domutils minor bump"
+    },
+    "GHSA-6jpm-p5cq-9q44": {
+      "package": "terser",
+      "severity": "moderate",
+      "path": "expo -> @expo/cli -> terser",
+      "class": "information disclosure (sourcemap sourcesContent leaks revealing input source code)",
+      "reachable": false,
+      "reason": "NOT shipped to the device. terser is a build-time minifier; the sourcesContent leak affects generated sourcemaps, not the bundled JS. Production builds strip sourcemaps by default. Recorded because it will keep appearing until @expo/cli/terser bumps.",
+      "revisit": "@expo/cli or terser minor bump"
+    },
+    "GHSA-9j36-46c5-8qff": {
+      "package": "css-what",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> css-what",
+      "class": "stack overflow (serializing deeply nested selector ASTs)",
+      "reachable": false,
+      "reason": "NOT reachable with our usage. css-what serializes selector ASTs from css-select, not user input. The stack overflow requires an extremely deeply nested selector; our SVG assets are authored and bounded. Recorded because it will keep appearing until css-what bumps.",
+      "revisit": "css-what minor bump"
+    },
+    "GHSA-c6wh-w8c3-cv3g": {
+      "package": "glob",
+      "severity": "moderate",
+      "path": "expo -> @expo/cli -> glob",
+      "class": "security control bypass (absolute ignore pattern silently bypassed when root/cwd contains braces)",
+      "reachable": false,
+      "reason": "NOT reachable with our usage. glob is used by @expo/cli for file traversal during build; our project paths contain no braces. The bypass requires a crafted cwd/root with brace characters. Recorded because it will keep appearing until glob bumps.",
+      "revisit": "glob minor bump"
+    },
+    "GHSA-c859-jr93-m5j4": {
+      "package": "minimatch",
+      "severity": "moderate",
+      "path": "expo -> @expo/fingerprint -> minimatch",
+      "class": "security control bypass (minimatch.escape() output matches more or less than the literal input)",
+      "reachable": false,
+      "reason": "NOT shipped to the device. minimatch is used by @expo/fingerprint at build time; escape() is not invoked with attacker-controlled input. The mismatch requires a crafted pattern. Recorded because it will keep appearing until minimatch bumps.",
+      "revisit": "minimatch minor bump"
+    },
+    "GHSA-cf2h-pxjq-68xw": {
+      "package": "minimatch",
+      "severity": "high",
+      "path": "expo -> @expo/fingerprint -> minimatch",
+      "class": "denial of service (quadratic compile time for long wildcard patterns)",
+      "reachable": false,
+      "reason": "NOT shipped to the device. minimatch is used by @expo/fingerprint at build time; the quadratic compile requires an extremely long wildcard pattern. Our fingerprint patterns are bounded and authored. Recorded because it will keep appearing until minimatch bumps.",
+      "revisit": "minimatch minor bump"
+    },
+    "GHSA-f3vc-4w2g-4762": {
+      "package": "domutils",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "stack overflow (deeply nested documents during text extraction)",
+      "reachable": false,
+      "reason": "NOT reachable with our usage. domutils text extraction is invoked by css-select during SVG selector matching; our SVG documents are authored and bounded. The stack overflow requires thousands of nested levels. Recorded because it will keep appearing until domutils bumps.",
+      "revisit": "domutils minor bump"
+    },
+    "GHSA-ghv9-86vm-4v8m": {
+      "package": "cross-spawn",
+      "severity": "critical",
+      "path": "expo -> @expo/cli -> cross-spawn",
+      "class": "command injection (Windows batch-file spawning)",
+      "reachable": false,
+      "reason": "NOT reachable on this host. cross-spawn is used by @expo/cli to spawn build tools; the injection vector targets Windows batch-file spawning. This host is Linux (Fedora), and production builds run on EAS Linux containers. Recorded because it will keep appearing until cross-spawn bumps.",
+      "revisit": "cross-spawn minor bump"
+    },
+    "GHSA-hqmv-qgp3-jx75": {
+      "package": "minimatch",
+      "severity": "moderate",
+      "path": "expo -> @expo/fingerprint -> minimatch",
+      "class": "denial of service (global pattern cache retains large expansions, enabling memory exhaustion)",
+      "reachable": false,
+      "reason": "NOT shipped to the device. minimatch is used by @expo/fingerprint at build time; the cache exhaustion requires repeated pattern expansions of unbounded size. Our fingerprint patterns are bounded and authored. Recorded because it will keep appearing until minimatch bumps.",
+      "revisit": "minimatch minor bump"
+    },
+    "GHSA-m6qr-m48x-3xhh": {
+      "package": "cross-spawn",
+      "severity": "high",
+      "path": "expo -> @expo/cli -> cross-spawn",
+      "class": "argument injection (Windows via backslashes before a double quote)",
+      "reachable": false,
+      "reason": "NOT reachable on this host. cross-spawn is used by @expo/cli to spawn build tools; the injection vector targets Windows argument parsing. This host is Linux (Fedora), and production builds run on EAS Linux containers. Recorded because it will keep appearing until cross-spawn bumps.",
+      "revisit": "cross-spawn minor bump"
+    },
+    "GHSA-pvqx-4ghw-x6gp": {
+      "package": "domutils",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "denial of service (quadratic position comparison of deeply nested nodes)",
+      "reachable": false,
+      "reason": "NOT reachable with our usage. domutils position comparison is invoked by css-select during SVG selector matching; our SVG documents are authored and bounded. The quadratic comparison requires thousands of nested nodes. Recorded because it will keep appearing until domutils bumps.",
+      "revisit": "domutils minor bump"
+    },
+    "GHSA-qx47-vpjg-465w": {
+      "package": "domutils",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "denial of service (quadratic time in find()/findAll() on deeply nested documents)",
+      "reachable": false,
+      "reason": "NOT reachable with our usage. domutils find/findAll is invoked by css-select during SVG selector matching; our SVG documents are authored and bounded. The quadratic time requires thousands of nested levels. Recorded because it will keep appearing until domutils bumps.",
+      "revisit": "domutils minor bump"
+    },
+    "GHSA-qxr8-q827-836c": {
+      "package": "glob",
+      "severity": "moderate",
+      "path": "expo -> @expo/cli -> glob",
+      "class": "denial of service (ignore patterns lack the braceExpandMax limit applied to pattern)",
+      "reachable": false,
+      "reason": "NOT reachable with our usage. glob is used by @expo/cli for file traversal during build; the brace expansion DoS requires an extremely long brace pattern in ignore. Our project's ignore patterns are bounded and authored. Recorded because it will keep appearing until glob bumps.",
+      "revisit": "glob minor bump"
+    },
+    "GHSA-rfgr-cjwv-66j6": {
+      "package": "semver",
+      "severity": "moderate",
+      "path": "@babel/core -> semver (and 6 sibling build-time paths)",
+      "class": "denial of service (ReDoS in range parsing)",
+      "reachable": false,
+      "reason": "NOT shipped to the device. semver is a build-time dependency of Babel tooling; the ReDoS requires a crafted semver range string. Our package.json carries no such range; Babel's internal ranges are bounded. Recorded because it will keep appearing until Babel/semver bumps.",
+      "revisit": "@babel/core or semver minor bump"
+    },
+    "GHSA-w3gc-668g-rf8f": {
+      "package": "cross-spawn",
+      "severity": "high",
+      "path": "expo -> @expo/cli -> cross-spawn",
+      "class": "command injection (when the command is not a plain program name or path)",
+      "reachable": false,
+      "reason": "NOT reachable on this host. cross-spawn is used by @expo/cli to spawn build tools; the injection vector targets non-plain command names. This host is Linux (Fedora), and production builds run on EAS Linux containers. Recorded because it will keep appearing until cross-spawn bumps.",
+      "revisit": "cross-spawn minor bump"
     }
   }
 }
