@@ -50,7 +50,7 @@ import { FullBleedCamera } from '@/components/full-bleed-camera';
 import { ScreenHud } from '@/components/screen-hud';
 import { INITIAL_OFFERING, transition, type Offering } from '@/domain/slice';
 import { collectedItemName } from '@/lib/collection';
-import { isConsentFresh, readConsent, readConsentRecords, NOTICE_VERSION } from '@/lib/consent';
+import { isConsentFresh, readConsentRecords, NOTICE_VERSION } from '@/lib/consent';
 import { t } from '@/lib/i18n';
 import { toCropParams, toItemBurnParams } from '@/lib/route-params';
 import { DEMO_ITEM_CODE, isDemo } from '@/lib/tutorial';
@@ -119,19 +119,16 @@ export default function CaptureScreen() {
 
   /**
    * ⚠️ CONSENT CHECK — before any photo is taken, verify the consent is current.
-   * A stale or missing `first_run` grant means the notice must be re-given.
-   * Navigate to onboarding, which re-renders the consent step.
+   * A stale or missing `ritual_data` grant means the notice must be re-given.
+   * Navigate to onboarding with the reconsent flag, which re-renders the consent step.
    */
-  const [consentProblem, setConsentProblem] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     void (async () => {
       const result = await readConsentRecords();
       if (!live) return;
       if (!isConsentFresh(result, NOTICE_VERSION)) {
-        setConsentProblem('Consent is required before photo upload');
-        // Navigate to onboarding to re-give consent
-        router.replace('/onboarding');
+        router.replace({ pathname: '/onboarding', params: { reconsent: '1' } });
       }
     })();
     return () => {
