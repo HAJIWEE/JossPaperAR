@@ -51,11 +51,36 @@ Full detail, the reasoning, and the three real cases this caught: **Project rule
 
 ### Code comments — "what" only; rationale goes in markdown docs
 
-- Comments in the codebase explain **what** the code is or does only.
+- Comments in application code and configuration (TypeScript, JavaScript, JSX/TSX, JSON, config files) explain **what** the code is or does only.
 - Never put the **why** (rationale, design decisions, trade-offs, history, ticket/PR justification), the **how** (implementation walkthroughs, step narration) or the **when** (dates, timelines, "as of", "temporarily", changelog notes) in code comments. Those belong in the accompanying Markdown documentation for the module/feature (design docs, ADRs, `docs/`, module README, `next-ai-context.md`, Jira), shipped in the same PR.
 - No `TODO` / `FIXME` / `XXX` comments or commented-out code — log a Jira ticket or a kanban finding card instead.
 - Allowed: doc comments describing an API contract (*what*), disambiguating a non-obvious identifier/value/regex, tool directives (`eslint-disable`, `@ts-expect-error`, `pragma`, `noqa`), license/generated headers.
-- Reviewers enforce this: a why/how/when comment is a finding — return the change and require the rationale moved into the accompanying Markdown doc.
+- Reviewers enforce this: a why/how/when comment is a finding — return the change and require the rationale moved into the accompanying Markdown doc. **Exception:** `supabase/migrations/*.sql` rationale headers — see "Migration files — formal carve-out" below.
+
+### Migration files — formal carve-out from the code-comment standard
+
+`supabase/migrations/*.sql` files are exempt from the code-comment standard above. A migration's rationale header — the `--` comment block at the top of the file — is the single source of truth for that schema change and may carry the **why** (design rationale, ticket citations), the **how** (operator/consumer semantics) and the **when** (effective dates, sequencing notes). A header is complete when it states what changed, why it changed (with the SCRUM ticket when applicable), and any sequencing or operator/consumer semantics a reviewer needs.
+
+**Evidence:** finding `t_f79b4daa` (audit task `t_67934573`, 2026-12-27, 64 migration files): 64/64 carry a header, 58/64 carry why/how/when rationale, 50/64 cite a SCRUM ticket — the header-rationale practice is the norm, not an outlier.
+
+**Reviewers:** migration-header comments are **in-scope** during sign-off — they are the authoritative design record for that schema change. Do not request that the rationale be moved out of a migration header.
+
+**Example** — header of `supabase/migrations/20261225130000_consent_at_clock_timestamp.sql` (excerpt):
+
+```sql
+-- ═══════════════════════════════════════════════════════════════════════════
+--  consent_records."at" — the WRITE time, not the transaction-start time
+--  Ratified 2026-12-25 (JossPaperAR App Dev Group) · test-runner card pre-work
+--
+--  `at` is the consent audit timestamp: the moment consent was given or
+--  withdrawn on an append-only history (record_consent(), SCRUM-251). It was
+--  `timestamptz not null default now()`. ⚠️ `now()` is the TRANSACTION-START
+--  timestamp — frozen for the whole transaction. ...
+--
+--  `clock_timestamp()` returns the ACTUAL current time and advances within a
+--  transaction, so successive inserts get distinct values ...
+-- ═══════════════════════════════════════════════════════════════════════════
+```
 
 This project's source of truth for decisions is **Jira** (`hajiwee9411.atlassian.net`, project `SCRUM`) — not the repo, not prose.
 
