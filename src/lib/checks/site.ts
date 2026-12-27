@@ -120,6 +120,14 @@ check('privacy.html states what Google keeps', privacy.includes('Held by Google'
    payload storage only; CDN media follows fal's expiration (not the header). */
 check('privacy.html states the fal retention posture', privacy.includes('disable its request-history storage'));
 
+/* The IP-address disclosure sentence and its retention-table row: the client
+   address the AI-abuse throttle keeps for 2 days (`ai_abuse_buckets`). */
+check('privacy.html declares the IP address retention', privacy.includes('keep your IP address for 2 days'));
+check(
+  'privacy.html states the IP window in the retention table',
+  /<tr><td>IP address<\/td><td>[^<]*2 days[^<]*<\/td><\/tr>/.test(privacy),
+);
+
 /* ⚠️ SCRUM-252 — THE POLICY DESCRIBED AN APP THAT NO LONGER EXISTS.
    It said "anonymous account" and "no-signup identity" while ADR-004 Amendment 1
    (2026-11-01) made an EMAIL **required** to create or join a clan, and
