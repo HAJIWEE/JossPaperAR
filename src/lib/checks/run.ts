@@ -2535,12 +2535,13 @@ function itemBurnChecks(): void {
   // ⚠️ Every panel key must exist in BOTH locales. Counting occurrences in the source is blunt but
   // it is the one check that catches a key added to EN and forgotten in ZH — which renders as the
   // raw key on a Chinese screen.
-  const i18nSrc = readFileSync(join(PROJECT_ROOT, 'src/lib/i18n.ts'), 'utf8');
+  const enSrc = readFileSync(join(PROJECT_ROOT, 'src/lib/i18n/en.ts'), 'utf8');
+  const zhSrc = readFileSync(join(PROJECT_ROOT, 'src/lib/i18n/zh.ts'), 'utf8');
   const panelKeys = INTRO_PANELS.flatMap((p) => [...p.eyebrows, p.titleKey, p.bodyKey, p.ctaKey]);
-  const everyKeyTwice = panelKeys.every((k) => i18nSrc.split(`'${k}'`).length - 1 === 2);
+  const everyKeyTwice = panelKeys.every((k) => (enSrc.split(`'${k}'`).length - 1 === 1) && (zhSrc.split(`'${k}'`).length - 1 === 1));
   check('⚠️⚠️ …every panel key exists in exactly TWO locales (EN + ZH)', everyKeyTwice);
   check('…and the shared chrome keys do too',
-    ['intro.skip'].every((k) => i18nSrc.split(`'${k}'`).length - 1 === 2));
+    ['intro.skip'].every((k) => (enSrc.split(`'${k}'`).length - 1 === 1) && (zhSrc.split(`'${k}'`).length - 1 === 1)));
 
   // ⚠️ The screen must OFFER the skip on every panel, and record before it leaves.
   // ⚠️ STRIPPED, not raw: the first cut asserted on the raw text and my own docblock — which names
