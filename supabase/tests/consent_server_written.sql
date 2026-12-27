@@ -33,8 +33,6 @@ end;
 $$;
 
 -- ── SETUP: snapshot the consent knobs before the run ─────────────────────────
--- The snapshot table survives under the runner because this suite carries no
--- top-level txn control (an inner rollback would discard it).
 create temp table knob_snapshot as
   select key, value from public.app_config
    where key in ('consent_enforcement_enabled', 'current_notice_version');
@@ -165,8 +163,7 @@ reset role;
 do $teardown$
 declare v_u uuid := 'aaaa0251-0000-4000-8000-000000000001';
 begin
-  -- restore both knobs to their exact pre-run values; upsert so a row
-  -- deleted mid-suite is re-inserted, not just updated
+  -- restore both knobs to their exact pre-run values
   insert into public.app_config (key, value)
   select key, value from knob_snapshot
   on conflict (key) do update set value = excluded.value;
