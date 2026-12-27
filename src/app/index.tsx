@@ -31,6 +31,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { ClanPill } from '@/components/clan-pill';
 import { AncestorSheet, type SheetMode } from '@/components/home/ancestor-sheet';
 import { AltarHalo } from '@/components/home/altar-halo';
+import { CoupletInscriptionSheet } from '@/components/home/couplet-inscription-sheet';
 import { DecorBack, DecorFront, DecorSlots } from '@/components/home/decor-layer';
 import { DecorSheet } from '@/components/home/decor-sheet';
 import { AppMark, SettingsGear } from '@/components/home/header-art';
@@ -62,7 +63,14 @@ import {
 } from '@/lib/clan-api';
 import { PILL_X_ON_REFERENCE, type PillClan } from '@/lib/clan-pill';
 import { chipBandClear, drawPlan } from '@/lib/decorate';
-import { equipDecoration, readMyDecorations, type MyDecorations } from '@/lib/decorations';
+import type { CoupletInscription } from '@/lib/couplet-inscription';
+import {
+  equipDecoration,
+  readCoupletInscription,
+  readMyDecorations,
+  saveCoupletInscription,
+  type MyDecorations,
+} from '@/lib/decorations';
 import type { DecorationCode, DecorationSlot } from '@/domain/catalogue';
 import { readFirstRun } from '@/lib/first-run';
 import { fetchHomeSummary } from '@/lib/home-api';
@@ -216,6 +224,12 @@ export default function HomeShrine() {
   const [decorSlot, setDecorSlot] = useState<DecorationSlot | null>(null);
   const [equipBusy, setEquipBusy] = useState(false);
   const [decorIssue, setDecorIssue] = useState<string | null>(null);
+  /** SCRUM-227 — the user's couplet inscription; `null` = none saved (the painted art shows). */
+  const [inscription, setInscription] = useState<CoupletInscription | null>(null);
+  /** SCRUM-227 — the inscription editor's open/busy/problem state. */
+  const [inscribeOpen, setInscribeOpen] = useState(false);
+  const [inscribeBusy, setInscribeBusy] = useState(false);
+  const [inscribeProblem, setInscribeProblem] = useState<string | null>(null);
 
   /** Turn a `SheetProblem` into the copy the user reads. ⚠️ `null` = there is no problem. */
   const problemText = useCallback((p: SheetProblem): string | null => {
@@ -362,6 +376,9 @@ export default function HomeShrine() {
          */
         const myDecor = await readMyDecorations();
         if (!cancelled) setDecor(myDecor.ok ? myDecor.data : null);
+        /** SCRUM-227 — the inscription rides the same re-read: the editor can save it on this screen. */
+        const myInscription = await readCoupletInscription();
+        if (!cancelled && myInscription.ok) setInscription(myInscription.data);
       })();
       return () => {
         cancelled = true;
@@ -428,6 +445,31 @@ export default function HomeShrine() {
     },
     [decorSlot],
   );
+
+  /** SCRUM-227 — open the inscription editor from the side picker. */
+  const openInscribe = useCallback(() => {
+    setInscribeProblem(null);
+    setInscribeOpen(true);
+  }, []);
+
+  /**
+   * SCRUM-227 — save through the moderate-couplet-text Edge Function. A refusal
+   * keeps the editor open with its copy; success closes it and repaints the altar.
+   */
+  const saveInscription = useCallback((texts: CoupletInscription) => {
+    void (async () => {
+      setInscribeBusy(true);
+      setInscribeProblem(null);
+      const result = await saveCoupletInscription(texts);
+      setInscribeBusy(false);
+      if (!result.ok) {
+        setInscribeProblem(result.reason);
+        return;
+      }
+      setInscription(result.data);
+      setInscribeOpen(false);
+    })();
+  }, []);
 
   const region = (name: HomeRegion) => {
     switch (name) {
@@ -580,7 +622,12 @@ export default function HomeShrine() {
              * behind the TABLET, and a future enlargement must not paste it on top of the altar again.
              */}
             {decor === null ? null : (
-              <DecorBack scale={s} equipped={decor.equipped} onEnter={customize ? undefined : enterCustomize} />
+              <DecorBack
+                scale={s}
+                equipped={decor.equipped}
+                inscription={inscription}
+                onEnter={customize ? undefined : enterCustomize}
+              />
             )}
             <View style={[styles.abs, bandRect(HOME_BANDS.offerings, s)]} testID="home-offerings-band">
               <Offerings />
@@ -776,7 +823,12 @@ export default function HomeShrine() {
 
             {/* ⚠️ AFTER the art: `1d` draws the lanterns and couplets in FRONT of the table. */}
             {decor === null ? null : (
-              <DecorFront scale={s} equipped={decor.equipped} onEnter={customize ? undefined : enterCustomize} />
+              <DecorFront
+                scale={s}
+                equipped={decor.equipped}
+                inscription={inscription}
+                onEnter={customize ? undefined : enterCustomize}
+              />
             )}
             {customize ? (
               <DecorSlots
@@ -944,6 +996,10 @@ export default function HomeShrine() {
           equipped={decor === null ? null : decor.equipped[decorSlot]}
           busy={equipBusy}
           problem={decorIssue}
+          inscribe={{
+            available: decor !== null && decor.owned.includes('spring_couplets'),
+            onOpen: openInscribe,
+          }}
           onEquip={equip}
           onClose={() => {
             setDecorSlot(null);
@@ -951,6 +1007,25 @@ export default function HomeShrine() {
           }}
         />
       )}
+
+      {/**
+       * SCRUM-227 — THE INSCRIPTION EDITOR, painted last so it covers the picker
+       * and the tab bar, the same way the picker covers the tablet sheet.
+       */}
+      {inscribeOpen ? (
+        <CoupletInscriptionSheet
+          scale={s}
+          bleed={shrineBleedDp(screen.height, s)}
+          initial={inscription}
+          busy={inscribeBusy}
+          problem={inscribeProblem}
+          onSave={saveInscription}
+          onClose={() => {
+            setInscribeOpen(false);
+            setInscribeProblem(null);
+          }}
+        />
+      ) : null}
     </ShrineCanvas>
   );
 }

@@ -24,7 +24,8 @@ import {
   type DecorationSlot,
   type DecorationSlotCategory,
 } from '@/domain/catalogue';
-import { supabase } from './supabase.ts';
+import { normalizeInscription, type CoupletInscription } from './couplet-inscription.ts';
+import { supabase, supabaseConfig } from './supabase.ts';
 
 /**
  * ⚠️ **The catalogue is the authority on a decoration's CATEGORY, not the row.** `inventory` carries
@@ -145,4 +146,101 @@ function reasonOf(error: unknown): string {
     if (typeof message === 'string' && message.length > 0) return message;
   }
   return 'request_failed';
+}
+
+/**
+ * The caller's own couplet inscription — `null` when none was ever saved.
+ *
+ * ⚠️ The read is RLS (`couplet_inscriptions_select_own`), NOT an RPC — the same
+ * reasoning this file records for `equipped_decorations`: a reader would add
+ * privilege where none is needed.
+ */
+export async function readCoupletInscription(): Promise<ApiResult<CoupletInscription | null>> {
+  const { data, error } = await supabase()
+    .from('couplet_inscriptions')
+    .select('crown_text, left_text, right_text')
+    .maybeSingle();
+  if (error) return { ok: false, reason: reasonOf(error) };
+  if (data === null) return { ok: true, data: null };
+
+  const row = data as { crown_text?: unknown; left_text?: unknown; right_text?: unknown };
+  if (
+    typeof row.crown_text !== 'string' ||
+    typeof row.left_text !== 'string' ||
+    typeof row.right_text !== 'string'
+  ) {
+    return { ok: false, reason: 'bad_response' };
+  }
+  return {
+    ok: true,
+    data: { crown: row.crown_text, left: row.left_text, right: row.right_text },
+  };
+}
+
+/**
+ * Save the inscription through the moderate-couplet-text Edge Function — the
+ * only writer of `couplet_inscriptions` (the RPC behind it is service_role-only).
+ *
+ * ⚠️ The texts are trimmed and mapped to simplified HERE, and nothing else is
+ * validated: the length limits, the character set and the content refusal are
+ * the function's, and a client-side copy of them would be a second opinion.
+ * `reason` carries the function's stable code (`inscription_rejected`,
+ * `inscription_too_long`, `inscription_unsupported_characters`, …), which the
+ * sheet turns into copy.
+ */
+export async function saveCoupletInscription(
+  texts: CoupletInscription,
+): Promise<ApiResult<CoupletInscription>> {
+  const normalized: CoupletInscription = {
+    crown: normalizeInscription(texts.crown),
+    left: normalizeInscription(texts.left),
+    right: normalizeInscription(texts.right),
+  };
+
+  let token: string | undefined;
+  let base: string;
+  try {
+    base = supabaseConfig().url;
+    const { data } = await supabase().auth.getSession();
+    token = data.session?.access_token;
+  } catch {
+    return { ok: false, reason: 'not_authenticated' };
+  }
+  if (!token) return { ok: false, reason: 'not_authenticated' };
+
+  let res: Response;
+  try {
+    res = await fetch(`${base}/functions/v1/moderate-couplet-text`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(normalized),
+    });
+  } catch {
+    return { ok: false, reason: 'network_error' };
+  }
+
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    return { ok: false, reason: 'bad_response' };
+  }
+
+  if (!res.ok) {
+    const code = (body as { code?: unknown } | null)?.code;
+    return {
+      ok: false,
+      reason: typeof code === 'string' && code.length > 0 ? code : 'request_failed',
+    };
+  }
+
+  const saved = body as { crown?: unknown; left?: unknown; right?: unknown } | null;
+  if (
+    typeof saved?.crown !== 'string' ||
+    typeof saved?.left !== 'string' ||
+    typeof saved?.right !== 'string'
+  ) {
+    return { ok: false, reason: 'bad_response' };
+  }
+  return { ok: true, data: { crown: saved.crown, left: saved.left, right: saved.right } };
 }
