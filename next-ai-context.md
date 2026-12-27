@@ -58,9 +58,9 @@ awaiting merge.
 | layer | state |
 |---|---|
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
-| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **50 migrations** · **27 tables, every one with RLS** |
+| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **58 migrations** · **30 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **1004** client-library checks · **25** SQL tests · `npm run check` **0** (27 steps) · `tsc` **0** · `check:doctor` **0** · `check:buildenv` **6** · `check:cicoverage` **30** |
+| **Gates** | **1110** client-library checks · **32** SQL test files · `npm run check` **0** (27 steps) · `tsc` **0** · `check:doctor` **0** · `check:buildenv` **6** · `check:cicoverage` **30** |
 | **CI** | 4 jobs in `ci.yml` (design-system · app-checks · edge-functions · sql-suite) · ✅ **app-checks green — dependency audit at 13 baselined advisories** (the SCRUM-249 SPLIT of 2026-12-27: 10 of the 20 outside the original baseline remediated by a non-breaking lockfile refresh, 10 baselined with reason + revisit — supersedes the 23-entry stopgap baseline PR #102 cherry-picked, which baselined all 20; red window ran from the 2026-12-25 run until this lands). The "workers" job this line used to name no longer exists in `ci.yml`. · **SCRUM-272**: the five local-only gates now run on every PR — build-env · capture-size · sprite-render · seed-guard + `check:cicoverage` in design-system-checks; framing in app-checks **before** the audit (a failed step skips what follows it) — and `check:cicoverage` fails if any chain step is ever unnamed in CI again. |
 | **Proven on glass** | EAS build `8de806f2` on `HN615L005386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
@@ -78,6 +78,21 @@ awaiting merge.
   through `record_consent()` — `first_run` and `ritual_data` on the acknowledge tap, `analytics`
   as an explicit opt-in — and **Settings can withdraw analytics**, which appends its own row
   (`SCRUM-251`, UI half landed and proven on glass 2026-11-30).
+- **Couplet inscriptions** (`SCRUM-227`, built 2026-12-27, in review): the user writes their OWN
+  text for the couplet trio — the 横批 (1–4 characters) and one line per side scroll (1–7 each) —
+  stored per user in `couplet_inscriptions` and painted as a character layer over the ported art.
+  The only writer is the `moderate-couplet-text` Edge Function (length, character set, profanity
+  refusal); the RPC behind it is service_role-only. Personal by design (RLS own-read), like every
+  other decoration row. Review round 2 (2026-12-27, code-reviewer findings): an empty field now
+  refuses with its own `inscription_required` code + `inscribe.required` copy (it used to report
+  "too long"); the blocklist is matched against a simplified, whitespace-free, lowercased form of
+  each text — the Edge Function carries `supabase/functions/_shared/zh-script.ts`, a byte-identical
+  twin of `src/lib/zh-script.ts` that check §36 ties — closing the traditional-character and
+  inserted-whitespace bypasses. Benign traditional text still stores as sent: the UGC script stance
+  stays open (SCRUM-277). Design notes (moved out of code comments per the comment standard): the
+  rules module is React-Native-free so `check:lib` can load and assert it; couplet pieces are never
+  mirrored (the inscription must read correctly, and the couplet art is symmetric); the client trims
+  and simplifies but deliberately does not duplicate the server's validation.
 
 ### What is NOT built — say so plainly
 

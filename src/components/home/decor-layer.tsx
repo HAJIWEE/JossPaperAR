@@ -25,6 +25,7 @@ import {
   drawPlan,
   type Rect,
 } from '@/lib/decorate';
+import type { CoupletInscription } from '@/lib/couplet-inscription';
 import { t } from '@/lib/i18n';
 import { brand, text } from '@/theme/tokens';
 
@@ -41,6 +42,7 @@ function Piece({
   s,
   art,
   mirror,
+  inscription,
   onPress,
   testID,
 }: {
@@ -50,6 +52,8 @@ function Piece({
   art?: ArtVariant;
   /** ⚠️ Flip the ART horizontally — the right-hand member of a pair (`MIRRORED_SLOTS` in `decorate.ts`). */
   mirror?: boolean;
+  /** SCRUM-227 — the user's own text for this piece (couplet pieces only). */
+  inscription?: string;
   /** ⚠️ Given only when this piece IS the way into customising — see `DecorBack`/`DecorFront`. */
   onPress?: () => void;
   testID?: string;
@@ -66,6 +70,7 @@ function Piece({
         size={Math.max(rect.w, rect.h) * s}
         box={{ w: rect.w * s, h: rect.h * s }}
         art={art}
+        inscription={inscription}
       />
     </View>
   );
@@ -112,12 +117,21 @@ function Piece({
 interface LayerProps {
   scale: number;
   equipped: EquippedMap;
+  /** SCRUM-227 — the user's couplet inscription; `null`/`undefined` = no text layer. */
+  inscription?: CoupletInscription | null;
   /** ⚠️ `undefined` = inert art (customising, or nothing to enter). */
   onEnter?: () => void;
 }
 
 function piecesIn(
-  plan: readonly { slot: DecorationSlot; code: DecorationCode; rect: Rect; art?: ArtVariant; mirror?: boolean }[],
+  plan: readonly {
+    slot: DecorationSlot;
+    code: DecorationCode;
+    rect: Rect;
+    art?: ArtVariant;
+    mirror?: boolean;
+    inscription?: string;
+  }[],
   { scale, onEnter }: LayerProps,
 ) {
   return plan.map((p) => (
@@ -128,6 +142,7 @@ function piecesIn(
       s={scale}
       art={p.art}
       mirror={p.mirror}
+      inscription={p.inscription}
       onPress={onEnter}
       testID={onEnter === undefined ? undefined : `decor-piece-${p.slot}`}
     />
@@ -136,12 +151,12 @@ function piecesIn(
 
 /** The prints that sit BEHIND the tablet — mounted before the altar art. */
 export function DecorBack(props: LayerProps) {
-  return <>{piecesIn(drawPlan(props.equipped).filter((p) => p.behind), props)}</>;
+  return <>{piecesIn(drawPlan(props.equipped, props.inscription).filter((p) => p.behind), props)}</>;
 }
 
 /** Everything that sits IN FRONT of the altar art — mounted after it, before the CTA. */
 export function DecorFront(props: LayerProps) {
-  return <>{piecesIn(drawPlan(props.equipped).filter((p) => !p.behind), props)}</>;
+  return <>{piecesIn(drawPlan(props.equipped, props.inscription).filter((p) => !p.behind), props)}</>;
 }
 
 /**
