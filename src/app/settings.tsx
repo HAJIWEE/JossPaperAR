@@ -147,9 +147,9 @@ export default function SettingsScreen() {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const result = await readConsent();
+      const state = await readConsent();
       if (!live) return;
-      setAnalytics(result.state.analytics === true);
+      setAnalytics(state.analytics === true);
     })();
     return () => {
       live = false;
