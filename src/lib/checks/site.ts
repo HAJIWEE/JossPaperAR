@@ -167,6 +167,9 @@ check('terms.html applies the Noto Sans SC font stack', /section\[lang="zh-Hans"
 check('index.html links terms.html', index.includes('href="/terms.html"'));
 check('terms.html has exactly one h1', (terms.match(/<h1/g) ?? []).length === 1);
 check('terms.html has Chinese curly quotes', terms.includes('&ldquo;') && terms.includes('&rdquo;'));
+check('terms.html names the org', terms.includes(ORG_NAME));
+check('terms.html states the UEN', terms.includes(QR_UEN));
+check('terms.html states no claim of spiritual efficacy', /no claim of spiritual efficacy/i.test(terms));
 
 
 /* ⚠️ SCRUM-259 — SECURITY HEADERS. `Referrer-Policy` is the one that matters here:
