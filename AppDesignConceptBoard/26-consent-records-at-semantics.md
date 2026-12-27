@@ -11,7 +11,7 @@
 - `at` is the **consent audit timestamp**: the moment consent was given or withdrawn, on an append-only history whose only writer is `record_consent()` (SCRUM-251, migration `20261129140000_consent_records_server_written.sql`). A client cannot write it, edit it, or back-date it.
 - The original default was `now()` — the **transaction-start** timestamp, frozen for the whole transaction.
 - The failure mode: any transaction that writes **two rows of the same kind** (grant then withdrawal in one txn — exactly what the consent test suite does; a future server-side batch path could too, but no live client request can, since each PostgREST RPC runs as its own transaction and nothing calls `record_consent()` twice per request) gives both rows the **identical** `at`.
-- The newest-row reads — `record_consent()` (`order by kind, "at" desc, id desc`) and the consent gates (migration `20261227160000_consent_newest_row_gate.sql`, `order by "at" desc, id desc`) — then fall through to the `id desc` tie-break, and `id` is `gen_random_uuid()`: **the current consent state becomes a coin flip**.
+- The newest-row reads — `record_consent()` (`order by kind, "at" desc, id desc` at the time) and the consent gates (migration `20261227160000_consent_newest_row_gate.sql`, `order by "at" desc, id desc` at the time) — then fell through to the `id desc` tie-break, and `id` is `gen_random_uuid()`: **the current consent state became a coin flip**. Main has since re-pointed all three readers at the deterministic `seq` tie-break (migration `20261227180000_consent_records_seq.sql`, PR #128 — current ordering in §4).
 - Why it matters: `consent_records` gates the Art. 9 special-category data (ritual data). A non-deterministic consent state is the failure mode — the gate must be deterministic.
 
 ## 2 · Why `clock_timestamp()`, and its caveats
@@ -35,28 +35,28 @@ Caveats, as ratified in the migration header and evidenced on PR #126:
 
 **Guaranteed:**
 
-- The **newest row per kind wins**: `record_consent()` orders `kind, "at" desc, id desc`; the gates order `"at" desc, id desc`. (PR #126 changes the column *default*, not the ORDER BY.)
+- The **newest row per kind wins**: `record_consent()` orders `kind, "at" desc, seq desc`; the gates (`submit_burn()`, `request_cartoonize()`) order `"at" desc, seq desc` — migration `20261227180000_consent_records_seq.sql` (PR #128, merged `6b5ed34`, 2026-12-27). (PR #126 changes the column *default*, not the ORDER BY; PR #128 re-pointed the tie-break from `id desc` to `seq desc`.)
 - For **same-transaction writes**, successive rows get distinct `at` values (microseconds apart, as measured), so "latest row" reflects write order for the tie that motivated the change.
 - **Existing rows keep their recorded `at`** — the change is forward-only and replay-safe.
 
 **Not guaranteed:**
 
-- A strict total order. Wall-clock can tie (coarse clock) or step backwards (NTP). If two rows tie on `at`, the **tie-break** decides — not the clock.
+- A strict total order from `at` alone. Wall-clock can tie (coarse clock) or step backwards (NTP). If two rows tie on `at`, the **tie-break** decides — not the clock; since PR #128 (`6b5ed34`) that tie-break is the monotonic `seq`, so the newest-row read is deterministic even when `at` ties.
 - Honest ordering of **history**: rows written before the change may share an identical `at` (same-transaction), and their true write order is unrecoverable — `(at, id)` is best-effort for them.
 - ⚠️ **The consent STATE's correctness must not be described as depending on this column's ordering.** The state is "the latest row per kind"; this change makes the latest row's timestamp honest, nothing more.
 
-**⚠️ PROVISIONAL — the tie-break fallback:**
+**The tie-break fallback — historical, superseded 2026-12-27:**
 
 > "If two rows ever tie on `at`, the `id desc` tie-break in `record_consent()` still decides, and that tie-break is random (`gen_random_uuid()`)."
 
-This sentence is the **current** state (main, as of `ebc8636`), and the column comment shipped with the migration says the same. **It is provisional pending sibling card `t_e844167c` (PR #128 — deterministic `seq` column).** If that migration lands first, `record_consent()` and the gates order by `"at" desc, seq desc` (a monotonic bigint sequence — deterministic), and this fallback sentence, and the migration's column comment, go stale. Merge-order coordination is a PM call (recorded on PR #126's reviewer notes).
+That sentence was the state of main between `ebc8636` (PR #126) and `6b5ed34` (PR #128), and was marked **provisional** pending sibling card `t_e844167c`. That condition fired: PR #128 (deterministic `seq` column) **landed first** and merged to main as `6b5ed34` on 2026-12-27. `consent_records.seq` is a monotonic bigint sequence (`nextval('public.consent_records_seq')`, NOT NULL; existing rows backfilled as epoch-ms of `at` + row-number per `(user_id, kind)` ordered by `(at, id)`), and all three readers now order by `"at" desc, seq desc` — deterministic, so the random tie-break no longer exists on main. The ratified migration `20261225130000` is applied and immutable, so its header and its `at` column comment ("Latest-row-per-kind ordering still falls back to id desc (random) if the clock ties.") keep the pre-#128 wording as **historical text**, superseded by `20261227180000_consent_records_seq.sql`; this doc is the current ordering's home.
 
 ## 5 · Related
 
 - Migration: [`supabase/migrations/20261225130000_consent_at_clock_timestamp.sql`](../supabase/migrations/20261225130000_consent_at_clock_timestamp.sql) — landed via [PR #126](https://github.com/HAJIWEE/JossPaperAR/pull/126) (merged 2026-12-27, `ebc8636`; card `t_9578f3e3`)
-- Sibling: [PR #128](https://github.com/HAJIWEE/JossPaperAR/pull/128) (card `t_e844167c`) — deterministic seq tie-break; invalidates §4's provisional sentence if it lands first
+- Sibling: [PR #128](https://github.com/HAJIWEE/JossPaperAR/pull/128) (card `t_e844167c`) — deterministic seq tie-break; **merged 2026-12-27, `6b5ed34`** — superseded §4's historical `id desc` fallback; migration [`20261227180000_consent_records_seq.sql`](../supabase/migrations/20261227180000_consent_records_seq.sql)
 - Jira: [SCRUM-281](https://hajiwee9411.atlassian.net/browse/SCRUM-281)
 - Writer: `record_consent()` — migration `20261129140000_consent_records_server_written.sql` (SCRUM-251)
 - Gates: migration `20261227160000_consent_newest_row_gate.sql`
-- Tests: `supabase/tests/consent_server_written.sql` (C5; C8 added by PR #128) · `supabase/tests/consent_enforcement.sql` (E13 added by PR #128)
+- Tests: `supabase/tests/consent_server_written.sql` (C5; C8 added by PR #128; teardown block + residue self-gate added by PR #127) · `supabase/tests/consent_enforcement.sql` (E13 added by PR #128)
 - Posture: [ADR-007](ADRs/ADR-007-privacy-minimal-windowed-one-tap.md) (privacy) · [doc 13](13-privacy-and-retention.md) (privacy & retention) · data model: [doc 07 §5.3](07-system-architecture.md)
