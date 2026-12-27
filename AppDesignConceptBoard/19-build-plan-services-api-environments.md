@@ -560,27 +560,28 @@ to be recorded and diffed against `config.toml`. This ticket closes all of them.
 | AC1 | **Bearer-shape pre-check** — `looksLikeVaultToken()` requires 16–256 printable non-space characters before `purge-storage` calls the Vault RPC. A user JWT (~700 chars), empty string or whitespace-bearing value never reaches Postgres | `check:opgate` 3a–3i; §35 asserts `looksLikeVaultToken(presented)` precedes the `purge_storage_token_ok` RPC |
 | AC1 | **No wildcard CORS on the operator entries** — `_shared/http.ts` gains `operatorJson()` / `operatorFail()` (`{ cors: false }`); `weekly-roll` and `purge-storage` no longer call `preflight()`, `json()` or `fail()`, and no longer answer an `OPTIONS` preflight. Client functions keep `json()`/`fail()`/`preflight()` unchanged | `check:opgate` 2a–2f: operator responses carry no `Access-Control-Allow-Origin`, client responses still carry `*`; §35 asserts neither operator entry names a client-facing helper |
 | AC2 | **Local env files owner-only** — verified the vault's `.env` and `supabase/functions/.env` are `600`; `check:buildenv` now asserts, in its offline wiring mode, that any present `.env` / `supabase/functions/.env` has no group/other permission bits (absent files pass — CI has neither) | fault-test FT6: `chmod 644 .env` → `check:buildenv` red naming `.env`; `chmod 600` → green |
-| AC2 | **Harness scratch directory** — new `supabase/checks/harness-tmp.sh` (`umask 077`; `harness_tmp_init` creates `mktemp -d` + `chmod 700`; `harness_tmp_require` refuses a missing or non-700 dir). `exercise-award-service.sh`, `exercise-budget.sh`, `exercise-cartoonize.sh` and `exercise-functions.sh` write **all** scratch files under `$HARNESS_TMP` — no `/tmp` path remains in `supabase/checks/exercise-*.sh` | fault-test FT7: a `755` dir is refused with exit 2; `mktemp -d` default is 700; `grep /tmp/ supabase/checks/exercise-*.sh` → 0 |
+| AC2 | **Harness scratch directory** — new `supabase/checks/harness-tmp.sh` (`umask 077`; `harness_tmp_init` creates `mktemp -d` + `chmod 700` when unset, then calls `harness_tmp_require`; `harness_tmp_require` refuses a missing or non-700 dir). `exercise-award-service.sh` (the minting script), `exercise-budget.sh`, `exercise-cartoonize.sh` and `exercise-functions.sh` write **all** scratch files under `$HARNESS_TMP` — no `/tmp` path remains in `supabase/checks/exercise-*.sh` | fault-test FT7: a caller-exported `755` dir is refused by `harness_tmp_init` (exit 2) and by `exercise-award-service.sh` before the keys check; `mktemp -d` default is 700; `grep /tmp/ supabase/checks/exercise-*.sh` → 0 |
 | AC3 | **Session length measured** — hosted anonymous session **1,135 B** (real `signInAnonymously` against `yercgevebxvtzkgctfai`, probe user erased via `delete_my_data()` → `rows_left_behind: 0`); local anonymous 1,111 B (hosted JWT claims are **+24 B** longer); local email-account session **1,983 B**. Extrapolating the +24 B gives **≈2,007 B** for a hosted email-account session — **over** the 2,000 B `SECURE_STORE_LIMIT_BYTES`. Recorded as an accepted residual in doc 12 §A.3 | commands + outputs in the runbook §B.7 and below |
-| AC3 | **Hosted Auth settings recorded and diffed** — `npx supabase config diff` and `supabase config pull` (into a scratch copy; the repo's `config.toml` untouched) produced the hosted settings record in runbook §B.7 with the per-row expected/unexpected reading | `config diff`: 16 differences (`update 8 · remote_only 7 · local_only 1`); `config pull` compares extra fields and surfaced 19 (`update 11 · remote_only 7 · local_only 1`) — adding `auth.rate_limit.email_sent 2 → 30`, `auth.sms.enable_confirmations false → true`, `storage.analytics.max_namespaces 5 → 10` |
+| AC3 | **Hosted Auth settings recorded and diffed** — `npx supabase config diff` and `supabase config pull` (into a scratch copy; the repo's `config.toml` untouched) produced the hosted settings record in runbook §B.7 with the per-row expected/unexpected reading | capture 2026-12-28 00:03: `config diff` **16** differences (`update 8 · remote_only 7 · local_only 1`); `config pull` compares two extra fields (`auth.rate_limit.email_sent`, `storage.analytics.max_namespaces`) and returned **18** (`update 10 · remote_only 7 · local_only 1`) — independently reproduced in code-reviewer round 467. Re-run 2026-12-28 00:20: `config diff` **14** (`update 6 · remote_only 7 · local_only 1`), `config pull` **16** (`update 8`) — the two `auth.mfa.totp` rows are gone; hosted TOTP now matches `config.toml` |
 
-#### The hosted Auth-settings diff (full list, from `supabase config pull`)
+#### The hosted Auth-settings diff (full list, from the 2026-12-28 00:03 capture — `config diff` 16 · `config pull` 18)
 
 | path | config.toml (local) | hosted | reading |
 |---|---|---|---|
 | `auth.site_url` | `http://127.0.0.1:3000` | `https://josspaperar.app` | expected |
 | `auth.additional_redirect_urls` | `["https://127.0.0.1:3000"]` | `["https://josspaperar.app/**","josspaperar://**"]` | expected |
 | `auth.email.max_frequency` | `1s` | `1m0s` | expected (hosted anti-abuse) |
-| `auth.rate_limit.email_sent` | `2` | `30` | expected |
-| `auth.mfa.totp.enroll_enabled` | `false` | **`true`** | ⚠️ **unintended drift** — hosted offers TOTP enrolment the repo declares off |
-| `auth.mfa.totp.verify_enabled` | `false` | **`true`** | ⚠️ **unintended drift** |
-| `auth.sms.enable_confirmations` | `false` | **`true`** | benign (`auth.sms.enable_signup = false`) |
+| `auth.rate_limit.email_sent` | `2` | `30` | expected — `config pull` only (not a `config diff` row) |
+| `auth.mfa.totp.enroll_enabled` | `false` | **`true`** at capture | ⚠️ **unintended drift** — re-run 00:20: row gone, hosted now `false` |
+| `auth.mfa.totp.verify_enabled` | `false` | **`true`** at capture | ⚠️ **unintended drift** — re-run 00:20: row gone, hosted now `false` |
 | `auth.password_requirements` | `""` | unset (`null`) | benign (current Supabase default) |
 | `auth.email.smtp.*` (enabled · host · port · user · admin_email · sender_name) | absent (local) | `smtp-relay.gmail.com:587`, `superadmin@josspaperar.app`, sender `JossPaperAR` | expected — the doc 24 email delivery setup |
 | `db.pooler.default_pool_size` / `max_client_conn` | `20` / `100` | `15` / `200` | hosted defaults |
-| `storage.analytics.enabled` (+limits) / `storage.image_transformation.enabled` | `false` / absent | `true` / `true` | hosted defaults (unused) |
+| `storage.analytics.enabled` (+`max_namespaces`) / `storage.image_transformation.enabled` | `false` (5) / absent | `true` (10) / `true` | hosted defaults (unused) — `max_namespaces` is `config pull` only |
 
-**Matched and NOT in the diff (verified equal):** `enable_signup = true` ·
+⚠️ `auth.sms.enable_confirmations` is **not** a comparison field in either command — `config pull` reports the `auth.sms` credentials as masked (`auth.sms.twilio.auth_token`) or unmanaged (`account_sid`, `message_service_sid`), and emits no row for `enable_confirmations`. An earlier draft listed it as a diff row; it is removed because no tool output supports the hosted value.
+
+**Matched and NOT listed as a difference by `config diff` / `config pull`:** `enable_signup = true` ·
 `enable_anonymous_sign_ins = true` (public `/auth/v1/settings`: `anonymous_users: true`,
 `disable_signup: false`, `mailer_autoconfirm: false`) · `minimum_password_length = 6` ·
 `enable_confirmations = true` · `double_confirm_changes = false` · `jwt_expiry = 3600` ·
@@ -597,7 +598,7 @@ OAuth providers disabled.
 | FT4 | make `operatorFail` emit the wildcard CORS header | `check:opgate` 2d RED + §35 RED |
 | FT5 | revert the SQL body to `return p_token = v_expected;` | SQL test T7b/T7c RED + §35 token-digest assertion RED |
 | FT6 | `chmod 644` a scratch `.env` in the worktree | `check:buildenv` RED naming `.env` |
-| FT7 | run an exercise with `HARNESS_TMP` pointing at a `755` dir | exit 2 (`is mode 755, not 700 — refusing`) |
+| FT7 | run an exercise with `HARNESS_TMP` pointing at a `755` dir | exit 2 (`is mode 755, not 700 — refusing`) — `harness_tmp_require`, and (round 2) `harness_tmp_init` + `exercise-award-service.sh` before the keys check |
 | FT8 | call `json(...)` instead of `operatorJson(...)` in `weekly-roll` | `check:opgate` 5e RED + §35 CORS assertion RED |
 
 #### Residuals (recorded, not hidden)
@@ -612,11 +613,19 @@ OAuth providers disabled.
    anonymous). It spills to AsyncStorage (`josspaper.bulk.`) unencrypted at rest in the
    app sandbox, excluded from Android Auto Backup. Recorded in doc 12 §A.3 — a decision
    to accept or to shard the bulk value into encrypted storage is the PM's.
-3. **Hosted MFA TOTP is enabled (drift)** — recorded in runbook §B.7. Either turn it
-   off on hosted or set `config.toml` to match; needs a dashboard change (PM).
+3. **Hosted MFA TOTP drift — resolved on hosted** — captured `true` on hosted vs `false`
+   in `config.toml` at 2026-12-28 00:03; a re-run at 00:20 shows the rows gone (hosted
+   TOTP now off, matching `config.toml`). Recorded in runbook §B.7 — re-check before
+   store submission.
 4. **Client-facing functions keep `Access-Control-Allow-Origin: *`** — the app is a
    native client with no browser origin; narrowing those was out of scope and would
    need a web-origin decision.
+5. **The SQL half's digest compare uses Postgres `=`** on two fixed-length SHA-256
+   `bytea` digests — not constant-time at the SQL layer; a timing leak would expose at
+   most a digest prefix, not the token (the TypeScript half compares in a fixed-length
+   byte loop with no early exit). `extensions.digest` relies on `pgcrypto` already
+   living in schema `extensions` (Supabase default; no repo migration creates it — it
+   is present on local reset, CI and hosted).
 
 ### 12.62 · SCRUM-272 — five gates were local-only; CI runs them now, and a gate makes sure it stays that way (2026-12-26)
 

@@ -4,13 +4,14 @@
 
 umask 077
 
-# Create a 0700 scratch dir when HARNESS_TMP is unset; then export HARNESS_TMP.
+# Create a 0700 scratch dir when HARNESS_TMP is unset; export it and require 0700.
 harness_tmp_init() {
   if [[ -z "${HARNESS_TMP:-}" ]]; then
     HARNESS_TMP="$(mktemp -d)"
     chmod 700 "$HARNESS_TMP"
   fi
   export HARNESS_TMP
+  harness_tmp_require
 }
 
 # Refuse to run unless HARNESS_TMP names an existing 0700 directory.

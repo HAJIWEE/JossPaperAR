@@ -104,7 +104,7 @@ awaiting merge.
   (`supabase/checks/harness-tmp.sh`). Measured + recorded: session length vs the 2,000-byte
   SecureStore cap (hosted anonymous **1,135 B**; email-upgraded ≈ **2,007 B** — residual in
   doc 12 §A.3) and the hosted Auth settings diff vs `config.toml` (runbook §B.7; hosted MFA TOTP
-  is ON — drift). Rationale: doc 19 §12.63.
+  was ON at capture and is off on re-run). Rationale: doc 19 §12.63.
 
 ### What is NOT built — say so plainly
 
