@@ -11,7 +11,7 @@
  * because that is the Art. 9 gate that blocks photo upload.
  */
 
-import { supabase } from './supabase';
+import { supabase, isConfigured } from './supabase';
 
 /** The kinds of consent the app knows. `first_run` is the umbrella notice; the others are
  * domain-specific grants under it. */
@@ -57,6 +57,46 @@ function sanitize(state: Record<string, boolean>): ConsentState {
     if (kind in state && typeof state[kind] === 'boolean') out[kind] = state[kind];
   }
   return out as ConsentState;
+}
+
+/** Keep only known kinds with boolean answers, so a shape change cannot leak through. */
+function toState(raw: unknown): ConsentState {
+  const state: Record<string, boolean> = {};
+  if (raw !== null && typeof raw === 'object') {
+    for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+      if ((CONSENT_KINDS as readonly string[]).includes(key) && typeof value === 'boolean') {
+        state[key] = value;
+      }
+    }
+  }
+  return state as ConsentState;
+}
+
+/**
+ * Record a consent answer — the ONLY writer for `consent_records`. ⚠️ Not exported to
+ * the client: the RPC is the only writer, and this function calls it (account.ts's same
+ * discipline). A failure is a reason, not an exception: the notice must not strand the
+ * user on the first screen they ever see (the house pattern `account.ts` uses).
+ */
+export async function recordConsent(
+  kind: ConsentKind,
+  granted: boolean,
+  version: string = NOTICE_VERSION,
+): Promise<RecordConsentResult> {
+  if (!isConfigured()) return { ok: false, reason: 'not_configured' };
+  try {
+    const { data, error } = await supabase().rpc('record_consent', {
+      p_kind: kind,
+      p_granted: granted,
+      p_notice_version: version,
+    });
+    if (error) return { ok: false, reason: reasonOf(error) };
+
+    const payload = (data ?? {}) as { state?: unknown };
+    return { ok: true, state: toState(payload.state) };
+  } catch {
+    return { ok: false, reason: 'request_failed' };
+  }
 }
 
 /** The boot gate's read: "is there a first-run grant on file?" — not the full state. */
