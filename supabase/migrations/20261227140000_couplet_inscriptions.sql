@@ -14,8 +14,7 @@
 --     from public/anon/authenticated and granted to service_role; the
 --     moderate-couplet-text Edge Function is its only caller.
 --   · delete_my_data() does not enumerate this table: the profiles FK is
---     ON DELETE CASCADE, so erasing the profile erases the row. Explicit
---     enumeration lands with the SCRUM-268 delete_my_data reconciliation.
+--     ON DELETE CASCADE, so erasing the profile erases the row.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 create table public.couplet_inscriptions (

@@ -51,7 +51,7 @@ import {
   SCROLL_INSCRIPTION_LAYOUT,
   inscriptionCells,
   inscriptionRoleForSlot,
-  isValidInscription,
+  isInscriptionCharsetValid,
   normalizeInscription,
 } from '../couplet-inscription.ts';
 import { CASH_IS_READABLE, FEATURED_CODE, STORE, STORE_SWITCHER, STORE_TABS, baseMetaValue, cashText, pointsPrice, refusalCopy, storeList } from '../store.ts';
@@ -5399,13 +5399,13 @@ function coupletInscriptionChecks(): void {
 
   // ── C · the pure rules ──
   check('normalizeInscription trims and maps traditional to simplified', normalizeInscription(' 族長 ') === '族长');
-  check('a single CJK character is a valid inscription', isValidInscription('福'));
-  check('Latin letters and the space are valid', isValidInscription('good fortune'));
-  check('CJK punctuation is valid', isValidInscription('福，寿'));
-  check('an empty text is NOT valid', !isValidInscription(''));
-  check('an emoji is NOT valid', !isValidInscription('\u{1F600}'));
-  check('an @ is NOT valid — no contact info fits the charset', !isValidInscription('abc@def'));
-  check('a control character is NOT valid', !isValidInscription('福\u0000'));
+  check('a single CJK character passes the charset', isInscriptionCharsetValid('福'));
+  check('Latin letters and the space pass the charset', isInscriptionCharsetValid('good fortune'));
+  check('CJK punctuation passes the charset', isInscriptionCharsetValid('福，寿'));
+  check('an empty text does NOT pass the charset', !isInscriptionCharsetValid(''));
+  check('an emoji does NOT pass the charset', !isInscriptionCharsetValid('\u{1F600}'));
+  check('an @ does NOT pass the charset — no contact info fits it', !isInscriptionCharsetValid('abc@def'));
+  check('a control character does NOT pass the charset', !isInscriptionCharsetValid('福\u0000'));
 
   // ── D · the geometry: every cell stays inside the motif's own box ──
   const scrollBox = SCROLL_INSCRIPTION_LAYOUT;
@@ -5514,6 +5514,13 @@ function coupletInscriptionChecks(): void {
       && sheet.includes('decor-write-own')
       && editor.includes('inscribe-save'),
   );
+  check(
+    'the editor maps every refusal code to copy — including the empty-field code',
+    editor.includes("inscription_required: 'inscribe.required'")
+      && editor.includes("inscription_rejected: 'inscribe.rejected'")
+      && editor.includes("inscription_too_long: 'inscribe.tooLong'")
+      && editor.includes("inscription_unsupported_characters: 'inscribe.unsupported'"),
+  );
 
   // ── H · the Edge Function, the RPC and the grants ──
   check(
@@ -5526,10 +5533,34 @@ function coupletInscriptionChecks(): void {
     edgeFn.includes("rpc('save_couplet_inscription'") && edgeFn.includes('rpcErrorToHttp(error)'),
   );
   check(
-    'the refusal paths exist: rejected 403, too long 400, unsupported 400',
-    edgeFn.includes("fail('inscription_rejected', 403")
+    'the refusal paths exist: required 400, rejected 403, too long 400, unsupported 400',
+    edgeFn.includes("fail('inscription_required', 400")
+      && edgeFn.includes("fail('inscription_rejected', 403")
       && edgeFn.includes("fail('inscription_too_long', 400")
       && edgeFn.includes("fail('inscription_unsupported_characters', 400"),
+  );
+  // ── H2 · the blocklist match form: script + whitespace cannot evade it ──
+  const clientZh = read('src/lib/zh-script.ts');
+  const sharedZh = read('supabase/functions/_shared/zh-script.ts');
+  const TWIN_MARKER = '/** Traditional-only forms';
+  const clientTail = clientZh.slice(clientZh.indexOf(TWIN_MARKER));
+  const sharedTail = sharedZh.indexOf(TWIN_MARKER) >= 0 ? sharedZh.slice(sharedZh.indexOf(TWIN_MARKER)) : '';
+  check(
+    "the Edge Function's script table is byte-identical to the client's",
+    sharedTail.length > 0 && clientTail === sharedTail,
+    'supabase/functions/_shared/zh-script.ts must match src/lib/zh-script.ts from the data table onward',
+  );
+  const formBody = edgeFn.match(/function moderationForm[\s\S]*?\n}/)?.[0] ?? '';
+  const blockedBody = edgeFn.match(/function isBlocked[\s\S]*?\n}/)?.[0] ?? '';
+  check(
+    'the Edge Function imports the shared table and normalises before matching',
+    edgeFn.includes("from '../_shared/zh-script.ts'")
+      && formBody.includes('toSimplified(')
+      && formBody.includes("replace(/\\s+/g, '')"),
+  );
+  check(
+    'the blocklist matches the moderation form, not the raw text',
+    blockedBody.includes('moderationForm('),
   );
   check(
     '⚠️ the RPC is SECURITY DEFINER and NOT executable by a client',
@@ -5549,7 +5580,7 @@ function coupletInscriptionChecks(): void {
   // ── I · the copy exists in both locales ──
   for (const key of [
     'decor.writeOwn', 'inscribe.title', 'inscribe.crown', 'inscribe.left', 'inscribe.right',
-    'inscribe.hint', 'inscribe.save', 'inscribe.rejected', 'inscribe.tooLong',
+    'inscribe.hint', 'inscribe.save', 'inscribe.required', 'inscribe.rejected', 'inscribe.tooLong',
     'inscribe.unsupported', 'inscribe.failed',
   ]) {
     check(`the inscription copy exists in both locales: ${key}`, keyInBothLocales(key));

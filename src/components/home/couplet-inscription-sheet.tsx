@@ -29,6 +29,7 @@ const ROLES: readonly { readonly role: InscriptionRole; readonly labelKey: strin
 
 /** The function's refusal codes and the copy each one renders. */
 const PROBLEM_KEY: Record<string, string> = {
+  inscription_required: 'inscribe.required',
   inscription_rejected: 'inscribe.rejected',
   inscription_too_long: 'inscribe.tooLong',
   inscription_unsupported_characters: 'inscribe.unsupported',

@@ -7,8 +7,7 @@
  * twins are the CHECK constraints of migration 20261227140000 and the
  * moderate-couplet-text Edge Function; `check:lib` §36 ties the three sources.
  *
- * PURE ON PURPOSE: no React Native import, so `src/lib/checks/run.ts` can load
- * it and assert the rules and the geometry.
+ * No React Native import — the module is pure data and pure functions.
  */
 
 import { toSimplified } from './zh-script.ts';
@@ -45,8 +44,12 @@ export function normalizeInscription(text: string): string {
   return toSimplified(text.trim());
 }
 
-/** True when `text` is within every limit and every character is allowed. */
-export function isValidInscription(text: string): boolean {
+/**
+ * True when `text` holds at least one character and every character is within
+ * `INSCRIPTION_CHAR_PATTERN`. Per-piece length limits are `COUPLET_LIMITS`,
+ * enforced by the Edge Function and the migration's CHECK constraints.
+ */
+export function isInscriptionCharsetValid(text: string): boolean {
   return text.length >= 1 && INSCRIPTION_CHAR_PATTERN.test(text);
 }
 

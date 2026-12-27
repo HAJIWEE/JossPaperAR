@@ -469,11 +469,7 @@ export function drawPlan(
       rect: SLOT_ART[slot],
       behind: SLOT_CATEGORY[slot] === 'background',
       art: artVariantFor(code, slot),
-      /**
-       * Couplet pieces are NEVER mirrored: the right-hand scroll's inscription
-       * must read correctly, and the couplet art is symmetric so the flip was
-       * invisible on the painted motifs.
-       */
+      /** Couplet pieces are never mirrored. */
       mirror: MIRRORED_SLOTS.has(slot) && code !== 'spring_couplets',
       inscription: text !== undefined && text.length > 0 ? text : undefined,
     });

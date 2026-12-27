@@ -151,9 +151,8 @@ function reasonOf(error: unknown): string {
 /**
  * The caller's own couplet inscription — `null` when none was ever saved.
  *
- * ⚠️ The read is RLS (`couplet_inscriptions_select_own`), NOT an RPC — the same
- * reasoning this file records for `equipped_decorations`: a reader would add
- * privilege where none is needed.
+ * The read is RLS (`couplet_inscriptions_select_own`), NOT an RPC — the
+ * reasoning this file's header records for `equipped_decorations`.
  */
 export async function readCoupletInscription(): Promise<ApiResult<CoupletInscription | null>> {
   const { data, error } = await supabase()
@@ -181,12 +180,11 @@ export async function readCoupletInscription(): Promise<ApiResult<CoupletInscrip
  * Save the inscription through the moderate-couplet-text Edge Function — the
  * only writer of `couplet_inscriptions` (the RPC behind it is service_role-only).
  *
- * ⚠️ The texts are trimmed and mapped to simplified HERE, and nothing else is
- * validated: the length limits, the character set and the content refusal are
- * the function's, and a client-side copy of them would be a second opinion.
- * `reason` carries the function's stable code (`inscription_rejected`,
- * `inscription_too_long`, `inscription_unsupported_characters`, …), which the
- * sheet turns into copy.
+ * The texts are trimmed and mapped to simplified here; the length limits, the
+ * character set and the content refusal belong to the function. `reason`
+ * carries the function's stable code (`inscription_required`,
+ * `inscription_rejected`, `inscription_too_long`,
+ * `inscription_unsupported_characters`, …), which the sheet turns into copy.
  */
 export async function saveCoupletInscription(
   texts: CoupletInscription,

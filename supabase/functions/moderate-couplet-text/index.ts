@@ -5,19 +5,24 @@
  *
  *   { crown: string, left: string, right: string }
  *
- * It does exactly four things, in this order:
+ * Contract:
+ *   · The caller is verified with their own JWT before anything else.
+ *   · Each text is refused when it is empty (`inscription_required`), over the
+ *     piece's length limit (`inscription_too_long`; crown 1–4, scrolls 1–7),
+ *     outside the character set (`inscription_unsupported_characters`), or on
+ *     the content blocklist (`inscription_rejected`, 403). A refusal names the
+ *     field in `detail`.
+ *   · The blocklist is matched against the simplified, whitespace-free,
+ *     lowercased form of each text (`_shared/zh-script.ts`).
+ *   · Accepted texts are saved through `save_couplet_inscription` with the
+ *     service role — that RPC's EXECUTE is revoked from anon/authenticated and
+ *     this function is its only caller.
+ *   · The receipt is returned on success; an RPC error is mapped to a stable
+ *     `code` the client turns into copy.
  *
- *   1. VERIFY THE CALLER with the user's own JWT (publishable key + RLS).
- *   2. CHECK the three texts: length (crown 1–4, scrolls 1–7), the character
- *      set, and a profanity blocklist. A refusal names the field in `detail`.
- *   3. CALL `save_couplet_inscription` with the service role. That RPC's
- *      EXECUTE is revoked from anon/authenticated, so this function is the
- *      only way in — moderation cannot be bypassed by calling the RPC direct.
- *   4. RETURN the receipt, or map the error to a stable `code` the client
- *      turns into copy.
- *
- * The length limits and the character-set pattern are the SQL twin of
- * `src/lib/couplet-inscription.ts`; `check:lib` §36 ties the three sources.
+ * The length limits and the character-set pattern are the twins of
+ * `src/lib/couplet-inscription.ts` and migration 20261227140000; the script
+ * table is the twin of `src/lib/zh-script.ts`. `check:lib` §36 ties them.
  */
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -30,6 +35,7 @@ import {
   preflight,
   rpcErrorToHttp,
 } from '../_shared/http.ts';
+import { toSimplified } from '../_shared/zh-script.ts';
 
 /** Maximum characters per piece — the twin of `COUPLET_LIMITS` in the client lib. */
 const LIMITS = { crown: 4, left: 7, right: 7 } as const;
@@ -47,9 +53,14 @@ const BLOCKED_SUBSTRINGS: readonly string[] = [
 const FIELDS = ['crown', 'left', 'right'] as const;
 type Field = (typeof FIELDS)[number];
 
+/** The form a text is matched against: simplified, whitespace-free, lowercased. */
+function moderationForm(text: string): string {
+  return toSimplified(text).replace(/\s+/g, '').toLowerCase();
+}
+
 function isBlocked(text: string): boolean {
-  const lower = text.toLowerCase();
-  return BLOCKED_SUBSTRINGS.some((blocked) => lower.includes(blocked));
+  const form = moderationForm(text);
+  return BLOCKED_SUBSTRINGS.some((blocked) => form.includes(blocked));
 }
 
 Deno.serve(async (request: Request): Promise<Response> => {
@@ -93,7 +104,10 @@ Deno.serve(async (request: Request): Promise<Response> => {
   // ── 3 · the rules: length, character set, content ────────────────────────
   for (const field of FIELDS) {
     const text = texts[field];
-    if (text.length < 1 || text.length > LIMITS[field]) {
+    if (text.length < 1) {
+      return fail('inscription_required', 400, field);
+    }
+    if (text.length > LIMITS[field]) {
       return fail('inscription_too_long', 400, field);
     }
     if (!INSCRIPTION_CHAR_PATTERN.test(text)) {
