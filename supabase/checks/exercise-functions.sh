@@ -3,6 +3,13 @@
 set -euo pipefail
 REF=yercgevebxvtzkgctfai
 URL="https://$REF.supabase.co"
+
+# ── HOST REFUSAL — the hosted project is touched only with ALLOW_HOSTED_EXERCISE=1
+if [[ "${ALLOW_HOSTED_EXERCISE:-0}" != "1" ]]; then
+  echo "✗ refusing to run against the HOSTED project (https://$REF.supabase.co)" >&2
+  echo "  these exercises create users and mutate hosted rows — set ALLOW_HOSTED_EXERCISE=1 deliberately" >&2
+  exit 2
+fi
 # shellcheck disable=SC1091
 source /tmp/keys.env
 # shellcheck disable=SC1091

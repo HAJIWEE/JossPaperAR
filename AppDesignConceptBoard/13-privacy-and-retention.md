@@ -25,6 +25,7 @@
 | 11 | **Usage events** | **opt-in only, default OFF** | analytics provider | provider | SCRUM-25 — never #1–#4, #9 |
 | 12 | **Ad id** | later (beta) | ad SDK | SDK | S9/ADR-008 |
 | 13 | ⚠️ **The user's own name** (`profiles.chosen_name`, SCRUM-214A option B, **2026-11-08**) | optional — the person types it on their Profile | Postgres `profiles` (RLS: `user_id = auth.uid()`) | ⚠️ **owner only** — no RPC returns it, and it is **not** the league pseudonym | the user profile. ⚠️ **This is SELF-IDENTIFYING DATA**, and it is a name *they* chose — unlike `display_label`, which is generated precisely to avoid one (§4) |
+| 14 | ⚠️ **Client address** (`ai_abuse_buckets.client_address`, **SCRUM-270**) | automatic — the platform-observed address (`cf-connecting-ip`, never a client-supplied header) | Postgres `ai_abuse_buckets` (RLS on, no policies — server-only) · one row per (address, account, burn day) | server only · readable by the AI-abuse gate in `request_cartoonize` only | the AI-abuse throttle: refuses the 6th distinct account from one address in one day |
 
 **Never collected:** NRIC · phone · contact lists · raw GPS trail · precise coordinates (only the coarse cell ever leaves the device) · payment cards (Play Billing handles money — we never see cards).
 
@@ -58,6 +59,7 @@ datum lives and dies with the account.
 | `consent_records` | while the account lives (proof of consent) | delete-all |
 | Analytics events (if opted in) | **13 months**, aggregated where possible | SCRUM-25 |
 | Play purchase records | held **by Google**, outside our deletion — stated in the receipt (§9.6) | n/a |
+| ⚠️ **Client address** (`ai_abuse_buckets.client_address`, SCRUM-270) | **2 days** — rows older than yesterday are deleted nightly at 03:40 UTC; the row also cascades with the account (`delete_my_data`) | nightly cron `purge_ai_abuse_buckets` (`20261226170000_consent_tripwire_merge.sql`) |
 
 **Rule of thumb:** *if a window isn't in this table, it doesn't exist yet — no new data class ships without one.*
 
@@ -175,7 +177,7 @@ datum lives and dies with the account.
 
 * **New `consent_records`** — `user_id`, `kind` (`first_run`|`ritual_data`|`analytics`|`ads`), `granted` bool, `at` — in the Identity group; withdrawal = new row (append-style), not an edit.
 * **Tombstone rule on historical tables:** `cohort_members.user_id` nullable; `weekly_rolls` and other audit rows keep **labels, not profile FKs** (ON DELETE SET NULL where an FK must exist).
-* **Retention crons (Edge cron):** `purge_raw_captures` (7d) · `purge_cell_burns` (90d) · `purge_rate_counters` (daily) · `purge_devices` (90d idle) · `purge_integrity_flags` (12m / 90d post-delete).
+* **Retention crons (Edge cron):** `purge_raw_captures` (7d) · `purge_cell_burns` (90d) · `purge_rate_counters` (daily) · `purge_devices` (90d idle) · `purge_integrity_flags` (12m / 90d post-delete) · `purge_ai_abuse_buckets` (2d, SCRUM-270).
 * **`rpc.request_account_delete()`** — the §9 flow, server-side, returns the receipt payload.
 
 ## 12 · Open items (deliberate)
@@ -188,6 +190,63 @@ datum lives and dies with the account.
 | 4 | Privacy policy + ToS drafting (B.8) — consumes §1/§2/§5/§7 verbatim | SCRUM-19 ✅ inputs ready → write at first submission prep |
 | 5 | UGC sharing moderation (if tributes ever become public) | pre-share · 12 B.2 |
 | 6 | DPIA-shaped checklist (12 D7 — likely-required for GDPR) — a one-pager overkill at alpha; do it if EU listing happens | pre-EU listing |
+
+---
+
+## 13 · The AI-abuse throttle — the IP record (SCRUM-270)
+
+The anti-abuse throttle `ai_tripwire` / `request_cartoonize` refuses the **6th distinct account from one
+address in one burn day**. The row it writes (`ai_abuse_buckets`) carries a **client address** next to the
+account — the first location-adjacent datum since the coarse cell. Its controls:
+
+* **Disclosed.** `public/privacy.html` §1 names the IP address and its purpose, and §3 carries the
+  2-day row. `check:site` asserts both (the sentence + the table row), so a re-wording that drops the
+  sentence goes red.
+* **Bounded.** `purge_ai_abuse_buckets()` deletes rows older than yesterday, nightly at 03:40 UTC
+  (`20261226170000_consent_tripwire_merge.sql:431/482`); the row also cascades with the account
+  (`delete_my_data`).
+* **Server-only.** RLS on, no policies; `client_address` is `cf-connecting-ip` as set by Cloudflare —
+  **never a client-supplied header**.
+* **Raw, not hashed.** A per-day salted hash would give the same distinct-account count without
+  holding the address; the column is stored raw because the throttle needs to count rows per
+  (address, day) across accounts. Recorded as the accepted shape for the 2-day window; revisit to a
+  per-day hash if the window is ever widened.
+* **Accepted false positive.** Shared carrier NAT puts unrelated users behind one address, so the
+  N-accounts-per-address-per-day cap can refuse a legitimate user past the cap; the refusal carries its
+  own code and copy rather than a generic retriable transient (`abuse_throttled`, `refused: true`).
+* **The header is only unforgeable while Cloudflare is in front of the function.** With the header
+  absent the address is NULL and the gate **fails open** (no bucket row) — a stated decision, not a
+  defect. Re-check it if the function is ever reachable without the proxy.
+* **The applied migration is not edited:** the disclosure + this record ship in the follow-up change;
+  the SQL itself is unchanged.
+
+### 13.1 · Host-refusal guards on the check scripts (same change)
+
+`supabase/checks/run-sql-tests.sh` now runs only against a **loopback host** unless
+`ALLOW_HOSTED_TESTS=1`; the four `supabase/checks/exercise-*.sh` scripts refuse the hosted project
+unless `ALLOW_HOSTED_EXERCISE=1`.
+
+* **Why.** Running the SQL suite with no argument reads `supabase/.temp/pooler-url` — the **linked
+  hosted** project. `retention_purges.sql` runs an unscoped delete on the storage purge queue (the
+  retention-obligation ledger) and `ai_budget.sql` rewrites `app_config` and restores it to a
+  hard-coded value. The exercises mint users and mutate hosted rows. The default invocation was the
+  dangerous one.
+* **Parsing.** The host is read from the **last `@`** to the next `:` or `/`; no scheme, or an empty
+  host, is refused. A substring check would be defeated by a password containing `127.0.0.1`.
+* **Connection-string overrides are refused.** libpq accepts a host outside the URI authority, so the
+  guard also refuses, unconditionally: a query-string key of `host`, `hostaddr` or `service`
+  (case-insensitive), any percent-encoded query string, and a comma-separated (multi-host) authority.
+  Refusing these is deliberate on both counts — a multi-host list passes the loopback check on its
+  first entry and falls through to the next host, and a percent-encoded key can spell `host` past a
+  literal match. `ALLOW_HOSTED_TESTS=1` does not bypass an override; put the host in the authority.
+* **Fault-tested** (`t_hostrefusal_ip`): hosted pooler-url default ⇒ exit 2 · explicit hosted URL ⇒
+  exit 2 · password containing `127.0.0.1` ⇒ exit 2 (host named `db.…supabase.co`) · keyword-form
+  string ⇒ exit 2 (unparsable) · empty host ⇒ exit 2 · `?host=` / `?hostaddr=` / `?service=` ⇒ exit
+  2 · `?HOST=` (uppercase) ⇒ exit 2 · percent-encoded query ⇒ exit 2 · loopback-first multi-host
+  authority ⇒ exit 2 · `ALLOW_HOSTED_TESTS=1` does not bypass `?host=`; loopback
+  (`127.0.0.1:1`, `localhost:1`, `[::1]:1`, and loopback with `?sslmode=disable`) passes the guard
+  and reaches psql; `ALLOW_HOSTED_TESTS=1` passes the guard with a warning; all four exercise
+  scripts exit 2 without `ALLOW_HOSTED_EXERCISE=1`.
 
 ---
 
