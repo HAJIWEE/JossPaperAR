@@ -50,6 +50,7 @@ const index = read('public/index.html');
 check('index.html names the org', index.includes(ORG_NAME));
 check('index.html carries the contact email', index.includes(EMAIL));
 check('index.html carries the contact phone', index.includes(PHONE_TEL));
+check('⚠️ index.html tel href is asterisk-free (dialable)', !index.includes('tel:') || !/tel:[^"']*[*]/.test(index));
 check('index.html links the privacy policy', index.includes('/privacy.html'));
 check('index.html names the Play package', index.includes('app.josspaperar'));
 /* ⚠️ The demo and the landing page are two halves of one journey: a Play
@@ -158,6 +159,7 @@ check('terms.html has the correct title', terms.includes('<title>Terms of Servic
 check('terms.html links the privacy policy', terms.includes('href="/privacy.html"'));
 check('terms.html carries the contact email', terms.includes(EMAIL));
 check('terms.html carries the contact phone', terms.includes(PHONE_TEL));
+check('⚠️ terms.html tel href is asterisk-free (dialable)', !terms.includes('tel:') || !/tel:[^"']*[*]/.test(terms));
 check('terms.html has the language switch', terms.includes('aria-label="Language switch"'));
 check('terms.html has the English section', terms.includes('lang="en" id="en"'));
 check('terms.html has the Chinese section', terms.includes('lang="zh-Hans" id="zh"'));
@@ -206,7 +208,7 @@ check(
 //
 // ⚠️ WHY NOT JUST SWAP THEM ALL TO -text: measured, not assumed. 11 of these
 // sit on the camera/burn screens (#121418) and one on the tablet face
-// (#7A2412). The -text counterparts (#77632F, #7B621F) are DARK BY DESIGN —
+//     (#7A2412). The -text counterparts (#77632F, #7B621F) are DARK BY DESIGN —
 // verified against cream — so on a near-black surface they invert the defect
 // instead of fixing it, and the aim sight, throw guide, swipe chevron and
 // score pop would vanish into the fire.
