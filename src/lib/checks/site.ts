@@ -25,7 +25,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 /** The SCRUM-71 values — the site must carry THESE, not lookalikes. */
 const ORG_NAME = 'JOSSPAPERAR';
 const EMAIL = 'superAdmin@josspaperar.app';
-const PHONE_TEL = 'tel:+659****0688';
+const PHONE_TEL = 'tel:+6597830688';
 
 let passed = 0;
 const failures: string[] = [];
@@ -50,6 +50,7 @@ const index = read('public/index.html');
 check('index.html names the org', index.includes(ORG_NAME));
 check('index.html carries the contact email', index.includes(EMAIL));
 check('index.html carries the contact phone', index.includes(PHONE_TEL));
+check('⚠️ index.html tel href is asterisk-free (dialable)', !index.includes('tel:') || !/tel:[^"']*[*]/.test(index));
 check('index.html links the privacy policy', index.includes('/privacy.html'));
 check('index.html names the Play package', index.includes('app.josspaperar'));
 /* ⚠️ The demo and the landing page are two halves of one journey: a Play
@@ -158,6 +159,7 @@ check('terms.html has the correct title', terms.includes('<title>Terms of Servic
 check('terms.html links the privacy policy', terms.includes('href="/privacy.html"'));
 check('terms.html carries the contact email', terms.includes(EMAIL));
 check('terms.html carries the contact phone', terms.includes(PHONE_TEL));
+check('⚠️ terms.html tel href is asterisk-free (dialable)', !terms.includes('tel:') || !/tel:[^"']*[*]/.test(terms));
 check('terms.html has the language switch', terms.includes('aria-label="Language switch"'));
 check('terms.html has the English section', terms.includes('lang="en" id="en"'));
 check('terms.html has the Chinese section', terms.includes('lang="zh-Hans" id="zh"'));
