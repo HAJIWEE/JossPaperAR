@@ -1,8 +1,8 @@
 -- ═══════════════════════════════════════════════════════════════════════════
---  SERVER-SIDE CONSENT ENFORCEMENT — t_900845eb
+--  SERVER-SIDE CONSENT ENFORCEMENT — the flag-gated ritual_data gate on submit_burn and
+--  request_cartoonize
 --
---  Proves the flag-gated ritual_data precondition on submit_burn /
---  request_cartoonize: OFF by default (no-op), ON blocks a non-consented actor
+--  Proves: OFF by default (no-op), ON blocks a non-consented actor
 --  with C0001, a granted row at the knob's version passes, a stale-version /
 --  declined / wrong-kind row does not, a missing/malformed knob degrades to
 --  any-version match, and the readers are fail-closed.

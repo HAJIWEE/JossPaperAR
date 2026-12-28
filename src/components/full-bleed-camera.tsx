@@ -1,57 +1,17 @@
 /**
- * FULL-BLEED CAMERA — a `CameraView` that cannot measure itself short.
+ * FULL-BLEED CAMERA — gives `CameraView` an explicit pixel width and height once the container
+ * is measured, so its size cannot latch as a square.
  *
- * ⚠️ WHY THIS COMPONENT EXISTS (SCRUM-135, 2026-10-19 — measured on glass)
+ * ⚠️ Why: `expo-camera`'s Android `onMeasure` resolves its own size from its child
+ * `PreviewView` — under an AT_MOST spec that is `min(child, spec)`, so a first pass whose child
+ * measures square latches the view square for its lifetime (nothing changes its style, so Yoga
+ * never re-measures it). Measured: a 720 × 720 px surface on a 720 × 1600 px screen. Setting the
+ * explicit size also changes the style, which forces the re-measure that unsticks it.
  *
- * `expo-camera`'s Android view does NOT honour the height it is given. Its
- * `onMeasure` resolves its own size **from its child `PreviewView`'s measured
- * size**:
- *
- * ```kotlin
- * override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
- *   measureChild(previewView, widthMeasureSpec, heightMeasureSpec)
- *   setMeasuredDimension(
- *     ViewGroup.resolveSize(previewView.measuredWidth, widthMeasureSpec),
- *     ViewGroup.resolveSize(previewView.measuredHeight, heightMeasureSpec)  // ⚠️
- *   )
- * }
- * ```
- *
- * `resolveSize(x, EXACTLY h)` is `h`, so an EXACT spec is safe. But under an
- * **AT_MOST** spec it is `min(x, h)` — so the moment the child measures itself
- * as a SQUARE (which it does before CameraX has resolved the preview), the whole
- * camera view becomes a square and stays one: nothing changes its style, so Yoga
- * never re-measures it, and the wrong size is latched for the screen's lifetime.
- *
- * **Measured, not inferred** — SurfaceFlinger on the reproduction
- * (`25128PC17G`, Android 16, 720 × 1600 px):
- *
- * ```
- * Layer [8944] SurfaceView[host.exp.exponent/…]#8944
- *     bounds={0,0,720,720}   toDisplayTransform={ scale x=1.3333 y=0.7500 }
- * ```
- *
- * A **720 × 720** surface — `360 × 360 dp` on a `360 × 800 dp` screen — with the
- * camera's own `960 × 720` buffer squashed into it, and the view's black
- * background filling the rest. The JS layout was never wrong (`onLayout` on the
- * screen reports `360 × 800`), which is exactly why this was invisible to every
- * gate and to `tsc`.
- *
- * **The fix is to remove the ambiguity.** Once the container has been measured,
- * the camera is given an **explicit pixel width and height**, so its measure spec
- * is EXACTLY the container's on every pass and `resolveSize` has nothing to
- * decide. Setting the size also CHANGES the style, which is what forces the
- * re-measure that unsticks an already-square native view.
- *
- * ⚠️ The wrapper exists only to be measured — it must not change touch routing.
- * `pointerEvents="none"` keeps the camera as touch-transparent as it was when it
- * was a bare child, which `/burn` depends on: the whole screen is one
- * `PanResponder` and an overlay that swallowed the touch would make the throw
- * undemonstrable.
- *
- * ⚠️ All THREE camera screens use this (`/capture`, `/burn`, `/clan/scan`), and
- * `check:framing` §⑥ asserts they do — a bare `<CameraView style={absoluteFill}>`
- * anywhere is the defect coming back.
+ * ⚠️ The wrapper exists only to be measured: `pointerEvents="none"` keeps the camera
+ * touch-transparent (`/burn` depends on it — the whole screen is one `PanResponder`).
+ * ⚠️ All THREE camera screens use this (`/capture`, `/burn`, `/clan/scan`); `check:framing` §⑥
+ * asserts they do, and that no bare `<CameraView style={absoluteFill}>` exists.
  */
 
 import { CameraView } from 'expo-camera';

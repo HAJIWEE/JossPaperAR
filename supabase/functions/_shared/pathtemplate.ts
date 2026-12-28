@@ -1,32 +1,20 @@
 /**
  * ═══ THE LOCKED PATH C STYLE TEMPLATE — ADR-002 §2 (normative) ═════════════
  *
- * PATH C IS LOCKED: identify with `fal-ai/moondream3-preview/query` (migrated from
- * the deprecated `moondream2/visual-query`, 2026-12-26 — same family, drop-in
- * {image_url, prompt} → {output} contract), then
- * generate with `fal-ai/nano-banana-2` (text-to-image) using THIS template.
- * Every clause below is a decision the spike paid for and the PM accepted —
- * they are data, not prose, so `supabase/checks/pathc-check.ts` can assert they
- * are still present and that no example colour has crept back in (the leak that
- * mis-coloured five consecutive spike images).
+ * Path C is locked: identify with `fal-ai/moondream3-preview/query`, then generate with
+ * `fal-ai/nano-banana-2` (text-to-image) using this template. The clauses are data, not prose,
+ * so `supabase/checks/pathc-check.ts` can assert they are present and that no example colour
+ * has crept back in.
  *
- * THIS FILE IMPORTS NOTHING ON PURPOSE. It is imported by the Edge runtime
- * (Deno) and by a zero-dependency Node check, so it must stay import-free.
+ * THIS FILE IMPORTS NOTHING ON PURPOSE: imported by the Deno edge runtime and a Node check.
  *
- * The clauses, and why each exists (spike RESULTS rounds 7–9, ADR-002 §2):
- *   colourLock     subject colours stay EXACTLY as in the source photo; the
- *                  palette applies to accents + background only.
- *   lighting       the app's fire art carries a BOTTOM shadow, so the model
- *                  must light from directly above or the look breaks.
- *   glass          "make the glass transparent" was a PM-demanded change.
- *   noGroundShadow the app draws the shadow; a baked one double-shadows.
- *   background     blank warm rice-paper, subject isolated → a FLAT, uniform
- *                  field. ⚠️ That is NOT transparency by itself: see stage ④.
- *   facets         coarse 40–60 flat facets (variant-D fidelity, PM-locked).
- *   ink            ONE consistent ink outline weight.
- *   matte          no speculars — the spike's biggest recurring defect.
- *   structure      anatomy/parts stay separate and complete.
- *   detail         accessories + printed text stay sharp (the v3 clauses).
+ * Clauses (spike RESULTS rounds 7–9, ADR-002 §2): colourLock — subject colours exactly as in the
+ * source photo, palette on accents + background only; lighting — from directly above (the app's
+ * fire art carries a bottom shadow); glass — make the glass transparent; noGroundShadow — the app
+ * draws it; background — blank warm rice-paper, flat and uniform (not transparency: stage ④);
+ * facets — coarse 40–60 flat facets; ink — one consistent outline weight; matte — no speculars;
+ * structure — anatomy/parts stay separate and complete; detail — accessories and printed text
+ * stay sharp.
  */
 
 /** The generation model (ADR-002) — text-to-image, not the edit path. */
@@ -46,23 +34,9 @@ export const MAX_OBJECTS = 3;
 /**
  * ═══ DETECT UP TO THREE, CARTOONIZE ONE (ADR-002 Amendment 3, 2026-10-19) ═══
  *
- * The pipeline used to hand **every** detected object to the generator
- * (`stylePrompt` joined them with `"; then "`), so a photograph of one offering
- * on a cluttered desk came back as a low-poly *diagram of the desk*. Demoed a
- * few times and put in front of users, the feedback was consistent: **the extra
- * objects were not wanted.** The owner's decision — *"we will only have 1 object
- * cartoonized … we should still detect if there is more than one object up to 3
- * objects but we should apply an analysis that assigns a probability factor to
- * the objects and only cartoonize the one object with the highest probability."*
- *
- * So the pipeline keeps DETECTING up to `MAX_OBJECTS` (the extra objects are
- * real information — they are what tells us which one the photograph is *about*)
- * and renders `CARTOONIZED_OBJECTS`.
- *
- * ⚠️ It also settles a contradiction that was already written down and left
- * standing: `STYLE_TEMPLATE_V3.output` says *"One object only, centred"* while
- * the composed prompt listed three subjects. The template was right; the
- * pipeline was wrong.
+ * The pipeline keeps detecting up to `MAX_OBJECTS` (the extra objects tell us which one the
+ * photograph is about) and renders `CARTOONIZED_OBJECTS`: `rankObjects` picks the highest-
+ * prominence object and only that object reaches `stylePrompt`.
  */
 export const CARTOONIZED_OBJECTS = 1;
 

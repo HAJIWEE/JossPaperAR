@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
--- 0005 · THE APP SURFACE — the other ten RPCs (SCRUM-54b / PR-3, doc 19 §3.2)
+-- 0005 · THE APP SURFACE — the other ten RPCs (database functions called over the API) (SCRUM-54b / PR-3, doc 19 §3.2)
 --
 -- Read alongside 0004 (`submit_burn`, the spine). Two design rules govern
 -- WHICH function is allowed to be elevated, because `get_advisors` measures it:

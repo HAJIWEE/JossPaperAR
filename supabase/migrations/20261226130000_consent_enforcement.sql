@@ -7,11 +7,11 @@
 --  user could still burn. This adds the server-side precondition.
 --
 --  ── WHY FLAG-GATED (Path 2) ────────────────────────────────────────────────
---  "Code shipped" and "enforcement live" are DECOUPLED. The flag defaults OFF,
---  so this migration is a no-op on apply. Flip `app_config.consent_enforcement_
---  enabled` to true ONLY after re-consent rates are observed (count of n2 grants
---  vs. total users) — enforcing before dormant users have re-consented would lock
---  them out of the core act with no in-app explanation path.
+--  "Code shipped" and "enforcement live" are DECOUPLED. The setting
+--  (`app_config.consent_enforcement_enabled`) defaults to false, so this migration is a no-op on
+--  apply. Flip it to true ONLY after re-consent rates are observed (count of rows recording a
+--  grant for the previous notice version (n2) against total users) — enforcing before dormant
+--  users have re-consented would lock them out of the core act with no in-app explanation path.
 --
 --  ── VERSION-SPECIFIC MATCH (option c · user ruling 2026-12-26) ─────────────
 --  The precondition checks `granted = true` for `ritual_data` AND that the row's

@@ -1,23 +1,12 @@
 /**
- * onboarded.ts — the DEVICE half of **"this device has an identity of its own"** (ADR-004 · Amendment 2).
+ * onboarded.ts — the device half of "this device has an identity of its own" (ADR-004 · Amendment 2).
  *
- * ── ⚠️ WHY THIS FILE EXISTS, AND WHY IT IS NOT `first-run.ts` ────────────────
- * Amendment 2 needs one fact: **is this device still allowed an anonymous session?** The first attempt
- * reused `needsTutorial()` (the demo flag) on the reasoning that a device owed its demo had never been
- * through onboarding. ⚠️⚠️ **THE DEVICE FALSIFIED THAT ON GLASS, 2026-11-08.** The flag is written by exactly
- * one screen — the demo branch of `reward.tsx` — so a user whose first burn was a **REAL** one never gets it.
- * Their device reads *"demo owed"*, the bootstrap minted an anonymous session, and a signed-out user came
- * back to a shrine. It looked right in the gate suite and was wrong on the phone.
+ * Records that this device is past onboarding: set when an account is linked (`confirmAccountCode`)
+ * or signed out of (`signOutAccount`), cleared only by the one-tap delete — which must clear it
+ * before `resetIdentity()` re-mints. While it is unset the device may be minted an anonymous
+ * session; once set, a missing session means SIGNED OUT, not "new".
  *
- * ⚠️ **So the fact is recorded directly, when it becomes true:** this device has **linked an account**
- * (`confirmAccountCode`) or has **signed out of one** (`signOutAccount`). Both mean *"past onboarding"* —
- * and from then on, a missing session means **SIGNED OUT**, not *"new"*.
- *
- * ⚠️ **And it is CLEARED in exactly one place:** the delete, which is *"back to first run"*. That is what
- * makes the demo reachable again — and it is why `runDelete` must clear this **before** `resetIdentity()`
- * re-mints.
- *
- * ⚠️ Same storage shape as `first-run.ts` — one boolean in AsyncStorage, best-effort, never throwing.
+ * Same storage shape as `first-run.ts` — one boolean in AsyncStorage, best-effort, never throwing.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';

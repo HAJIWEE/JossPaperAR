@@ -8,10 +8,9 @@
 -- a card would have had to invent its count, which is the class of defect this project treats as
 -- worse than a missing screen.
 --
--- ⚠️ `burns` has RLS enabled with **no policy** (server-written by design), so a plain client read
--- returns zero rows and no error — an empty list that LOOKS like "you have burned nothing". Same
--- posture as `my_offerings`: **SECURITY DEFINER, scoped to `auth.uid()` in the WHERE clause**, not
--- by a policy the caller could widen.
+-- ⚠️ `burns` exposes only single rows through `burns_select_own`, so the screen's tally still needs
+-- a **SECURITY DEFINER read scoped to `auth.uid()` in the WHERE clause** — not a policy the
+-- caller could widen.
 --
 -- ⚠️ **THE GRID IS CATALOGUE ITEMS ONLY, AND THAT IS A CHOICE.** A burn is EITHER a catalogue item
 -- (`item_code`) OR a photo (`capture_id`) — `burns_exactly_one_offering` enforces the XOR. The

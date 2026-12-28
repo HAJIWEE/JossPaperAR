@@ -152,32 +152,11 @@ export async function registerCapture(captureId: string): Promise<{ userId: stri
  * The original `fileUri` is never modified — the raw photo keeps its own life.
  */
 async function boundedJpegBlob(fileUri: string): Promise<Blob> {
-  // ⚠️ THE FORM OF THIS URI IS NOT FIXED, AND ASSUMING IT WAS COST A WHOLE PIPELINE (S64).
-  //
-  // The comment that used to sit here described ONE case — the route param arriving with
-  // `%40`/`%2F` in it — and this function therefore used `escapeForNativeLoader`, which is
-  // correct for exactly that form and a NO-OP on any other. Probed on glass, the uri that
-  // actually reached this function was the FULLY DECODED form:
-  //
-  //     [prep-in]  …/ExperienceData/@josspaperar/joss-paper-ar/Camera/eb332db2….jpg
-  //     [blob-in]  …/@josspaperar/…  → loader: …/@josspaperar/…   ← unchanged
-  //     → Context.renderAsync rejected: Could not load the image: …/@josspaperar/…
-  //
-  // Three attempts, each re-encoding its own output, all "unusable" — so `/preparing`
-  // correctly reported `capture_upload_unusable` and the offering could never be prepared.
-  // ⚠️ Note `escapes are a LITERAL part of the on-disk path` and `the uri is passed through
-  // untouched` were BOTH true and still led here: they describe form 1, and this hop
-  // delivers form 3.
-  //
-  // ⚠️ WHICH FORM A HOP DELIVERS DEPENDS ON THE HOP, NOT ON THE PHOTO: `/crop` receives the
-  // RAW form from the camera screen and `/preparing` receives the DECODED form from `/crop`
-  // (both measured this session, with the probe lines above). So nothing here may pick a
-  // branch — `nativeLoaderUriFromAnyForm` dispatches on what is actually present and is right
-  // for all three (see its header).
-  //
-  // ⚠️ And do not "simplify" the OUTPUT side either: the manipulator RETURNS a uri escaped
-  // one level further than the disk path, and `fetch` does not decode, so `resized.uri` must
-  // be unescaped before it is read — that half is measured too (SCRUM-124).
+  // ⚠️ The URI may arrive in any of three forms (decoded, raw, escaped) — the form depends on the
+  // hop, not the photo. Always call `nativeLoaderUriFromAnyForm`; never pick a single encoding
+  // branch. Do not "simplify" the output side either: the manipulator returns a URI escaped one
+  // level further than the disk path, and `fetch` does not decode, so `resized.uri` must be
+  // unescaped before it is read (SCRUM-124).
   let uri = nativeLoaderUriFromAnyForm(fileUri);
   let lastSize = -1;
 
@@ -236,18 +215,10 @@ export async function uploadCapture(
 ): Promise<UploadResult> {
   const path = captureStoragePath(userId, captureId);
 
-  // ⚠️ FOUND ON GLASS (2026-10-07) — this path had never actually run (the S31
-  // attempt died at auth), and it failed twice before it worked:
-  //  ① the old code read `fetch(uri).text().split(',')[1]` as if the uri were a
-  //     `data:` URI, but `takePictureAsync` returns a `file://` uri — so the
-  //     "base64" was garbage and nothing uploaded;
-  //  ② RN Blobs carry an EMPTY type, and the `captures` bucket allows only
-  //     image/*; an untyped Blob uploads as `text/plain` and is REJECTED
-  //     ("mime type text/plain is not supported"). Re-wrap with an explicit type.
-  // The bytes go up AS A BLOB (RN fetch's array-buffer form is not reliable
-  // across platforms), and they go up SHRUNK — see `boundedJpegBlob`. The bucket
-  // still enforces its own 300 KB limit; we now arrive under it instead of
-  // discovering it as a 413 after the row was already committed (SCRUM-124).
+  // ⚠️ Send the bytes as a typed Jpeg Blob: RN Blobs carry an EMPTY type, and the `captures`
+  // bucket allows only image/* — an untyped Blob uploads as `text/plain` and is rejected. The
+  // bytes go up as a Blob (RN fetch's array-buffer form is unreliable) and SHRUNK — see
+  // `boundedJpegBlob`; the bucket still enforces its own 300 KB limit (SCRUM-124).
   let blob: Blob;
   try {
     blob = await boundedJpegBlob(fileUri);

@@ -2,21 +2,11 @@
  * SPRITE RENDER — `node src/lib/checks/sprite-render.ts`
  *
  * ── WHY THIS EXISTS ─────────────────────────────────────────────────────────
- * Stage ④ (`fal-ai/birefnet/v2`) is PAID to turn the generated frame into a
- * transparent sprite. Two lines in the client can silently undo that:
- *
- *   1. **A background behind the image.** #60 mounted the sprite on a
- *      `surface.paper` card — #F5F0E8, within a shade of the #F3EDD8 cream the
- *      cutout had just removed — so the transparent WebP landed on an opaque
- *      rectangle and the paid alpha was invisible. Measured on glass 2026-10-18.
- *   2. **`resizeMode="cover"`.** The cutout's bounding box is not square; `cover`
- *      fills the 72 dp box by scaling up and CROPPING, so the offering arrives
- *      cut off by its own frame. `contain` fits the whole sprite inside it.
- *
- * ⚠️ A SCREENSHOT CAUGHT THIS, NOT A GATE — and it is the SECOND time the
- * sprite's alpha has been lost (`d5af1a5` fixed the first). That is why this
- * file exists: `tsc` cannot see a style object, and `check:pathc` asserts the
- * SERVER asks for alpha — nothing asserted that the CLIENT preserves it.
+ * Stage ④ (`fal-ai/birefnet/v2`) is paid to turn the generated frame into a transparent sprite;
+ * two client details silently undo that: a background behind the image (a `surface.paper` card
+ * #F5F0E8 hid the #F3EDD8-cutting alpha) and `resizeMode="cover"` (which crops a non-square
+ * sprite). `tsc` cannot see a style object, and `check:pathc` only asserts the SERVER asks for
+ * alpha — nothing else asserted that the CLIENT preserves it.
  *
  * ── WHAT IT ASSERTS ────────────────────────────────────────────────────────
  *   1. the `<Image>` that draws `offeringUri` uses `resizeMode="contain"`

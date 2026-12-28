@@ -1,39 +1,15 @@
 #!/usr/bin/env node
 /**
- * check:cicoverage — every gate `npm run check` chains must be NAMED IN CI's run: lines.
+ * check:cicoverage — every gate `npm run check` chains must be NAMED IN CI's `run:` lines.
  * `node src/lib/checks/ci-coverage.ts`  (SCRUM-272)
  *
- * ── WHY THIS EXISTS ─────────────────────────────────────────────────────────────
- * `package.json` chained 25 steps and `ci.yml` named none of five: build-env (6
- * assertions), capture-size (59), framing (241), sprite-render (9), seed-guard (9)
- * — **324 assertions that ran on developer machines and nowhere else**. The chain
- * and CI diverged silently: nothing forced a new check to also become a CI step,
- * so "it is in `npm run check`" came to mean "it runs locally, and nowhere else".
+ * Parses `run:` lines only (a step that never executes proves nothing); `run: |` block scalars
+ * are collected, but steps guarded by `if: failure()` are excluded. Two naming styles are
+ * accepted: `npm run check:X` and `node <path>` / `bash <path>`.
  *
- * SCRUM-272 wired the five back into `ci.yml` (four into design-system-checks,
- * framing into app-checks — it imports i18n-js and needs `npm ci`). THIS gate is
- * what keeps them there: add a step to the `check` chain without naming it in a
- * workflow's `run:` lines, and it goes RED, naming the gate. The failure mode it
- * prevents is the one this ticket exists for — a gate that is green because it
- * never ran.
- *
- * ── WHAT IT PARSES, AND WHAT IT DELIBERATELY DOES NOT ──────────────────────────
- * Per SCRUM-272 AC3 it parses **`run:` lines only** — a step that never executes
- * proves nothing, and `uses:`/`name:` lines are not commands. (SCRUM-274 rewrote
- * every `uses:` line to pin it by full SHA; this gate is deliberately indifferent
- * to that: coverage is about what RUNS, not about what is referenced.)
- * Two naming styles are accepted, because ci.yml uses both:
- *   · `npm run check:X`          — the npm-script form (app-checks job)
- *   · `node <path>` / `bash <path>` — the direct form (dependency-free job)
- * `run: |` block scalars are collected too, BUT steps guarded by `if: failure()`
- * are EXCLUDED — those are diagnostic echo helpers that only execute after a
- * failure, and an error message that happens to name a script is not coverage.
- *
- * ── AC2, ENFORCED ───────────────────────────────────────────────────────────────
- * No workflow may contain `continue-on-error`: a gate that is allowed to fail
- * silently is not a gate. Measured 0 occurrences at SCRUM-272 time. If a non-gate
- * step ever genuinely needs it, that is a decision to record in a ticket — not a
- * line to slip into a workflow.
+ * No workflow may contain `continue-on-error`: a gate allowed to fail silently is not a gate.
+ * The scan must not be EMPTY — "0 problems" and "looked in the wrong place" must never read the
+ * same.
  *
  * ⚠️ FAULT-TEST IT (SCRUM-272 AC3) — each of these must go RED, then be restored:
  *   · delete any gate step from ci.yml                     → red, names the gate
@@ -42,12 +18,8 @@
  *   · `mv .github/workflows <aside>`                       → red, "scanned nothing"
  *   · restore                                              → green
  *
- * ⚠️ The scan must not be EMPTY — "0 problems" and "looked in the wrong place"
- * must never read the same (house rule, SCRUM-274 / actions-pinned.ts).
- *
- * ⚠️ Dependency-free by rule (node builtins only), so it runs in the
- * design-system-checks job AND inside `npm run check` — the same reason
- * `check:actions` and `check:buildenv` live there.
+ * ⚠️ Dependency-free by rule (node builtins only), so it runs in the design-system-checks job
+ * AND inside `npm run check`.
  */
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';

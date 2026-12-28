@@ -1,21 +1,11 @@
 /**
- * ═══ weekly-roll — a THIN CALLER of public.roll_league_week() (SCRUM-11) ════
+ * ═══ weekly-roll — a thin caller of public.roll_league_week() (SCRUM-11) ════
  *
- * This was an honest stub from 2026-10-04 until the roll engine landed
- * (migration 20261011130000). It now does what its own comment said it would —
- * but by calling ONE function, not by doing the ranking here.
+ * Calls `public.roll_league_week()` for one week — a manual or targeted run when the cron did
+ * not fire, or to rehearse a specific week. `pg_cron` calls the function directly on Monday
+ * 00:00 UTC; the roll must be atomic, so it lives in one Postgres function, not here.
  *
- * ⚠️ WHY THE WORK IS NOT IN THIS FILE. A roll ranks, promotes, demotes, audits
- * AND opens the next week, and it must be ATOMIC: a crash halfway through leaves
- * a half-rolled week that no second tick can repair. This handler has no
- * transaction spanning the calls it would need, so one Postgres function is the
- * correct home. `pg_cron` calls that function directly on Monday 00:00 UTC;
- * this endpoint exists for a MANUAL or TARGETED run — what an operator needs
- * when the cron did not fire, or to rehearse a specific week.
- *
- * ⚠️ THE GATE IS STILL THE SECRET KEY. `verify_jwt` is OFF for this function
- * (config.toml) precisely so the check below IS the gate: a modern `sb_secret_…`
- * key is not a JWT, so the gateway could not have validated it anyway.
+ * ⚠️ The gate is the secret key: `verify_jwt` is OFF for this function (config.toml).
  */
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -35,9 +25,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
   if (request.method !== 'POST') return operatorFail('method_not_allowed', 405);
 
   // ── 1 · the gate: a full-privilege key, or nothing ───────────────────────
-  // ⚠️ EITHER secret key — a legacy-`service_role`-JWT cron was refusing here with
-  // 403 while `sb_secret_…` passed. See `acceptsSecretKey()` (SCRUM-267).
-  // The throttle runs before the key comparison; failed attempts count per address.
+  // ⚠️ Either secret key is accepted (`acceptsSecretKey()`, SCRUM-267); the throttle runs before
+  // the key comparison and failed attempts count per address.
   const presented = bearerToken(request);
   const address = platformClientAddress(request);
 

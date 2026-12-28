@@ -2,40 +2,19 @@
  * zh-script.ts — the SIMPLIFIED-CHINESE guard (SCRUM-95), data + the two helpers.
  *
  * ── WHY THIS FILE EXISTS ─────────────────────────────────────────────────────
- * `SCRUM-92`'s acceptance criterion asked the Home pill to use the design board's
- * **simplified** ZH while the shipped `i18n.ts` was **traditional**. Implementing it
- * literally would have put `族长` inside a screen whose neighbours read `族長` — a
- * **mixed-script screen**, worse than either consistent choice — so the question went
- * to the PM instead of being answered in code. **Answered 2026-10-10: simplified**
- * (*"Simplified Chinese. Has a significant larger market."*), and the whole table
- * moved at once.
+ * The app ships simplified Chinese (SCRUM-95; PM, 2026-10-10). `check:lib` section 15 asserts
+ * that no shipping ZH string contains a traditional-only character.
  *
- * ⚠️ **A DECISION THAT LIVES ONLY IN A COMMIT IS A DECISION THAT COMES BACK.** So the
- * choice is enforced: `check:lib` section 15 asserts that no shipping ZH string
- * contains a traditional-only character.
- *
- * ── WHY THE DATA IS HERE, AND WHY IT IS NOT HAND-WRITTEN ─────────────────────
- * The first pass at this conversion used a hand-typed list of ~80 traditional forms.
- * It silently missed **來 · 碼 · 設 · 誠 · 邊 · 輸 · 線 · 內 · 歡 · 錯 · 維 · 機 · 問**
- * — and, worse, the check written to verify it grepped *only the characters the list
- * already contained*, so it could not have found them. A check that cannot fail the
- * right way is not a check.
- *
- * This data is therefore generated from **OpenCC's `TSCharacters.txt`** (the standard
- * open-source Traditional→Simplified character mapping), so coverage is not a matter of
- * what the author happened to think of. `TRADITIONAL[i]` ↔ `SIMPLIFIED[i]`, stored as
- * two parallel strings to keep the file small (~6 KB) and diffable.
+ * The table is generated from OpenCC's `TSCharacters.txt` (the standard open-source
+ * Traditional→Simplified mapping), so coverage is not a hand-picked subset. `TRADITIONAL[i]` ↔
+ * `SIMPLIFIED[i]`, stored as two parallel strings to keep the file small (~6 KB) and diffable.
  *
  *   Source: https://github.com/BYVoid/OpenCC · data/dictionary/TSCharacters.txt
  *   Licence: Apache-2.0 © BYVoid/OpenCC contributors
- *   Generate: node — see `penpot-sweeps/` for this project's sweeps; the mapping is
- *             reloaded from the source above and the two strings are re-emitted.
  *
- * ⚠️ **CHARACTER-LEVEL ONLY.** It cannot catch a WORD-level difference, because those are
- * not character substitutions: this table's `連結` → the correct simplified `链接`
- * (a character pass yields `连结`) and `身分` → `身份` were both fixed by hand against
- * doc 15 §8's copy table and the `ZH · 0e9` board. That cross-check remains a review
- * step — the guard proves the characters, doc 15 §8 proves the wording.
+ * ⚠️ CHARACTER-LEVEL ONLY: it cannot catch a word-level difference (`連結` → `链接`, `身分` →
+ * `身份` were fixed by hand against doc 15 §8's copy table). The guard proves the characters;
+ * doc 15 §8 proves the wording.
  */
 
 /** Traditional-only forms, positionally paired with `SIMPLIFIED`. */

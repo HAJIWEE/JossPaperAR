@@ -1,31 +1,18 @@
 /**
  * The navigation bar (SCRUM-164, SCRUM-151).
  *
- * ── PORTED FROM THE BOARD ───────────────────────────────────────────────────
- * `nav · tabbar (bg)` 0,764 390×80 in **`surface.paperDeep`**, a **3 px `brand.ink`** rule along
- * its top edge, and four tabs at 12 · 106 · 199 · 293 — each 86×62, r12 when active, icon 19,
- * label 12/700.
+ * Board: `nav · tabbar (bg)` 0,764 390×80 in `surface.paperDeep`, a 3 px `brand.ink` top rule,
+ * four tabs at 12 · 106 · 199 · 293 — each 86×62, r12 when active, icon 19, label 12/700.
  *
- * ⚠️ **THE ACTIVE TAB IS DELIBERATELY NOT THE BOARD'S COLOUR.** The board inks the active icon
- * and label `#9A2B18` on a `#C23B22` pill — **1.44:1**, effectively unreadable, and the exact
- * class `SCRUM-93` closed on a board before. `onColorCream` on that fill is **4.90:1**, so the
- * bar uses it and `check:lib` §22 asserts both ratios. ⚠️ The board itself is filed.
+ * ⚠️ The active tab uses `onColorCream` on the `#C23B22` pill (4.90:1), not the board's #9A2B18
+ * on #C23B22 (1.44:1); `check:lib` §22 asserts both ratios.
  *
- * ⚠️ **WHICH TABS ARE LIVE IS DATA, NOT LOGIC HERE** — `NAV_TABS` in `lib/nav.ts`. **Store** is
- * disabled (no screen, SCRUM-150) and **Profile** is live (SCRUM-151). ⚠️ Wiring a tab to a route
- * that does not exist would be a **dead link**, and rendering it live-looking but inert is the
- * `SCRUM-145` defect — so Store renders **visibly disabled** and becomes tappable the day its screen
- * lands. The bar's geometry does not change, only the state.
+ * ⚠️ Live tabs are data (`NAV_TABS` in `lib/nav.ts`): Store is disabled until its screen exists
+ * (SCRUM-150), Profile is live (SCRUM-151). The League `#4` subtext is a rank — no rank read
+ * exists yet, so it is not drawn.
  *
- * ⚠️ The League tab's `#4` subtext is a RANK (`nav · tab League subtext`, `text.gold`); there is
- * no rank read on this screen yet, so it is not drawn — a static "#4" would be a lie about the
- * user's position.
- *
- * ⚠️ **WHERE THE BAR APPEARS is a separate question from how it behaves.** Per the boards it is
- * drawn on the **home** screens only (`EN · 1`, `1g`, `1h`, `1h2`); `EN · 6 League`, `7 Store`,
- * `8 Profile`, `8b Settings` and `8c History` each draw a **back button** instead. So this component
- * currently renders on the shrine, and its rules are nonetheless written for **any** page it is
- * placed on.
+ * ⚠️ The bar is drawn on the home screens only (`EN · 1`, `1g`, `1h`, `1h2`); the other screens
+ * draw a back button.
  */
 
 import { Pressable, Text, View } from 'react-native';

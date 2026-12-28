@@ -1,31 +1,11 @@
 /**
  * account-api.ts — the account-level RPCs (SCRUM-151).
  *
- * ── ⚠️ `delete_my_data` HAS EXISTED SINCE PR-2 AND NOTHING CALLED IT ─────────
- * Measured 2026-11-01: the RPC is `SECURITY DEFINER`, cascades every personal table, tombstones the
- * pseudonymous `integrity_flags` rows and **verifies zero rows before returning** — and `src/` had no
- * reference to it. ADR-007's one-tap delete, the promise the privacy posture rests on, was unbuilt.
- *
- * ── ✅ SINCE SCRUM-219 THE RPC *DOES* REMOVE THE AUTH USER ────────────────────
- * ⚠️ This block used to say the opposite, quoting the RPC's own payload: *"the auth.users row is not
- * removed by SQL — that needs the Admin API"*. **Both are now false.** Migration
- * `20261115120000_delete_my_data_erases_email.sql` deletes the `auth.users` row inside the RPC, so the
- * EMAIL — the only field in this product that identifies a PERSON rather than a device (doc 13 §4) — goes
- * with the rest of the data. ⚠️ It is SQL, not the Admin API: `postgres` holds DELETE on `auth.users`,
- * bypasses its RLS, and every referencing FK cascades (all four measured; the migration header says how).
- *
- * ⚠️ **AND `resetIdentity()` BELOW IS STILL NECESSARY — for a DIFFERENT reason than it was built for.**
- * Before: the session survived with no `profiles` row, so it had to be signed out or it would be reused.
- * Now: the `auth.users` row is gone, so `auth.sessions` cascaded away with it and there is **nothing left
- * to revoke** — but the session is also stored ON THE DEVICE, and `ensureAnonymousSession()` reuses
- * whatever it finds (`session-map.ts` → `reuse`). ✅ So it must still be signed out, or the device keeps an
- * identity whose row no longer exists and every later write answers 42501.
- *
- * ⚠️ **"But `signOut()` will fail now, because the user is gone" — it does not.** `auth-js`'s `_signOut`
- * deliberately ignores **404, 401 and 403** (*"user might not exist anymore"*) and then removes the stored
- * session regardless (`GoTrueClient.js:3441–3455`). That branch is what makes the hard delete safe for the
- * client, and it is recorded here because it is the sort of thing a future session would otherwise
- * re-litigate from scratch.
+ * `delete_my_data` deletes the `auth.users` row inside the RPC and the email with it
+ * (`20261115120000`, SCRUM-219). `resetIdentity()` must still sign the stored device session out:
+ * the session lives on the device too, and `ensureAnonymousSession()` would otherwise reuse an
+ * identity whose row is gone (later writes answer 42501). A `signOut()` on a deleted user is
+ * ignored by auth-js (404/401/403), so the hard delete is safe for the client.
  */
 
 import type { ApiResult } from './clan-api.ts';
@@ -42,9 +22,8 @@ export interface DeleteReceipt {
 /**
  * Erase everything this device's identity owns.
  *
- * ⚠️ The rate limit is the SERVER's (1 attempt / 10 min / user, doc 13 §9.1) and it raises `P0001`
- * with its own message. The caller surfaces the reason rather than inventing copy for it — a second
- * attempt inside ten minutes is a different fact from a failed delete.
+ * ⚠️ The rate limit is the server's (1 attempt / 10 min / user, doc 13 §9.1) and it raises `P0001`
+ * with its own message; the caller surfaces the returned reason.
  */
 export async function deleteMyData(): Promise<ApiResult<DeleteReceipt>> {
   const { data, error } = await supabase().rpc('delete_my_data');
@@ -64,19 +43,11 @@ export async function deleteMyData(): Promise<ApiResult<DeleteReceipt>> {
 /**
  * Sign out and mint a FRESH anonymous identity — what "back to first run" means.
  *
- * ⚠️ The order is the point: `signOut` THEN `ensureAnonymousSession`. ⚠️ **SCRUM-219 changed WHY.**
- * It used to be *"otherwise the device keeps an identity whose `profiles` row the delete just removed"*.
- * Now `delete_my_data()` removes the `auth.users` row itself, so what survives is the session **stored on
- * the device** — and `ensureAnonymousSession()` would reuse it (`session-map.ts` → `reuse`) even though the
- * row behind it is gone. Same instruction, different fact.
- *
- * ⚠️⚠️ **AND SINCE `ADR-004 · Amendment 2` (2026-11-08) THIS ALSO DEPENDS ON ITS CALLER.** The bootstrap
- * now mints an anonymous session **only while the device is still owed its demo**, so a signed-out device
- * whose first-run record survives would be told to **sign in** instead of being returned to a demo. ⚠️ The
- * delete therefore MUST call `clearFirstRun()` **before** this — which is exactly what
- * `settings.tsx`'s `runDelete` does, in that order, and `check:lib` asserts the two lines' order because
- * nothing else can see it. ⚠️ A caller that gets this backwards dead-ends the user at the sign-in wall
- * holding no account at all.
+ * ⚠️ The order is the point: `signOut` THEN `ensureAnonymousSession`, because the session is stored
+ * on the device and the bootstrap would otherwise reuse it. Since ADR-004 Amendment 2 the
+ * bootstrap mints only while the device is still owed its demo, so the caller MUST call
+ * `clearFirstRun()` and `clearOnboarded()` before this — `settings.tsx`'s `runDelete` does, and
+ * `check:lib` asserts the order.
  */
 export async function resetIdentity(): Promise<ApiResult<null>> {
   try {
@@ -89,7 +60,7 @@ export async function resetIdentity(): Promise<ApiResult<null>> {
   return next.ok ? { ok: true, data: null } : { ok: false, reason: next.reason };
 }
 
-/** The same shape `clan-api.ts` uses — a stable reason, never a thrown error. */
+/** Returns the server's error `message` verbatim, or `request_failed`. */
 function reasonOf(error: unknown): string {
   if (typeof error === 'object' && error !== null) {
     const message = (error as { message?: unknown }).message;
@@ -166,11 +137,9 @@ export async function myOfferingsWeek(): Promise<ApiResult<OfferingWeek>> {
   if (error) return { ok: false, reason: reasonOf(error) };
 
   /**
-   * ⚠️⚠️ **A `returns table (…)` FUNCTION COMES BACK AS AN ARRAY OF ROWS** — even though this one
-   * always returns exactly one. Reading it as an object yields `undefined` for every field, and the
-   * `?? 0` below then renders **"0 burned · 0 tribute"** over a real week. ⚠️ `tsc` cannot see it
-   * (there are no generated types) — **`check:clanapi` §12 caught it**, which is what that file is
-   * for. `my_offerings` was already an array and was fine; this one was not.
+   * ⚠️ A `returns table (…)` function comes back as an ARRAY OF ROWS even when it returns one
+   * row — reading it as an object yields `undefined` for every field. `check:clanapi` §12 asserts
+   * the array shape.
    */
   const rows = Array.isArray(data) ? data : [];
   const first = rows.length > 0 ? rows[0] : null;

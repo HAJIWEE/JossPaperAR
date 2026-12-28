@@ -7,13 +7,9 @@ import { TOUCH_GAP, TOUCH_TARGET, brand, fontSize, onColorCream, radius, space, 
 /**
  * The small shared pieces the clan screens are built from.
  *
- * ⚠️ NON-ROUTE CODE LIVES OUTSIDE `src/app/` (AGENTS.md) — every file under
- * `src/app/` is a screen, so shared UI belongs here.
- *
- * These are deliberately plain: the real surfaces are drawn in Penpot and this
- * session could not reach it, so nothing here invents a visual idea — it uses
- * the token colours and the 44 px target the design system already fixes
- * (N11: the 40–50s audience is the accessibility case).
+ * ⚠️ Non-route code lives outside `src/app/` (AGENTS.md) — every file under `src/app/` is a
+ * screen, so shared UI belongs here. Tokens come from src/theme; touch targets are 44 px for the
+ * 40–50s audience.
  */
 
 export function Screen({ children }: { children: ReactNode }) {

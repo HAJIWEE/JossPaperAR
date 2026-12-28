@@ -5,11 +5,8 @@
 -- it is red — never "looks about right".
 --
 -- ── WHY THIS FILE EXISTS SEPARATELY ────────────────────────────────────────
--- ⚠️ `pr3_verification.sql` is the natural home for this, and it is the WRONG
--- home today: it is RED on a pre-existing, unrelated defect (SCRUM-87 — `set
--- local role` is a no-op under the harness), and because `assert_true` RAISES,
--- a red run ABORTS before any later assertion. A test that cannot run is not a
--- test. This file is self-contained so it is green or red on its own.
+-- It is self-contained, so it is green or red on its own: `assert_true` RAISES, so a red run
+-- aborts before any later assertion.
 --
 -- ── WHAT IT PROVES ─────────────────────────────────────────────────────────
 -- SCRUM-23's cap — "a rethrow caps at 虔诚 Devout, never 正中 Bullseye" — used to be

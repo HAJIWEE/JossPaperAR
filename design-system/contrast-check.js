@@ -3,22 +3,19 @@
    contrast-check.js — are the accessible tokens actually accessible, and does
    the stylesheet still reach for the decorative palette when it means text?
 
-   Why it exists: the Penpot sweep found 130 low-contrast text findings, and all
-   of them traced back to four pairings in the *locked SCRUM-6 palette*. The
-   prototype CSS sampled 11 failing pairings out of 19. tokens.css now separates
-   brand colours (decorative) from -text colours (verified on cream) — but a
-   separation only holds if something enforces it. A value can be edited, or a
-   new rule can say `color:var(--gold-deep)`, and nothing would notice until a
-   user squints at their phone in daylight. This notices.
+   Why it exists: the Penpot sweep found 130 low-contrast text findings, all traced to four
+   pairings in the locked SCRUM-6 palette. tokens.css separates brand colours (decorative) from
+   -text colours (verified on cream), and this script enforces the separation.
 
-   Two parts:
-     1. the token table — every documented ratio is recomputed from the file's
-        own values and asserted. Edit a value and the ratio is re-derived, never
-        trusted from a comment.
-     2. the stylesheet lint — any `color:` / `fill:` / `stroke:` naming a
-        DECORATIVE brand token is a violation: those are qualified for borders
-        and fills only. Text must use a -text token. Scans the design-system
-        foundation always, and the build stylesheet once one exists.
+   Four parts:
+     1. the token table — every documented ratio is recomputed from the file's own values and
+        asserted. Edit a value and the ratio is re-derived, never trusted from a comment.
+     2. the stylesheet lint — any `color:` / `fill:` / `stroke:` naming a DECORATIVE brand
+        token is a violation: those are qualified for borders and fills only. Text must use a
+        -text token. Scans the design-system foundation always, and the build stylesheet once
+        one exists.
+     3. the Penpot board pairs — the frozen snapshot in penpot-pairs.json.
+     4. the token-export manifest — the measured-geometry pairs in penpot-token-pairs.json.
 
    Usage:  node design-system/contrast-check.js [--only=tokens|lint|penpot|export] [--css=path] [--tokens=path]
    Needs:  node only (no browser — this is arithmetic and text scanning)
@@ -161,18 +158,8 @@ const DECORATIVE = [
   '--malachite', '--malachite-deep', '--jade-facet',
   '--muted',
 ];
-/* ⚠️ THE PREFIX IS NOT DECORATION — it is the fix for a false-positive class.
-   The pattern was `\b(color|fill|stroke):…`, and `\b` matches INSIDE a
-   hyphenated property: `border-top-color` contains `color`, so every
-   `border-*-color: var(--brand)` was reported as "text painted with a
-   decorative token" — the exact opposite of this lint's own stated intent,
-   which is that decorative tokens ARE qualified for **borders and fills**.
-   MEASURED on prototype/styles.css (2026-10-15): 32 hits, of which 6 were
-   this false positive (`.jump button:hover`, `.jump button.is-current`,
-   `.chip.is-on`, `.brush-ring` ×2, `.league-row.is-you`).
-   Requiring a real declaration boundary (`^` · whitespace · `;` · `{`) before
-   the property name excludes every `*-color` suffix while keeping
-   `color:` / `fill:` / `stroke:` themselves. `background:` was never matched. */
+/* ⚠️ The pattern requires a declaration boundary (start, whitespace, `;` or `{`) before the
+   property name, so a hyphenated name like `border-top-color` does not match `color:`. */
 const COLOR_PROPS = /(?:^|[\s;{])(color|fill|stroke)\s*:\s*var\((--[a-z0-9-]+)\)/g;
 
 function resolveLintTargets() {
@@ -272,11 +259,9 @@ function checkPenpotPairs() {
 }
 
 /* ── part 4: the token-export manifest (ratified gate consolidation) ──────── */
-/* WHY THIS EXISTS: the S21 visual review (t_1848f230) exports deduped token
-   pairs in a richer schema than penpot-pairs.json — fontSizePx/bold/kind per
-   pair, so the large-text rule is DERIVED from measured geometry instead of a
-   hand-set "large" flag. Same ratified thresholds (AA body 4.5:1, large/UI
-   3:1), same arithmetic as parts 1–3 — one gate, one source of truth.
+/* Part 4 checks contrast from the token-export manifest (penpot-token-pairs.json), which carries
+   fontSizePx/bold per pair so the large-text rule is derived from measured geometry. Same
+   thresholds: AA body 4.5:1, large/UI 3:1.
    Input: --tokens=path/to/export.json, default design-system/penpot-token-pairs.json
    Schema: {"tokens":[{name, fg, bg, fontSizePx, bold, kind, screen}]} or a bare array. */
 const TOKEN_EXPORT = path.join(__dirname, 'penpot-token-pairs.json');

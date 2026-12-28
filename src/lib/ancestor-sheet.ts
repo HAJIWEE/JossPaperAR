@@ -20,10 +20,8 @@
  */
 
 /**
- * ⚠️ **The CLAN cap, not the altar's display cap.** `ancestors.sequence` keeps 10 live rows
- * (`slot 0..9`), while the board draws **4** tablets and then pages — `ancestor_cap`'s own
- * comment in `slice_schema` says so explicitly. Conflating them would either strand tablets or
- * refuse the tenth one for no reason.
+ * ⚠️ The CLAN cap, not the altar's display cap: `ancestors.sequence` keeps 10 live rows
+ * (`slot 0..9`), while the altar shows three tablets and pages by one (see `altar.ts`).
  */
 export const ANCESTOR_CAP = 10;
 

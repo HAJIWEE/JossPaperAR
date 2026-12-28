@@ -96,36 +96,17 @@ export async function confirmAccountCode(
 }
 
 /**
- * ⚠️ **SIGN OUT — leave the ACCOUNT. The device is then SIGNED OUT, and this does NOT replace the
- * session with an anonymous one** (ADR-004 **Amendment 2**, 2026-11-08).
+ * ⚠️ Sign out — leave the ACCOUNT. The device stays SIGNED OUT: this does not replace the session
+ * with an anonymous one (ADR-004 Amendment 2). "No session" means signed out, and the app's answer
+ * is the sign-in wall (`_layout.tsx` routes to `/account`); the bootstrap no longer mints behind
+ * the caller's back (see `session.ts` / `planBootstrap`).
  *
- * ── ⚠️ WHAT CHANGED, AND WHY IT MATTERS ─────────────────────────────────────
- * The first version of this function ended by calling `ensureAnonymousSession()`, on the reading that a
- * session-less device was an unusable one. ⚠️ **That reading was the MVP's, not the product's:** it made a
- * sign-out quietly produce a *brand-new anonymous shrine*, so the account was never actually left and the
- * demo could be replayed at will. The owner's ruling:
+ * ⚠️ Signing out erases nothing: the account keeps its tributes, ancestors and streak on the
+ * server, and the email returns them. Unlike `resetIdentity()` it must not clear the device
+ * records — it WRITES `onboarded`, which closes the anonymous window. A failure is reported,
+ * never swallowed.
  *
- * > *"the Demo should only be on first install of the App and signing out does not return us to anon
- * > status but require a sign in every time."*
- *
- * ⚠️ **So the two facts that used to be one are now two:** *"no session"* means **SIGNED OUT**, and the
- * app's answer to it is the **sign-in wall** (`src/app/_layout.tsx` routes to `/account`), not a new
- * anonymous identity. ⚠️ **And it is safe to leave the device session-less now** precisely because the
- * bootstrap no longer mints behind our back — see `session.ts` / `planBootstrap`.
- *
- * ⚠️ **SIGNING OUT ERASES NOTHING.** Unlike `resetIdentity()` (delete-then-fresh-identity, *"back to first
- * run"*, the only caller of `clearFirstRun()`), the account keeps its tributes, ancestors and streak **on
- * the server**: signing back in with the email returns them. ⚠️ And this must **not** clear the device
- * records — in fact it **writes** `onboarded`, which is what closes the anonymous window. Clearing either
- * one here would hand the user a fresh demo shrine, i.e. exactly the behaviour this amendment removes.
- *
- * ⚠️ **A FAILURE IS REPORTED, never swallowed.** *"You are still signed in"* and *"you are signed out"*
- * must not render the same — the rule `sendAccountCode` above states.
- *
- * ⚠️ **`scope: 'global'` IS EXPLICIT ON PURPOSE.** The SDK's default is global, but this account's posture
- * (ADR-007) prefers revoking the refresh tokens over leaving one alive on a device someone may have picked
- * up. ⚠️ If a multi-device story ever lands, revisit it: `'local'` signs out only this device, and global
- * would kick the user off their other one.
+ * ⚠️ `scope: 'global'` is explicit on purpose: ADR-007 prefers revoking the refresh tokens.
  */
 export async function signOutAccount(): Promise<AccountResult> {
   if (!isConfigured()) return { ok: false, reason: 'not_configured' };

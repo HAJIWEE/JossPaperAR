@@ -1,35 +1,16 @@
 /**
- * screen-hud.tsx — the back button + screen title, shared by Profile · Settings · History (SCRUM-151).
+ * screen-hud.tsx — the back button + screen title, shared by Profile · Settings · History
+ * (SCRUM-151).
  *
- * ── ⚠️ WHY THIS IS A COMPONENT AND NOT THREE COPIES ─────────────────────────
- * It was three copies, and all three shipped the SAME defect: the board's 42 dp circle sits at x18
- * with a 2.5 stroke, so its ring ends at exactly x60 — where `hud · screen title` begins. **On glass
- * the ring reads as touching the `S`**, and the heavy circle out-weighs the 17 dp title beside it.
- * Seen on `HN…5386`, 2026-11-01.
+ * ── ⚠️⚠️ RENDER IT AFTER THE SCROLL VIEW ─────────────────────────────────────
+ * `<ScrollView>…</ScrollView>` first, `<ScreenHud />` second, in the same parent: the scroll
+ * view fills the viewport and is painted last, so a HUD declared before it draws but never
+ * receives a tap. `zIndex` and `elevation` are a second line of defence; ordering is the
+ * guarantee, and `check:lib` §26 asserts it in every screen that uses this.
  *
- * ⚠️ **One implementation, so the fix cannot land in two of three places** — which is exactly what
- * the copies did wrong.
- *
- * ── ⚠️⚠️ IT MUST BE RENDERED **AFTER** THE SCROLL VIEW ──────────────────────
- * **This is the defect it was extracted to fix, and it is not obvious.** The screen's `ScrollView`
- * fills the viewport and is painted LAST, so a HUD declared BEFORE it **draws** — you see it, because
- * the scroll view's background is transparent — and **never receives a tap**. ⚠️ On glass the back
- * button looked perfect and did nothing at all: the tap went to the scroll view. Measured
- * `HN…5386`, 2026-11-01.
- *
- * ⚠️ So: `<ScrollView>…</ScrollView>` first, `<ScreenHud />` second, in the same parent. `zIndex` and
- * `elevation` are set as a SECOND line of defence, but ordering is the one that is guaranteed —
- * `check:lib` §26 asserts the order in every screen that uses this.
- *
- * ── ⚠️ THE FIX, AND WHY IT IS A DEVIATION ───────────────────────────────────
- * The visible circle is **34, not the board's 42**, with a **2** stroke, and the title moved
- * **60 → 66** so there is a real gap. ⚠️ That is a deliberate departure from `EN · 8`, `8b` and `8c`,
- * and it is recorded as a board follow-up rather than copied — a port that reproduces an unreadable
- * header is not more faithful, it is just wrong in the same way.
- *
- * ⚠️ **The TOUCH target stays 44.** The circle shrinks; what the finger hits does not — the same
- * resolution `SCRUM-123`'s confirm card made for its 20 dp cancel label, and the project's floor for
- * the 40–50s audience (N11).
+ * The visible circle is 34 (not the board's 42) with a 2 stroke, and the title moved 60 → 66 — a
+ * deliberate deviation from `EN · 8`, `8b`, `8c`. The touch target stays 44 (the 40–50s audience
+ * floor).
  */
 
 import { Pressable, StyleSheet, Text, View } from 'react-native';

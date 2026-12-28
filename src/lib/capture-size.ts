@@ -1,24 +1,11 @@
 /**
- * capture-size.ts — the UPLOAD BUDGET, as a decision rather than a hope.
- *
- * ⚠️ WHY THIS FILE EXISTS (SCRUM-124, found on glass 2026-10-17):
- *
- * The `captures` bucket has `file_size_limit = 307200` (300 KB). The capture
- * screen used `takePictureAsync({ quality: 0.7 })` and believed that kept the
- * photo inside the budget — it does not. `quality` bounds the ENCODER QUALITY at
- * the sensor's full resolution, so on a real 50 MP-class phone the JPEG was
- * megabytes. Storage answered `413 Payload too large`, `uploadCapture` threw,
- * and `/preparing` correctly marked the offering `spent`.
- *
- * It never showed up on the emulator because a virtual camera produces a ~10 KB
- * image — two orders of magnitude under the limit.
- *
- * So the budget lives here, as numbers a gate can read, and `uploadCapture`
- * SHRINKS the bytes until they fit instead of hoping. `check:capturesize`
+ * capture-size.ts — the upload budget (SCRUM-124): the `captures` bucket allows 307200 bytes
+ * (300 KB), and `uploadCapture` shrinks the photo until it fits. `quality` alone does not bound
+ * the file size — it bounds encoder quality at the sensor's full resolution. `check:capturesize`
  * asserts this policy and that the upload path still applies it.
  *
- * ⚠️ If the bucket's limit ever changes, it changes in a NEW migration (never an
- * edit to an applied one) AND here — `check:capturesize` fails if the two drift.
+ * ⚠️ If the bucket's limit ever changes, it changes in a NEW migration (never an edit to an
+ * applied one) AND here — `check:capturesize` fails if the two drift.
  */
 
 /** The bucket's hard limit. Mirrors `storage.buckets.file_size_limit`. */

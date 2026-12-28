@@ -27,13 +27,9 @@ import { t } from '@/lib/i18n';
 import { brand, surface, text } from '@/theme/tokens';
 
 /**
- * ⚠️ `scale` exists because the shrine is a **390×844 canvas** rendered at whatever
- * width the device has (SCRUM-162). Without it the pill kept its 236 while everything
- * around it scaled, so on a 360 dp phone it sat at **x 50 dp instead of the signed-off
- * 74** — measured on glass, not caught by any gate.
- *
- * ⚠️ `PILL_SPEC` stays the signed-off number and `check:lib` §14 keeps asserting it;
- * this prop only multiplies it at render time. Do not bake a scale into the constants.
+ * ⚠️ `scale` multiplies the signed-off `PILL_SPEC` at render time (SCRUM-162) so the pill keeps
+ * its board proportion on any screen width. `check:lib` §14 asserts the constant; do not bake a
+ * scale into it.
  */
 export function ClanPill({ clans, scale = 1 }: { clans: readonly PillClan[]; scale?: number }) {
   const router = useRouter();

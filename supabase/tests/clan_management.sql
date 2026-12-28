@@ -44,9 +44,9 @@
 --
 -- ── ⚠️ FAULT-TEST IT ────────────────────────────────────────────────────────
 -- Break one rule and confirm the matching letter goes red. The two that matter
--- most: drop the `v_heads <= 1` guard from `leave_clan` (C5 must fail), and set
--- `c_joins_per_hour := 10` (C10's join limb must fail — that is the bug this
--- file was written to catch, and it was real).
+-- most: drop the `v_heads <= 1` guard from `leave_clan` (C3 must fail), and set
+-- `c_joins_per_hour := 10` (C11's join limb must fail — that is the bug this file was written
+-- to catch, and it was real).
 -- ═══════════════════════════════════════════════════════════════════════════
 
 create or replace function pg_temp.assert_true(p_ok boolean, p_name text)

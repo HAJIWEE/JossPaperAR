@@ -1,6 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 --  consent_records."at" — the WRITE time, not the transaction-start time
---  Ratified 2026-12-25 (JossPaperAR App Dev Group) · test-runner card pre-work
+--  Ratified 2026-12-25 (JossPaperAR App Dev Group) · pre-work for the test-runner task
 --
 --  `at` is the consent audit timestamp: the moment consent was given or
 --  withdrawn on an append-only history (record_consent(), SCRUM-251). It was

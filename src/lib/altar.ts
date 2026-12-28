@@ -20,23 +20,12 @@
  */
 
 /**
- * ⚠️⚠️ **THE ALTAR SHOWS THREE AND PAGES BY ONE — THERE IS NO PAGE SIZE OF FOUR.**
- * (owner, 2026-11-09: *"i believe its already correct at 3"* — confirmed against the code, not taken on trust.)
+ * ⚠️ The altar shows three tablets and pages by one; the clan cap (10) is separate.
  *
- * `carouselStage()` draws **centre + left + right** (`EN · 1b`) and `pageStep()` moves **one** tablet per swipe, so the stage
- * REPORTS three and the only limit is the list's length. The **clan cap is 10** (`ancestor_cap`, `ANCESTOR_CAP`): the carousel
- * pages to the tenth, it does not refuse it.
- *
- * ⚠️⚠️ **A DEAD `ALTAR_DISPLAY_SLOTS = 4` USED TO SIT HERE, AND THREE GATES GUARDED IT.** It was transcribed from a board's own
- * NAME (`EN · 1c Home / full (4 tablets)`) rather than decided — the owner never asked for four — and **nothing ever rendered
- * it**: `index.tsx` imports seven things from this file and that was not one of them. So the checks asserted a number no screen
- * read, while the behaviour that *is* real (three on the stage, one page per swipe) was covered by the stage geometry instead.
- * That is the vacuous-gate class: **a gate is only worth its line if the thing it reads is the thing that renders.**
- * ⚠️ Deleting the constant is what makes "how many are on screen" and "how many a clan may hold" impossible to conflate again.
- * ⚠️ **The board was RENAMED to `EN · 1c Home / full (3 tablets)` on 2026-11-09.** Measured by layer name: `1c` draws **two**
- * tablets (left + centre) and `1b` three — ⚠️ **and that is CORRECT**: `1c` is the FULL state, i.e. the last tablet, where
- * `carouselStage` returns `right: null`. ⚠️ **What the name does NOT settle is whether "3" is the display or the CAPACITY** —
- * `full (4 tablets)` was equally ambiguous, and that ambiguity is what let the number travel into three places here.
+ * `carouselStage()` draws centre + left + right (`EN · 1b`), and `pageStep()` moves one tablet per
+ * swipe. The clan cap is 10 (`ancestor_cap`, `ANCESTOR_CAP`): the carousel pages to the tenth, it
+ * does not refuse it. (`EN · 1c Home / full` draws two tablets — left + centre — because `1c` is
+ * the full state, the last tablet, where `carouselStage` returns `right: null`.)
  */
 
 /**

@@ -4,10 +4,12 @@
 --
 --  THE DEFENCE-IN-DEPTH GAP: `public.consent_records` is an append-only
 --  consent audit table (PDPA consent record / GDPR Art. 7(1) accountability),
---  but the table ACL still grants UPDATE and DELETE to `anon` and
---  `authenticated` (relacl: `{postgres=arwdDxtm/postgres,
---  anon=rwdxtm/postgres,authenticated=rwdxtm/postgres,
---  service_role=arwdDxtm/postgres}`). INSERT and TRUNCATE were revoked
+--  but the table ACL still grants UPDATE and DELETE to `anon` and `authenticated`. The raw
+--  relacl dump lists the two roles holding what INSERT and TRUNCATE already have:
+--
+--    anon=rwdxtm/postgres,authenticated=rwdxtm/postgres
+--
+--  INSERT and TRUNCATE were revoked
 --  (20261129140000 revokes INSERT; 20261226150000 revokes TRUNCATE), and the
 --  append-only guarantee today rests solely on RLS default-deny — verified
 --  live: with `request.jwt.claims` set to a fixture user, `authenticated` sees

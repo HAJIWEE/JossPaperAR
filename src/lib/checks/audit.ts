@@ -1,26 +1,13 @@
 #!/usr/bin/env node
 /**
- * check:audit — dependency advisories, tracked rather than re-discovered.
+ * check:audit — fails on any GHSA advisory not listed in `npm-audit-baseline.json`.
  *
- * ── WHY THIS EXISTS (doc 12 §6, unimplemented until 2026-11-29) ─────────────
- * The security scoping's S6 says: *"lockfile committed, `npm audit` in CI"*.
- * `ci.yml` had no audit step, so `npm ci`'s **6 advisories** were reported to whoever
- * happened to be installing, and nowhere else.
+ * A raw `npm audit` cannot gate this repo: it counts affected nodes rather than advisories, and it
+ * fails on advisories that cannot be fixed without a breaking downgrade (Expo 57 to 52). The
+ * baseline tracks the known six; a new advisory is news.
  *
- * ⚠️ AND A RAW `npm audit` WOULD HAVE BEEN UNUSABLE. Two reasons:
- *   1. it counts affected NODES, not advisories — the same 3 GHSA ids came back as
- *      "6 vulnerabilities", so a gate keyed on the count churns on every tree change;
- *   2. it fails on things that CANNOT be fixed without a breaking downgrade
- *      (`npm audit fix --force` would take Expo from 57 to 52 for a DoS class), so a
- *      gate that simply exits with its status would be red forever and get ignored.
- *
- * So this compares against `npm-audit-baseline.json`: **an advisory not in the
- * baseline FAILS.** The six are tracked; a seventh is news. That is a check that can
- * actually fail for a reason worth acting on.
- *
- * ⚠️ Needs the NETWORK, which is why it is NOT in `npm run check` — the same rule as
- * `check:doctor` and `check:db`. CI runs it; locally run it before pushing a dependency
- * change. With no network it SKIPS loudly rather than pretending to pass silently.
+ * ⚠️ Needs the NETWORK, so it is NOT in `npm run check` — the same rule as `check:doctor` and
+ * `check:db`. CI runs it; with no network it SKIPS loudly rather than passing silently.
  */
 
 import { execFileSync } from 'node:child_process';

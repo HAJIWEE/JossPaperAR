@@ -50,14 +50,12 @@ export function planSession(state: SessionState): SessionPlan {
 }
 
 /**
- * ⚠️ **THE BOOTSTRAP'S INPUT NOW CARRIES ONE MORE FACT** (ADR-004 **Amendment 2**, 2026-11-08): whether this
- * device is **past onboarding** — i.e. it has linked an account, or signed out of one. ⚠️ That — and **not**
- * "does a session exist" — is what decides whether an anonymous session may be minted at all.
+ * ⚠️ The bootstrap's input carries one more fact (ADR-004 Amendment 2): whether this device is
+ * past onboarding (`readOnboarded()` — linked an account, or signed out of one). That, not "does
+ * a session exist", decides whether an anonymous session may be minted.
  *
- * ⚠️⚠️ **IT DELIBERATELY DOES NOT ASK `needsTutorial()`.** That was the first design, and **the device
- * falsified it**: the demo flag is written by one screen (the demo branch of `reward.tsx`), so a user whose
- * first burn was a real one reads *"demo owed"* forever, the bootstrap minted, and a signed-out user came
- * back to a shrine. See `onboarded.ts`.
+ * ⚠️ Uses `readOnboarded()`, not `needsTutorial()`: the demo flag is written by one screen
+ * (`reward.tsx`), so a user whose first burn was a real one never gets it (see `onboarded.ts`).
  */
 export interface BootstrapState extends SessionState {
   /** `readOnboarded()` — this device has linked an account, or has signed out of one. */

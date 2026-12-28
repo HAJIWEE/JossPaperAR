@@ -1,39 +1,19 @@
 /**
- * ritual-map.ts — the PURE half of the service layer.
+ * ritual-map.ts — the pure half of the service layer: turns server responses into events on the
+ * offering state machine (`src/domain/slice.ts` decides what they mean).
  *
- * Its whole job is to turn **server responses** into **events on the offering
- * state machine**. That is deliberate: `src/domain/slice.ts` already encodes the
- * three client rules as a pure function, and every rule the live project taught
- * us (doc 19 §12/§12.5) lives there. This module's job is NOT to decide what
- * those rules mean — it is to report faithfully what the server said and let
- * the machine decide what it means.
+ * ⚠️ Pure (imports nothing native), so `check:lib` can assert the whole mapping with no network,
+ * key or React Native runtime; `ritual.ts` beside it holds the device half. Merging the two would
+ * silently stop the mapping being assertable.
  *
- * ⚠️ WHY IT IS A SEPARATE FILE: it imports NOTHING native, so `check:lib` can
- * assert the whole mapping with no network, no API key and no React Native
- * runtime (the same reason `queue.ts` takes an injected driver and
- * `split-storage.ts` takes injected stores). The half that needs the device —
- * the fetch, the session, `supabase.ts` — lives in `ritual.ts` beside it. If
- * these two are ever merged, the mapping silently stops being assertable.
+ * The three outcomes:
+ *   `styled`  → STYLED. The sprite exists.
+ *   `queued`  → BUDGET_PARKED (rule ③): the orchestrator answers HTTP 200 with `code: 'shrine_busy'`
+ *               when the day's AI budget is spent (SCRUM-59 / ADR-006).
+ *   `failed`  → GENERATION_FAILED (rule ②): the capture is spent (`unique(capture_id)`), so only a
+ *               NEW capture can continue.
  *
- * THE THREE OUTCOMES, AND WHY EACH IS NOT OBVIOUS
- *
- *   `styled`  → STYLED. The sprite exists. Straightforward.
- *   `queued`  → BUDGET_PARKED (rule ③). The orchestrator answers **HTTP 200**
- *               with `code: 'shrine_busy'` when the day's AI budget is spent.
- *               That is a *success* code carrying a *parked* job — treating it
- *               as an error would show the player a failure for a system
- *               working exactly as designed (SCRUM-59 / ADR-006).
- *   `failed`  → GENERATION_FAILED (rule ②). The capture is SPENT: `unique(
- *               capture_id)` means the same offering can never be re-requested,
- *               so the only way forward is a NEW capture. This is the one place
- *               it is tempting to offer a "retry" button, and doing so would
- *               either double-charge or silently fail.
- *
- * WHAT IT DOES NOT DO
- *
- * It never decides a band (ADR-005 — the client asserts only `accuracy`, the
- * server derives everything else) and it never writes money (`award-service` is
- * the only writer). It reports; the machine decides.
+ * It never decides a band (ADR-005) and never writes money (`award-service` is the only writer).
  */
 
 import type { SliceEvent } from '../domain/slice.ts';
@@ -96,16 +76,9 @@ export function eventsFromResponse(res: OrchestratorResponse): readonly SliceEve
 /**
  * The sprite key carried by a successful outcome, or `null`.
  *
- * ⚠️ WHY THIS IS A FUNCTION AND NOT AN INLINE LOOP IN THE SCREEN. `/preparing`
- * needs the sprite's key to hand to `/burn`, but the key only exists inside the
- * `STYLED` event that `eventsFromResponse` emits — i.e. it is a property of the
- * DECISION, not of the response body. Putting the lookup here keeps `ritual-map`
- * pure (so `check:wire` can assert it with no network) and keeps the screen from
- * re-deriving a path the mapper already resolved.
- *
- * `null` for anything that is not a `STYLED` outcome: a park, a failure and a
- * transport error all mean "no sprite yet", and none of them may be mistaken for
- * one — `/burn` would then try to sign a key that was never uploaded.
+ * ⚠️ A function, not an inline loop in the screen: the key exists only inside the `STYLED` event,
+ * a property of the decision rather than the response body. `null` for anything that is not a
+ * `STYLED` outcome (park, failure, transport error) — `/burn` must not sign a key never uploaded.
  */
 export function styledPathOf(outcome: Outcome): string | null {
   if (outcome.kind !== 'ok') return null;
@@ -135,18 +108,11 @@ export function isTransportCode(code: string): boolean {
 }
 
 /**
- * ⚠️ SCRUM-152 / t_900845eb — THE SERVER'S CONSENT-REQUIRED CODE. `submit_burn`
- * and `request_cartoonize` raise SQLSTATE `C0001`, mapped by the shared
- * `rpcErrorToHttp` to `{ status: 403, code: 'consent_required' }`. It is a REFUSAL
- * the server understood and meant — NOT a transport failure and NOT retryable:
- * re-sending the same request fails identically until the user grants `ritual_data`
- * consent under the current notice version. ⚠️ It is deliberately NOT in
- * `TRANSPORT_CODES`: classifying it as transient would offer a retry that can
- * never succeed, which is the dead-end this code exists to replace.
- *
- * ⚠️ The RPC never hardcodes the frontend's `NOTICE_VERSION` — the backend gate
- * reads `app_config.current_notice_version` (option c) — so the client only ever
- * matches on this STABLE code string, never on a version that changes per edit.
+ * ⚠️ SCRUM-152 — the server's consent-required code: `submit_burn` and `request_cartoonize` raise
+ * SQLSTATE `C0001`, mapped by `rpcErrorToHttp` to `{ status: 403, code: 'consent_required' }`. It
+ * is a refusal the server understood and meant — NOT transient and NOT retryable, so it is
+ * deliberately not in `TRANSPORT_CODES`. The backend gate reads
+ * `app_config.current_notice_version`, so the client matches on this stable code string only.
  */
 export const CONSENT_REQUIRED_CODE = 'consent_required';
 
@@ -169,24 +135,10 @@ export function httpFailureReason(status: number, body: unknown): string {
 /**
  * Map a non-2xx HTTP answer onto an `Outcome`.
  *
- * ⚠️ THIS FUNCTION IS THE FIX FOR A REAL DEFECT (found 2026-10-06). The branch it
- * replaces read:
- *
- *     if (!res.ok) return { kind: 'ok', jobId: 'x', events: [{ type: 'GENERATION_FAILED' }] };
- *
- * …which its own comment contradicted ("the capture was NOT spent") and which
- * broke two things at once:
- *
- *   • it reported **`kind: 'ok'` with a fake job id**, so the caller's transient
- *     handling was bypassed entirely and a `job_id` of `'x'` was invented;
- *   • it emitted **`GENERATION_FAILED`**, which sets `needsRecapture` — telling the
- *     player to photograph a *new* offering after a 500 or an exhausted daily
- *     quota. Nothing had been spent, and the offering they already had was valid.
- *
- * Rule ② belongs to a generation that actually **ran** and failed, and that
- * arrives on the **2xx** path (`status: 'failed' | 'rejected'`). A refusal — a
- * 4xx the server meant, or a 5xx it did not — never is one, so this returns
- * `transient` with the server's code and leaves the offering whole.
+ * A refusal (a 4xx the server meant, or a 5xx it did not) never spent a capture, so it returns
+ * `transient` with the server's code and leaves the offering whole. Rule ② belongs only to a
+ * generation that actually ran and failed, which arrives on the 2xx path (`status: 'failed'`) —
+ * reporting a refusal as `GENERATION_FAILED` would tell the player to re-capture for nothing.
  */
 export function outcomeFromHttpFailure(status: number, body: unknown): Outcome {
   return { kind: 'transient', reason: httpFailureReason(status, body) };
@@ -195,32 +147,14 @@ export function outcomeFromHttpFailure(status: number, body: unknown): Outcome {
 /**
  * ── THE PREPARING SCREEN'S VERDICT: the anti-hang decision ──────────────────
  *
- * `requestCartoonize` answers immediately, but the job it reports may still be in
- * flight. The orchestrator returns the EXISTING row (`already_requested: true`)
- * when the job for this capture is no longer `queued` — and that row can be
- * `processing`/`running`. `eventsFromResponse` reports that correctly as
- * `CART_DRAFT`: *"a job exists and is legitimately in flight. The offering waits;
- * the UI polls."*
+ * `requestCartoonize` answers immediately, but the job may still be in flight (`CART_DRAFT` when
+ * `already_requested: true` lands on a `processing`/`running` row). Contract:
+ *   · every outcome resolves to something the UI can render, and
+ *   · `'again'` is only returned while a bound remains, so the poll loop terminates.
  *
- * ⚠️ THE SCREEN DID NEITHER. `preparing.tsx` had no branch for `CART_DRAFT` at
- * all, so `phase` stayed `{ kind: 'working' }` and the spinner span FOREVER — no
- * poll, no timeout, no error, and no way out but killing the app. It is reachable
- * whenever the first request's answer is lost (a timeout, a killed app) and the
- * offering is retried: the retry then lands on a job that is already running.
- *
- * This function exists so the decision is PURE and therefore assertable — the same
- * reason `eventsFromResponse` lives here rather than inside the screen. Its
- * contract is the fix:
- *
- *   · every outcome resolves to something the UI can RENDER, and
- *   · `'again'` is only ever returned while a bound remains — so the poll loop
- *     terminates by construction, whatever the server says.
- *
- * The bound lives here (it is the decision); the poll interval lives in the screen
- * (it is presentation). Re-asking is FREE and cannot double-charge:
- * `request_cartoonize` is idempotent per capture (`unique(capture_id)`), and the
- * orchestrator short-circuits any job that is no longer `queued`, so a repeat call
- * returns the existing row without ever reaching the provider.
+ * The bound lives here (the decision); the poll interval lives in the screen. Re-asking is free:
+ * `request_cartoonize` is idempotent per capture (`unique(capture_id)`) and returns the existing
+ * row without reaching the provider.
  */
 
 /** How many times the preparing screen may re-ask before it stops waiting. */
@@ -332,11 +266,8 @@ const UNUSABLE_UPLOAD_PATTERNS = [
 ];
 
 export function uploadFailureVerdict(failure: UploadFailureSignal): UploadVerdict {
-  // ⚠️ MEASURED (2026-10-17, local storage API): the too-large refusal arrives as
-  // **HTTP 400 with `statusCode: "413"`** — NOT as an HTTP 413. So the numeric
-  // status is only the fallback; `statusCode` is the field that actually carries
-  // it. Checking `status` alone was near-dead code that the message patterns
-  // happened to rescue.
+  // ⚠️ The too-large refusal arrives as HTTP 400 with `statusCode: "413"`, not as an HTTP 413
+  // (measured 2026-10-17, local storage API) — `statusCode` carries it; `status` is the fallback.
   if (failure.status === 413 || failure.statusCode === '413') return 'unusable';
 
   if (failure.code && UNUSABLE_UPLOAD_CODES.has(failure.code)) return 'unusable';
@@ -353,33 +284,11 @@ export function uploadFailureVerdict(failure: UploadFailureSignal): UploadVerdic
 /**
  * ── IS THE OBJECT ALREADY THERE? (the upload's idempotency test) ────────────
  *
- * ⚠️ FOUND ON GLASS (2026-10-17, SCRUM-124 device run) — and it is the reason
- * **the retry could never actually succeed.**
- *
- * The upload used `upsert: true` with a comment promising that "re-uploading the
- * same bytes must not 409 and strand an offering whose row is already
- * committed". ⚠️ **But an upsert is `INSERT … ON CONFLICT DO UPDATE`, and the
- * `captures` bucket has only INSERT and SELECT policies — no UPDATE.** So on the
- * SECOND attempt, against an object that already exists, Storage answers:
- *
- *     {"statusCode":"403","error":"Unauthorized","code":"AccessDenied",
- *      "message":"new row violates row-level security policy"}
- *
- * …and the retry died at the upload step, every time, for ever. The measured
- * matrix (a real call each, against the local stack):
- *
- *     object ABSENT, upsert omitted  → 200  {"Key":"captures/…","Id":"…"}
- *     object EXISTS, upsert omitted   → 409  {"code":"KeyAlreadyExists",
- *                                             "message":"The resource already exists"}
- *     object EXISTS, x-upsert: true   → 403  {"code":"AccessDenied", …RLS…}
- *
- * So the fix is to send NO upsert and treat the 409 as the SUCCESS it is: the
- * object is present and holds the same bytes (same source photo, deterministic
- * resize), which is exactly the state the caller wanted. ⚠️ **This is the same
- * idempotency lesson as `registerCapture`'s `23505`, on the other half of the
- * step** — and it deliberately does NOT widen storage permissions to make
- * `upsert` legal, because a client that can rewrite its own raw capture is a
- * bigger change than an upload that declines to rewrite identical bytes.
+ * Treat a 409 on upload as success: the object is present with the same bytes (same source photo,
+ * deterministic resize). Send NO `upsert` — the `captures` bucket has only INSERT and SELECT
+ * policies, so an upsert on an existing object answers 403 AccessDenied (row-level security).
+ * Measured against the local stack: absent/no-upsert → 200; exists/no-upsert → 409
+ * KeyAlreadyExists; exists/upsert → 403. Storage permissions are deliberately not widened.
  */
 const ALREADY_PRESENT_CODES = new Set(['KeyAlreadyExists', 'Duplicate', 'ResourceAlreadyExists']);
 

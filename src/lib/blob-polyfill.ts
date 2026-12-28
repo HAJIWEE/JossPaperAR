@@ -1,64 +1,18 @@
 /**
- * blob-polyfill.ts — install `expo-blob`'s Blob as `globalThis.Blob`.
+ * blob-polyfill.ts — installs `expo-blob`'s Blob as `globalThis.Blob`.
  *
- * ── WHY THIS FILE EXISTS (read from the SDK 57 source, not from memory) ──────
- * In SDK 57 `expo/fetch` is also installed as the GLOBAL `fetch` (see
- * `expo/src/winter/runtime.native.ts`; set `EXPO_PUBLIC_USE_RN_FETCH=1` to opt
- * out). Its `Response.blob()` chooses how to build the returned Blob like this
- * (`packages/expo/src/winter/fetch/FetchResponse.ts`):
+ * ⚠️ Import first (side-effect module): `expo/fetch`'s `Response.blob()` takes the slow React
+ * Native Blob path (native blob store + base64) while `globalThis.Blob` is React Native's Blob,
+ * so installing `expo-blob` alone changes nothing until the global is swapped. The check runs once
+ * per `.blob()` call, so importing this module from the root layout is early enough. The swap
+ * removes the base64 round-trip from both the `.blob()` read and the `FormData` upload.
  *
- *     if (isReactNativeBlobGlobal()) {
- *       // ⚠️ console.warn("Response.blob() is using React Native's Blob, which
- *       //    copies the response into the native blob store and reads it back
- *       //    through base64 encoding. This may be slow for large responses.
- *       //    Add the `expo-blob` package …")
- *       return createReactNativeBlobAsync(buffer, type);
- *     }
- *     return new Blob([buffer], { type });
+ * ⚠️ `expo-blob` is a NATIVE module: it calls `requireNativeModule('ExpoBlob')` at import time. It
+ * ships in Expo Go for SDK 57, but a development build made before this change does not contain
+ * it — rebuild it (`eas build --profile development`) or this import throws at startup.
  *
- * …and `isReactNativeBlobGlobal()` is literally
- * (`packages/expo/src/winter/fetch/createBlob.ts`):
- *
- *     globalThis.Blob === require('react-native/Libraries/Blob/Blob').default
- *
- * ⚠️ SO INSTALLING `expo-blob` ALONE CHANGES NOTHING. Expo says so itself —
- * `createBlob.ts` carries the comment
- * `TODO(kudo,20260706): remove this when we install expo-blob as globalThis.Blob`.
- * Until the global IS swapped, every `.blob()` still round-trips its bytes
- * through React Native's native `BlobManager` as base64: the slow path the
- * warning describes.
- *
- * ── WHY THIS IS THE FIX FOR THE UPLOAD, NOT JUST FOR `.blob()` ──────────────
- * `uploadCapture` (`src/lib/ritual.ts`) is the one `.blob()` caller in this app,
- * and it runs on EVERY photo. It feeds the Blob to `supabase.storage.upload`,
- * and `@supabase/storage-js` wraps a Blob in a `FormData`
- * (`if (typeof Blob !== 'undefined' && fileBody instanceof Blob) { body = new
- * FormData(); … body.append('', fileBody) }`). `expo/fetch` then serialises that
- * part via `blobToArrayBufferAsync` (`packages/expo/src/utils/blobUtils.ts`),
- * which prefers `blob.arrayBuffer()`:
- *
- *   · react-native's Blob → `FileReader` → `BlobManager` → base64  (slow)
- *   · expo-blob's Blob    → `arrayBuffer()` → a native byte read   (no base64)
- *
- * So one swap removes the base64 round-trip from BOTH copies of the bytes.
- *
- * ── WHY IT IS A SIDE-EFFECT MODULE, IMPORTED FIRST ──────────────────────────
- * `isReactNativeBlobGlobal()` is evaluated lazily, once per `.blob()` call, so
- * the swap only has to land before the FIRST `.blob()`. Importing this module
- * from the root layout (`src/app/_layout.tsx`) is therefore early enough — and
- * keeping it in ONE file means the swap cannot be "tidied away" from a screen.
- *
- * ⚠️ `expo-blob` is a NATIVE module: it calls `requireNativeModule('ExpoBlob')`
- * at import time (`node_modules/expo-blob/build/ExpoBlob.js`), publishing as
- * `expo.modules.blob`. It is included in Expo Go for SDK 57, but a DEVELOPMENT
- * BUILD made before this change does not contain it — remaking it
- * (`npx expo run:android` · `eas build --profile development`) is REQUIRED, and
- * without it this import throws at startup rather than degrading.
- *
- * ⚠️ Version pinned to `~57.0.2` ON PURPOSE. `expo-blob` is absent from SDK 57's
- * `bundledNativeModules.json`, so a bare `npx expo install expo-blob` resolves
- * `latest` — which is the SDK **58** native module — into an SDK 57 app. On
- * SDK 57 the correct release is **57.0.2**.
+ * ⚠️ Version pinned to `~57.0.2`: `expo-blob` is absent from SDK 57's bundledNativeModules.json,
+ * so a bare `npx expo install expo-blob` would resolve the SDK 58 release.
  */
 
 import { Blob as ExpoBlob } from 'expo-blob';
