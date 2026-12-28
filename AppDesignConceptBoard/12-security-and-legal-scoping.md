@@ -162,7 +162,9 @@ Credits are a **digital good sold in-app → Google Play Billing is mandatory** 
 
 Needed at Play submission: **privacy policy URL** (we process photos/location/names) + **ToS** covering: AI-output nature (§B.1.3) · no religious efficacy claim · user owns their photos, licence to process for stylization · account-deletion instructions · ads disclosure (later). Draft = SCRUM-19 output; keep plain-language + EN/ZH (audience).
 
-### B.9 Ad-category exclusions — ADR-008 D ✅ **researched (SCRUM-63)**
+### B.10 Ad-category exclusions — ADR-008 D ✅ **researched (SCRUM-63)**
+
+*(Numbered B.10 to match the register row below; it sits ahead of the §B.9 register summary by design — the summary stays last.)*
 
 **ADR-008 (accepted 2026-10-05) decided the categories as a strong NO for gambling, loans and alcohol.** The compliance basis was deliberately **not** asserted in the ADR — SCRUM-63 researched it, and it is written up in full in **[[21-ad-category-denylist|doc 21]]**. The finding that changes how the register should read: **only three of the five excluded classes are compelled by Singapore law.**
 
@@ -178,7 +180,7 @@ Needed at Play submission: **privacy policy URL** (we process photos/location/na
 
 **Cross-doc consequences:** the **SDK selection** (S9) is unblocked and now turns on auditability + consent support, **not** on any claim of legal alignment — no network's taxonomy matches Singapore law, and **AdMob removes its `Consumer Loans` category on 2026-10-23**. ⚠️ **Nothing here is a runtime filter**: the MVP has no ads (doc 19 §6.2 item 11 stays deferred), so this is the policy of record, not an implementation. **Open:** the Unity/Meta publisher-control read (doc 21 §8 item 1).
 
-### B.10 Register summary
+### B.9 Register summary
 
 | # | Item | Status | Owner / when |
 |---|---|---|---|

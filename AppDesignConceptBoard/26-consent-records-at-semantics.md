@@ -64,7 +64,7 @@ ordering's home.
 
 - Migration: [`supabase/migrations/20261225130000_consent_at_clock_timestamp.sql`](../supabase/migrations/20261225130000_consent_at_clock_timestamp.sql) — landed via [PR #126](https://github.com/HAJIWEE/JossPaperAR/pull/126) (merged 2026-12-27, `ebc8636`; card `t_9578f3e3`)
 - Sibling: [PR #128](https://github.com/HAJIWEE/JossPaperAR/pull/128) (card `t_e844167c`) — deterministic seq tie-break; **merged 2026-12-27, `6b5ed34`** — superseded §4's historical `id desc` fallback; migration [`20261227180000_consent_records_seq.sql`](../supabase/migrations/20261227180000_consent_records_seq.sql)
-- **Jira: none** — this work was tracked on kanban cards only.
+- **Jira: none** — this work was tracked on kanban cards only. ⚠️ The keys first cited here for it (`SCRUM-281` / `SCRUM-282`) were never consent_records issues — on 2026-12-28 those two keys were assigned to the **SCRUM-275** PM decision tickets (hosted MFA TOTP drift · SecureStore session-size threshold). Cite the cards: `t_9578f3e3` (clock_timestamp, PR #126) · `t_d352dff9` (test teardown, PR #127) · `t_e844167c` (seq tie-break, PR #128) · `t_bd995247` (this doc, PR #129) · `t_df4bc6e1` (UPDATE/DELETE revoke, PR #130, merged `1b582cb`) — that merge's commit title still carries the `SCRUM-281:` prefix (immutable history; the comment headers were corrected to the card)
 - Writer: `record_consent()` — migration `20261129140000_consent_records_server_written.sql` (SCRUM-251)
 - Gates: migration `20261227160000_consent_newest_row_gate.sql`
 - Tests: `supabase/tests/consent_server_written.sql` (C5; C8 added by PR #128; teardown block + residue self-gate added by PR #127) · `supabase/tests/consent_enforcement.sql` (E13 added by PR #128)

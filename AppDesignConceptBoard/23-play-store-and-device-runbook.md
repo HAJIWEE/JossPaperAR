@@ -387,7 +387,6 @@ TRACK 1 — Play (Part A)                        TRACK 2 — the phone (Part B)
 7. Listing live → the curl  (§A.5)             7. Comment the results onto
 8. ⚠️ Add Play's fingerprint +                   SCRUM-88 / 106 / 92 / 51
    re-verify the App Link   (§A.4)
-9. Privacy policy page — ✅ live since 2026-10-16 (§A.2 4a)
 ```
 
 ✅ **The two tracks never block each other.** ⚠️ Only two items sit on the critical path for *both*: a **real Android device** (Play device verification *and* the device run) and the **API-36 check** (which can fail a submission outright).

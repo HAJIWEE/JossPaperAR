@@ -242,7 +242,7 @@ Doc 12 §D8 still holds: the **single inventory from doc 13 §1** feeds all thre
 
 ### 8.6 What becomes public
 
-Google publishes the developer name, the organisation address, the developer email and the developer phone on the app's store page. The contact name, email and phone stay private.
+Google Play publishes the developer's legal name, country, developer email and developer phone on the developer profile. It publishes the **full address** once the app monetizes. The contact name, contact email and contact phone are how Google reaches you and are not published (§8.3 table).
 
 ---
 
