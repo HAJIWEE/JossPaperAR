@@ -249,7 +249,7 @@ Later-iteration system should **modulate the grant streams only** (streak-booste
 | central AI cost | $0.10 | **+130%** |
 | **fully-loaded typical** (grant amortized, N=40) | $0.150 | **+53%** ✅ *— the 30% target* |
 | worst-case marginal (1-retry stress) | $0.13 | +77% |
-| **worst-case fully-loaded** (stress + amortized) | $0.195 | **+18%** — ads absorb |
+| **worst-case fully-loaded** (stress + amortized) | $0.195 | **+18%** — ads sit on top |
 
 > **Re-derived 2026-12-28 (SCRUM-291):** 150 credits × US$1.80/1,000 = **$0.27 gross/photo** → ×0.85 (15% Play fee) = **$0.2295 net/photo**. Margin is on cost — (net − cost) ÷ cost — the same convention as the 2026-09-26 table: ($0.2295 − $0.10) ÷ $0.10 = +129.5% ≈ **+130%** · ($0.2295 − $0.150) ÷ $0.150 = +53.0% ≈ **+53%** · ($0.2295 − $0.13) ÷ $0.13 = +76.5% ≈ **+77%** · ($0.2295 − $0.195) ÷ $0.195 = +17.7% ≈ **+18%**. On-revenue margins are 56.4% / 34.6% / 43.4% / 15.0%.
 

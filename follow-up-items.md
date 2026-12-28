@@ -95,5 +95,3 @@ Recorded because each was carried as "open" for weeks, and a closed item that va
 ## 4 · What needs the PM
 
 See **[[next-ai-context]] §4** — kept in one place so there is one list, not two.
-
-|| *"consent_records still granted UPDATE/DELETE to client roles"* | **SCRUM-281 (2026-12-27)** — finding t_df4bc6e1 from security-engineer sign-off t_aa81c416. Migration `20261227221910_revoke_consent_update_delete.sql` revoked UPDATE/DELETE on `public.consent_records` from `public`/`anon`/`authenticated`; default privileges altered so future tables never re-inherit; test suite `consent_records_grants.sql` (10 assertions) proves privileges revoked while SELECT survives. PR #130. |
