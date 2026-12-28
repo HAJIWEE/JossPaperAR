@@ -9,7 +9,7 @@
 
 ## Context
 
-**Binding constraints** (stakeholder, S16):
+**Binding constraints** (stakeholder, September 2026):
 1. **Dev platform = Fedora 44 (Linux)** — no macOS tooling in the daily loop.
 2. **Cline-assisted development** — mainstream, well-documented languages/frameworks with strong public code representation.
 3. **Cost low at this stage** — free/open first; paid only where no viable free option exists, and named explicitly.
@@ -78,13 +78,13 @@ This ADR converts that leaning into a decision so downstream work (schema, spike
 | 1 | Client platform & runtime | **ADR-001** (this) | ✅ Accepted 2026-09-26 |
 | 4 | Backend shape | **ADR-001** (this — Option A names Supabase) | ✅ Accepted 2026-09-26 |
 | 3 | Cartoonization runtime (direction) | **ADR-001** (this — hosted from day one) | ✅ Direction accepted |
-| 3 | Cartoonization **provider** + real cost/latency | **ADR-002** | ⏳ Open — set by the style-D spike (SCRUM-41) |
+| 3 | Cartoonization **provider** + real cost/latency | **ADR-002** | ✅ Accepted 2026-09-26 (SCRUM-41) |
 | 2 | AR mode: non-AR AR first | **[[ADRs/ADR-003-non-ar-ar-mvp-ar-framework\|ADR-003]]** | ✅ Accepted 2026-10-02 (SCRUM-8) |
-| 5 | Identity: anonymous device first | **ADR-004** | ⚠️ Decided (encoded in [[07-system-architecture]]) — record to be written |
+| 5 | Identity: anonymous device first | **ADR-004** | ✅ Accepted 2026-10-05 (SCRUM-55; amended 2026-11-01) |
 | 6 | Integrity posture | **[[ADRs/ADR-005-honest-client-caps-append-only-ledger\|ADR-005]]** | ✅ Accepted 2026-09-27 (SCRUM-21) |
-| 7 | Burn-limit semantics | **ADR-006** | ⏳ Open — SCRUM-18 |
+| 7 | Burn-limit semantics | **ADR-006** | ✅ Accepted 2026-10-05 (SCRUM-18 · SCRUM-55) |
 | 8 | Privacy & retention | **[[ADRs/ADR-007-privacy-minimal-windowed-one-tap\|ADR-007]]** | ✅ Accepted 2026-09-27 (SCRUM-19) |
-| 9 | Ad posture | **ADR-008** | ⏳ Open — product question (does advertising ever enter the ritual flow?) |
+| 9 | Ad posture | **ADR-008** | ✅ Accepted 2026-10-05 (SCRUM-62) |
 
 *(9 decisions → 8 ADRs: §6.1 and §6.4 close together inside Option A.)*
 

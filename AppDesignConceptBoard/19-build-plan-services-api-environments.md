@@ -1,7 +1,7 @@
 # 19 · Build plan — services, API, environments & the setup split
 
 **Date:** 2026-10-03 (Session 27) · **Jira:** SCRUM-54 (backend of record) · SCRUM-53 (slice) · SCRUM-56 (PM provisioning) · SCRUM-57 (repo bootstrap)
-**Status:** 📋 **plan — nothing built yet.** This is the how-to-stand-it-up companion to the architecture.
+**Status:** ✅ **plan delivered** — PR-1, PR-2 and PR-3 shipped; **§12 is the running build log, newest first, to 2026-12-28.** This is the how-to-stand-it-up companion to the architecture.
 **Depends on:** [[ADRs/ADR-001-option-a-expo-rn-supabase-hosted-ai|ADR-001]] (the locked stack) · [[07-system-architecture]] **v2.8 — authoritative for services + schema** · [[ADRs/ADR-002-path-c-describe-then-generate|ADR-002]] (Path C) · [[ADRs/ADR-003-non-ar-ar-mvp-ar-framework|ADR-003]] (non-AR AR) · [[ADRs/ADR-005-honest-client-caps-append-only-ledger|ADR-005]] · [[ADRs/ADR-007-privacy-minimal-windowed-one-tap|ADR-007]] · [[10-economy-spec]] · [[11-integrity-posture]] · [[13-privacy-and-retention]] · [[14-nfr-device-and-performance-targets]] · [[15-clan-model-and-book-of-tributes]] · [[18-mvp-scope-and-timeline]] (M1)
 **Feeds:** SCRUM-54 · SCRUM-53 · **SCRUM-56** (what the PM provisions) · **SCRUM-57** (what I bootstrap) · [[07-system-architecture]] v2.9 (the tidy in §9)
 
@@ -465,7 +465,7 @@ All four saved to the **fal library** (provenance kept) so the URLs do not expir
 | §3 API contract | ✅ 3 Edge Fns · 11 RPCs · 2 storage buckets · 1 Realtime channel · 4 client-only modules · the trust-boundary table |
 | §4 environments (3 rings) | ✅ with this machine's toolchain **audited** (Node 22.23 ✅ · Docker 29.8 ✅ · CLI ❌) |
 | §5 dependency manifest | ✅ exact SDK 57 install lines + 3 Deno packages + **4 install traps** |
-| §6 the setup split | ✅ 10 items I build (A–J, no account) vs 10 items you provision (#1–#10) + the unblock graph |
+| §6 the setup split | ✅ 10 items I build (A–J, no account) vs 12 items you provision (#1–#12) + the unblock graph |
 | §7 repo layout | ✅ target tree |
 | §8 build sequence | ✅ PR-1 → PR-4, with the "needs you?" column |
 | §9 found inconsistencies | ✅ **all 4 fixed** — doc 07 → **v2.9** (items 1–3) + README (item 4) |
@@ -476,7 +476,7 @@ All four saved to the **fal library** (provenance kept) so the URLs do not expir
 
 ---
 
-## 12 · What PR-3 found (2026-10-04) — the plan vs the live project
+## 12 · Build log — what each PR and ticket found (newest first, 2026-10-04 → 2026-12-28)
 
 PR-3 was built against the live project, and **the live project disagreed with the notes in five places.** Each was verified with a query or a real call before anything changed, and each is fixed in a migration rather than remembered.
 
@@ -522,7 +522,7 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 - **The client must choose the capture id BEFORE it uploads.** `captures` deliberately has no UPDATE policy ("status/moderation are the orchestrator's to set"), so `storage_path` cannot be filled in afterwards — the real client order is: generate the id → upload to `captures/{uid}/{id}.jpg` → insert the row. Found by an exercise that patched the path and watched the orchestrator 404.
 - **The Edge Function's own signed URL needed normalising.** `storage.createSignedUrl` can return a RELATIVE path (`/object/sign/…`), which fal cannot fetch — the symptom was a confusing `extraction_unusable`, because the identifier answered prose about a photo it could not see. The orchestrator prefixes the project URL when the value is relative.
 
-### 12.4 · The four decisions — RATIFIED by the PM (2026-10-04)
+### 12.4 · The four decisions — ratified by the PM (2026-10-04)
 
 | Ticket | The decision | Ratified choice | Effect on the build |
 |---|---|---|---|
@@ -754,7 +754,7 @@ Also on the same branch (SCRUM-272's PR, not this ticket): `expo-localization` r
 ETARGET on it turned PR #102's edge-functions, SQL-suite and app-checks jobs red at install
 (kanban `t_11abd2b8`). `package-lock.json` had pinned 57.0.2 all along; only `package.json` was wrong.
 
-### 12.60 · S83b — the board was wrong in BOTH directions: four stale children, one real gap, and a sprint that could not close (2026-11-21)
+### 12.60 · The board was wrong in both directions: four stale children, one real gap, and a sprint that could not close (2026-11-21)
 
 #### The symptom
 
@@ -804,7 +804,7 @@ suppressed one.
 what was supposed to be code. **Backticks are reliable; `h2.` is not; `(*)` is actively wrong.** Read the
 comment back before trusting it.
 
-### 12.59 · S83 — DELETE EVERYTHING, measured: the erase is real, and the check most likely to be trusted is the one that cannot fail (2026-11-21)
+### 12.59 · Delete everything, measured: the erase is real, and the check most likely to be trusted is the one that cannot fail (2026-11-21)
 
 #### The erase, on glass — verified screen by screen
 
@@ -917,15 +917,10 @@ not to a bystander caught in the time window. **Result: every table `0`, `auth.u
 **13 measured · 4 argued — and the argument is written down so a later reader can challenge it** rather than
 having to trust a total.
 
-⚠️ **And a correction to my own claim, kept because it is the lesson:** I first said the photo *should*
-survive, then briefly concluded it *hadn't* — on a `select … where bucket_id = 'captures'` that answered
-"No rows returned" while a `count()` on the **same table** said **28**. The object survived; the single-row
-result was the lie. **A plausible-looking empty result is not evidence until a count on the same table
-agrees with it.**
 
 
 
-### 12.58 · S82 — the demo state can be built **and** destroyed, and the acceptance gate got a script (2026-11-15)
+### 12.58 · The demo state can be built **and** destroyed, and the acceptance gate got a script (2026-11-15)
 
 #### The seed builds through the app's own RPCs, not around them
 
@@ -989,7 +984,7 @@ as partial rather than green.
 screen measured **stays where it is** and re-renders in place — better behaviour than documented. The
 comment is corrected in the same docs PR.
 
-### 12.57 · S81 — the ×2.0 DECAYS, "nearby" is a POINTS band, and the splash was finally judged on an APK (2026-11-15)
+### 12.57 · The ×2.0 decays, "nearby" is a points band, and the splash was finally judged on an APK (2026-11-15)
 
 > **Owner, answering SCRUM-235:** *"'users can only see nearby competitors' is supposed to mean in the dimension of
 > their accumulated points range not in terms of geographic location. for the second bullet and third bullet is
@@ -1078,7 +1073,7 @@ one colour is one `app.json` line plus a rebuild.
    and confirm a control with `uiautomator dump` (`intro-skip` = `[565,96][690,184]`; tapping its centre worked first
    time).
 
-### 12.56 · S79m — SCRUM-217's three strings decided, and one of them was a PRIVACY claim getting weaker (2026-11-08)
+### 12.56 · SCRUM-217's three strings decided, and one of them was a privacy claim getting weaker (2026-11-08)
 
 > **Owner:** *"For 217.1 it should be ok. For 217.2 we can generalize the ZH to 信息 instead. 3. we should be able to
 > find generic google components already designed and being used commonly in some design packages ... there should
@@ -1108,7 +1103,7 @@ one colour is one `app.json` line plus a rebuild.
 > **Gates: 840** (from 838) · `tsc` **0** · 20/20 · **SCRUM-217 closed Done**. **US$0.00.**
 
 
-### 12.55 · S79k — the name arrives BY DEFAULT, and can be changed once a week (SCRUM-223)
+### 12.55 · The name arrives by default, and can be changed once a week (SCRUM-223)
 
 > **Owner, 2026-11-08:** *"I want the profile name to be defaulted to a simplified of the email address used to
 > sign up with the optional for the user to change it once every week."*
@@ -1165,7 +1160,7 @@ one colour is one `app.json` line plus a rebuild.
 > ⚠️ **The lesson:** "the key exists in both locales" is not "the user can read it".
 
 
-### 12.54 · S79j — the in-app mark was a BLACK SLAB: strokes (and two radii) were never scaled (2026-11-08)
+### 12.54 · The in-app mark was a black slab: strokes (and two radii) were never scaled (2026-11-08)
 
 > ⚠️⚠️ **The launcher icon and the in-app header mark were drawing the same design at different weights**, and the
 > icon build is what exposed it: rendering `AppMark` at 1024 produced a black slab, while `assets/app-mark.svg`
@@ -1197,7 +1192,7 @@ one colour is one `app.json` line plus a rebuild.
 > commit; the two now agree because they share a ratio, not because someone eyed them.
 
 
-### 12.53 · S79i — THE ICON AND THE SPLASH: the boards were there, the APK shipped Expo's defaults (2026-11-08)
+### 12.53 · The icon and the splash: the boards were there, the APK shipped Expo's defaults (2026-11-08)
 
 > ⚠️⚠️ **The owner spotted it on the installed APK: a generic icon.** `app.json` pointed at Expo's template assets and
 > its `android.adaptiveIcon.backgroundColor` was **`#E6F4FE`** — Expo's starter blue. ⚠️ **Nothing failed**, which is
@@ -1264,7 +1259,7 @@ one colour is one `app.json` line plus a rebuild.
 
 **Residue: zero.** The verified run left no rows (profiles · captures · jobs), no Storage objects and no `auth.users`; the SQL test's teardown removes its fixtures **and asserts the budget was restored to $5/day**, because the alternative is an outage.
 
-### 12.52 · S79h — THE USER'S OWN NAME: `profiles.chosen_name`, shipping behind a privacy line (2026-11-08)
+### 12.52 · The user's own name: `profiles.chosen_name`, shipping behind a privacy line (2026-11-08)
 
 > ✅ **SCRUM-214(A) option B, chosen by the owner.** *"b"* — after the option list this session: the Profile is a
 > **user** profile, and it needs a name that is the person's own.
@@ -1308,7 +1303,7 @@ one colour is one `app.json` line plus a rebuild.
 > **US$0.00** — no AI call, no dependency, no email sent.
 
 
-### 12.51 · S79g — BILINGUAL EMAIL TEMPLATES, a 97 % smaller build upload (with the secrets checked), and SCRUM-214(A) DECIDED (2026-11-08)
+### 12.51 · Bilingual email templates, a 97 % smaller build upload (with the secrets checked), and SCRUM-214(A) decided (2026-11-08)
 
 > **1 · ⚠️ ONE EMAIL, BOTH LANGUAGES.** The owner's ruling: *"supabase can't change it per recipient just include
 > both in the email templates."* ⚠️ **GoTrue renders ONE template for every recipient — there is no per-user
@@ -1350,7 +1345,7 @@ one colour is one `app.json` line plus a rebuild.
 > `.easignore` is build-side; the account change is a docblock).
 
 
-### 12.50 · S79f — TWO DEFECTS IN THE *SIGN-IN* ROAD: a 429 read as "broken", and every returning user sent back to the clan fork (2026-11-08)
+### 12.50 · Two defects in the *sign-in* road: a 429 read as "broken", and every returning user sent back to the clan fork (2026-11-08)
 
 > ✅ **Found by the owner on the installed APK, minutes after the first build landed — and both are in the road the gates could not reach.**
 >
@@ -1371,7 +1366,7 @@ one colour is one `app.json` line plus a rebuild.
 > ⏳ **Open, for the owner:** ⚠️ **check whether creating "the same clan" left a SECOND clan** on the account (the fix prevents the prompt, not a duplicate already created), and whether duplicate clan **names** are even permitted. **US$0.00** — no AI call.
 
 
-### 12.49 · S79b — ADR-004 AMENDMENT 2: anonymous is a FIRST-INSTALL identity, and a sign-out is a WALL (2026-11-08)
+### 12.49 · ADR-004 amendment 2: anonymous is a first-install identity, and a sign-out is a wall (2026-11-08)
 
 > ✅ **Built and verified on glass the same day, an hour after §12.48 was closed.** The owner's ruling:
 >
@@ -1399,9 +1394,9 @@ one colour is one `app.json` line plus a rebuild.
 > ⏳ **Open:** the **sign-back-in** (email + code → the account's clan/ancestors return) is still unobserved. ⚠️ A signed-out user who wants a **different** account has no in-app path (recorded in the amendment as a follow-up, not a defect). ⚠️ And consider hiding **Sign out** while the session is anonymous — it abandons a throwaway identity for a wall the user cannot pass without an account.
 
 
-### 12.48 · S79 — SCRUM-215's SIGN OUT: the row was drawn, reachable and dead — and a bare `signOut()` would have been worse than the dead row (2026-11-08)
+### 12.48 · SCRUM-215's sign out: the row was drawn, reachable and dead — and a bare `signOut()` would have been worse than the dead row (2026-11-08)
 
-> ⚠️⚠️ **SUPERSEDED IN PART, LATER THE SAME DAY — READ [[#12.49 · S79b — ADR-004 AMENDMENT 2|§12.49]] FIRST.** The
+> ⚠️⚠️ **SUPERSEDED IN PART, LATER THE SAME DAY — READ [[#12.49 · ADR-004 amendment 2: anonymous is a first-install identity, and a sign-out is a wall (2026-11-08)|§12.49]] FIRST.** The
 > **two-step** sign-out described below (*sign out → re-mint an anonymous identity*) was **reversed by the owner**
 > hours after it was verified: the anonymous shrine is an **MVP demo** thing, so a sign-out must leave the device
 > **signed out** behind a **sign-in wall**. ⚠️ What still stands here: the row wiring, the confirm card, the copy
@@ -1437,7 +1432,7 @@ one colour is one `app.json` line plus a rebuild.
 
 
 
-### 12.38 · S59b — THE DEVICE RUN: the whole capture path ran on glass, and it found a THIRD upload defect (2026-10-17)
+### 12.38 · The device run: the whole capture path ran on glass, and it found a third upload defect (2026-10-17)
 
 > ✅ **MERGED 2026-10-17 — PRs #55 · #56 · #57** (`main` = `b8ecaa1`); **`SCRUM-124` and `SCRUM-125` both closed `Done`**. ⚠️ **Verified on glass, not on the emulator**: the slice's whole ritual — `capture → cartoonize → burn → award → persist` — completed on the real sensor (**874,762 B** raw → **~100 KB** · hosted `status=styled` · `cost_micros=90000` · `latency_ms=13065` · a **44,680 B** webp · swipe **`Graze` ±41.45 px** · **Balance 400**), and the anti-hang is **measured** (20 orchestrator probes ~3.08 s apart, then nothing — matching `MAX_PROBES` exactly). ⚠️ **Two environment traps from this run are now a rule in `AGENTS.md`**: **a worktree has NO gitignored files** (a 19-byte stub `.env` is worse than an absence — verify by size), and **the LOCAL stack cannot finish Path C** (`createSignedUrl` → the Docker-internal `http://kong:8000`, unreachable by fal.ai). ⚠️ **Left open: `SCRUM-126`** (a stale `running` job — a money decision) **and `SCRUM-127`** (the copy half of SCRUM-124's AC 3). Full record: [[completed-work-archive]] §7.
 
@@ -1495,7 +1490,7 @@ Because `ritual_preparing` is a **permanent title**, and the `offline` branch sh
 
 ✅ `tsc` 0 · `npm run check` exit 0 · `check:wire` **76 → 85**, §8 fault-tested **both ways** (`uploadAlreadyPresent` pinned false → 4 RED; pinned true → 3 RED) · **CI 3/3 green on PR #56**.
 
-### 12.37 · S59 — SCRUM-124's CLIENT half: the upload's Blob was the slow path, and `/preparing` could hang forever (2026-10-17)
+### 12.37 · SCRUM-124's client half: the upload's Blob was the slow path, and `/preparing` could hang forever (2026-10-17)
 
 ⚠️ **Neither finding is SCRUM-124's 413.** That root cause — the real photo exceeds the `captures` bucket's 300 KB, so Storage answers `413 EntityTooLarge` — was **fixed and merged the same day** (`expo-image-manipulator` + `src/lib/capture-size.ts` + `src/lib/native-path.ts`, PR #54). These are the two defects that were standing *next to* it, found while chasing the session's own dev-warning.
 
@@ -1512,7 +1507,7 @@ Because `ritual_preparing` is a **permanent title**, and the `offline` branch sh
 
 ✅ `tsc` 0 errors · `npm run check` **exit 0** (19 suites, `check:wire` **63 → 76**) · `expo-doctor` **21/21** · **US$0.00** — no AI call, no deploy.
 
-### 12.36 · S44–S45 — the PM's four rulings, and why three of them were "no change" (2026-10-10)
+### 12.36 · The PM's four rulings, and why three of them were "no change" (2026-10-10)
 
 The PM closed the outstanding decision queue in one batch: *"for 104 i can accept it for now, will decide again on actual device, 105 is also fine, 94 is also fine … i checked the price 103.3 is good."* Six tickets closed on it — **`SCRUM-94` · `SCRUM-96` · `SCRUM-103` · `SCRUM-104` · `SCRUM-105`** — and ⚠️ **four of the five rulings required NO change at all**, which is the interesting part.
 
@@ -1535,7 +1530,7 @@ The PM closed the outstanding decision queue in one batch: *"for 104 i can accep
 ⚠️ **And a closing checked the SHIPPED state rather than the branch's:** before marking anything `Done`, `git diff origin/main HEAD -- design-system/ src/` was verified **empty** and `penpot-pairs.json` read **17 pairs in BOTH** — because `Done` is a claim about what users have, not about what a branch contains.
 
 
-### 12.35 · S43 — SCRUM-87: the local SQL suite is GREEN, and the ticket's two defects were four (2026-10-10)
+### 12.35 · SCRUM-87: the local SQL suite is green, and the ticket's two defects were four (2026-10-10)
 
 `SCRUM-87` said *"the local SQL suite cannot be green: `pr3_verification.sql` fails"* and named **two** defects. There were **four** — and ⚠️ **the two the ticket could not see are the ones that matter**, because `assert_true` **RAISES**: the file aborts at its **first** failure, so *a pre-existing red masks a new red* and **nothing downstream had ever executed**. `pr3_verification.sql` is now **87 assertions, exit 0**, and the whole suite (**ai_budget 17 · clan_management 109 · invite_sharing 25 · pr3 87 · rethrow_cap 8 = 246**) is green in one pass.
 
@@ -1554,7 +1549,7 @@ The PM closed the outstanding decision queue in one batch: *"for 104 i can accep
 ⚠️ **The lesson, and it is the same one this project keeps relearning:** *when you change behaviour that a red file asserts, **diff the failure LINE, not red-vs-green*** — and be suspicious of a harness whose clean-up is written **twice**.
 
 
-### 12.34 · S41 — SCRUM-79: the rethrow cap is enforced on the SERVER, and the client never had to be trusted (2026-10-10)
+### 12.34 · SCRUM-79: the rethrow cap is enforced on the server, and the client never had to be trusted (2026-10-10)
 
 `SCRUM-23`'s cap — *"a rethrow caps at 虔诚 Devout, never 正中 Bullseye"* — lived **only in the client** (`src/domain/throw.ts` `gradeThrow`). ADR-005's premise is that a client-side cap is not a cap: a tampered client simply does not call `gradeThrow`, and `aim_band_for(p_offset)` has no idea which throw it is — so **`accuracy: 0` on a SECOND throw graded Bullseye ×2.0**. doc 16 §5 pre-commits the cap to the cultural reviewer, so this was a promise the app did not keep.
 
@@ -1608,7 +1603,7 @@ The PM deployed it, and it was verified **three ways via the Supabase connector*
 - **The device tickets were deferred to a NEW `SCRUM Sprint 2`** (id **34**, 2026-10-16 → 10-30) — ⚠️ **there was no Sprint 2; it had to be created.** `SCRUM-88` (the device run) and `SCRUM-92` (device-screenshot-blocked) moved, both **read back**. `SCRUM-53` was not moved — it is a build ticket.
 - **`josspaperar.app` was bought** → `SCRUM-56` #6 done, `SCRUM-89` unblocked. ⚠️ **Unblocked ≠ done:** `SCRUM-89` still needs a host, the signing-cert SHA-256 (⚠️ which differs debug vs release) and a **real tap** — and the tap is device-gated, so **89 cannot close in Sprint 1 either**. ⚠️ And the domain unblocks **only** the canonical `https://` link; the custom scheme and the in-app QR path already worked.
 
-### 12.33 · S40 — SCRUM-104: the label had ESCAPED its dialog card, and the fix was LAYOUT (2026-10-10)
+### 12.33 · SCRUM-104: the label had escaped its dialog card, and the fix was layout (2026-10-10)
 
 Filed from the `SCRUM-93`/`94` sweep as a **LEAD**, not a verdict — `otherFindings` are **reported and never asserted**, because the surface resolver does not model groups, gradients, images, strokes or masks. So the ticket's first task was to **confirm it**, and the confirmation is worth recording because **one of the checks was itself wrong first**:
 
@@ -1643,7 +1638,7 @@ Restricting to the dialog's **own** paint stack (after the scrim, inside the car
 
 ⚠️ **Parked `In Review`, not `Done`:** the fix has **never been seen** — it changes the dialog height on **six signed-off boards**, and AC 1's *"ideally on glass"* is unmet because the device has not arrived. If the taller card reads too tall, the padding is one number.
 
-### 12.32 · S39b — the PM's decision batch, and SCRUM-101: the shelf was UNDER-CHARGING doc 10 (2026-10-10)
+### 12.32 · The PM's decision batch, and SCRUM-101: the shelf was under-charging doc 10 (2026-10-10)
 
 **Six rulings across four decision tickets, recorded in Jira, and one of them shipped.** This section covers the shipped one; the rulings themselves live on their tickets.
 
@@ -1700,7 +1695,7 @@ The PM's rule: a clan is named in **whatever script the user types**, and the ap
 
 **Outcome:** `npm run check` **exit 0** · `tsc` **0 errors** · **US$0.00**.
 
-### 12.33 · S56 — SCRUM-114: answer C's moment gets a surface — and the Penpot sweep had two holes (2026-10-12)
+### 12.33 · SCRUM-114: answer C's moment gets a surface — and the Penpot sweep had two holes (2026-10-12)
 
 **What was missing.** `SCRUM-11` step 6 built the moment (`promotionMoment()` + `LeagueMoment`), `SCRUM-111`'s answer C asked for *"a fuller animated moment"* — and there was **no design surface for it**: the animation drew from tokens (`surface.rowZone` promoted, `surface.paperDeep` otherwise) with a `0.92 → 1` scale and a 420 ms fade. Correct, localised, contrast-checked — and **under-designed relative to the answer**.
 
@@ -1738,7 +1733,9 @@ The PM's rule: a clan is named in **whatever script the user types**, and the ap
 ⚠️ **The tier labels moved OUT of the diamond into a legend column** (`IRON` / `BRONZE`): measured, `BRONZE` at 11 px is **48 px wide inside a 44 px badge — 109%**, so the first pass overflowed its own art. The captions are now 10 px in a 60 px box. ⚠️ **The annotations that had become wrong were rewritten**: `state · label (demoted)` is now **`DEMOTED — SHOWN, NEVER PLAYED`** (ZH 降级 —— 只呈现，不播放, was 只陈述), and both `spec · motion` lines and `spec · why the states differ` now describe the badge treatment instead of forbidding art. ⚠️ **EN and ZH now visibly show DIFFERENT rungs** — EN demotes **Iron → Bronze** (*Moved to Bronze*) while ZH demotes **翡翠 → 玉** (降至玉). Each board still matches its own card title, so nothing drifted — but the two boards no longer teach the same ladder. **Flagged on `SCRUM-116`**; aligning them on the promoted card's own pair (**JADE ⇄ IRON**) would make 6c and 6d one story.
 ✅ **STATUS — APPLIED AND VERIFIED** (named version **`S56f`**, revn **377**), once the Penpot tab came back: the alignment is on the boards — **EN 6d** *Moved to Iron* with **JADE ▼ IRON**, **ZH 6d** 降至铁 with **玉 ▼ 铁**, **ZH 6c** badge 玉 with 晋升至玉 and delta **铁 → 玉**, **EN 6c** unchanged (*Risen to Jade*). ⚠️ **The first pass of this work had TWO defects that only measuring found, and both are now closed:** the tier captions moved out of the diamonds into a legend column — at 10 px, `JADE` / `IRON` measure **28 px** and 玉 / 铁 **12 px**, all inside their 60 px boxes (the old 11 px `BRONZE` was **48 px in a 44 px badge — 109%**) — and the two right-hand level rules that collided with those captions are gone (only the left rule remains, x 5549). No shape crosses either frame, the ghost still reads `op 0.45` / `--muted` against the landed `op 1` / `--ink-soft`, and the whole 6c–6d pair is now one ladder travelled twice. ✅ **AND THAT LOOSE THREAD IS RESOLVED — IT WAS MY STRAY, NOT A MISSING ZH LABEL.** ⚠️ **My own flag was wrong**, and *"fix 3, align to the English version"* would have copied the defect into ZH: the `IRON` label on EN 6c sat at **x 5000** while the board starts at **x 5400** — residue **parked outside the board**, not a second label in the composition — and ⚠️ **EN has only ONE badge group** (`art · tier badge (large)`), so an `IRON` label *inside* the board would have labelled **nothing**. The fix was therefore to **DELETE it, not to copy it**. ✅ **Both 6c boards are now identical shape for shape — 38 shapes each, inventory diff empty** (type + name, tier suffixes normalised) — verified at version **`S56h`**, revn **381**. ⚠️ **The scan scope is also corrected:** every board matching `/League|联赛/` is **12**, not the 8 first claimed (the 8 language boards *plus* four `6 · League · list viewport (scroll)`), and the re-run covered all 12 → **zero strays**. ⚠️ **And the third lesson of this ticket, worth more than the fix: a heavy plugin call outlives the tab's heartbeat.** I called `findShapes()` inside a loop — **16 full scans of an 11,751-shape file** — and the tool timed out at 120 s while the tab suspended at ~135 s, ⚠️ **so the removal silently never applied and the stray was still there**, found only by re-reading. The verification is now deliberately a **single-snapshot** read.
 
-### 12.32 · S56 — SCRUM-115⚠️ **AND THEN THE PM CORRECTED THE DIRECTION — *down* is a reproach.** *"I think a downward image and animation is too straight forward and rude in the demotion, instead make it left to right."* ⚠️ **So the demoted pair is horizontal, on a level line:** the rung it left (ghosted) on the **left**, a **`→`** in the middle — the file's own delta idiom, since *IRON → JADE* already reads this way on 6c — and the rung it landed on (drained) on the **right**, both sitting on a 140 px track that is now a **level line, not a chute**. It gains two references: the **promotion card already reads left to right**, so 6c and 6d finally share one idiom, and the **held** card's level rule now rhymes with the demoted card's track instead of contradicting it.
+### 12.32 · S56 — SCRUM-115: the promotion moment gets a designed surface (the demotion reversed to left → right)
+
+⚠️ **AND THEN THE PM CORRECTED THE DIRECTION — *down* is a reproach.** *"I think a downward image and animation is too straight forward and rude in the demotion, instead make it left to right."* ⚠️ **So the demoted pair is horizontal, on a level line:** the rung it left (ghosted) on the **left**, a **`→`** in the middle — the file's own delta idiom, since *IRON → JADE* already reads this way on 6c — and the rung it landed on (drained) on the **right**, both sitting on a 140 px track that is now a **level line, not a chute**. It gains two references: the **promotion card already reads left to right**, so 6c and 6d finally share one idiom, and the **held** card's level rule now rhymes with the demoted card's track instead of contradicting it.
 ⚠️ **What distinguishes the three states is therefore no longer direction — it is treatment and naming:** full colour + gold (promoted), ghosted / drained (demoted), a single badge between level ticks (held); *Risen to* / *Moved to* / *Held at* do the rest. ⚠️ **The demotion is still not animated** — there is no motion at all, which is the part of doc 04 that was never in question; the PM's complaint was about the *picture*, and the picture is what changed. `art · descent glyph` is renamed **`art · step glyph`** so the file stops saying *descent*.
 ⚠️ **Verified on ink:** the arrow is **12 × 15 px** (`→` is a real glyph — the delta text already proved it), the captions measure **28 px** (`JADE` / `IRON`) and **12 px** (玉 / 铁) inside their 60 px boxes, the row spans exactly the track's **140 px** centred on the card, no text ink crosses either frame (**1910** / **3745** against 1944 / 3784), and the version is **`S56g`** (revn **380**).
 
@@ -1746,7 +1743,9 @@ The PM's rule: a clan is named in **whatever script the user types**, and the ap
 ⚠️ **This necessarily changes the ZH PROMOTED card too** — its destination moves **翡翠 (JADEITE, rung 5) → 玉 (JADE, rung 4)** to agree with EN's JADE, its tier delta becomes **铁 → 玉**, and the demoted card's title becomes **降至铁**. ⚠️ **The EN demoted card's title changes too: Moved to Bronze → Moved to Iron.**
 ⚠️ **Collateral, noted rather than hidden:** after this, no board demonstrates the **玉 / 翡翠 adjacency** that `league.ts` warns about. `SCRUM-111` (the 翡翠 → 金 rename) owns that question, and this change **removes it from the demo** rather than deciding it.
 
-: the roll BOOTSTRAPS itself, so the league can start from a COLD database (2026-10-12)
+### 12.64 · SCRUM-115 — the league week bootstraps itself (2026-10-12)
+
+The roll bootstraps itself, so the league can start from a COLD database.
 
 **The defect — found while verifying that PR #40's push was really live.** `open_league_week()` is the only thing that creates a `league_weeks` row, and **nothing called it**: `pg_cron` schedules `roll_league_week()`, which returned `{"status":"no_week"}` when no week existed. The Monday tick would have no-opped **forever** — and `get_league_board()`'s note told the client the exact opposite: *"no league week is open yet — the first roll opens one."* A shipped feature that cannot start, with copy asserting that it starts itself.
 
@@ -1760,7 +1759,7 @@ The PM's rule: a clan is named in **whatever script the user types**, and the ap
 
 ✅ **VERIFIED LIVE — the same day.** `db push` → *"Remote database is up to date"*, and the deployed body was read back rather than trusted: `roll_league_week` is **9,738 B** (was 8,066) · `bootstrapped` **and** the bootstrap branch present · ⚠️ **the OLD note text is GONE (`position` 0) while the renamed note is present** — the two-way check a version string alone cannot give · **24 local / 24 remote, no drift** · still **`service_role`-only**. ✅ **Then the first week was bootstrapped ON PRODUCTION** (a real call, PM-approved): `select public.roll_league_week()` → `{status: "bootstrapped", rolled: false, week_start: "2026-10-12", members_placed: 2}`, read back afterwards as **1 active week (2026-10-12 → 2026-10-18) · 1 cohort at tier 1 · 2 members · ranked 0 · with_rank 0 · audit_rows 0** — opened and filled, **nothing ranked**, exactly as the test says. **Mon 2026-10-19 00:00 UTC is the first REAL roll.**
 
-### 12.31 · S39 — SCRUM-94: two board colours fixed, and the emoji's fill was DISPROVED (2026-10-10)
+### 12.31 · SCRUM-94: two board colours fixed, and the emoji's fill was disproved (2026-10-10)
 
 `SCRUM-93`'s sweep left two findings behind, filed as **`SCRUM-94`**. ⚠️ **The session started BLOCKED:** both Penpot MCP tools answered *"No Penpot instance connected for user token"*, and since both findings are **artwork** changes — and AC 1 requires re-deriving the pairs from the **live** fills — nothing was touched until Penpot was connected. The block was recorded in Jira, not worked around.
 
@@ -1780,7 +1779,7 @@ The PM's rule: a clan is named in **whatever script the user types**, and the ap
 
 **Outcome:** `npm run check` **exit 0** · `tsc` **0 errors** · **US$0.00**. ⚠️ **Parked `In Review`, not `Done`:** the disc change is visible on two **signed-off** boards and buys **no on-screen contrast** (the emoji is colour), so the PM may prefer the bright gold — a one-line revert.
 
-### 12.28 · S38r — SCRUM-100: the PM set a volume ladder, and the badge finally sits on a fact (2026-10-10)
+### 12.28 · SCRUM-100: the PM set a volume ladder, and the badge finally sits on a fact (2026-10-10)
 
 **The PM:** *"Use $1.20 per 1000 tokens rate at the 10,000 credits offering then apply an appreciating premium on offerings that offer less than that, so 1.22 per 1000 tokens for the 6000 credits offering and so on."*
 
@@ -1806,7 +1805,7 @@ The PM's rule: a clan is named in **whatever script the user types**, and the ap
 
 ⚠️ **AND THE SESSION'S OWN FAILURE CLASS LANDED INSIDE MY NEW GATE — a wrong figure presented as a check's output.** The first `credits-check` printed *"the ladder averages $1.24/1,000"* — but that was the **unweighted mean of the five RATES**, which gives a 500-credit bundle the same say as a 10,000-credit one. ⚠️ **The quantity that means anything is the credit-weighted one: what the shelf actually collects per credit = `Σprice ÷ Σcredits × 1000` = $1.217/1,000.** Both clear the $1.19 floor ✅, so **no conclusion changed** — but **I copied `$1.24` into five documents without re-deriving it, because it came out of a check.** ⚠️ **A check's message is not evidence** — the same rule that caught the blind `check:copy` and the hand-typed translation list, and here it was *inside* the tool I had just written to prevent that class. Fixed: the check now computes the **weighted** figure, names the naive one alongside it for contrast, and ⚠️ **states plainly that the average line is DISCLOSURE, not independent proof — because a weighted mean of values all ≥ floor cannot fall below it.** Fault-proved: pushing the 10,000 to $11.00 turns the floor **and** the average red together, exactly as that note claims ✅. A fixed-input control proves the two formulas are genuinely different quantities. **All five docs corrected from `$1.24` to `$1.22`; the ticket carries a correction comment.** `check:credits` is now **10 checks**.
 
-### 12.29 · S38s — SCRUM-100: the 500 tier is retired, and the badge was painting BEHIND its own row (2026-10-10)
+### 12.29 · SCRUM-100: the 500 tier is retired, and the badge was painting behind its own row (2026-10-10)
 
 **The PM, twice:** *"we should not offer the 500 credits option just offer the 4 left"* and *"fix the Z arrangement, now the best value label is behind the offering."*
 
@@ -1820,7 +1819,7 @@ The PM's rule: a clan is named in **whatever script the user types**, and the ap
 
 **US$0.00 / S$0.00.** No paid work. ⚠️ **One item still open, unchanged from §12.28:** doc 10 §3's `$1.55/1,000` now describes the **ceiling**, not what anyone pays.
 
-### 12.30 · S38t — SCRUM-100: prices rounded to the nearest 5¢ — and a verifier that passed a backwards shelf (2026-10-10)
+### 12.30 · SCRUM-100: prices rounded to the nearest 5¢ — and a verifier that passed a backwards shelf (2026-10-10)
 
 **The PM:** *"can you round the prices to 5cents I personally just dont like it so round to the nearest multiple of 5cents."* ✅ Applied — the **exact** price from the ladder rule is now rounded to the **nearest 5¢**:
 
@@ -1942,7 +1941,7 @@ The tie-break (best rate for the **least outlay**) is **one line to flip** (`bes
 
 ---
 
-### 12.21 · S37f/g — SCRUM-98: `ZH · 1g` was an untranslated CLONE, and "at least" was right — 24 boards (2026-10-10)
+### 12.21 · SCRUM-98: `ZH · 1g` was an untranslated clone, and "at least" was right — 24 boards (2026-10-10)
 
 **The report.** *"Zh-1g is still bilingual at least."* ⚠️ **`ZH · 1g 首页 / 离线` was not bilingual — it was an untranslated clone of its EN board.** Ten strings were pure English (`Shrine` · `League` · `Profile` · `Store` · `TRIBUTE POINTS` · `12-day streak` · `Your altar is empty — tap ＋ to add a tablet.` · `Offer something meaningful, once a day` · `Make an Offering` · `Everything here is customizable`), with only the offline banner in Chinese. And *"at least"* was correct: **24 ZH boards, 107 strings.**
 
@@ -2074,7 +2073,7 @@ Checkpointed as named version **`S36b · Home alignment fixes (pill ink + panels
 ---
 
 
-### 12.15 · S36 — the Home "clan card" is a PILL: the layout was measured, and the answer changed (2026-10-09)
+### 12.15 · The Home "clan card" is a pill: the layout was measured, and the answer changed (2026-10-09)
 
 **The task.** `SCRUM-91` asked whether a scaffold entry satisfies *"Home is clan-scoped (clan card / switcher)"*, or whether the card must be **designed + built** — the last item holding `SCRUM-46` open. The PM took the design pass first (option A).
 
@@ -2104,7 +2103,7 @@ Checkpointed as named version **`S36b · Home alignment fixes (pill ink + panels
 ---
 
 
-### 12.14 · S35b — SCRUM-86: the invite code is elder-and-above, and two traps that nearly produced a false green (2026-10-09)
+### 12.14 · SCRUM-86: the invite code is elder-and-above, and two traps that nearly produced a false green (2026-10-09)
 
 **The decision.** PM: *"limit link sharing to elder and above seniority."* ⚠️ **This CONFIRMED the spec rather than changing it** — doc 15 §3's matrix has always read `| Invite new members (link · code · QR) | ✅ | ✅ | ❌ |` (Head ✅ · **Elder ✅** · Member ❌). Two things had drifted *from* that row: `canInvite` returned `hasHeadPower` (justified by a comment that **misquoted doc 15** as saying "Elder ❌"), and the database never enforced it at all. ⚠️ **I repeated that misquote in my first SCRUM-86 comment before reading the document** — a claim about a doc is not the doc, and this is the second time in one day a carried-forward claim was wrong (the "12/12" migration count was the first).
 
@@ -2132,7 +2131,7 @@ which read `20261008200000` — one migration short. **`npx supabase db reset` r
 
 ---
 
-### 12.41 · S68 — THE CAMERA OVERLAY RENDERED AS A SQUARE: `expo-camera` latches its own measure, and the JS layout was never wrong (2026-10-19)
+### 12.41 · The camera overlay rendered as a square: `expo-camera` latches its own measure, and the JS layout was never wrong (2026-10-19)
 
 **The owner's report.** *"the camera overlay would only take up half the screen with the controls still taking the full screen. Its not always replicable."* ⚠️ **This is the S66 finding that could not be filed** — the Jira connector had answered *"the Cline account changed, start a new session"* mid-run. It is now **`SCRUM-135`**, with a reproduction *and* a fix.
 
@@ -2184,7 +2183,7 @@ So a first measure pass whose height spec is not EXACT **latches the PreviewView
 
 ---
 
-### 12.47 · S67+12 — SCRUM-145: the "Throw again" button rendered and did nothing, and fixing it exposed two more defects (2026-10-25)
+### 12.47 · SCRUM-145: the "Throw again" button rendered and did nothing, and fixing it exposed two more defects (2026-10-25)
 
 **The report, from the owner on glass.** *"If I missed the throw a second time I can no longer click the 'Throw again' button."*
 
@@ -2224,7 +2223,7 @@ So a first measure pass whose height spec is not EXACT **latches the PreviewView
 
 ---
 
-### 12.47 · S67+13 — SCRUM-144 answered (option A): the Book's empty-state copy is signed off, and doc 15 §8 can no longer go stale silently (2026-10-31)
+### 12.47 · SCRUM-144 answered (option A): the Book's empty-state copy is signed off, and doc 15 §8 can no longer go stale silently (2026-10-31)
 
 **The decision.** The PM accepted **option A**: the proposed wording ships **as written**, and the table of record gains the row it was missing. ⚠️ **No copy changed** — that is what option A means; the value of the answer is that the strings moved from *"my proposal"* to *"the signed-off copy"*.
 
@@ -2259,7 +2258,7 @@ So a first measure pass whose height spec is not EXACT **latches the PreviewView
 
 ---
 
-### 12.46 · S67+11 — SCRUM-122: the Book's empty state had no copy, so it borrowed the window line (2026-10-25)
+### 12.46 · SCRUM-122: the Book's empty state had no copy, so it borrowed the window line (2026-10-25)
 
 **The defect, seen on glass.** An empty Book of Tributes rendered the window note **twice** and left a **heading over nothing**:
 
@@ -2303,7 +2302,7 @@ Return to the shrine
 
 ---
 
-### 12.45 · S67+10 — SCRUM-127 answered (option B): the `/preparing` copy is per-phase, and the collision is an assertion (2026-10-25)
+### 12.45 · SCRUM-127 answered (option B): the `/preparing` copy is per-phase, and the collision is an assertion (2026-10-25)
 
 **The defect, seen on glass.** `/preparing` showed **three contradictory claims at once** — *"The offering is being prepared…"* (a **permanent** title), *"This offering cannot be prepared."*, and a *"Check again"* button. ⚠️ The cause was a **copy collision**: `spent` and `offline` **shared one body key**, so a photo that had never left the phone was told its offering *"cannot be prepared"* — **three different claims about one state, on one screen.**
 
@@ -2337,7 +2336,7 @@ Return to the shrine
 
 ---
 
-### 12.44 · S67+9 — SCRUM-121: the join preview leaked raw placeholders, and the gate that should have caught it (2026-10-25)
+### 12.44 · SCRUM-121: the join preview leaked raw placeholders, and the gate that should have caught it (2026-10-25)
 
 **The defect, seen on glass.** `src/components/clan-join.tsx:129` rendered `<Label>{t('clan_preview')}</Label>` — a **message carrying three placeholders, called with no args** — so a player read `[MISSING "%{NAME}" VALUE] · [MISSING "%{ANCESTORS}" VALUE] ANCESTORS · …` **directly above the correct interpolated line** at `:131`. A reviewer found it on `HN…5386`; no gate did.
 
@@ -2369,7 +2368,7 @@ Return to the shrine
 
 ---
 
-### 12.43 · S67+7 — SCRUM-140 answered (staged): D now, A after B11 — and SCRUM-123 closes with its two confirms split out (2026-10-25)
+### 12.43 · SCRUM-140 answered (staged): D now, A after B11 — and SCRUM-123 closes with its two confirms split out (2026-10-25)
 
 **The answer, verbatim.** *"for 140 before i get the duns and play console go with option d then A when i get the duns and play console setup"* — a **staged** decision, recorded on `SCRUM-140`.
 
@@ -2396,7 +2395,7 @@ Return to the shrine
 
 ---
 
-### 12.42 · S67+6 — SCRUM-107 answered: the SDK read was done, and the answer was not the one the ticket expected (2026-10-25)
+### 12.42 · SCRUM-107 answered: the SDK read was done, and the answer was not the one the ticket expected (2026-10-25)
 
 **The ask.** `SCRUM-123` was blocked on the ad SDK, which was blocked on `SCRUM-107` — *"read the Unity/LevelPlay + Meta Audience Network publisher ad controls **before any SDK selection**"*. Both halves had been open since **2026-10-05**, when the doc pages **404'd** and the session recorded them *"unverified rather than guessed"*.
 
@@ -2422,7 +2421,7 @@ Return to the shrine
 
 ---
 
-### 12.41 · S67+5 — SCRUM-137 answered (option B): the confirm copy drafted from the boards, and the copy was never the only blocker (2026-10-25)
+### 12.41 · SCRUM-137 answered (option B): the confirm copy drafted from the boards, and the copy was never the only blocker (2026-10-25)
 
 **The ask.** `SCRUM-123` (option A, the designed modal card) was **half built** — the card and the three migrated clan dialogs shipped in PR #69 — and its remainder is **copy, not code**: two of the six designed confirm dialogs have **no string in either locale**. `SCRUM-137` asked the owner for the signed-off bilingual strings; the owner answered **option B** — *"a proposed draft is written and the owner edits it. Faster, and the draft is a starting point rather than a commitment."*
 
@@ -2469,7 +2468,7 @@ Return to the shrine
 
 ---
 
-### 12.40 · S67 — DETECT UP TO THREE, CARTOONIZE ONE: the extra objects were not wanted (2026-10-19)
+### 12.40 · Detect UP TO three, cartoonize one: the extra objects were not wanted (2026-10-19)
 
 **The ask, verbatim.** *"After demonstrating it a few times, and gathering feedback. I decided that 3 objects generated max is not representative of the user's intent. The users' feedback says that the extra objects aren't wanted. So I decided that we will only have 1 object cartoonized. This means we should still detect if there is more than one object up to 3 objects but we should apply an analysis that assigns a probability factor to the objects and only cartoonize the one object with the highest probability."*
 
@@ -2510,7 +2509,7 @@ Weights sum to 1, so a score is already in 0–1; the set is then **normalised i
 
 ---
 
-### 12.39 · S66 — the four cosmetics: the controls move to the thumb, the pills halve without losing their targets, and the fire stops being a sticker (2026-10-18)
+### 12.39 · The four cosmetics: the controls move to the thumb, the pills halve without losing their targets, and the fire stops being a sticker (2026-10-18)
 
 **The ask, verbatim.** *"zoom controls … positioned right above the camera shutter button not at the top of the window and the 1x 2x 4x buttons are too big"* · *"the hint … is white font with no background, that makes it hard to spot in areas with a light background or areas with bright light … add a background with rounded corners … it must not be touching the bottom or sides of the window, it has to be floating. Do not use full opacity"* · *"the offering size on the ritual page is still too small — make it twice as big as it is now"* · *"the Fire is too dead — add some subtle animation to the fire slightly swaying, slightly growing and shrinking, slow pulsing of brightness."*
 
@@ -2528,7 +2527,7 @@ Weights sum to 1, so a score is already in 0–1; the set is then **normalised i
 
 ---
 
-### 12.14 · S65 — the lasso's raster was SCREEN-SIZED: an "honest limit" that was false, and a masked offering that reached the styler at a fifth of the detail (2026-10-18)
+### 12.14 · The lasso's raster was screen-sized: an "honest limit" that was false, and a masked offering that reached the styler at a fifth of the detail (2026-10-18)
 
 **The owner's report.** *"the lassoed image was not cartoonized"* — after a full lasso run that completed `styled` and cost 91,000 micros. ⚠️ **Every number in that receipt was plausible**, which is the point of this entry.
 
@@ -2548,7 +2547,7 @@ Weights sum to 1, so a score is already in 0–1; the set is then **normalised i
 
 **⚠️ Still open — asked, not guessed.** *"the ritual camera overlay is not full screen"* is **not reproduced**: both camera screens render `CameraView` with `StyleSheet.absoluteFill` inside a `flex: 1` screen and `_layout.tsx` sets `headerShown: false`, and a screenshot on glass shows the preview **edge-to-edge**, matching the board's full-board `art · bg · base`. The one **measured** discrepancy is the fire's heart — the board puts it at **0.557** (`art · aim sight` centred at y 470 of 844) while the code has **`HEART_AT.y` 0.44**, raised 12 % on the owner's own S64 instruction.
 
-### 12.13 · S35 — the hosted project was THREE MIGRATIONS BEHIND, and a fresh worktree is not linked (2026-10-09)
+### 12.13 · The hosted project was three migrations behind, and a fresh worktree is not linked (2026-10-09)
 
 **The finding, measured.** `npx supabase migration list` read **remote 11 / local 14**. Three migrations — `0012` (*clan_management_api*), `0013` (*clan_head_exit*) and `0014` (*clan_successor_rank*) — had **never been pushed**. So the **entire clan system that `main` had just merged was dead on the live backend**: `set_member_role` · `remove_member` · `leave_clan` · `rename_clan` · `delete_clan` · `clan_book` were all **404 by absence**, and SCRUM-82's fixed award path was running against a schema that predated its own guard.
 
@@ -2591,7 +2590,7 @@ Weights sum to 1, so a score is already in 0–1; the set is then **normalised i
 
 **Left for SCRUM-46:** ⬜ **the QR half** — SCRUM-50 owns the scanner and the rendered QR (needs `react-native-svg` + a QR lib, which are native modules and so want a dev build). ⬜ **the Home clan card**, which needs a Home design pass: the signed-off Home layout has **no free band** for it. ⬜ **first-run routing** — deliberately NOT changed, because whether the fork replaces the slice's auto-create is **`SCRUM-83`**.
 
-### 12.12d · SCRUM-83 answered (option E) — the first burn is a TUTORIAL (2026-10-08)
+### 12.12d · SCRUM-83 answered (option E) — the first burn is a tutorial (2026-10-08)
 
 **The decision**, verbatim: *"the first burn should be a tutorial, a demo to the user. so no clan involved and no real points to contribute to any clan. after the tutorial build the PATH C mentioned in the ticket."* Recorded on `SCRUM-83` (now **Done**); built under **`SCRUM-85`**.
 

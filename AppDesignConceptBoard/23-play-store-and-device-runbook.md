@@ -1,8 +1,8 @@
 # 23 · Play Store registration & the device run — the two runbooks
 
-**Date:** 2026-10-12 · **Jira:** **SCRUM-110** (the Play listing · the store fallback · the 2nd fingerprint) · **SCRUM-109** (the Tier-F device delivery → `SCRUM-88` · `106` · `92` AC 6 · `51` · `108`) · **Status:** ⚠️ **written AHEAD of the actions — every step below is unexecuted.** The facts it cites are verified and dated; the clicks are not yet done.
+**Date:** 2026-10-12 · **Jira:** **SCRUM-110** (the Play listing · the store fallback · the 2nd fingerprint) · **SCRUM-109** (the Tier-F floor-device delivery — the named lowest-spec Android phone — unblocks SCRUM-88, SCRUM-106, SCRUM-92 (acceptance criterion 6), SCRUM-51 and SCRUM-108) · **Status:** ⚠️ **partly executed** — §A.2 item 4a (the privacy policy page) is live since 2026-10-16, and §A.4 steps 1–4 were done 2026-12-27; the rest is still a runbook. The facts it cites are verified and dated; the clicks are not yet done.
 **Depends on:** [[20-business-registration-and-compliance]] **§8 — the authoritative entity-facing Play section** (account type · fee · documents · **the D-U-N-S lead time**) · [[19-build-plan-services-api-environments]] §6.2 (#6 domain ✅ · #7 package id ✅ · **#10 Play = this document**) · `public/.well-known/README.md` (the live fingerprint, and the `apksigner` trap) · `public/_redirects` (§A.5 — the fallback is already built) · [[13-privacy-and-retention]] (the policy the listing must link)
-**Feeds:** **SCRUM-110** · **SCRUM-109** → `SCRUM-88` · `SCRUM-106` · `SCRUM-92` (AC 6) · `SCRUM-51` · ⚠️ **SCRUM-76** owns the *account*; this document covers the *listing* on top of it
+**Feeds:** **SCRUM-110** · **SCRUM-109** → SCRUM-88, SCRUM-106, SCRUM-92 (acceptance criterion 6), SCRUM-51 · ⚠️ **SCRUM-76** owns the *account*; this document covers the *listing* on top of it
 
 > **In one line:** these are two very different gates that look like one — **Play is paperwork you can finish in an evening but cannot compress** (a new **personal** account owes **12 testers, opted in continuously for 14 days**, before production access is even requestable), and **the device is a 20-minute setup that unblocks five tickets the automated gates structurally cannot check.**
 
@@ -179,7 +179,7 @@ adb shell dumpsys package app.josspaperar | grep -i targetSdk
 
 ### B.0 ⚠️ Two things to be clear about before touching the phone
 
-1. **The phone must exist.** ⚠️ `SCRUM-52` is `Done`, but that ticket was the **purchase**; the **undelivered handset** is tracked in **`SCRUM-109`** — 1 × **POCO C81 Pro** (Android 15 / HyperOS 3 · 4 GB RAM · 720×1600 · 64 GB + microSD · 6,000 mAh). **Nothing has run on it yet**, which is why `SCRUM-88` · `106` · `92` (AC 6) · `51` · `108` are "blocked in practice" while reading as done on paper.
+1. **The phone must exist.** ⚠️ `SCRUM-52` is `Done`, but that ticket was the **purchase**; the **undelivered handset** is tracked in **`SCRUM-109`** — 1 × **POCO C81 Pro** — measured 2026-10-18: **Android 16 / SDK 36** · **≈3.6 GiB RAM (3,822,588 kB)** · 720×1600 @ 320 dpi · 64 GB + microSD · 6,000 mAh (see §B.3.1). **Nothing has run on it yet**, which is why `SCRUM-88` · `106` · `92` (AC 6) · `51` · `108` are "blocked in practice" while reading as done on paper.
 2. ⚠️ **The emulator is not a substitute.** `SCRUM-64` says so itself: the floor AVD is *"a **development** target, **not** an acceptance target."* Everything below needs **glass**.
 
 ### B.1 What to set up on the phone — about 20 minutes
@@ -284,6 +284,14 @@ This is the list the device tickets are waiting on. Each row names the ticket it
 
 ⚠️ **The server half of row 3** (whether the code reaches analytics/logs on the *server*) is checkable too, via the Supabase log stream — **ask and I will pull it.**
 
+### B.6 ⚠️ Honest limits of this run
+
+- ⚠️ **4 GB is the *top edge* of Tier F.** So this handset **cannot prove the strict 3 GB Go-class case** — already recorded against `SCRUM-52`, and it does not go away by running the phone.
+- ⚠️ **Expect defects the gates structurally cannot see.** S32's first device run found **three**, all in a write path that had never executed. The paths that have never run are exactly the ones under test here — **the clan screens and the tutorial**.
+- ✅ **The emulator is still the right tool for development** (§B.1 · `SCRUM-64`) — just not for acceptance.
+
+---
+
 ### B.7 Hosted Auth settings — the record and the `config.toml` diff (SCRUM-275, 2026-12-27)
 
 Recorded because the review (finding 9) found the hosted auth settings asserted nowhere, and
@@ -365,14 +373,6 @@ is recorded in doc 12 §A.3 — **PM decision 2026-12-28 (`SCRUM-282`, Mr Gwee) 
 AsyncStorage spill is accepted until follow-up build ticket **`SCRUM-283`** (backlog, not this
 sprint) shards the bulk session value into encrypted SecureStore.
 
-### B.6 ⚠️ Honest limits of this run
-
-- ⚠️ **4 GB is the *top edge* of Tier F.** So this handset **cannot prove the strict 3 GB Go-class case** — already recorded against `SCRUM-52`, and it does not go away by running the phone.
-- ⚠️ **Expect defects the gates structurally cannot see.** S32's first device run found **three**, all in a write path that had never executed. The paths that have never run are exactly the ones under test here — **the clan screens and the tutorial**.
-- ✅ **The emulator is still the right tool for development** (§B.1 · `SCRUM-64`) — just not for acceptance.
-
----
-
 ## C · The order, on one screen
 
 ```
@@ -380,14 +380,12 @@ TRACK 1 — Play (Part A)                        TRACK 2 — the phone (Part B)
 ─────────────────────────                      ─────────────────────────────
 1. Decide personal vs org   (§A.1) ⚠️ FIRST    1. Phone arrives (SCRUM-109)
 2. Create account + verify  (§A.2)             2. Dev setup on the phone (§B.1)
-3. ⚠️ Privacy policy page — the one            3. npx expo install expo-dev-client
-   artifact that does not exist (§A.2 4a)      4. Build + install the dev build (§B.2)
-4. ⚠️ Check target API ≥ 36  (§A.3)            5. npx expo start → the run (§B.3)
-5. Listing + declarations   (§A.2)             6. Run §B.5, capture evidence
-6. Upload the AAB           (§A.2)             7. Comment the results onto
-7. Closed test: 12 × 14 ⚠️  (§A.2)                SCRUM-88 / 106 / 92 / 51
-8. Listing live → the curl  (§A.5)
-9. ⚠️ Add Play's fingerprint +
+3. ⚠️ Check target API ≥ 36  (§A.3)            3. npx expo install expo-dev-client
+4. Listing + declarations   (§A.2)             4. Build + install the dev build (§B.2)
+5. Upload the AAB           (§A.2)             5. npx expo start → the run (§B.3)
+6. Closed test: 12 × 14 ⚠️  (§A.2)             6. Run §B.5, capture evidence
+7. Listing live → the curl  (§A.5)             7. Comment the results onto
+8. ⚠️ Add Play's fingerprint +                   SCRUM-88 / 106 / 92 / 51
    re-verify the App Link   (§A.4)
 ```
 

@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-26 (Session 18) · **Feeds:** SCRUM-18 (economy spec, formal) · ADR-008 (ad posture, still open) · ADR-002 (unit costs)
 **Question (PM):** what exposure/distribution levels make ad revenue feasible against the cost of running the app?
-**Nature:** sanity check with published benchmarks — *not* the economy spec; every number below is a planning placeholder until SCRUM-18.
+**Nature:** §1–§6 are a sanity check against published benchmarks — their numbers are planning placeholders. §7.7 records the locked economy-v1 decision.
 
 ---
 
@@ -19,7 +19,7 @@
 
 | Format | Tier-1 (US/UK/CA/AU/JP) | Global average |
 |---|---|---|
-| Banner | $0.50–1.50 eCPM | $0.20–0.80 |
+| Banner | $0.50–1.50 eCPM *(effective cost per thousand impressions)* | $0.20–0.80 |
 | Interstitial | $5.00–8.00 | $2.50–5.00 |
 | Rewarded video | $15.00–30.00 | $8.00–18.00 |
 
@@ -28,7 +28,7 @@
 - Non-game apps sit **below** the gaming benchmarks above (gaming runs +20–30%).
 - Sources: Playwire "AdMob eCPM Benchmarks" (2025-09-17) · Tenjin/CAS Ad Monetization Benchmark Report 2026 (Q2 2026 data).
 
-**ARPDAU planning band** (post-ritual placement only — ads never in the ritual flow, per the architecture rule; 0.75 haircut applied):
+**Average revenue per daily active user (ARPDAU) planning band** (post-ritual placement only — ads never in the ritual flow, per the architecture rule; 0.75 haircut applied):
 
 | Case | Assumed ad load | ARPDAU |
 |---|---|---|
@@ -111,7 +111,7 @@ Assumptions: moderate ARPDAU $0.011 · 1 photo burn + 1 store burn per burning D
 
 1. **Which wallet pays the 150?** ⚠️ **Do NOT charge the `tribute` ledger:**
    - leaderboard = `SUM(weekly tribute)` would be polluted by photo spending;
-   - **the loop inverts**: burn awards are **400–1,250 pts** (prototype spec: bands ×1.0/×1.5/×2.0 + streak) ≫ 150 fee → active players mint +250/cycle → *photo → burn → richer → photo* funds **unbounded AI spend from free points**.
+   - **the loop inverts.** A burn awards 400–1,250 pts (bands ×1.0/×1.5/×2.0 + streak), more than the 150-pt photo fee. Charging the tribute ledger would let active players mint +250 per cycle and fund unlimited photos from free points.
    - **Recommended: a third balance — `photo_credits`** — produced only by (a) the cash shop, (b) grants (2,000 starter, streak/seasonal bonuses). Burn awards never touch it; `tribute` stays pure leaderboard. Simple invariant: **credits in = real money + deliberate grants; credits out = photos.**
 2. **Quota (SCRUM-18) remains the hard backstop.** Points gate the casual layer; only the daily burn/capture cap bounds exploiters and festival bursts. Points alone are not cost control.
 3. **Charge at capture (cartoonize request), not at burn** — the $0.10 is spent at generation; unburned photos must not be free AI. Failed generations → auto-refund the 150.
@@ -127,7 +127,7 @@ Assumptions: moderate ARPDAU $0.011 · 1 photo burn + 1 store burn per burning D
 
 ### 7.4 Open questions for SCRUM-18
 
-- Price tiers ($0.99/1,000 · $4.99/5,500 bonus · $9.99/12,000 bonus?) and any store-point interaction (S13d's 20% accrual).
+- Price tiers ($0.99/1,000 · $4.99/5,500 bonus · $9.99/12,000 bonus?) and any store-point interaction (the existing 20% store-point accrual).
 - Daily quota numbers (capture cap × $0.13 worst-case = max daily exposure per user).
 - Whether earn-loops may grant *credits* at all (recommendation: only event/seasonal grants, never per-burn).
 - UX/ADR-004: 13 free photos must cover the full first-run experience — verify against the onboarding loop (capture → burn → reward) before fixing the 150.

@@ -33,7 +33,7 @@ An Augmented Reality app that replaces physical joss paper burning with a digita
 ### Key Technical Priorities
 - **Cartoonization Style**: Must get the style right - research existing joss paper cartoon styles
 - **AR Fire Mechanic**: User-buyable AR object, fixed position on phone (like Pokémon GO's catch mechanic)
-- **Throw Accuracy**: 1.2x, 1.5x, 2x multipliers based on throw quality
+- **Throw Accuracy**: 1.2x, 1.5x, 2x multipliers based on throw quality *(superseded — see `next-ai-context.md` §2 for the live 2.0 / 1.5 / 1.0 aim bands)*
 - **Animation Quality**: Flashier animations for higher value items
 
 ---
@@ -113,31 +113,8 @@ An Augmented Reality app that replaces physical joss paper burning with a digita
 
 ## 🚀 Next Steps & Follow-ups
 
-### Immediate Actions
-- [ ] Research existing joss paper cartoon styles and visual elements
-- [ ] Identify AI APIs for cartoonization/background removal
-- [ ] Explore AR development frameworks (ARKit, ARCore, Unity, etc.)
-- [ ] Create wireframes/mockups of core user flow
-- [ ] Define technical architecture and tech stack
-
-### Technical Planning
-- [ ] Determine cartoonization approach (existing AI APIs vs custom model)
-- [ ] Research AR fire implementation options
-- [ ] Plan data storage for location-based value system
-- [ ] Consider hosting strategy for MVP
-- [ ] Evaluate no-code/low-code options if needed
-
-### Validation & Testing
-- [ ] Create simple prototype to test core concept
-- [ ] Identify potential beta testers (family members, cultural practitioners)
-- [ ] Plan user testing approach
-- [ ] Define success metrics for MVP
-
-### Business Planning
-- [ ] Research advertising platforms suitable for family-oriented content
-- [ ] Plan monetization timeline and strategy
-- [ ] Consider legal/cultural consultation needs
-- [ ] Plan community building approach
+> ⚠️ **Superseded (2026-09-22 list).** Open work is in Jira (project **SCRUM**); current state and
+> next steps are in [`next-ai-context.md`](next-ai-context.md) §2 and §4.
 
 ---
 

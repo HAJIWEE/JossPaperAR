@@ -2,7 +2,7 @@
 
 **Status:** ✅ **Accepted** · 2026-10-02 (Session 26)
 **Deciders:** stakeholder (PM), on AI research support
-**Closes (gap-analysis §6):** **2 · AR mode** — *non-AR AR first* (decided S8/doc 04 · recorded here)
+**Closes (gap-analysis §6):** **2 · AR mode** — *non-AR AR first* (decided 2026-09-24 in [[04-ar-app-patterns|doc 04]] · recorded here)
 **Answers:** **SCRUM-8** — *"Explore AR development frameworks (ARKit, ARCore, Unity, etc.)"*
 **Related:** [[04-ar-app-patterns]] (the pattern research) · [[06-tech-stack-options]] §2.2 (the AR-wrapper elaboration) · [[07-system-architecture]] (the render/service map) · [[14-nfr-device-and-performance-targets]] (N3/N4/N10 — the frame & thermal budget) · [[17-ar-fire-spike-plan]] (the PoC plan) · SCRUM-8
 

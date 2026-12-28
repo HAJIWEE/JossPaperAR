@@ -1,6 +1,6 @@
 # 20 · Business registration & compliance — Singapore sole proprietor
 
-**Date:** 2026-10-05 (research session) · **Jira:** **SCRUM-65** (epic) with children **SCRUM-66 … SCRUM-78** (B1–B13) · **Status:** ✅ **research complete — every fact below is sourced and dated.** The *doing* is the tickets.
+**Date:** 2026-10-05 (research session) · **Jira:** **SCRUM-65** (epic) with children **SCRUM-66 … SCRUM-78** (milestones B1–B13, defined in §13.1) · **Status:** ✅ **research complete — every fact below is sourced and dated.** The *doing* is the tickets.
 **Depends on:** [[12-security-and-legal-scoping]] §B.5 (PDPA baseline · GDPR design target) · [[13-privacy-and-retention]] §1/§7/§9 (the data inventory, the DPO, the delete runbook) · [[ADRs/ADR-007-privacy-minimal-windowed-one-tap|ADR-007]] · [[19-build-plan-services-api-environments]] §4 (what bills, and the deferred Play Console line)
 **Feeds:** SCRUM-65 … SCRUM-78 · `project-costs.md` (every fee below becomes a row when it is paid) · [[12-security-and-legal-scoping]] (the entity now exists to hold the policies)
 
@@ -182,7 +182,7 @@ Doc 12 §D8 still holds: the **single inventory from doc 13 §1** feeds all thre
 * **Breach** — doc 12 §D6: who decides, the **3-day PDPC** clock and the **72h GDPR** clock, where events are logged (*never* photo bytes or ancestor names — doc 12 §A.3 S7).
 * **Delete-all** — doc 13 §9: the children-first transaction, storage purge, the receipt, the verification probe. The **in-app implementation is SCRUM-33**, and its **account-deletion URL is a Play submission blocker** (doc 13 §9.9).
 
-### 7.4 Two things worth restating before the family alpha opens
+### 7.4 One thing worth restating before the family alpha opens
 
 1. **PDPA applies from day one and size is not a shield** — doc 13 §7: *"small and private ≠ exempt — it is real data under real law."* The family alpha therefore runs **the PM's own data through the real delete runbook first** (doc 13 §9 item 10).
 ---
@@ -195,7 +195,7 @@ Doc 12 §D8 still holds: the **single inventory from doc 13 §1** feeds all thre
 
 **Organization.** Two reasons:
 
-1. A **personal** account created after **13 November 2023** must first satisfy **additional testing requirements** — a closed test with testers over a continuous period — plus device verification, before it can distribute on Play. An organization account has no such gate.
+1. A **personal** account created after **13 November 2023** must first satisfy **additional testing requirements** — a closed test with at least 12 testers opted in for 14 continuous days — plus device verification, before it can distribute on Play. An organization account has no such gate.
 2. The organization shape is the one that matches the registered business, and it is what carries a **public legal name + address**.
 
 ### 8.2 Cost and eligibility
@@ -242,6 +242,8 @@ Doc 12 §D8 still holds: the **single inventory from doc 13 §1** feeds all thre
 
 ### 8.6 What becomes public
 
+Google Play publishes the developer's legal name, country, developer email and developer phone on the developer profile. It publishes the **full address** once the app monetizes. The contact name, contact email and contact phone are how Google reaches you and are not published (§8.3 table).
+
 ---
 
 ## 9 · Trade mark — *not* covered by business registration
@@ -280,7 +282,7 @@ Doc 12 §D8 still holds: the **single inventory from doc 13 §1** feeds all thre
 | ACRA renewal | **S$30** per renewal (1 or 3-year period) | B12 |
 | Trade mark (optional, and the big one) | **S$280/class** (+ $200 acceleration; + agent fees if an agent files) | SCRUM-43 §B.6 |
 
-**Two accounting notes:**
+**One accounting note:**
 
 1. All of the above are **deductible business expenses** against the app's income (B9) — keep the receipts in the records folder from the first payment, not reconstructed at year end.
 ---

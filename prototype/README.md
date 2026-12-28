@@ -2,13 +2,15 @@
 
 > Exploratory clickable mockup of the Joss Paper AR core loop.
 > **NOT production code** — a "paper prototype" to react to, iterate on, and validate the style.
-> Built: 2026-09-24 (v1 Session 3) · **Iterated: 2026-09-24 (v2 Session 4, on review feedback)** · v3 Session 7 (the shrine the user builds) · **v4 Session 8 (the throw has aim)** · JIRA: SCRUM-6 (style) + SCRUM-9 (flow)
+> Built 2026-09-24, iterated through 2026-09-28, retired 2026-09-28 — see the warning below. JIRA: SCRUM-6 (style) + SCRUM-9 (flow)
 
 > [!warning] ⚰️ RETIRED — 2026-09-28. This prototype has served its purpose.
 > **Penpot is now the single design source of truth** (PM decision). Do **not** build from this folder, and do not treat `styles.css` as a stylesheet to migrate — it is a historical record of how the flow and the style were validated.
 > During the accessibility pass its palette was sampled and **11 of 19 real colour pairings failed WCAG AA**. That is evidence the defect lives in the locked SCRUM-6 palette, not in this mockup — which is why the fix belongs in Penpot, once, rather than here.
 > The verified replacement tokens live **outside** this folder, in `design-system/tokens.css`, guarded by `design-system/contrast-check.js` (**20/20 checks pass**).
 > To see the patterns the real build must not repeat: `node design-system/contrast-check.js --only=lint --css=prototype/styles.css` → 32 historical violations.
+
+**Reading order of the notes below:** the review-feedback sections run in file order, not session order — Session 4 → Session 7 → Session 8, then the Session 6 fidelity test with its Session 5 answer.
 
 ---
 
@@ -22,7 +24,7 @@
 
 | Screen | Interaction |
 |--------|-------------|
-| ① Home / Shrine | **Your shrine — empty at first.** Tap the gold **＋** → a sheet asks for the ancestor's details (姓氏 required · 名字 optional · 称谓 chips) → **their name is painted onto a new tablet** on the altar. Tap a tablet to edit or remove it; the altar holds 4. · "Make an Offering" → Capture · mini-league card → League · tabs (Profile shows a toast) |
+| ① Home / Shrine | **Your shrine — empty at first.** Tap the gold **＋** → a sheet asks for the ancestor's surname (姓氏, required), given name (名字, optional) and a relationship chip (称谓) → **the ancestor's name is painted onto a new tablet** on the altar. Tap a tablet to edit or remove it; the altar holds 4. · "Make an Offering" → Capture · mini-league card → League · tabs (Profile shows a toast) |
 | ② Capture | Shutter button → flash → auto-advance to Transform (viewfinder frames *your* car + "Object detected" chip) |
 | ③ Transform | "Transforming…" plays ~2.3s, then the before/after slider is draggable (PHOTO ↔ JOSS STYLE) · Retry replays |
 | ④ Burn Ritual | **Drag the offering up and release** (or tap the hint) — **where you release is the aim**: the car arcs to the fire and the band it lands in sets the pay — 正中 (the fire's heart) ×2.0 · 虔誠 (inside the flame) ×1.5 · 擦邊 (out on the coals) ×1.0 · 偏失 (past the pit) ×0. A good throw flares the fire; a graze only smolders. Score pop → Reward |
@@ -203,7 +205,9 @@ exactly that reason.
 - The shrine's ancestor names — typed into the sheet, held in memory for the session (`state.ancestors`, no persistence yet, so a reload is a fresh empty altar by design)
 - Nothing else about the shrine: the tablet art, the stacking of 1–3 characters, the centred row and the 4-tablet cap are all real code, not a mock
 
-## 📌 Decisions to Review Together
+## 📌 Decisions (historic — no action; open questions are tracked in Jira)
+
+> ⚠️ **Historic record.** The prototype is retired and nothing here needs a review. The open questions below were settled later in the design docs and Jira (SCRUM-6 style · SCRUM-9 flow); for current state see `AppDesignConceptBoard/`.
 
 1. ~~🎚 Pick a fidelity level: A, B or C~~ → **answered (Session 5): variant D** — B's body with C's wheels. Session 6
    rebuilt the whole test in orthographic 3D (one real mesh + a photoreal reference), so D is now specified as
