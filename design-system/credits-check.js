@@ -97,13 +97,9 @@ function main() {
     'the ladder is an appreciating premium — every step down costs more per 1,000',
     brokenSteps.map((b) => `${b.credits} at $${(per1000(b) / 100).toFixed(2)}/1,000 does not beat ${desc[desc.indexOf(b) - 1].credits}`).join(' · '));
 
-  // 3 · ⚠️ THE RATE IS PINNED TO THE SPEC — this replaced a CEILING check, and the replacement is
-  //     STRONGER. doc 10's $1.55/1,000 is not "the most anyone may pay": it is the rate the
-  //     BEST VALUE bundle CARRIES and the LOWEST rate in the shelf (PM, 2026-10-10 S39: "USD1.55
-  //     per 1000 credits should be the lowest floor price which should be the BEST VALUE which is
-  //     the 10000tokens offer price"). ⚠️ A cheaper shelf UNDER-charges the viability study; a
-  //     dearer biggest bundle breaks the promise the badge makes. The old ceiling check would have
-  //     failed a correct shelf, because every smaller bundle is now necessarily ABOVE $1.55.
+  // 3 · the reference rate from credits-ladder.json is the rate the largest (BEST VALUE) bundle
+  //     carries, and it is the LOWEST per-1,000 rate in the shelf — every smaller bundle is priced
+  //     above it.
   const largestBundle = desc[0];                      // desc is largest-first
   ok(largestBundle.priceCents === priceCentsFor(largestBundle.credits, reference),
     `the largest bundle (${largestBundle.credits.toLocaleString('en-US')}) carries doc 10's $${(reference / 100).toFixed(2)}/1,000`,

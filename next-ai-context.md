@@ -269,7 +269,8 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 | **008** | **Ads never inside the ritual**; five blocked categories, each with its researched legal basis (doc 21). |
 
 **Economy is frozen**: 400 base · ×2.0 / 1.5 / 1.0 · ground decay 0.75 · streak +50 · **cap 1,650/burn** ·
-10 photo + 20 store burns/day · `$1.55/1,000` credits with a `$1.19` floor (**⚠️ the Play fee question on `SCRUM-18` is still open**).
+10 photo + 20 store burns/day · `$1.80/1,000` credits with a `$1.19` floor (raised from `$1.55` on
+2026-12-28, SCRUM-291; after the ~15% Play fee ≈ `$1.53/1,000`, so the floor holds — Play fee resolved).
 
 ---
 
