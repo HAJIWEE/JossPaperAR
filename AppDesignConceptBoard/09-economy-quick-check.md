@@ -240,24 +240,26 @@ Later-iteration system should **modulate the grant streams only** (streak-booste
 
 *Added 2026-09-26 (Session 18) — feasibility pass on PM's daily sign-in + free-photo proposal; feeds SCRUM-18.*
 
-### 7.7 🔒 LOCKED — economy v1 (PM decision, 2026-09-26)
+### 7.7 🔒 LOCKED — economy v1 (PM decision, 2026-09-26 · price raised 2026-12-28, SCRUM-291)
 
-**Price: 1,000 credits = US$1.55** — the $1.19 fully-loaded break-even (§7.5) **+30% safety margin** (PM) for worst-case sustainability.
+**Price: 1,000 credits = US$1.80** — raised from US$1.55 by the PM decision of **2026-12-28** (SCRUM-291: start high and offer discounts later). The 2026-09-26 lock set US$1.55 = the $1.19 fully-loaded break-even (§7.5) **+30% safety margin** (PM) for worst-case sustainability; at US$1.80/1,000 the net after the ~15% Google Play Billing fee is **≈ $1.53/1,000**, close to that target, so the **$1.19 break-even floor holds**.
 
-| Margin check (net of Google 15%) | Revenue/photo **$0.1976** vs… | Margin |
+| Margin check (net of Google 15%) | Revenue/photo **$0.2295** vs… | Margin |
 |---|---|---|
-| central AI cost | $0.10 | **+98%** |
-| **fully-loaded typical** (grant amortized, N=40) | $0.150 | **+32%** ✅ *— the 30% target* |
-| worst-case marginal (1-retry stress) | $0.13 | +52% |
-| **worst-case fully-loaded** (stress + amortized) | $0.195 | **+1% ≈ break-even** — ads absorb |
+| central AI cost | $0.10 | **+130%** |
+| **fully-loaded typical** (grant amortized, N=40) | $0.150 | **+53%** ✅ *— the 30% target* |
+| worst-case marginal (1-retry stress) | $0.13 | +77% |
+| **worst-case fully-loaded** (stress + amortized) | $0.195 | **+18%** — ads absorb |
 
-→ Design intent: **typical users fund the free tier; worst case is break-even; ad revenue sits on top as profit.** Effective ratio: **1 paid photo ≈ funds 1 free photo** (margin $0.10 ≈ free cost $0.10).
+> **Re-derived 2026-12-28 (SCRUM-291):** 150 credits × US$1.80/1,000 = **$0.27 gross/photo** → ×0.85 (15% Play fee) = **$0.2295 net/photo**. Margin is on cost — (net − cost) ÷ cost — the same convention as the 2026-09-26 table: ($0.2295 − $0.10) ÷ $0.10 = +129.5% ≈ **+130%** · ($0.2295 − $0.150) ÷ $0.150 = +53.0% ≈ **+53%** · ($0.2295 − $0.13) ÷ $0.13 = +76.5% ≈ **+77%** · ($0.2295 − $0.195) ÷ $0.195 = +17.7% ≈ **+18%**. On-revenue margins are 56.4% / 34.6% / 43.4% / 15.0%.
+
+→ Design intent: **typical users fund the free tier; worst case stays positive; ad revenue sits on top as profit.** Effective ratio: **1 paid photo ≈ funds 1.3 free photos** (margin $0.1295 ≈ free cost $0.10).
 
 **The locked package:**
 
 | Knob | Value |
 |---|---|
-| **Photo credit price** | **$1.55 / 1,000** (floor: never discount below **$1.19 net-equivalent**; bundles must average ≥ that) |
+| **Photo credit price** | **$1.80 / 1,000** (raised from $1.55 on 2026-12-28, SCRUM-291; floor: never discount below **$1.19 net-equivalent**; bundles must average ≥ that) |
 | **Photo fee** | **150 credits** (UX-visible number stays low) |
 | **Starter grant** | **2,000 credits** (13-photo runway, ≤$1.33/user exposure) |
 | **Daily sign-in** | **100 store points + 150 photo credits (= 1 free photo)** — separate wallets; sign-in-gated |
@@ -272,3 +274,4 @@ Later-iteration system should **modulate the grant streams only** (streak-booste
 **Recorded for SCRUM-18:** unit costs (ADR-002) · ad benchmarks (§2) · break-even identity (§3/§7.5) · sign-in + free-photo feasibility (§7.6) · **this lock (§7.7)**. Formal economy spec still to be written from these locked inputs.
 
 *Locked 2026-09-26 (Session 18) — PM: "lock in the feasible solution… add a 30% margin to the price to account for worst case."*
+*Pricing updated 2026-12-28 (SCRUM-291) — PM decision: raise the reference rate from US$1.55 to US$1.80 per 1,000 credits; shelf 1,000/$1.85 · 3,000/$5.50 · 6,000/$10.90 · 10,000/$18.00 (`design-system/credits-ladder.json`). Every other knob in this lock is unchanged.*

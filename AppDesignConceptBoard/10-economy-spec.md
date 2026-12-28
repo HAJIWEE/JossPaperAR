@@ -10,7 +10,7 @@
 
 | Knob | Value |
 |---|---|
-| Photo credit price | **US$1.55 / 1,000** (break-even $1.19 + 30% worst-case margin; **floor $1.19** net-equivalent for bundles) |
+| Photo credit price | **US$1.80 / 1,000** (raised from US$1.55 on 2026-12-28, SCRUM-291; after the ~15% Play fee ≈ $1.53/1,000, so the break-even **floor $1.19** net-equivalent for bundles holds) |
 | Photo fee | **150 credits** per capture-cartoonize |
 | Starter grant | **2,000 credits** (13-photo runway, ≤ $1.33/user exposure) |
 | Daily sign-in | **100 store points + 150 credits (= 1 free photo)** — sign-in-gated |
@@ -22,6 +22,8 @@
 | Ads | **post-ritual only** (home/league/result screens; never inside the ritual) — banner + interstitial + rewarded (gated photo) |
 | Stop rule | **global daily AI budget** exhausted → queue new burns, never silently fail — ✅ **ENFORCED 2026-10-04** (`app_config.daily_ai_budget_micros`, alpha $5/day; SCRUM-59 option B) |
 | Wallets | `photo_credits` ≠ `tribute` ≠ `store` — **invariant: burn awards never produce photo credits** |
+
+> **Product mapping (2026-12-28, SCRUM-291):** the shelf the app sells is 1,000/$1.85 · 3,000/$5.50 · 6,000/$10.90 · 10,000/$18.00 (`design-system/credits-ladder.json`); the 10,000 bundle carries this reference rate and the BEST VALUE badge.
 
 ---
 
@@ -44,7 +46,7 @@
 ## 3 · Wallets & flows
 
 ```
-photo_credits   in : cash shop ($1.55/1,000) · starter grant (2,000) · sign-in (150/day, 15/mo cap)
+photo_credits   in : cash shop ($1.80/1,000) · starter grant (2,000) · sign-in (150/day, 15/mo cap)
                 out: photo fee (150) at CAPTURE time — refund on generation failure
 tribute         in : burn awards (400 × band × [ground 2.0] + streak 50) · sign-in (100 store pts/day)
                 out: store redemption (400–2,400 catalogue) · leaderboard = SUM(weekly)
@@ -104,7 +106,7 @@ store burns: same checks with cap 20/day and cost 0.01 against budget (Track B s
 
 | Stream | Spec |
 |---|---|
-| **Cash shop (primary)** | $1.55/1,000 (floor $1.19) · bundles must average ≥ floor · revenue/photo net **$0.1976** → **+32% margin** typical, worst case ≈ break-even |
+| **Cash shop (primary)** | $1.80/1,000 (floor $1.19) · bundles must average ≥ floor · revenue/photo net **$0.2295** → **+53% margin** typical (on cost), worst case +18% · shelf 1,000/$1.85 · 3,000/$5.50 · 6,000/$10.90 · 10,000/$18.00 (`design-system/credits-ladder.json`) |
 | **Ads (secondary — profit)** | **Post-ritual only** (architecture rule; ADR-008 to formalise): banner (home/league) · interstitial (screen transitions, frequency-capped) · **rewarded = the ad-gated bonus photo**. Family-safe inventory; ARPDAU band $0.005 / **$0.011** / $0.04 (conservative/moderate/top) |
 | **Free-tier subsidy** | starter 2,000 + sign-in 150/day (≤15/mo) → expected **$0.60/MAU-month**, ceiling **$1.95** |
 
@@ -139,3 +141,4 @@ store burns: same checks with cap 20/day and cost 0.01 against budget (Track B s
 ---
 
 *Created 2026-09-26 (Session 18) — SCRUM-18 deliverable: economy + cost model doc & burn-limit rule (UX copy + backend rule). All inputs from the locked quick check (09 §7.7).*
+*Updated 2026-12-28 (SCRUM-291) — credit price raised US$1.55 → US$1.80/1,000 by PM decision (start high, discount later). Re-derived: 150 credits × $1.80/1,000 = $0.27 gross → ×0.85 (15% Play fee) = **$0.2295 net/photo** → +53% typical / +18% worst-case fully-loaded margin on cost. Every other knob is unchanged.*
