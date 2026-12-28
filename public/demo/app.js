@@ -79,8 +79,8 @@ function initCompare() {
    crosses the fire's mouth line — the line the guide's tip points at:
 
      正中 Bullseye ×2.0   inside the flame's heart
-     虔誠 Devout   ×1.5   inside the flame
-     擦邊 Graze    ×1.0   on the coals at the pit's edge
+     虔诚 Devout   ×1.5   inside the flame
+     擦边 Graze    ×1.0   on the coals at the pit's edge
      偏失 Miss     ×0     outside the pit. An offering that lands in the dirt is
                           not burned: nothing is banked, and it comes back to the
                           hand so the throw can be made again.
@@ -96,8 +96,8 @@ const GROUND_BONUS = 2.0;                 // …its new-ground multiplier…
 const STREAK_BONUS = 50;                  // …and the flat streak of the day
 const AIM_TIERS = [
   { key: 'bullseye', zh: '正中', en: 'Bullseye', mult: 2.0, of: "the flame's heart" },
-  { key: 'devout',   zh: '虔誠', en: 'Devout',   mult: 1.5, of: 'inside the flame' },
-  { key: 'graze',    zh: '擦邊', en: 'Graze',    mult: 1.0, of: "the coals at the pit's edge" },
+  { key: 'devout',   zh: '虔诚', en: 'Devout',   mult: 1.5, of: 'inside the flame' },
+  { key: 'graze',    zh: '擦边', en: 'Graze',    mult: 1.0, of: "the coals at the pit's edge" },
   { key: 'miss',     zh: '偏失', en: 'Miss',     mult: 0,   of: 'the dirt beside the pit' }
 ];
 let AIM = null;                           // the target, measured from the fire (initAim)
@@ -267,7 +267,7 @@ function drawAimSight() {
 function renderAimLadder() {
   const el = $('#aimLadder');
   if (!el || !AIM) return;
-  el.innerHTML = "Aim for the fire's heart · 對準火心 — " +
+  el.innerHTML = "Aim for the fire's heart · 对准火心 — " +
     AIM.bands.map(b => `<b>${b.zh} ×${b.mult ? b.mult.toFixed(1) : 0}</b>`).join(' · ');
 }
 /* the dotted line IS the flight: drawn from the same parabola the offering flies,
@@ -353,7 +353,7 @@ function throwOffering(offset, from) {
 function landOffering(tier, award) {
   $('#scorePopup').classList.add('is-shown');
   if (tier.key === 'miss') {
-    toast('偏失 · the offering fell outside the fire · 未入火中，再拋一次');
+    toast('偏失 · the offering fell outside the fire · 未入火中，再抛一次');
     burnTimers.push(setTimeout(returnToHand, 700));
     return;
   }
