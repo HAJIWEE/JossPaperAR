@@ -549,7 +549,7 @@ export default function CaptureScreen() {
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Take the offering's photo"
+            accessibilityLabel={t('capture.shutterA11y')}
             disabled={phase.kind === 'shooting' || consentReady !== true}
             onPress={() => {
               void shoot();
@@ -567,7 +567,7 @@ export default function CaptureScreen() {
 
       {/* Status for screen readers; the shutter carries the action. */}
       <Text accessibilityRole="alert" style={styles.srOnly}>
-        {offering.state === 'idle' ? 'Ready to photograph' : 'Offering captured'}
+        {offering.state === 'idle' ? t('capture.readyA11y') : t('capture.capturedA11y')}
       </Text>
 
       {/*

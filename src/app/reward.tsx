@@ -194,7 +194,7 @@ export default function Reward(): React.JSX.Element {
   if (phase.kind === 'retryable') {
     return (
       <View style={[styles.root, { paddingTop: insets.top + space.xl }]}>
-        <Text style={styles.title}>{t('ritual.cannotPrepare')}</Text>
+        <Text style={styles.title}>{t('reward.retryTitle')}</Text>
         <Text style={styles.body}>{t('reward.safe')}</Text>
         <Pressable style={styles.button} onPress={() => void submit()} accessibilityRole="button">
           <Text style={styles.buttonText}>{t('common.retry')}</Text>
