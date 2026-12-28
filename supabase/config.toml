@@ -146,13 +146,11 @@ public = false
 file_size_limit = "300KB"
 allowed_mime_types = ["image/jpeg"]
 
-# Styled Path C results — transparent WebP produced by the cutout stage (stage ④); migration
-# 20261004095500 allows ['image/webp', 'image/png'] (PNG for older objects). ⚠️ allowed_mime_types
-# below lists only image/png, so a local upload of the real WebP sprite is refused.
+# Styled Path C results — transparent WebP produced by the cutout stage (stage ④); accepts WebP and PNG.
 [storage.buckets.styled]
 public = false
 file_size_limit = "150KB"
-allowed_mime_types = ["image/png"]
+allowed_mime_types = ["image/webp", "image/png"]
 
 # Allow connections via S3 compatible clients
 [storage.s3_protocol]
