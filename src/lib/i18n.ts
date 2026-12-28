@@ -292,7 +292,7 @@ export const MESSAGES = {
     'hist.title': 'History',
     'hist.weekHead': 'This week',
     'hist.weekBurned': '%{count} burned',
-    'hist.weekTribute': '+%{points} tribute',
+    'hist.weekTribute': '+%{points} Tribute points',
     'hist.weekStreak': '🔥 %{days} days',
     'hist.weekStreakOne': '🔥 1 day',
     'hist.allHead': 'All offerings',
@@ -344,22 +344,22 @@ export const MESSAGES = {
     'store.note': 'Pay with Tribute points. Every offering you burn earns back 20% of its value in points.',
     // ── Buying (SCRUM-150) ────────────────────────────────────────
     'store.buyTitle': 'Buy this offering?',
-    'store.buyBody': '%{name} — %{points} Store Points. It lands in your offerings, ready to burn.',
-    'store.buyBodyBundle': '%{name} — %{points} Store Points. It lands as one of each standard offering, ready to burn.',
+    'store.buyBody': '%{name} — %{points} Tribute points. It lands in your offerings, ready to burn.',
+    'store.buyBodyBundle': '%{name} — %{points} Tribute points. It lands as one of each standard offering, ready to burn.',
     // ── SCRUM-241 — the decorations tab buys too, so the modal needs a DECORATION promise ──────────
     // ⚠️ The offering body's *"lands in your offerings, ready to burn"* is a FALSE statement about a permanent
     // decoration: it is never burned and it is not an offering. Its own title too — "Buy this offering?" asks the
     // wrong question on that tab.
     'store.buyTitleDecoration': 'Buy this decoration?',
-    'store.buyBodyDecoration': '%{name} — %{points} Store Points. It becomes yours to place on the shrine.',
+    'store.buyBodyDecoration': '%{name} — %{points} Tribute points. It becomes yours to place on the shrine.',
     // ── …and a CASH variant for every class whose card draws a cash pill (SCRUM-241) ───────────────
     // ⚠️ The owner's review: *"the confirmation dialog only mentions the points costs not the cash cost."* The
     // dialog was contradicting the card behind it, which shows both. ⚠️ The cash rail is still unbuilt (SCRUM-212),
     // so the modal's own `store.cashNotOpen` note is what tells the player cash is not open yet — these strings
     // only stop the dialog HIDING a price the card already displayed.
-    'store.buyBodyCash': '%{name} — %{points} Store Points or $%{cash}. It lands in your offerings, ready to burn.',
-    'store.buyBodyBundleCash': '%{name} — %{points} Store Points or $%{cash}. It lands as one of each standard offering, ready to burn.',
-    'store.buyBodyDecorationCash': '%{name} — %{points} Store Points or $%{cash}. It becomes yours to place on the shrine.',
+    'store.buyBodyCash': '%{name} — %{points} Tribute points or $%{cash}. It lands in your offerings, ready to burn.',
+    'store.buyBodyBundleCash': '%{name} — %{points} Tribute points or $%{cash}. It lands as one of each standard offering, ready to burn.',
+    'store.buyBodyDecorationCash': '%{name} — %{points} Tribute points or $%{cash}. It becomes yours to place on the shrine.',
     // ── REFUSALS (SCRUM-242) — the server types the reason; these are the words ────────────────
     // ⚠️ Every one of these REPLACES a raw Postgres message that used to reach the screen. `refused` is
     // the fallback for an error with no typed reason — an unexplained failure gets an honest line, never
@@ -463,7 +463,7 @@ export const MESSAGES = {
     'clan.forkJoin': 'Join a Clan',
     'clan.forkJoinHint': 'A family member sent you a link? Enter the code.',
     'clan.forkCreate': 'Create a Clan',
-    'clan.forkCreateHint': "Start your family's altar.",
+    'clan.forkCreateHint': "Start your clan's altar.",
     'clan_name': 'Clan name',
     'clan.youWillBeHead': 'You will be the Clan Head.',
     'clan_code': 'Enter clan code',
@@ -505,7 +505,7 @@ export const MESSAGES = {
     // C17 delete) plus the statements §4 names. The screen keys the pure
     // `clan-flow.ts` returns — `ROLE_LABEL_KEY`, `promoteLabelKey`,
     // `leaveHintKey` — must exist here, and `check:lib` asserts exactly that.
-    'clan.forkTitle': "Your family's altar",
+    'clan.forkTitle': "Your clan's altar",
     'clan.nameHint': 'e.g. 陈氏 · Tan Family',
     'clan.create': 'Create',
     'clan.join': 'Join',
@@ -555,11 +555,11 @@ export const MESSAGES = {
       'This first offering is a demonstration — you offer a %{item}. Nothing is recorded and no points are earned.',
     'tutorial.demoStart': 'Offer it',
     'tutorial.receiptNote': 'Demo only — no points were earned and no clan was touched.',
-    'tutorial.finish': "Build your family's altar",
+    'tutorial.finish': "Build your clan's altar",
     'tutorial.noClanNote': 'The demo needs no clan — you will set up your account next.',
     // the ACCOUNT (SCRUM-215 · ADR-004) — the boards `EN · 0d6` / `0d7` / `0c`, both locales
     'account.signupTitle': 'Create your account',
-    'account.signupSub': 'Then straight to building your family altar.',
+    'account.signupSub': 'Then straight to building your clan altar.',
     'account.signinTitle': 'Sign in or register new account',
     'account.signinSub': 'Sign in to return to your shrine.',
     'account.emailLabel': 'EMAIL',
