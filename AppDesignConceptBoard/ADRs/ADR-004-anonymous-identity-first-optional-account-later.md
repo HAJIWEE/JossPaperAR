@@ -1,4 +1,4 @@
-# ADR-004 · Identity — anonymous device first, optional account later
+# ADR-004 · Identity — anonymous device first, account required for clans
 
 **Status:** ✅ **Accepted** · 2026-10-05 (Session 29) — *records a decision taken S16/S20, already encoded in [[../07-system-architecture]]*
 **Decider:** stakeholder (PM) — the direction was fixed when ADR-001 chose the stack; this record closes the paper gap, it does not re-open the call
@@ -27,11 +27,11 @@ The gap analysis put identity in the same register as the AR mode and the cartoo
 ## Decision
 
 1. **The first burn happens with no account at all.** First run issues an **anonymous** Supabase Auth session — a real `auth.users` row with `is_anonymous: true`, indistinguishable downstream from any other authenticated principal for RLS, grants and foreign keys.
-2. **Anonymous is a complete identity for the whole alpha.** Quotas, streaks, the ledger, the league, the Book of Tributes and the privacy posture all work against it. Nothing in the MVP is gated behind an upgrade.
-3. **The account is optional, and asking for it is itself a design decision.** No screen nags, no banner, no "finish your profile" interstitial. If an account is wanted, it is offered in context (clan features, cross-device continuity) — never demanded to unlock the ritual.
+2. **Anonymous is a complete identity for the whole alpha** *(amended by Amendment 1, 2026-11-01: an account is required to create or join a clan — everything else still works anonymously)*. Quotas, streaks, the ledger, the league, the Book of Tributes and the privacy posture all work against it. Nothing in the MVP is gated behind an upgrade.
+3. **The account is optional, and asking for it is itself a design decision** *(amended by Amendment 1, 2026-11-01: the clan flow is now a genuine gate)*. No screen nags, no banner, no "finish your profile" interstitial. If an account is wanted, it is offered in context (clan features, cross-device continuity) — never demanded to unlock the ritual.
 4. **Upgrade links the same `user_id`; it does not migrate data.** `profiles.user_id` is the `auth.users` id, so converting an anonymous session carries the ledger, the ancestors and the streak with it. No data migration, no re-onboarding, no loss of league standing.
 5. **Consent without walls** ([[ADRs/ADR-007-privacy-minimal-windowed-one-tap|ADR-007]] §5): one honest first-run notice to acknowledge, plus Art. 9 ritual-data consent before the first ancestor name — auditable, recorded in `consent_records`, but **not** an account gate. This is the precedent for the whole pattern: *notice and toggle*, never *wall*.
-6. **Privacy follows the thin identity.** No NRIC, no phone, no contact list — the identity data class is the device/session id alone, held server-side, never in analytics ([[../13-privacy-and-retention]] §1 item 7).
+6. **Privacy follows the thin identity.** No NRIC, no phone, no contact list. The identity data class is the device/session id plus — since 2026-11-01 — an email address (amended by Amendment 1), held server-side, never in analytics ([[../13-privacy-and-retention]] §1 item 7).
 
 ---
 
@@ -144,7 +144,7 @@ that a soft wall is a hard wall with worse manners; if the account is required, 
 
 ---
 
-## Amendment 2 · 2026-11-08 — **ANONYMOUS IS A FIRST-INSTALL DEMO IDENTITY, AND A SIGN-OUT REQUIRES A SIGN-IN**
+## Amendment 2 · 2026-11-08 — anonymous is a first-install demo identity; sign-out requires sign-in
 
 **Status:** ✅ **decided by the owner (2026-11-08)**, building the app out past the MVP — the direct
 continuation of Amendment 1, in the same words.

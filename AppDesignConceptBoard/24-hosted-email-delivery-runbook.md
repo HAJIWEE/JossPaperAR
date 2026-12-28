@@ -105,8 +105,8 @@ wins** — and re-paste. (Local `content_path` config does **not** reach hosted.
 
 ### D · Raise the email rate limit (recommended)
 
-**Auth → Rate Limits → Rate limit for sending emails.** The default is low; raise it once a real SMTP is
-in place (the custom SMTP's own cap then becomes the real ceiling).
+**Auth → Rate Limits → Rate limit for sending emails.** The default is **2 emails per hour** (`[auth.rate_limit] email_sent` in `supabase/config.toml`).
+Raise it once a real SMTP is in place — the custom SMTP's own cap then becomes the real ceiling; re-read the value in the Dashboard after the change.
 
 > **Redirect URLs** are **not** required for the **code** path (the code is typed in-app, no deep link).
 > They matter only if the emails' *"confirm with one tap"* links are ever used — see §6.
@@ -143,31 +143,18 @@ is the second user ADR-004 rule 4 forbids). Use a fresh address to test sign-up.
   email templates are **new copy** in the same family and need the owner's wording/approval. They are
   English-only; a **中文** variant (the app is EN/中文) is a follow-up — Supabase does not switch template
   language by recipient locale.
-- ~~**`{{ .ConfirmationURL }}` one-tap links** appear in both templates as a convenience, but the app has
-  **no deep-link handler** for them (scheme `josspaperar`; the only intent filter is `/join`). They open
-  the Supabase verify endpoint, not the app. Building that is separate.~~
-  ⚠️⚠️ **REMOVED FROM BOTH TEMPLATES, 2026-11-08 — A PLAYER TAPPED IT AND IT DID NOT WORK.** The note above
-  was accurate and the link shipped anyway, which is the same defect class this project already refuses for
-  dead rows and dead toggles: **a control that cannot do what it promises is worse than an absent one.**
-  The email now offers **only the six-digit code**, which is what the app can actually receive.
-  ⚠️⚠️ **AND IT IS NOT COMING BACK: email sign-in is CODE-ONLY by product decision, and Google sign-in is
-  expected to carry ~99% of users once the Google console is available** (owner, 2026-11-08). So the three
-  blockers below are recorded for the record, **not as a work item** — building the one-tap return would be
-  work spent on the road Google is about to replace. ⚠️ See `follow-up-items.md` → *GOOGLE SIGN-IN*, which
-  carries the trap that matters (the demo's anonymous user must keep its id, so first-run Google is
-  **link**-then-verify, not `signInWithOAuth`).
-  ⚠️ **For completeness, what one-tap would have needed — all three:**
-  1. `emailRedirectTo` in `sendAccountCode()` (`emailRedirectTo` appears **nowhere** in `src/` today), so
-     `.ConfirmationURL` has an app-shaped destination;
-  2. a **handler for the return** — parse `#access_token=…&refresh_token=…` and `setSession` — because
-     `detectSessionInUrl: false` and the only intent filter is `https://josspaperar.app/join`;
-  3. the **hosted Redirect URLs allowlist** entry for the scheme (a Dashboard setting, §4), or Supabase
-     silently falls back to the Site URL and the browser dead-ends exactly as it did.
-  ⚠️ **And it cannot be verified in Expo Go** — Expo Go does not route a `josspaperar://` link, so proving
-  it needs an **EAS build** (a local native build is impossible here: only Java 25 is installed). Recorded
-  as a follow-up, `⏳ one-tap`.
-  ⚠️ **`check:lib` now asserts both templates carry `{{ .Token }}` and NO `{{ .ConfirmationURL }}`** — and it
-  strips HTML comments first, because the note explaining the removal has to name the tag.
+- **Email sign-in is CODE-ONLY by product decision (2026-11-08, owner).** Both templates carry only the
+  six-digit `{{ .Token }}` code; one-tap `{{ .ConfirmationURL }}` links were removed because the app has
+  no deep-link handler for them and a player tapped one that dead-ended. Google sign-in is expected to
+  carry ~99% of users once the Google console is available (see `follow-up-items.md` → *GOOGLE SIGN-IN*:
+  the demo's anonymous user must keep its id, so first-run Google is **link**-then-verify, not
+  `signInWithOAuth`). **Nothing is needed from the reader unless one-tap sign-in is reopened.**
+  `check:lib` asserts both templates carry `{{ .Token }}` and NO `{{ .ConfirmationURL }}` (it strips HTML
+  comments first, because the note explaining the removal has to name the tag).
+  ⚠️ **History, kept for the record:** what one-tap would have needed was `emailRedirectTo` in
+  `sendAccountCode()`, a return handler that parses `#access_token=…&refresh_token=…` and calls
+  `setSession`, and a hosted Redirect-URLs allowlist entry for the `josspaperar://` scheme; it also
+  cannot be verified in Expo Go, which does not route that scheme.
 - **Email-address erasure** — `delete_my_data` must also erase the email and the Play data-safety form
   must declare it: **`SCRUM-219`**.
 - **The `FAMILY NAME` field** the sign-up board draws (`0d6`) is **omitted** — **`SCRUM-214(A)`** is open.

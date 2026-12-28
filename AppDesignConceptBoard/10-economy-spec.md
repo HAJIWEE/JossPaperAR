@@ -8,9 +8,11 @@
 
 ## 1 · Decisions (the whole model on one screen)
 
+> **Status:** the daily photo cap and the global AI-budget stop-rule are enforced; the wallet half (150-credit photo fee, 2,000-credit starter grant, 15/month free cap) is not built yet — see the build status in §4.
+
 | Knob | Value |
 |---|---|
-| Photo credit price | **US$1.55 / 1,000** (break-even $1.19 + 30% worst-case margin; **floor $1.19** net-equivalent for bundles) |
+| Photo credit price | **US$1.55 / 1,000 photo credits** (break-even $1.19 + 30% worst-case margin; **floor $1.19** net-equivalent for bundles) |
 | Photo fee | **150 credits** per capture-cartoonize |
 | Starter grant | **2,000 credits** (13-photo runway, ≤ $1.33/user exposure) |
 | Daily sign-in | **100 store points + 150 credits (= 1 free photo)** — sign-in-gated |
@@ -83,9 +85,11 @@ store burns: same checks with cap 20/day and cost 0.01 against budget (Track B s
 >
 > **The knob is live.** `app_config.daily_ai_budget_micros` (alpha **$5.00/day**), server-only, changeable from the Dashboard without a deploy. Queue-don't-fail is self-healing: the parked job keeps its row (one job per capture), so the *next* request for that offering re-checks the budget and proceeds the moment it opens.
 >
-> **Proved, not asserted:** `supabase/tests/ai_budget.sql` (S1–S5b/S6–S7 against the real database, **fault-tested red** at the $0.10 boundary) + a live run that spent nothing (HTTP 200 `code: shrine_busy` in **0.51 s** with `cost_micros` NULL, against **14.9 s / 90,000 micros** for a real Path C run) → [[19-build-plan-services-api-environments|doc 19]] §12.5.
+> **Proved, not asserted:** `supabase/tests/ai_budget.sql` (the budget-boundary and stop-rule test cases against the real database, **fault-tested red** at the $0.10 boundary) + a live run that spent nothing (HTTP 200 `code: shrine_busy` in **0.51 s** with `cost_micros` NULL, against **14.9 s / 90,000 micros** for a real Path C run) → [[19-build-plan-services-api-environments|doc 19]] §12.5.
 >
-> ⚠️ **The wallet half above is still NOT built** — the 150-credit photo fee, the 2,000-credit starter grant, the 15/month free cap, the `grant|credits|ad` funding split. They need the cash shop and a `sign_in_grants` table that do not exist; deferred to beta (`SCRUM-18` / `ADR-006`). **Nothing above charges a player anything yet: what is enforced is the CEILING, not the price.**
+### Build status (read before quoting §1)
+
+**Status:** the daily photo cap and the global AI-budget stop-rule are enforced; the wallet half (150-credit photo fee, 2,000-credit starter grant, 15/month free cap, `grant|credits|ad` funding split) is **not built yet**. Those need the cash shop and a `sign_in_grants` table that do not exist; deferred to beta (`SCRUM-18` / `ADR-006`). **Nothing in §1 charges a player anything yet: what is enforced is the CEILING, not the price.**
 
 ### UX copy (EN / 中文) — "out of offerings", never "out of credits"
 
@@ -104,7 +108,7 @@ store burns: same checks with cap 20/day and cost 0.01 against budget (Track B s
 
 | Stream | Spec |
 |---|---|
-| **Cash shop (primary)** | $1.55/1,000 (floor $1.19) · bundles must average ≥ floor · revenue/photo net **$0.1976** → **+32% margin** typical, worst case ≈ break-even |
+| **Cash shop (primary)** | $1.55 / 1,000 credits (floor $1.19) · bundles must average ≥ floor · revenue/photo net **$0.1976** → **+32% margin** typical, worst case ≈ break-even |
 | **Ads (secondary — profit)** | **Post-ritual only** (architecture rule; ADR-008 to formalise): banner (home/league) · interstitial (screen transitions, frequency-capped) · **rewarded = the ad-gated bonus photo**. Family-safe inventory; ARPDAU band $0.005 / **$0.011** / $0.04 (conservative/moderate/top) |
 | **Free-tier subsidy** | starter 2,000 + sign-in 150/day (≤15/mo) → expected **$0.60/MAU-month**, ceiling **$1.95** |
 

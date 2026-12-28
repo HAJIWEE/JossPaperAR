@@ -7,36 +7,29 @@
 > - open items → **[[follow-up-items]]**
 >
 > Content is preserved **verbatim** from the source files (checkboxes, links and "TODO"-looking text are historical records — do not act on them).
+>
+> **Session codes:** `S<n>` (S21, S28b, S56, S79m …) are the working-session numbers; each section heading carries its date.
 
 **Contents**
-1. **Session log** — sessions 2 → 27, newest first (was `next-ai-context.md` § Session Log)
+1. **Session log** — sessions 2 → 28, newest first (was `next-ai-context.md` § Session Log)
 2. **Superseded context sections** — the S19 review queue, the S20 open follow-up, the Sprint 0 goal
 3. **`next-ai-context.md` footer history** — the dated `*Updated…*` change log
 4. **Completed follow-up items & superseded notes** — was `follow-up-items.md` § Immediate Actions / Validation / Medium-Term / Key Questions / Resources / Notes
 5. **Completed follow-ups — 2026-10-04 (S28 · S28b)** — PR-3's closures and the **SCRUM-59 stop-rule build**
+6. **Completed follow-ups — 2026-10-12 (S56)** — the league and its roll
+7. **Completed follow-ups — 2026-10-17 (S59)**
+8. **Completed follow-ups — 2026-11-15 (S81)** — PR #88 and PR #89
+9. **Completed — 2026-11-15 (S81)** — SCRUM-224 closed by splitting its remainders
+10. **Completed — 2026-12-26** — Sprint 5 · SCRUM-245 re-filed
+11. **Completed — 2026-12-27** — SCRUM-227 reconciliation
+12. **Completed — 2026-12-28** — SCRUM-281 · `SCRUM-275` hosted Auth drift
 
 ---
 
-
----
-
-## 1 · Session log — sessions 2 → 27, newest first
+## 1 · Session log — sessions 2 → 28, newest first
 
 > Verbatim from `next-ai-context.md`. Sessions 1–11 are compacted further down; the detail lives here.
 ### 🕐 Session Log — newest first
-
-#### 🧱 Session 27c (2026-10-03) — PR-2 landed and **APPLIED** to the hosted project: the slice schema is live (21 tables · RLS everywhere) · the CLI link fixed · the fal.ai key verified
-**Trigger:** PM — *"yes, merge PR #10 and carry on"* → later *"merge PR #11 first, update the Jira, next-ai-context and follow-up-items."*
-
-PR-1 was merged here too (**PR #9** → `5da8443`), then PR-2 (doc 19 §8) was built **and pushed to the live database** rather than merely written.
-
-1. **Deliverable — [[AppDesignConceptBoard/19-build-plan-services-api-environments|doc 19]] PR-2, applied.** `supabase init` → `config.toml`; **3 migrations** (0001 `slice_schema` · 0002 `harden_rls_helpers` · 0003 `revoke_trigger_function`); `seed.sql`. **21 tables · 25 policies · 13 indexes · 1 view · 4 helpers · 1 trigger · RLS on every table.**
-2. **Applied via `supabase db push`** to `yercgevebxvtzkgctfai` — migration versions match the filenames exactly, so there is **no drift**. Verified **on the hosted DB**, not locally: `list_tables` shows **21/21 `rls_enabled`**; **`anon` reads 0 rows** in profiles · ancestors · ledger_events · tributes · offerings_catalog; **`authenticated` INSERT into `ledger_events` → `permission denied` (42501)**, i.e. the append-only ledger holds at the **grant** level.
-3. **🔴 The `init` default contradicted a locked ADR.** `enable_anonymous_sign_ins = false` — but **ADR-004** locks anonymous device identity first. Set `true` locally; **the hosted equivalent is a Dashboard toggle with no migration** → filed as a new PM item (**doc 19 §6.2 #11**, SCRUM-56) — **enabled by the PM the same day and verified**: a real `POST /auth/v1/signup` returned **200** with `is_anonymous: true` and a session, and with that JWT the catalogue read **5 rows** while `ledger_events` refused a write with **403 `permission denied`**.
-4. **Four bugs caught by *running* it, not reviewing it:** (a) a corrupted first file-write had truncated `consent_records` and orphaned a fragment after the trigger → syntax error; repaired, then the **whole file structurally validated** (paren balance 0 · 21 tables closed · `$$` balanced); (b) that validation exposed a **stale duplicate index** → `relation already exists`; (c) **`revoke … from anon` does NOT stop `anon`** — `create function` grants `EXECUTE` to **PUBLIC** *and* Supabase's default privileges grant explicitly to `anon`/`authenticated`, so **two** grants had to go (hence 0002 *and* 0003); (d) **`UNIQUE (clan_id, slot, archived_at)` would not enforce "one live tablet per slot"** — Postgres treats NULLs as distinct → **partial unique index**.
-5. **Schema decisions worth their own note:** the ledger is append-only **at the grant level** (ADR-005 §8) · **`balances` uses `security_invoker = true`** (without it the view runs as its *owner* and leaks **every** user's balance past RLS) · ancestors clan-owned with cap **10** (the doc 07 v2.9 correction) enforced by a **trigger** · **PostGIS deliberately unused** · **no fabricated ancestors in seed** (forging an `auth.users` row would put fake **ancestor names** — the most sensitive column — into the DB).
-6. **Two PM actions unblocked, one discovered.** Your `supabase link` **now works** (`Finished supabase link.`; the DB password turned out to be **optional** for `link`, and is in the native keyring) — so `db push` / `pull` / `migration list` all connect. The **fal.ai key is verified**: `fal_` prefix, 72 chars, **API scope** (the 403 on the billing platform API is expected — that needs ADMIN scope, which Path C does not need). **Discovered:** the anonymous sign-ins toggle (above).
-7. **Docs:** board index · [[next-ai-context]] (S27b + S27c) · [[follow-up-items]] · doc 19 §4.3/§4.4/§6.2 · `.env.example` + a new `supabase/functions/.env.example`. **Jira:** SCRUM-57 → **Done**; SCRUM-54 → **In Progress**.
 
 #### 🧱 Session 28 (2026-10-04) — **PR-3: the backend of record — RPCs · Edge Functions · client libs — built, applied AND exercised against the live project**
 
@@ -144,7 +137,7 @@ SCRUM-8 (*"Explore AR development frameworks — ARKit, ARCore, Unity, etc."*, r
 #### ✅ Session 22 (2026-09-30) — SCRUM-45 responsive/safe-area criterion DONE: rules recorded, both guards green
 **Trigger:** PM — continue the approved plan: close the last SCRUM-45 criterion (responsive rules) and wire the tools for the real build.
 
-1. **Penpot census run first (read-only)** — the scale had to be read *from the file*, not invented (the S21 lesson). 135 boards confirmed: **131 × 390×844** + 4 × 390×620 that are **scroll-viewport crops of the League list, not a device** → the reference frame is 390×844 and nothing else. **2,427 text shapes · 55 size/weight combos · 9→90 px**; families `sourcesanspro` 2229 · `Noto Serif SC` 190 · `Noto Sans SC` 8. Measured: gutter `sheet · title relX = 20`; top chrome first row at y 36–40; `nav · tabbar (bg)` = y 764→844 (**80 px**, full-bleed); last nav label bottom y 826 → **18 px clearance**; **no system chrome (status bar / notch / home indicator) is drawn at all** — insets are entirely the build's responsibility.
+1. **Penpot census run first (read-only)** — the scale had to be read *from the file*, not invented (the Session 21 lesson, 2026-09-29). 135 boards confirmed: **131 × 390×844** + 4 × 390×620 that are **scroll-viewport crops of the League list, not a device** → the reference frame is 390×844 and nothing else. **2,427 text shapes · 55 size/weight combos · 9→90 px**; families `sourcesanspro` 2229 · `Noto Serif SC` 190 · `Noto Sans SC` 8. Measured: gutter `sheet · title relX = 20`; top chrome first row at y 36–40; `nav · tabbar (bg)` = y 764→844 (**80 px**, full-bleed); last nav label bottom y 826 → **18 px clearance**; **no system chrome (status bar / notch / home indicator) is drawn at all** — insets are entirely the build's responsibility.
 2. **`design-system/responsive.css` written** — the layout layer that ships with the build (link order: tokens.css → responsive.css):
    - **fluid display type** — 8 `clamp()` tokens (hero 76 · display 40 · title-hero 30 · title-page 26 · title-screen 24 · title-sheet 21 · title-row 17 · body-lg 15), each anchored so the design px renders **exactly at 390**, range 320→480;
    - **fixed small type** — 13/12/11/10/9 px steps in **rem** (system scaling ×1.5 reaches them; small text never shrinks on small phones);
@@ -428,6 +421,23 @@ SCRUM-8 (*"Explore AR development frameworks — ARKit, ARCore, Unity, etc."*, r
 
 
 ---
+
+#### 🧱 Session 27c (2026-10-03) — PR-2 landed and **APPLIED** to the hosted project: the slice schema is live (21 tables · RLS everywhere) · the CLI link fixed · the fal.ai key verified
+**Trigger:** PM — *"yes, merge PR #10 and carry on"* → later *"merge PR #11 first, update the Jira, next-ai-context and follow-up-items."*
+
+PR-1 was merged here too (**PR #9** → `5da8443`), then PR-2 (doc 19 §8) was built **and pushed to the live database** rather than merely written.
+
+1. **Deliverable — [[AppDesignConceptBoard/19-build-plan-services-api-environments|doc 19]] PR-2, applied.** `supabase init` → `config.toml`; **3 migrations** (0001 `slice_schema` · 0002 `harden_rls_helpers` · 0003 `revoke_trigger_function`); `seed.sql`. **21 tables · 25 policies · 13 indexes · 1 view · 4 helpers · 1 trigger · RLS on every table.**
+2. **Applied via `supabase db push`** to `yercgevebxvtzkgctfai` — migration versions match the filenames exactly, so there is **no drift**. Verified **on the hosted DB**, not locally: `list_tables` shows **21/21 `rls_enabled`**; **`anon` reads 0 rows** in profiles · ancestors · ledger_events · tributes · offerings_catalog; **`authenticated` INSERT into `ledger_events` → `permission denied` (42501)**, i.e. the append-only ledger holds at the **grant** level.
+3. **🔴 The `init` default contradicted a locked ADR.** `enable_anonymous_sign_ins = false` — but **ADR-004** locks anonymous device identity first. Set `true` locally; **the hosted equivalent is a Dashboard toggle with no migration** → filed as a new PM item (**doc 19 §6.2 #11**, SCRUM-56) — **enabled by the PM the same day and verified**: a real `POST /auth/v1/signup` returned **200** with `is_anonymous: true` and a session, and with that JWT the catalogue read **5 rows** while `ledger_events` refused a write with **403 `permission denied`**.
+4. **Four bugs caught by *running* it, not reviewing it:**
+   - **(a)** A corrupted first file-write had truncated `consent_records` and orphaned a fragment after the trigger → syntax error. Repaired, then the **whole file structurally validated** (paren balance 0 · 21 tables closed · `$$` balanced).
+   - **(b)** That validation exposed a **stale duplicate index** → `relation already exists`.
+   - **(c)** **`revoke … from anon` does NOT stop `anon`** — `create function` grants `EXECUTE` to **PUBLIC** *and* Supabase's default privileges grant explicitly to `anon`/`authenticated`, so **two** grants had to go (hence 0002 *and* 0003).
+   - **(d)** **`UNIQUE (clan_id, slot, archived_at)` would not enforce "one live tablet per slot"** — Postgres treats NULLs as distinct → a **partial unique index**.
+5. **Schema decisions worth their own note:** the ledger is append-only **at the grant level** (ADR-005 §8) · **`balances` uses `security_invoker = true`** (without it the view runs as its *owner* and leaks **every** user's balance past RLS) · ancestors clan-owned with cap **10** (the doc 07 v2.9 correction) enforced by a **trigger** · **PostGIS deliberately unused** · **no fabricated ancestors in seed** (forging an `auth.users` row would put fake **ancestor names** — the most sensitive column — into the DB).
+6. **Two PM actions unblocked, one discovered.** Your `supabase link` **now works** (`Finished supabase link.`; the DB password turned out to be **optional** for `link`, and is in the native keyring) — so `db push` / `pull` / `migration list` all connect. The **fal.ai key is verified**: `fal_` prefix, 72 chars, **API scope** (the 403 on the billing platform API is expected — that needs ADMIN scope, which Path C does not need). **Discovered:** the anonymous sign-ins toggle (above).
+7. **Docs:** board index · [[next-ai-context]] (S27b + S27c) · [[follow-up-items]] · doc 19 §4.3/§4.4/§6.2 · `.env.example` + a new `supabase/functions/.env.example`. **Jira:** SCRUM-57 → **Done**; SCRUM-54 → **In Progress**.
 
 ## 2 · Superseded context sections
 
@@ -766,7 +776,7 @@ PR-3 (**#13**) and SCRUM-59 (**#14**) were both **clean, green and awaiting the 
 
 ## 6 · Completed follow-ups — 2026-10-12 (S56)
 
-> ⚠️ **Note on the gap.** Sections 4–5 end at **2026-10-04 (S28b)**, and the sessions between then and S56 closed **many** tickets (`SCRUM-87` · `93` · `94` · `96` · `98` · `99` · `100` · `101` · `103` · `104` · `105` · `53` · `56` · `89` · `11` …) without moving them here — the rule in this file's own header was not kept. **This section records S56 only**; the intervening closures live in the living docs, doc 19 §12 and Jira. A future session may want to sweep them in.
+> ⚠️ **Note on the gap.** Sections 4–5 end at **2026-10-04 (S28b)**, and the sessions between then and S56 closed **many** tickets (`SCRUM-87` · `93` · `94` · `96` · `98` · `99` · `100` · `101` · `103` · `104` · `105` · `53` · `56` · `89` · `11` …) without moving them here — the rule in this file's own header was not kept. **This section records S56 only**; the intervening closures live in the living docs, doc 19 §12 and Jira. **Next step (owner: PM):** decide whether a documentation tidy should sweep them into §4–§5 — the closures themselves are already recorded in Jira, doc 19 §12 and the dated sections below.
 
 ### ✅ `SCRUM-11` — League & progression → `Done` (closed on PR #40's merge)
 

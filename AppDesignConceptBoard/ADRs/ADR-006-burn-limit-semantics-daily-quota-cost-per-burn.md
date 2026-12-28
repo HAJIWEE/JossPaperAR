@@ -23,6 +23,8 @@ The failure mode to avoid is the one doc 09 §4 names as the worst outcome: **an
 
 ## Decision
 
+**What is a ceiling today, and what is a price (deliberately not yet built):** the **150-credit photo fee · 2,000-credit starter grant · 15/month free-photo cap · `grant|credits|ad` funding split** all require a cash shop and a `sign_in_grants` table that do not exist. Deferred to beta (SCRUM-18). At alpha **nothing charges a player anything** — what is enforced is the **ceiling**, not the price.
+
 **The three semantics, settled:**
 
 1. **Daily quota, not a per-burn cooldown.** **10 photo burns/day** · **20 store-item burns/day**, resetting at **local midnight** (device tz, server-verified — ADR-001's *"client asserts, server decides"*). There is **no per-burn cooldown**: the daily caps *are* the cooldown, and streak rewards already reward daily return. A cooldown would punish the festival-week user at exactly the wrong moment.
@@ -83,8 +85,6 @@ The failure mode to avoid is the one doc 09 §4 names as the worst outcome: **an
 *Recorded 2026-10-05 (Session 29) as SCRUM-55. The model is locked (SCRUM-18, Session 18); the stop-rule half was **built and verified** 2026-10-04 (SCRUM-59, migration `0011`) — `supabase/tests/ai_budget.sql` fault-tested red at the $0.10 boundary, and a live run returning `200 shrine_busy` in 0.51 s with `cost_micros` NULL against 14.9 s / 90,000 micros for a real Path C run.*
 
 
-
-**What is a ceiling today, and what is a price (deliberately not yet built):** the **150-credit photo fee · 2,000-credit starter grant · 15/month free-photo cap · `grant|credits|ad` funding split** all require a cash shop and a `sign_in_grants` table that do not exist. Deferred to beta (SCRUM-18). At alpha **nothing charges a player anything** — what is enforced is the **ceiling**, not the price.
 
 **The copy is part of the decision** (doc 10 §4), because a cap read as a meter is a different product:
 

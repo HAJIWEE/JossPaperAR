@@ -10,7 +10,7 @@
 
 ## 1 · Why, and the boundary
 
-"Consider cultural/legal consultation" has been carried since Session 1 with no owner. The design is now concrete enough that the review is answerable — every item below already exists as a board, a string, or a rule.
+The cultural review had no owner until this plan. The design is now concrete enough that the review is answerable — every item below already exists as a board, a string, or a rule.
 
 [[12-security-and-legal-scoping]] §B.4 draws the line this doc operates on: **legal clearance (licences · IP · PDPA/GDPR) ≠ cultural clearance (respect · meaning · appropriateness) — neither substitutes for the other.** The legal side is handled there (§B.3/B.5); this doc owns the cultural side.
 
@@ -129,7 +129,7 @@ Notes for the PM:
 *中文：先人的名字不会出现在数据分析、系统日志、崩溃报告、商店介绍或任何分享画面里——只在家族自己看到的界面上。这样的保护够吗？还有哪些应该保护？有没有什么地方，我们展示的方式会让你觉得意外？*
 *Show: the tablet board (what is on screen) — the rules are read, not shown.*
 
-### 4.3 What the practitioner is NOT being asked about (scope guard)
+### 4.3 What the practitioner is not being asked about (scope guard)
 
 Say this at the start, so the conversation stays useful: **not** licensing/legal (already handled — [[12-security-and-legal-scoping]]), **not** the AI pipeline or pricing maths, **not** the visual style itself (locked), **not** app-store mechanics. And state the honesty rule that is already ours — the store listing will claim no spiritual efficacy and no temple affiliation — then move on.
 

@@ -1,4 +1,4 @@
-# 14 · NFRs — device floor & performance targets — SCRUM-20
+# 14 · Non-functional requirements (NFRs) — device floor & performance targets — SCRUM-20
 
 **Date:** 2026-09-27 (Session 19) · **Jira:** SCRUM-20 · **Status:** ✅ complete
 **Depends on:** [[ADRs/ADR-001-option-a-expo-rn-supabase-hosted-ai|ADR-001]] (non-AR AR · Android-first) · [[05-concept-to-mvp-gap-analysis]] §7.4 (risk #4) · [[10-economy-spec]] (latency/stop-rules) · [[11-integrity-posture]] §5 (rate-limit validation) · [[13-privacy-and-retention]] (§2 windows referenced below)
@@ -80,8 +80,10 @@ Cost → [[project-costs]] · Jira → `SCRUM-52`.
 | Bundled app art (icons, fire sprite, fonts) | **≤ 8 MB total** — everything else fetched |
 | Fire overlay animation | sprite sheet **≤ 400 KB**, ≤ 30 fps redraw on Tier F |
 | Capture upload | **≤ 300 KB** (bounded long edge + JPEG q — 07 §4.1) |
-| Styled sprite download | **≤ 150 KB** (a clean sprite at display size, not 2K) — ⚠️ **format note (2026-10-04):** measured live, a 1K **PNG** sprite is **≈1.3 MB** (8.6× over) while a 1K **WebP** is **≈50 KB** (3× under), same model/prompt/resolution. The pipeline therefore requests **WebP** (the budget is the NFR; the container was an assumption) → doc 19 §12 |
+| Styled sprite download | **≤ 150 KB** (a clean sprite at display size, not 2K) — **WebP** |
 | Store/catalogue icons | on-demand + LRU cache inside the 64 MB ceiling |
+
+> ⚠️ **Format note (measured live 2026-10-04):** a 1K **PNG** sprite is **≈1.3 MB** (8.6× over the 150 KB budget) while a 1K **WebP** is **≈50 KB** (3× under), same model/prompt/resolution. The pipeline therefore requests **WebP** (the budget is the NFR; the container was an assumption) → doc 19 §12.
 | Fonts | 1 latin + 1 CJK subset — **subset, don't ship full CJK** (a full CJK font alone blows N8) |
 
 ---

@@ -15,10 +15,12 @@
 
 ## 1 · Open work → Jira, not here
 
-**Sprint 4** (2026-11-29 → 2026-12-16): `246` `247` `249` `250` `251` `253` `254` `257` `258` `259`
-`260` `261` `266` `267`.
+**Sprint 4** (2026-11-29 → 2026-12-16) held 14 tickets: SCRUM-246, SCRUM-247, SCRUM-249, SCRUM-250,
+SCRUM-251, SCRUM-253, SCRUM-254, SCRUM-257, SCRUM-258, SCRUM-259, SCRUM-260, SCRUM-261, SCRUM-266 and
+SCRUM-267 — check Jira for which are still open.
 
-The two that decide whether the *published promises* are true:
+Two public promises were still in question — consent withdrawal (SCRUM-251, now landed) and invite-code
+logging (SCRUM-257, needs a decision):
 
 | ticket | what "done" means |
 |---|---|
@@ -45,7 +47,7 @@ it is proven.
 These are facts about the repo that need a *number re-derived* or a *line corrected* — the kind of
 thing that rots quietly if it only lives in prose.
 
-| # | note | owner |
+| # | note | owner / status |
 |---|---|---|
 | 1 | ⚠️ **`/tmp/keys.env`'s `SECRET` is stale** — `sb_secret_…` answers `401 Invalid API key` while the legacy service_role JWT still works. `exercise-budget.sh` proves the credential before mutating (a stale key once silently skipped a budget write and cost **US$0.09**), but the file itself needs refreshing. **PM action** — rotation or a new secret key. | PM |
 | 2 | ⚠️ **The 30-day offline replay window is PROVISIONAL.** doc 11 §9 item 4 owns the real number (`SCRUM-20`). The queue never silently drops a burn: it stops retrying and hands the decision to the UI. | `SCRUM-20` |
@@ -61,7 +63,7 @@ thing that rots quietly if it only lives in prose.
 | 12 | ⚠️ **PR #102 carries the audit-baseline fix via cherry-pick of `df51c43` → `0014301`** (code-reviewer round 174, finding 1): the required `App checks` gate was red at bf7ebe1 because the SCRUM-249 baseline commit existed only on branch `josspaperar/t_1c352def-…` (no open PR there). Cherry-picked fast-forward — no rebase, no force-push. **After PR #102 merges, `josspaperar/t_1c352def-…` is redundant — PM: close it or rebase onto main.** Same review round: re-added `bundle:android`, `seed:demo`, `seed:teardown`, `seed:starter` that the `f243f09` package.json hunk had deleted (finding 2), and dropped the deno-version why-comment (finding 3). | `SCRUM-274` / `SCRUM-272` review |
 | 13 | ✅ **RESOLVED — client roles held `TRUNCATE` on 26 of 27 public tables** (Supabase default `ALL` grant; RLS does not gate it — a bare privilege check, so row policies never apply). SCRUM-273's devices probe proved the mechanism live. **Fixed schema-wide by `t_12b38f21` → `20261226150000_revoke_client_truncate.sql` (on main, 2026-12-26):** TRUNCATE revoked from `anon`/`authenticated` on every public table + default privileges changed so future tables never re-inherit it. SCRUM-273's devices-specific revoke is kept as a replay-safe, self-contained gate. (`DELETE` was never the same hole — RLS gates it; no DELETE policy ⇒ 0 rows.) | done — `t_12b38f21` |
 | 14 | ⚠️ **`devices` + `purge_devices()` are now dead infrastructure** — the table has no writer (SCRUM-273 removed the client write path, and nothing server-side ever wrote it), so the 90-day retention purge is a no-op. Dropping the table/function/schedule is a separate decision, deliberately **not** part of SCRUM-273. | next tidy / PM |
-| 15 | ⚠️ **Dependency-audit baseline re-reviewed 2026-12-27 — SCRUM-249 SPLIT landed**: of the 20 GHSAs outside the original baseline, 10 are cleared by a non-breaking lockfile refresh (cross-spawn/ws/terser/glob/semver/nested minimatch) and 10 are recorded in `npm-audit-baseline.json` with reason + revisit — build-time `minimatch` 10.2.6 behind `@expo/fingerprint ^10.2.6` (re-check when it moves to `minimatch >=11.0.8`), and nine `css-what`/`domutils` behind `react-native-svg -> css-select@5`, bundled but unreachable while `QRCode` gets no `logo`/`logoSVG` and `SvgXml`/`SvgCss` are unused (re-open the nine the moment either appears). Supersedes the 23-entry stopgap baseline PR #102 cherry-picked (row 11). Evidence: `/home/gweejiahan/.hermes/kanban/workspaces/t_06d57761/00-index.md`. | `SCRUM-249` |
+| 15 | ⚠️ **Dependency-audit baseline re-reviewed 2026-12-27 — SCRUM-249 SPLIT landed**: of the 20 GHSAs outside the original baseline, 10 are cleared by a non-breaking lockfile refresh (cross-spawn/ws/terser/glob/semver/nested minimatch) and 10 are recorded in `npm-audit-baseline.json` with reason + revisit — build-time `minimatch` 10.2.6 behind `@expo/fingerprint ^10.2.6` (re-check when it moves to `minimatch >=11.0.8`), and nine `css-what`/`domutils` behind `react-native-svg -> css-select@5`, bundled but unreachable while `QRCode` gets no `logo`/`logoSVG` and `SvgXml`/`SvgCss` are unused (re-open the nine the moment either appears). Supersedes the 23-entry stopgap baseline PR #102 cherry-picked (row 12). Evidence: `/home/gweejiahan/.hermes/kanban/workspaces/t_06d57761/00-index.md`. The red CI window ran from the 2026-12-25 run until this split landed; the "workers" CI job that `next-ai-context.md` used to name no longer exists in `ci.yml`. | `SCRUM-249` |
 | 16 | ✅ **RESOLVED — `delete_my_data()` now enumerates `couplet_inscriptions`** (SCRUM-227 reconciliation, 2026-12-27). SCRUM-268's rebuild (`20261227120000`) landed first; `t_136fa5e5` → `20261227150000_delete_my_data_couplet_inscriptions.sql` re-declares the function from that body with exactly two additions: the explicit `delete from public.couplet_inscriptions` + its `counts` receipt entry, and the zero-row VERIFY array entry. Asserted by D12/D13 in `supabase/tests/delete_my_data_erases_email.sql`; D13 is the source gate — the FK cascade erases the row either way, so only the live body proves the enumeration. | done — `t_136fa5e5` |
 | 17 | ⚠️ **An email-upgraded session is expected to cross the 2,000-byte SecureStore cap** (SCRUM-275, 2026-12-27) — hosted anonymous 1,135 B stays encrypted; local email-account 1,983 B + the measured +24 B hosted JWT delta ≈ **2,007 B**, so `split-storage.ts` puts an email session's bulk value in **AsyncStorage** (unencrypted at rest, app sandbox, excluded from Auto Backup). Recorded in doc 12 §A.3 and doc 19 §12.63 residual 2; **PM decision 2026-12-28 (`SCRUM-282`) — Option B**: follow-up build ticket **`SCRUM-283`** (backlog, not this sprint) shards the bulk value into encrypted SecureStore, so the residual stands until that ticket lands. | `SCRUM-283` (backlog) |
 

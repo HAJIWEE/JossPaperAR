@@ -34,7 +34,7 @@ The MVP's "AR" is **non-AR AR** ([[ADRs/ADR-003-non-ar-ar-mvp-ar-framework|ADR-0
 | A6 | Sunlight readability | doc 04 | fire + score legible outdoors; centre clear |
 | A7 | Asset budget | doc 14 §3 | fire sprite sheet **≤ 400 KB**; ≤ 30 fps redraw on Tier F |
 
-> ⚠️ **Reconciles an inconsistency:** SCRUM-17's acceptance criteria wrote *"60 fps AR overlay"* — doc 14 is the authority: **30 fps is the floor on Tier F, 60 fps the target on Tier M**, and **the aim bands, not fps vanity, are the acceptance test** (doc 14 §4.4). The slice should cite doc 14, not "60 fps" unqualified.
+> ⚠️ **Use doc 14's numbers:** **30 fps is the floor on Tier F, 60 fps the target on Tier M**, and **the aim bands, not fps vanity, are the acceptance test** (doc 14 §4.4), superseding SCRUM-17's unqualified *"60 fps AR overlay"*. The slice cites doc 14.
 
 ---
 
@@ -60,7 +60,7 @@ The MVP's "AR" is **non-AR AR** ([[ADRs/ADR-003-non-ar-ar-mvp-ar-framework|ADR-0
 
 ## 4 · Test matrix
 
-**Device:** the **named Tier F floor device** (doc 14 §1 shortlist — Galaxy A05s / Redmi A5 / Nokia C-series, ~S$100–150, bought at the repo+CI milestone). One Tier M phone as the 60 fps reference.
+**Device:** the **named Tier F floor device** — **POCO C81 Pro** (doc 14 §1), bought 2026-10-10. One Tier M phone as the 60 fps reference.
 
 **Runs (per device):**
 
@@ -73,7 +73,7 @@ The MVP's "AR" is **non-AR AR** ([[ADRs/ADR-003-non-ar-ar-mvp-ar-framework|ADR-0
 | R5 · sunlight | outdoor, midday, fire + score on screen | legibility (photo + eyeball) |
 | R6 · sprite budget | weigh the sprite sheet; count redraws | KB · redraw fps on Tier F |
 
-**Tooling:** the spike is a **dev-only screen** in the app (a `?spike=fire` route). Metrics via per-frame counters + ADB (fps, battery, thermal zones) — the same "machine-read verdict" habit the prototype used (`aim-check.js`), ported as a native health check (feeds SCRUM-25 / doc 14 §5.5).
+**Tooling:** the spike is a **dev-only screen** in the app (a `?spike=fire` route). Metrics via per-frame counters + ADB (fps, battery, thermal zones) — the same "machine-read verdict" habit the prototype used (`aim-check.js`), ported as a native health check (feeds SCRUM-25 / item 5 of doc 14 §5).
 
 ---
 
@@ -94,7 +94,7 @@ The MVP's "AR" is **non-AR AR** ([[ADRs/ADR-003-non-ar-ar-mvp-ar-framework|ADR-0
 - **PASS** = A1–A7 all met on Tier F → the non-AR AR approach is proven; hand N3/N4/N10's measured numbers to the vertical slice (SCRUM-17) and the store listing (compatibility).
 - **PARTIAL** = frame budget missed → apply the documented downgrades **in order**: drop overlay effects → move animation to the UI thread (worklet) → reduce fire sprite complexity → cap preview at 720p → dim overlay. **The aim bands must not shift** (doc 14 N3).
 - **FAIL** = the fire cannot composite at 30 fps on Tier F even at reduced settings → reopen **ADR-003** (a floor change or a rendering-strategy change is an ADR-level decision, per doc 14 N1).
-- **Stop rule:** no new paid service is needed for this spike — it is a device build, not an API spend. The only cost is the **floor device** (~S$100–150, a PM purchase already flagged in doc 14 §1).
+- **Stop rule:** no new paid service is needed for this spike — it is a device build, not an API spend. The only cost is the **floor device** (POCO C81 Pro, **S$157.73**, bought 2026-10-10 — doc 14 §1).
 
 ---
 
