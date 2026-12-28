@@ -104,7 +104,7 @@ export const MESSAGES = {
      * a follow-up. ⚠️ The copy says what decline DOES, not a threat: the app keeps
      * working; the record simply says the user declined this wording.
      */
-    'consent.decline': 'Not now',
+    'consent.decline': 'Decline — continue without sharing',
     'consent.on': 'On',
     'consent.off': 'Off',
     'capture.photoHint': 'Photograph the offering',
@@ -218,7 +218,7 @@ export const MESSAGES = {
     'inscribe.save': 'Save text',
     'inscribe.required': 'Every line needs its own text — please fill all three.',
     'inscribe.rejected': 'The shrine cannot show these words — please change them.',
-    'inscribe.tooLong': 'One line is too long — please shorten it.',
+    'inscribe.tooLong': '%{field}太长了，请缩短后再试。',
     'inscribe.unsupported': 'Those characters cannot be shown — please use Chinese characters, letters or numbers.',
     'inscribe.failed': 'The text could not be saved — please check your connection.',
     // ⚠️ The tab bar's four labels — `nav · tab * label`, EN board.
@@ -244,7 +244,7 @@ export const MESSAGES = {
     'settings.notifications': 'Daily remembrance reminder',
     'settings.notificationsSub': 'One nudge each evening · 8:00 PM',
     'settings.retention': 'Original photos',
-    'settings.retentionSub': 'Auto-deleted 7 days after the offering is ready',
+    'settings.retentionSub': 'Deleted automatically 7 days after your offering is made',
     'settings.analytics': 'Share usage analytics',
     // ⚠️ AMENDED 2026-11-30 (SCRUM-251): the row is LIVE now — it records the answer
     // through `record_consent()`, and switching it OFF records a WITHDRAWAL. The sub used
@@ -254,7 +254,7 @@ export const MESSAGES = {
     'settings.export': 'View or export my data',
     'settings.exportSub': 'A summary of everything we hold',
     'settings.deleteAll': 'Delete everything',
-    'settings.deleteAllSub': 'Erases offerings, collection & points — receipt issued',
+    'settings.deleteAllSub': 'Erases offerings, collection & points — you get a list of what was deleted',
     'settings.policies': 'Privacy policy · Terms of Service',
     'settings.policiesSub': 'Published at josspaperar.app',
     'settings.signOut': 'Sign out',
@@ -274,13 +274,13 @@ export const MESSAGES = {
     // ⚠️ The confirm's body names the CONSEQUENCES, which is what SCRUM-151 asks for — a card that
     // says only "are you sure?" is the thing ADR-007's one-tap delete is not allowed to be.
     'settings.deleteTitle': 'Delete everything?',
-    'settings.deleteBody': 'This erases your offerings, your collection and your tribute points. It cannot be undone, and you will start again from first run.',
+    'settings.deleteBody': 'This erases your offerings, your collection and your tribute points. It cannot be undone, and you will start again from the beginning.',
     'settings.deleteConfirm': 'Delete everything',
     'settings.deleting': 'Deleting…',
     'settings.deleteFailed': 'The delete did not go through — nothing has been erased. Try again.',
     // ⚠️ Shown on a row whose screen or server read does not exist yet. ⚠️ NOT a placeholder for a
     // dead link: the row renders DISABLED with this as its sub-label (the tab-bar pattern).
-    'settings.notBuilt': 'Not built yet',
+    'settings.notBuilt': 'Coming soon',
     // ── History (SCRUM-151) ─────────────────────────────────────────────────
     // ⚠️ Board copy: `EN · 8c History`, read 2026-11-01. ⚠️ The board's own footnote —
     // *"Only your offerings — nothing about others."* — is the promise the SECURITY DEFINER read
@@ -317,27 +317,27 @@ export const MESSAGES = {
     'picker.unreachable': 'Your offerings could not be loaded just now.',
     'store.title': 'Store',
     'store.intro': 'Standard offerings.',
-    'store.pointsChip': 'Store Points %{points}',
+    'store.pointsChip': 'Tribute points %{points}',
     // ⚠️ The CASH rail's copy (owner, 2026-11-08: build the layout, not the payment). ⚠️ `%{cash}` is
     // formatted in cents->dollars at the call site, so no float ever reaches the string.
     'store.cashChip': 'Cash $%{cash}',
     'store.cashPrice': '$%{cash}',
     'store.buyCash': 'Buy for cash',
     // ⚠️ A control that exists must SAY what it does — this is not a greyed-out promise, it is the truth.
-    'store.cashNotOpen': 'Cash purchases open when Google Play billing goes live — use Store Points for now.',
+    'store.cashNotOpen': 'Cash purchases are not available yet — please use Tribute points for now.',
     'store.tabOfferings': 'Offerings',
     'store.tabDecorations': 'Decorations',
     'store.featured': 'FEATURED',
     'store.featuredValue': 'base value %{value}',
-    'store.more': 'More bundles',
+    'store.more': 'More offerings',
     // ── DECORATIONS (`EN · 7b Store · Decorations`) — the board's own copy, not a paraphrase. ────
-    'store.decorIntro': 'Decorations stay on your altar. Pay with cash or Store Points.',
+    'store.decorIntro': 'Decorations stay on your altar. Buy them with Tribute points.',
     'store.decorFeaturedValue': 'four pieces · permanent',
     'store.decorPermanent': 'Decoration · permanent',
     'store.moreDecorations': 'More decorations',
     'store.base': 'base %{value}',
-    'store.price': '%{points} pts',
-    'store.note': 'Pay with Store Points — every burn earns Points at 20% of its tribute.',
+    'store.price': '%{points} points',
+    'store.note': 'Pay with Tribute points. Every offering you burn earns back 20% of its value in points.',
     // ── Buying (SCRUM-150) ────────────────────────────────────────
     'store.buyTitle': 'Buy this offering?',
     'store.buyBody': '%{name} — %{points} Store Points. It lands in your offerings, ready to burn.',
@@ -361,7 +361,7 @@ export const MESSAGES = {
     // the fallback for an error with no typed reason — an unexplained failure gets an honest line, never
     // a database sentence.
     'store.refused': 'That purchase could not be completed just now — please try again.',
-    'store.refusedFunds': 'You need %{short} more Store Points — this costs %{needed}, and your wallet has %{available}.',
+    'store.refusedFunds': 'You need %{short} more Tribute Points — this costs %{needed}, and your wallet has %{available}.',
     'store.refusedBusy': 'The shrine is busy — try again in a moment.',
     'store.refusedUnknown': 'That item is not in the store.',
     'store.refusedUnpriced': 'That item has no price yet.',
@@ -404,7 +404,7 @@ export const MESSAGES = {
     'profile.nameSave': 'Save name',
     'profile.nameSaving': 'Saving…',
     'profile.nameEmpty': 'Enter a name first.',
-    'profile.nameTooLong': 'That name is too long.',
+    'profile.nameTooLong': '名字太长——最多 %{max} 个字符。',
     'profile.nameFailed': 'The name was not saved — try again.',
     // ⚠️ The once-a-week limit (SCRUM-223). ⚠️ `{days}` is the DATABASE's interval and `{remaining}` is this
     // user's wait — two different numbers. Reusing one placeholder for both would print "once every 2 days" to
@@ -552,7 +552,7 @@ export const MESSAGES = {
     'tutorial.demoStart': 'Offer it',
     'tutorial.receiptNote': 'Demo only — no points were earned and no clan was touched.',
     'tutorial.finish': "Build your family's altar",
-    'tutorial.noClanNote': 'The demo needs no clan — you will create or join one next.',
+    'tutorial.noClanNote': 'The demo needs no clan — you will set up your account next.',
     // the ACCOUNT (SCRUM-215 · ADR-004) — the boards `EN · 0d6` / `0d7` / `0c`, both locales
     'account.signupTitle': 'Create your account',
     'account.signupSub': 'Then straight to building your family altar.',
@@ -582,8 +582,8 @@ export const MESSAGES = {
     'account.haveAccount': 'Already have an account? Sign in',
     'account.newHere': 'New here? Create an account',
     'account.emailInvalid': 'Check the email address and try again.',
-    'account.codeWrong': 'That code didn’t match. Have another go.',
-    'account.genericIssue': 'Something went wrong. Please try again.',
+    'account.codeWrong': 'That code did not match. Please try again.',
+    'account.genericIssue': 'That did not go through — nothing has changed. Please try again.',
     'clan.deleteClan': 'Delete this clan',
     'clan.deleteConfirm':
       'Delete this clan? Every member loses the altar and the Book of Tributes. This cannot be undone.',
@@ -633,9 +633,9 @@ export const MESSAGES = {
 
     // ── privacy (doc 13 §5/§8, ADR-007) ───────────────────────────────────
     'privacy.firstRun':
-      "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — your photo is sent to our AI stylization provider fal.ai (United States) to render it. Our calls to fal.ai disable its request-history storage. Never sold, never in ads.",
+      "Your photos, your ancestors' names and your approximate location stay in your account. We use them only to make your offering. Your photo is sent to our AI partner fal.ai (in the United States) to turn it into joss style. fal.ai does not keep a history of our requests. We never sell your data or use it in ads.",
     'privacy.rawPhotoNote':
-      'Your original photo is deleted automatically a week after the offering is ready.',
+      'We delete your original photo automatically 7 days after your offering is made.',
     // ⚠️ NEW 2026-11-30 (SCRUM-251) — doc 13 §5's N3 and N4, verbatim, beside N1/N2 so the
     // four notices have ONE home. The first-run screen renders all four and records each answer.
     'privacy.ritualConsent': 'This app records your ancestral tributes. Continue?',
@@ -653,7 +653,7 @@ export const MESSAGES = {
     'ritual.offlineTitle': '供品未能送达神龛。',
     'ritual.offlineBody': '未消耗任何内容——供品安然无恙。',
     'common.retry': '再试一次',
-    'common.recapture': '重新供相',
+    'common.recapture': '重新拍一张',
     'common.done': '回到神龛',
     'quota_spent': QUOTA_SPENT_COPY.zh,
 
@@ -694,7 +694,7 @@ export const MESSAGES = {
     'consent.title': '开始之前',
     'consent.analyticsNote': '可选 — 只有您开启后才会启用。',
     'consent.agree': '我明白了 — 继续',
-    'consent.decline': '暂不',
+    'consent.decline': '拒绝并继续',
     'consent.on': '已开启',
     'consent.off': '已关闭',
     'capture.photoHint': '拍摄供品',
@@ -803,14 +803,14 @@ export const MESSAGES = {
     'settings.notifications': '每日追思提醒',
     'settings.notificationsSub': '每晚提醒一次 · 20:00',
     'settings.retention': '原始照片',
-    'settings.retentionSub': '供奉完成后 7 天自动删除',
+    'settings.retentionSub': '供品完成 7 天后自动删除',
     'settings.analytics': '分享使用数据',
     'settings.analyticsSub': '绝不含照片、姓名或位置',
     'settings.analyticsFailed': '这次更改未能完成 — 没有记录任何内容。请重试。',
     'settings.export': '查看或导出我的数据',
     'settings.exportSub': '我们保存的全部内容摘要',
     'settings.deleteAll': '删除全部',
-    'settings.deleteAllSub': '清空供品、收藏与功德点 — 并出具回执',
+    'settings.deleteAllSub': '清空供品、收藏与功德点 — 并提供删除清单',
     'settings.policies': '隐私政策 · 服务条款',
     'settings.policiesSub': '发布于 josspaperar.app',
     'settings.signOut': '退出登录',
@@ -821,18 +821,18 @@ export const MESSAGES = {
     'settings.signingOut': '正在退出…',
     'settings.signOutFailed': '退出未成功 — 仍处于登录状态。请重试。',
     'settings.deleteTitle': '删除全部？',
-    'settings.deleteBody': '此操作将清空你的供品、收藏与功德点，无法撤销，并将回到首次使用状态。',
+    'settings.deleteBody': '此操作将清空你的供品、收藏与功德点，无法撤销，并将从头开始。',
     'settings.deleteConfirm': '删除全部',
     'settings.deleting': '正在删除…',
     'settings.deleteFailed': '删除未成功 — 未清除任何数据。请重试。',
-    'settings.notBuilt': '尚未实现',
+    'settings.notBuilt': '即将推出',
     // ── 历史（SCRUM-151）────────────────────────────────────────────────────
     'hist.title': '历史',
     'hist.weekHead': '本周',
     'hist.weekBurned': '焚烧 %{count} 次',
-    'hist.weekTribute': '+%{points} 功德',
-    'hist.weekStreak': '🔥 连续 %{days} 天',
-    'hist.weekStreakOne': '🔥 连续 1 天',
+    'hist.weekTribute': '+%{points} 功德点',
+    'hist.weekStreak': '🔥 连续供奉 %{days} 天',
+    'hist.weekStreakOne': '🔥 连续供奉 1 天',
     'hist.allHead': '全部供品',
     'hist.band': '%{band} ×%{mult}',
     'hist.photoOffering': '照片供品',
@@ -856,20 +856,20 @@ export const MESSAGES = {
     'store.cashChip': '现金 $%{cash}',
     'store.cashPrice': '$%{cash}',
     'store.buyCash': '现金购买',
-    'store.cashNotOpen': '现金购买将于 Google Play 结算上线后开放 — 目前请使用功德点。',
+    'store.cashNotOpen': '现金购买暂未开放——目前请使用功德点。',
     'store.tabOfferings': '供品',
     'store.tabDecorations': '装饰',
     'store.featured': '精选',
     'store.featuredValue': '基础 %{value}',
-    'store.more': '更多套装',
-    'store.decorIntro': '装饰会留在你的神台上，可用现金或功德点购买。',
+    'store.more': '更多供品',
+    'store.decorIntro': '装饰会留在你的神台上，用功德点购买。',
     'store.decorFeaturedValue': '四件 · 永久',
     'store.decorPermanent': '装饰 · 永久',
     'store.moreDecorations': '更多装饰',
 
     'store.base': '基础 %{value}',
     'store.price': '%{points} 点',
-    'store.note': '使用功德点购买 — 每次焚烧可获得其功德 20% 的点数。',
+    'store.note': '使用功德点购买。每焚烧一份供品，可赚回其价值 20% 的功德点。',
     // ── 购买（SCRUM-150）───────────────────────────────────────────
     'store.buyTitle': '购买这份供品？',
     'store.buyBody': '%{name} —— %{points} 功德点。它会进入你的供品，随时可以焚烧。',
@@ -884,7 +884,7 @@ export const MESSAGES = {
     // ── 拒绝提示（SCRUM-242）—— 原因由服务器给出，这些是给玩家看的文字 ──────────────────
     'store.refused': '这笔购买暂时无法完成 —— 请再试一次。',
     'store.refusedFunds': '你还需要 %{short} 功德点 —— 这件需要 %{needed}，你的钱包有 %{available}。',
-    'store.refusedBusy': '神台正忙 —— 请稍后再试。',
+    'store.refusedBusy': '神龛正忙 —— 请稍后再试。',
     'store.refusedUnknown': '商店里没有这件物品。',
     'store.refusedUnpriced': '这件物品还没有定价。',
     'store.refusedReplayed': '这笔购买已经完成了。',
@@ -1040,12 +1040,12 @@ export const MESSAGES = {
     'tutorial.demoStart': '供奉',
     'tutorial.receiptNote': '仅为示范——未获得点数，也未涉及任何宗族。',
     'tutorial.finish': '建立您家族的祭坛',
-    'tutorial.noClanNote': '示范不需要宗族——接下来您将建立或加入一个。',
+    'tutorial.noClanNote': '示范不需要宗族——接下来你将创建账号。',
     // the ACCOUNT (SCRUM-215 · ADR-004) — the boards `ZH · 0d6` / `0d7` / `0c`, both locales
     'account.signupTitle': '创建账号',
-    'account.signupSub': '随后即可安奉您的家族神台。',
+    'account.signupSub': '随后即可安奉你的家族神台。',
     'account.signinTitle': '登录或注册新账号',
-    'account.signinSub': '登录，回到您的神台。',
+    'account.signinSub': '登录，回到你的神台。',
     'account.emailLabel': '邮箱',
     'account.emailPlaceholder': '请输入邮箱',
     'account.languageCaption': '语言',
@@ -1099,10 +1099,10 @@ export const MESSAGES = {
     'league.momentHeldBody': '功德点每周重置。',
 
     'privacy.firstRun':
-      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品——您的照片将交由 AI 风格化服务商 fal.ai（美国）处理以完成制作。我们对其的每次调用都会禁用其请求历史记录存储。我们绝不出售这些资料，绝不用于广告。',
-    'privacy.rawPhotoNote': '供品完成后，您的原始照片将于一周内自动删除。',
+      '你的照片、先人姓名和大致位置只保存在你的账号中，仅用于制作供品。你的照片会发送给我们的 AI 合作伙伴 fal.ai（美国）来生成水墨供品。fal.ai 不会保存我们的请求记录。我们绝不会出售你的资料，也不会用于广告。',
+    'privacy.rawPhotoNote': '供品完成 7 天后，我们会自动删除你的原始照片。',
     // ⚠️ 2026-11-30 新增（SCRUM-251）— doc 13 §5 的 N3 与 N4，与 N1／N2 放在一起。
-    'privacy.ritualConsent': '此应用将记录您的祭拜供品。是否继续？',
+    'privacy.ritualConsent': '此应用会记录你的供奉。是否继续？',
     'privacy.analyticsOptIn': '分享匿名使用情况以帮助改进 — 绝不包含照片、姓名或位置。',
   },
 } as const;
