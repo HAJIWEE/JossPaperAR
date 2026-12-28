@@ -5713,6 +5713,9 @@ function coupletInscriptionChecks(): void {
  *
  * Size-string derivation: 1KB = 1024 bytes, so "150KB" → 153600 and
  * "300KB" → 307200, matching the migrations' literal byte limits.
+ *
+ * `allowed_mime_types` in `config.toml` is parsed as a single-line TOML array;
+ * a multi-line array does not parse and fails the check.
  */
 function storageBucketConfigChecks(): void {
   section('37 · Storage bucket config matches the applied migrations');
@@ -5765,7 +5768,7 @@ function storageBucketConfigChecks(): void {
   };
 
   // Effective bucket state replayed from the applied migrations in filename order,
-  // with SQL comments stripped so prose in a migration header cannot match.
+  // with SQL comments stripped.
   const stripSqlComments = (sql: string): string =>
     sql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
 
