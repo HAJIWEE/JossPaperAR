@@ -234,7 +234,7 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
   ✅ **(a) RESOLVED 2026-12-26** — `0fb7cfe` (and the `invocation_logs: false` commit `6373177`) are
   **in `main`** (`git merge-base --is-ancestor` ✓); `main` carries both fingerprints and matches the
   live URL, so the next deploy from `main` will **not** regress the device link. Nothing to merge.
-  ✅ **(b) Play App Signing fingerprints ADDED (2026-12-27)** — three Play certificates (deployment + hybrid classical + hybrid PQC) were exported from Play Console and added to `assetlinks.json` as fingerprints `[2]`, `[3]`, `[4]` (PR #117, SCRUM-110). See `public/.well-known/README.md` for the derivation table. A Play-distributed build is still needed to verify on glass.
+  ✅ **(b) Play App Signing fingerprints ADDED (2026-12-27)** — three Play certificates (deployment + hybrid classical + hybrid PQC) were exported from Play Console and added to `assetlinks.json` as fingerprints `[2]`, `[3]`, `[4]` (PR #117, SCRUM-110). See `public/.well-known/README.md` for the derivation table. ✅ **Play-signed internal-testing build verified on glass 2026-12-27** (app installed from Play; App Links open the app — SCRUM-110 comments). The public store URL still 404s until the listing is promoted to Production (SCRUM-290).
 - 🔐 **`SCRUM-269` assetlinks retired-signer cleanup + fingerprint registry — PR #103 (rebased onto `main` 2026-12-27)**
   (2026-12-26). The retired October preview key `4B:D8:B2:…` was already out of the repo **and** the
   live URL (verified by `curl` + `apksigner` on the old preview APK); this ticket's remaining half was
