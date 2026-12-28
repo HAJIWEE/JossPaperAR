@@ -98,6 +98,7 @@ Play Console refuses to create **one-time products** until a build whose manifes
 - `app.json` lists `android.permissions: ["android.permission.CAMERA"]` explicitly. Library permissions are still merged — the list only adds app-level permissions, and `blockedPermissions` (the only removal list) holds only `ACCESS_FINE_LOCATION`. ⚠️ Verify in the artifact, do not assume.
 - Verify in the built AAB: `java -jar bundletool.jar dump manifest --bundle <file>.aab | grep BILLING`.
 - SDK 57 note: the OpenIAP Expo setup page (https://www.openiap.dev/docs/setup/expo) pins **Kotlin 2.1.20** for Expo SDK 57, which is the SDK 57 default toolchain — no `expo-build-properties` override is needed.
+- ✅ **Measured 2026-12-28** — EAS build `274c3a84-37eb-4d98-ba97-920498e218b6` (`production`, git `95f0367`, `versionCode 3`, `compileSdk 36`) produced the AAB (`AAGdspWonPKBVqZs1q1wOkeAzUR9hxNg0Uxag7TyqMc.aab`, sha256 `a70fe23993b9abc4c94a14ef95ca812fe9816290f96021b55e8e3fba7220f8ee`). `java -jar bundletool.jar dump manifest --bundle <aab>` (bundletool 1.17.2) prints `<uses-permission android:name="com.android.vending.BILLING"/>`, and `ACCESS_FINE_LOCATION` count is **0** (still blocked). Upload to Internal testing is a **user hand-off** (no Play service-account credential in the repo environment).
 
 **Step 6 — the testing tracks.**
 - **Internal testing** — optional, ≤100 testers, available within minutes. ✅ The fastest way to get a real **Play** install into your own hands.
