@@ -218,7 +218,7 @@ export const MESSAGES = {
     'inscribe.save': 'Save text',
     'inscribe.required': 'Every line needs its own text — please fill all three.',
     'inscribe.rejected': 'The shrine cannot show these words — please change them.',
-    'inscribe.tooLong': '%{field}太长了，请缩短后再试。',
+    'inscribe.tooLong': 'The %{field} is too long — please shorten it.',
     'inscribe.unsupported': 'Those characters cannot be shown — please use Chinese characters, letters or numbers.',
     'inscribe.failed': 'The text could not be saved — please check your connection.',
     // ⚠️ The tab bar's four labels — `nav · tab * label`, EN board.
@@ -404,7 +404,7 @@ export const MESSAGES = {
     'profile.nameSave': 'Save name',
     'profile.nameSaving': 'Saving…',
     'profile.nameEmpty': 'Enter a name first.',
-    'profile.nameTooLong': '名字太长——最多 %{max} 个字符。',
+    'profile.nameTooLong': 'That name is too long — the limit is %{max} characters.',
     'profile.nameFailed': 'The name was not saved — try again.',
     // ⚠️ The once-a-week limit (SCRUM-223). ⚠️ `{days}` is the DATABASE's interval and `{remaining}` is this
     // user's wait — two different numbers. Reusing one placeholder for both would print "once every 2 days" to
@@ -638,7 +638,7 @@ export const MESSAGES = {
       'We delete your original photo automatically 7 days after your offering is made.',
     // ⚠️ NEW 2026-11-30 (SCRUM-251) — doc 13 §5's N3 and N4, verbatim, beside N1/N2 so the
     // four notices have ONE home. The first-run screen renders all four and records each answer.
-    'privacy.ritualConsent': 'This app records your ancestral tributes. Continue?',
+    'privacy.ritualConsent': 'This app saves a record of your offerings. Continue?',
     'privacy.analyticsOptIn':
       'Help us improve — share anonymous usage. Never your photos, names, or location.',
   },
@@ -786,7 +786,7 @@ export const MESSAGES = {
     'inscribe.save': '保存文字',
     'inscribe.required': '每一联都需要文字，请把三处填写完整后再试。',
     'inscribe.rejected': '神龛无法展示这些词语，请更换后再试。',
-    'inscribe.tooLong': '有一联太长了，请缩短后再试。',
+    'inscribe.tooLong': '%{field}太长了，请缩短后再试。',
     'inscribe.unsupported': '这些字符无法展示，请使用汉字、字母或数字。',
     'inscribe.failed': '文字未能保存，请检查网络连接。',
     'nav.shrine': '神龛',
@@ -919,7 +919,7 @@ export const MESSAGES = {
     'profile.nameSave': '保存名字',
     'profile.nameSaving': '保存中…',
     'profile.nameEmpty': '请先输入名字。',
-    'profile.nameTooLong': '名字太长了。',
+    'profile.nameTooLong': '名字太长——最多 %{max} 个字符。',
     'profile.nameFailed': '名字未能保存 — 请重试。',
     // ⚠️ 每 7 天只能修改一次（SCRUM-223）。`{days}` 是数据库的间隔，`{remaining}` 是这位用户还需等待的天数 —
     // 两个不同的数字，混用会让只剩 2 天的人看到「每 2 天可修改一次」。
