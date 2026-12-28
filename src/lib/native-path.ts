@@ -93,46 +93,20 @@ export function uploadableUri(uri: string): string {
 }
 
 /**
- * A native-loader URI from ANY of the three forms — the function a screen should call
- * when it does not know (and should not have to know) which form it holds.
+ * A native-loader URI from ANY of the three forms — call this when the form is unknown.
  *
- * ── WHY THIS EXISTS (S64, 2026-10-18 — MEASURED, and it cost a black screen) ──
- * The frame step used `nativeLoaderUriFromDecoded`, on the S60 finding that *"a route param
- * arrives DECODED"*. That finding is true of SOME params and false of others, and the
- * difference is the ROUTE, not the photo. Probed on glass this session with a real capture:
+ * The dispatch rule: form 2 (`%2540…` present) is returned unchanged; form 3 (decoded) is
+ * rebuilt; form 1 (raw) is escaped. Do NOT compose `escape(nativeLoaderUriFromDecoded(uri))` —
+ * `escapeForNativeLoader` is not idempotent and re-escapes form 2 into a path that does not
+ * exist.
  *
- *     param   = file:///…/ExperienceData/%40josspaperar%2Fjoss-paper-ar/Camera/c50bf903….jpg
- *     derived = file:///…/ExperienceData/%40josspaperar%2Fjoss-paper-ar/Camera/c50bf903….jpg
- *                                                                  ↑ UNCHANGED — a no-op
+ * ⚠️ The three forms: `…/@scope/slug/…` (3, decoded), `…/%40scope%2Fslug/…` (1, raw — what a
+ * `router.push` param actually arrives as), `…/%2540scope%252Fslug/…` (2, escaped for the
+ * loader). Forms 1 and 3 answer ENOENT in every native decoder, and the failure is silent
+ * (`<Image>` paints the stage background).
  *
- * — because `useLocalSearchParams` hands back whatever was PUT there, and a `router.push`
- * from another screen of the same app passes params as objects, with no URL round-trip to
- * decode them. So the segment is `%40josspaperar%2Fjoss-paper-ar`, not `@josspaperar/…`,
- * `nativeLoaderUriFromDecoded` finds no `@` and returns the uri untouched — and the RAW
- * form is precisely the one S60 measured as `ENOENT` in every native decoder:
- *
- *     …/@scope/slug/…           → ENOENT      (form 3, decoded)
- *     …/%40scope%2Fslug/…       → ENOENT      (form 1, RAW — what actually arrives)
- *     …/%2540scope%252Fslug/…   → 3000 × 4000 ✓ (form 2, escaped for the loader)
- *
- * ⚠️ AND THE FAILURE WAS SILENT, which is the part worth remembering: `<Image>` painted the
- * dark stage background, and `Image.getSize`'s failure fell back to the DECLARED capture size
- * (`crop.tsx`), so the screen still laid out its overlays and looked — to the code and to a
- * screenshot — like a working screen whose photo happened to be dark.
- *
- * ── THE DISPATCH, AND WHY IT IS NOT `escape(nativeLoaderUriFromDecoded(uri))` ──
- * Composition is not safe here, because `escapeForNativeLoader` is NOT idempotent: applied
- * to form 2 it escapes a second time (`%2540…` → `%252540…`) and the loader lands on a path
- * that does not exist. So this DISPATCHES on the form actually present:
- *
- *   · form 2 (`%2540…` present)  → returned unchanged; it is already the loader form.
- *   · form 3 (decoded)           → `nativeLoaderUriFromDecoded` rebuilds form 2.
- *   · form 1 (raw, or a plain path with no escapes) → `escapeForNativeLoader`, which is a
- *     no-op on a dev-build path (`…/app.josspaperar/cache/…`) and correct on form 1.
- *
- * `check:capturesize` asserts all THREE forms against this one function AND asserts the
- * invariants that make the dispatch safe (form 2 is a fixed point; every form lands on a
- * uri `uploadCapture` can consume).
+ * `check:capturesize` asserts all THREE forms against this one function and that every form
+ * lands on a uri `uploadCapture` can consume.
  */
 export function nativeLoaderUriFromAnyForm(uri: string): string {
   if (!uri.startsWith('file://')) return uri;

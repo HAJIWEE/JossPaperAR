@@ -57,15 +57,10 @@ export function operatorFail(code: string, status: number): Response {
 }
 
 /**
- * Log a driver/provider message SERVER-SIDE and never return it.
- *
- * ⚠️ doc 12 §A.3 S7: *the client never sees stack traces or provider errors*.
- * `fail(code, status, detail)` puts `detail` straight into the response body, so
- * handing it a Postgres `RAISE` text, a PostgREST message, a Storage error or a
- * fal.ai error string is an information leak (SCRUM-245, review 2026-11-29).
- *
- * The stable `code` is the contract the client switches on; the message belongs
- * in the operator log, where it is still available when a job needs explaining.
+ * Log a driver/provider message server-side and never return it: `fail(code, status, detail)` puts
+ * `detail` straight into the response body, so a Postgres RAISE text, PostgREST message, Storage
+ * error or fal.ai error string there is an information leak. The stable `code` is the client
+ * contract; the message belongs in the operator log.
  */
 export function logDetail(context: string, detail: unknown): void {
   let text: string;
@@ -102,10 +97,9 @@ export function rpcErrorToHttp(error: { code?: string | null; message?: string |
     case '42501':
       return { status: 403, code: 'forbidden' };
     case 'C0001':
-      // t_900845eb: server-side consent enforcement (flag-gated). The RPC raised
-      // because the actor has no granted ritual_data consent. The client maps this
-      // code to a re-consent prompt — never a generic 500 dead-end. Shared by
-      // award-service (submit_burn) and cartoonize-orchestrator (request_cartoonize).
+      // C0001 — the actor has no granted ritual_data consent; the client maps this to a
+      // re-consent prompt. Shared by award-service (submit_burn) and cartoonize-orchestrator
+      // (request_cartoonize).
       return { status: 403, code: 'consent_required' };
     case '23505':
       return { status: 409, code: 'conflict' };

@@ -5,8 +5,8 @@
 -- it is red — never "looks about right".
 --
 -- ── WHAT IT PROVES ─────────────────────────────────────────────────────────
--- The owner's answer was **C only**, with *"do not requeue"* stated explicitly.
--- So the sweep must do EXACTLY two things and neither of the two it must not:
+-- The sweep does two things only: recover a stale `running` row whose styled object exists, and
+-- leave one without an object untouched. It never requeues.
 --
 --   · a stale `running` row whose styled object EXISTS  → `styled`  (RECOVERED)
 --   · a stale `running` row whose styled object ABSENT  → UNTOUCHED

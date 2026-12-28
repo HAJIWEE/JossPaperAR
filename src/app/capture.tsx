@@ -350,19 +350,11 @@ export default function CaptureScreen() {
   }
 
   /**
-   * ⚠️⚠️ **THE DEMO NEVER OPENS THE CAMERA (SCRUM-216 — the owner's ruling, 2026-11-01).**
-   *
-   * *"the FIRST BURN should be JUST A DEMO and use standard offerings to prevent cost runoff from people
-   * just doing the demo and not signing up after."*
-   *
-   * ⚠️ **WHY THE CAMERA IS BYPASSED RATHER THAN BRANCHED INSIDE.** Before this change the demo still
-   * mounted the full-bleed camera, took a real photo, and pushed it to `/crop` — free only because four
-   * screens each ALSO skipped the upload on `demo`. ⚠️ **A chain of four guards is not a wall**, and one
-   * falling through is the ≈US$0.09-per-user Path C bill. A demo that never takes a photo has nothing to
-   * send, so the guarantee stops depending on that chain. ⚠️ So the camera is not rendered at all, and
-   * **`/crop` is skipped** (`/preparing` is pushed directly — there is no photo to frame) — and the demo
-   * offers the catalogue's `DEMO_ITEM_CODE`, drawn with the SAME `OfferingArt` the Store, the picker and
-   * `/burn` use. ⚠️ The item's name in the copy comes from the CATALOGUE, so there is no invented item.
+   * ⚠️ Demo: render the demo panel and push `/preparing` directly — do not mount the camera and do
+   * not visit `/crop`. The first burn is a demo with standard offerings (SCRUM-216), so a demo run
+   * never uploads a photo and never costs Path C credit. It offers the catalogue's `DEMO_ITEM_CODE`,
+   * drawn with the same `OfferingArt` the Store, the picker and `/burn` use; the item's name in the
+   * copy comes from the catalogue.
    */
   if (demo) {
     return (
@@ -422,22 +414,9 @@ export default function CaptureScreen() {
       </View>
 
       {/**
-        * ⚠️⚠️ **THE OFFERINGS PICKER'S ENTRY POINT (SCRUM-149) — NOW A FLEX CHILD, NOT AN ABSOLUTE
-        * ONE (device report, 2026-11-07).** The board's own note says it: *"Nothing to photograph?
-        * Choose a standard offering — it arrives already in joss style."* It sits on the camera
-        * because that is the moment the question is asked — the player has opened the camera and
-        * has nothing to point it at.
-        *
-        * ⚠️ **THE DEFECT THIS MOVED OUT OF.** It used to be `position:'absolute', bottom:132` — a
-        * number written BEFORE the zoom strip moved to the thumb (S64). The zoom cluster (read-out ·
-        * track · presets) now fills the bottom ~120–164 dp and RISES with `insets.bottom`, while the
-        * button's fixed `bottom` did not — so on glass it landed ON the preset pills. ⚠️ A fixed
-        * `bottom` cannot be right on every device; only the FLOW can.
-        *
-        * ⚠️ As a flex child ABOVE the read-out the HUD (`flex: 1`) pushes it down to the top of the
-        * cluster, and the two can never share a pixel however the safe area moves. ⚠️ DARK tone for
-        * the same reason the HUD uses it: a paper control is the only thing that reads on a live
-        * camera frame.
+        * Offerings-picker button (`capture-choose-offering`): a flex child above the zoom cluster, so
+        * it can never overlap the preset pills however the safe area moves. Dark tone because a paper
+        * control is the only thing that reads on a live camera frame.
         */}
       <Pressable
         testID="capture-choose-offering"
@@ -726,8 +705,8 @@ const styles = StyleSheet.create({
    * The pill the player sees — `ZOOM_PILL_SIZE` (22 dp), centred in the 44 dp
    * target above.
    *
-   * ⚠️ `minWidth`/`minHeight`, never a fixed `width`/`height`: N11 honours system
-   * font scaling to ×1.5, and a hard 22 would clip the numeral at large type. The
+   * ⚠️ `minWidth`/`minHeight`, never a fixed `width`/`height`: the N11 tablet build honours
+   * system font scaling to ×1.5, and a hard 22 would clip the numeral at large type. The
    * label at `caption` fits inside 22 dp with room to spare, so the box is round
    * at default type and simply grows when the reader asks for bigger text.
    */

@@ -1,42 +1,15 @@
 /**
- * The tablet sheet — ADD · EDIT · REMOVE (SCRUM-146 · SCRUM-168 · the board port).
+ * The ancestor sheet — add, edit or remove a tablet; rendered as an overlay inside the shrine
+ * canvas (SCRUM-146 · SCRUM-168). The board draws the whole shrine dimmed behind the scrim
+ * (`EN · 1s Ancestor sheet`), so the sheet is state on the home screen, not a route.
  *
- * ── PORTED, NOT REDRAWN ─────────────────────────────────────────────────────
- * `EN · 1s Ancestor sheet` and `EN · 1s2 Ancestor sheet / edit mode`, read through the Penpot
- * plugin on 2026-11-01. Every number below is a board px from those two frames:
+ * Board px (`EN · 1s` / `EN · 1s2`): scrim 0,0 390×844 (`#1A1A1A` @ 0.42); panel 0,400 390×444
+ * (`surface.paper`, r24 top corners); top rule 2.5 `brand.ink`; grab 173,412 44×4; close 340,412
+ * 36×36; fields 20,506 / 20,578 254×46 (`surface.row`, ink stroke 2.5, r14); chips 38 tall (r19,
+ * selected `brand.gold`); preview 288,490 96×228.6; button 20,778 350×52 (`brand.cinnabar`, r18).
  *
- * | layer | board px | note |
- * |---|---|---|
- * | `scrim · sheet (tap = close)` | 0,0 390×844 | `#1A1A1A` @ 0.42 |
- * | `sheet · panel` | 0,400 390×444 | `surface.paper`, **r24** on the top corners |
- * | `sheet · top rule` | 0,400 390×2.5 | `brand.ink` |
- * | `sheet · grab` | 173,412 44×4 | ink @ 0.2, r2 |
- * | `sheet · close (bg)` | 340,412 36×36 | ink stroke 2.5 |
- * | `sheet · title` / `· sub` | 20,436 / 20,468 | 21 · 700 / 12.5 |
- * | `field · input · *` | 20,506 / 20,578 254×46 | `surface.row`, ink stroke 2.5, r14 |
- * | `chip · *` | 20,652 and 20,696 38 tall | `surface.row` + ink 2, **r19**; selected `brand.gold` |
- * | `preview · tablet (96)` | 288,490 96×228.6 | the SAME `Tablet` art, 4× smaller |
- * | `btn · Place on altar` | 20,778 350×52 | `brand.cinnabar`, ink 2.5, r18 |
- *
- * ── ⚠️ IT IS A SHEET OVER THE SHRINE, NOT A SCREEN ──────────────────────────
- * The board draws the whole shrine BEHIND the scrim (the halo, the panels and the tab bar are
- * all present, dimmed), so the sheet is rendered as an overlay **inside the shrine canvas** —
- * not as a route. ⚠️ That is also why the previous `/ancestor` route is gone: a full-screen
- * route cannot show the shrine behind it, and declaring it in `_layout.tsx` to force a
- * transparent presentation is the exact move that once made it the stack's INITIAL route.
- *
- * ── ⚠️ THE PANEL COVERS THE TAB BAR ────────────────────────────────────────
- * The panel runs 400→844 and the tab bar sits at 764 — so the sheet is painted **after** the
- * footer region and deliberately covers it, which is what a modal bottom sheet does. The
- * `+ bleed` on the panel's height is the same treatment the tab bar gets: the board ends at
- * 844 and a taller screen has a strip below it, so the panel is stretched to the real bottom
- * rather than leaving a second colour under it.
- *
- * ── ⚠️ THE PREVIEW IS THE REAL ART, AND IT IS THE POINT ────────────────────
- * `preview · tablet (96)` is `tablet · centre` scaled to 96 wide — the same seven shapes. So
- * the preview renders the SAME `Tablet` component the altar does, at `96 × 228.6`. ⚠️ A
- * hand-drawn preview would be a second implementation of the tablet, and the first thing to
- * drift. The name it paints comes from `tabletName()`, the same rule the altar uses.
+ * The panel runs 400→844 and deliberately covers the tab bar (at 764). The preview renders the
+ * same `Tablet` component the altar does, at 96 × 228.6, named by `tabletName()`.
  */
 
 import { useEffect, useMemo, useState } from 'react';

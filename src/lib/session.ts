@@ -6,20 +6,11 @@
  * preparing screen calls it before its first authenticated step, and those two
  * must not race into two anonymous users.
  *
- * ── ⚠️ AMENDMENT 2 (2026-11-08): IT NO LONGER ALWAYS MINTS ───────────────────
- * The owner's ruling: *"the Demo should only be on first install of the App, and signing out does not
- * return us to anon status but require a sign in every time."* ⚠️ So an **anonymous session is a
- * first-install artifact**, minted only while this device is **not past onboarding** (`readOnboarded()` — no
- * account has been linked, and none has been signed out of). Past that point a missing session means
- * **SIGNED OUT**, and this returns
- * `sign_in_required` — ⚠️ **it does NOT mint.** ⚠️ Before the amendment a session-less device always got an
- * anonymous session, so a sign-out silently produced a brand-new anonymous shrine and the account was
- * never actually left.
- *
- * ⚠️⚠️ **AND THE FIRST DESIGN OF THIS DOCBLOCK SAID `needsTutorial()`. THE DEVICE DISPROVED IT (2026-11-08):**
- * the demo flag is written by the demo's own reward screen, so a user whose first burn was a REAL one never
- * gets it — their device read "demo owed" forever, minted, and a signed-out user came back to a shrine.
- * ⚠️ **The gate suite was green.** `onboarded.ts` records the fact that actually matters.
+ * ── AMENDMENT 2 (ADR-004): IT NO LONGER ALWAYS MINTS ─────────────────────────
+ * An anonymous session is a first-install artifact: minted only while this device is **not past
+ * onboarding** (`readOnboarded()` — no account linked, none signed out of). Past that point a
+ * missing session means **SIGNED OUT**, and this returns `sign_in_required` — it does **not** mint.
+ * `onboarded.ts` records the fact that decides it.
  *
  * ⚠️ **Why this lives HERE and not in the callers:** four places ask for a session (the root layout, the
  * preparing screen, the invite entry, the old sign-out). Putting the rule in one function is what stops

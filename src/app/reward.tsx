@@ -52,23 +52,8 @@ type Phase =
   | { readonly kind: 'lost' };
 
 /**
- * ⚠️ THE BAND LABEL COMES FROM `i18n.ts`, NOT FROM A TABLE IN THIS FILE.
- *
- * This used to be a local `BAND_LABELS` map, and it had drifted **two ways at once**:
- *
- *   1. it DUPLICATED keys that already existed (`band_bullseye` … `band_miss`), so
- *      editing `i18n.ts` changed nothing on screen, and
- *   2. two of its four ZH strings were **TRADITIONAL** — `虔誠` · `擦邊` — while the
- *      message table beside it carried the correct simplified `虔诚` · `擦边`.
- *
- * The second one broke a PM decision: SCRUM-95, 2026-10-10, *"Simplified Chinese. Has a
- * significantly larger market."* And `check:lib` §15 could not see it, because §15
- * scanned `i18n.ts` plus constants in `domain/` — never a constant living in `app/`.
- * ⚠️ It was written as `'\u8654\u8aa0'` escapes, so even a grep for CJK characters
- * missed it. §16 now decodes escapes for exactly this reason.
- *
- * An unknown band is shown VERBATIM rather than as a missing-translation marker — the
- * same defensive fallback the old map had.
+ * Band labels come from `i18n.ts` (`band_*` keys, `check:lib` §15/§16); an unknown band is shown
+ * verbatim rather than as a missing-translation marker.
  */
 const KNOWN_BANDS = ['bullseye', 'devout', 'graze', 'miss'] as const;
 
@@ -153,21 +138,14 @@ export default function Reward(): React.JSX.Element {
     }
 
     // Same arguments -> the same derived key. That is the whole safety story.
-    /**
-     * ⚠️ **THE ONE LINE THAT WAS MISSING FROM THE WHOLE APP.** `submit_burn` has accepted
-     * `item_code` since it was written, and until SCRUM-149 nothing sent it.
-     */
+    /** Item burns pass `itemCode` to `submitBurnItem`; photo burns pass `captureId` to `submitBurn`. */
     const result = itemCode !== null
       ? await submitBurnItem(itemCode, accuracy, throwNo, clan.clanId)
       : await submitBurn(captureId as string, accuracy, throwNo, clan.clanId);
 
-    // ⚠️ SCRUM-152 / t_900845eb — `consent_required` is a REFUSAL, not a retry.
-    // Re-sending the burn fails identically until the user grants `ritual_data`
-    // consent under the current notice version, so a retry button would be a dead
-    // end. Route to the re-consent notice instead — the same surface the boot gate
-    // uses (`?reconsent=1`). ⚠️ DORMANT until the backend flag
-    // `consent_enforcement_enabled` flips: until then the server never returns this
-    // code, so this branch is inert and the retryable path below is unchanged.
+    // ⚠️ SCRUM-152 — `consent_required` is a REFUSAL, not a retry: route to the re-consent
+    // notice (`?reconsent=1`). Dormant until the backend flag `consent_enforcement_enabled`
+    // flips; the retryable path below is unchanged.
     if (result.kind !== 'ok' && isConsentRequired(result.reason)) {
       router.replace({ pathname: INTRO_ROUTE, params: { reconsent: '1' } });
       return;

@@ -48,15 +48,10 @@ import {
 } from './pathtemplate.ts';
 
 /**
- * THE VALIDATION GATE. Nothing derived from the model is trusted until it has
- * been through this schema — the spike's extraction was the weak link (a missed
- * notebook, ×4 duplicates, an echoed example colour).
- *
- * ⚠️ `prominence` IS ACCEPTED LOOSELY ON PURPOSE. It is an OPTIONAL hint that
- * only feeds the ranking, so a malformed one must NOT be able to fail the whole
- * answer and buy a ≈US$0.09 re-probe — `prominenceOf` drops anything that is not
- * a finite number and clamps the rest. `label` and `colours` stay strict: those
- * are the attributes the prompt is actually built from.
+ * THE VALIDATION GATE: nothing derived from the model is trusted until it has been through this
+ * schema. ⚠️ `prominence` is accepted loosely on purpose — it is an optional hint for the
+ * ranking, so a malformed one must not fail the whole answer and buy a ≈US$0.09 re-probe;
+ * `prominenceOf` drops non-finite values. `label` and `colours` stay strict.
  */
 export const IdentifySchema = z.object({
   objects: z
@@ -210,13 +205,9 @@ async function falRun(model: string, body: unknown): Promise<unknown> {
     headers: {
       Authorization: `Key ${falKey()}`,
       'Content-Type': 'application/json',
-      // t_9d47a4a0 · processor retention hardening: X-Fal-Store-IO: 0 disables
-      // fal's request-history payload storage (inputs AND outputs, 90-day
-      // default). Verified via Platform API (requests/by-endpoint?expand=payloads):
-      // with the header the request's json_input/json_output are not retrievable.
-      // ⚠️ SCOPE LIMIT (fal docs): this covers JSON payloads only — CDN files
-      // (the fetched capture + the generated sprite) follow media-expiration,
-      // not this header. The privacy-policy §4 line states this precisely.
+      // X-Fal-Store-IO: 0 — ask fal not to store this request's JSON input/output payloads
+      // (90-day default without it). ⚠️ JSON payloads only: CDN files (the fetched capture and
+      // the generated sprite) follow media expiration, not this header.
       'X-Fal-Store-IO': '0',
     },
     body: JSON.stringify(body),

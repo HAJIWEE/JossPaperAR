@@ -2,17 +2,9 @@ import { NativeModule, requireOptionalNativeModule } from 'expo';
 import type { ZoomRangePosition } from './ZoomRange.types';
 
 /**
- * ⚠️ `requireOptionalNativeModule`, NOT `requireNativeModule` — AND THAT IS LOAD-BEARING.
- *
- * This is a LOCAL native module (SCRUM-132, option C), so it exists only in a
- * **development or standalone build**. `requireNativeModule` THROWS when the module is
- * missing, and Expo Go is exactly that case — so the plain form would crash the app on
- * launch for every glass run, including every run this project has ever done. The
- * optional form returns `null` instead, and `src/lib/zoom-range.ts` falls back to the
- * documented assumed constant and says so.
- *
- * ⚠️ It also means the module must stay ADDITIVE: nothing may depend on it existing,
- * and the app must be fully usable without it.
+ * ⚠️ `requireOptionalNativeModule`, not `requireNativeModule`: the module is absent in Expo Go
+ * and `requireNativeModule` throws. This form returns null and `src/lib/zoom-range.ts` falls back
+ * to the documented assumed constant. The module must stay additive: the app is usable without it.
  */
 export declare class ZoomRangeModule extends NativeModule<{}> {
   /**

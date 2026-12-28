@@ -1,74 +1,16 @@
 /**
- * zoom.ts — the shutter screen's zoom, as a decision a gate can read.
+ * zoom.ts — the shutter screen's zoom, as a decision a gate can read (SCRUM-131).
  *
- * ── WHY THIS FILE EXISTS (SCRUM-131, 2026-10-18) ─────────────────────────────
- * The owner pinched the camera preview, saw it zoom, and could not tell whether
- * the pinch had taken — because the shutter screen drew nothing. An indicator
- * needs a *value* to show, and the value `expo-camera` takes is not the value a
- * player reads, so the conversion lives here, pure, where `check:framing` can
- * hold it still without a device.
- *
- * ── THE TWO FACTS THAT MAKE THIS NON-OBVIOUS ─────────────────────────────────
- *
- *  ① `zoom` is a FRACTION OF THE DEVICE'S MAXIMUM, not a multiplier.
- *     expo-camera SDK 57 documents it as *"a value between `0` and `1` being a
- *     percentage of device's max zoom, where `0` means not zoomed and `1` means
- *     maximum zoom"*. There is **no API that exposes that maximum** —
- *     `getSupportedFeatures()` returns only two booleans, and
- *     `getAvailablePictureSizesAsync` is about resolution. So a stop labelled
- *     "2×" is a claim we cannot verify against the hardware.
- *
- *  ② THE TWO PLATFORMS CONVERT IT DIFFERENTLY. Transcribed from the installed
- *     package (not from memory), because the difference is NOT cosmetic:
- *
- *       Android — `node_modules/expo-camera/android/.../ExpoCameraView.kt:649`
- *           val maxZoomRatio = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f
- *           val targetZoomRatio = max(1f, min(maxZoomRatio, value.coerceIn(0f, 1f) * maxZoomRatio))
- *         ⇒ ratio = fraction × max            (LINEAR)
- *
- *       iOS — `node_modules/expo-camera/ios/Current/CameraSessionManager.swift:221`
- *           let minZoom = 1.0
- *           device.videoZoomFactor = minZoom * pow(device.activeFormat.videoMaxZoomFactor / minZoom, delegate.zoom)
- *         ⇒ ratio = max ** fraction           (EXPONENTIAL)
- *
- *     A single fraction sent to both would land on two different zoom factors —
- *     so the platform is an INPUT to the conversion, and `zoomRatioFrom` is the
- *     honest inverse the gate uses to prove each stop lands where it claims.
- *
- * ── ⚠️ THE HONEST LIMIT: `ASSUMED_MAX_ZOOM_RATIO` ────────────────────────────
- * `max` must come from somewhere and expo-camera does not give it to us, so the
- * stops are SOLVED against an assumed maximum. Consequence, stated plainly: on a
- * device whose real maximum is 8× the labels are exact; on a 4×-maximum device
- * "2×" lands nearer 1×; on a 12×-maximum device nearer 3×. Zoom itself is
- * correct and bounded at every stop on every device — it is the NUMBER ON THE
- * PILL that is approximate. That trade is a PM decision, filed as **SCRUM-132**
- * (accept the assumption / drop the ratio labels / read the real range natively).
- * If it is answered, THIS CONSTANT is the only thing that changes.
- *
- * ── THE CONTROL IS ANALOGUE; THE PILLS ARE PRESETS (S64, 2026-10-18) ─────────
- * SCRUM-131 shipped three pills and nothing else, so the owner's report was
- * exactly *"the zoom now only does 1× 2× 4× — it should still retain a slider
- * for analogue zooming"*. The fix is a change of SUBJECT, not an extra control:
- *
- *   · the screen stores the **FRACTION** — the one value `<CameraView zoom>` takes
- *     — and the slider is a direct 1:1 view of it;
- *   · the ratio on the label is DERIVED from that fraction through the natives'
- *     own arithmetic (`zoomRatioFrom`), so the number can only ever say what the
- *     hardware is doing rather than what we asked for;
- *   · the three pills became PRESETS: tapping one writes that preset's fraction
- *     (the same solve the gate already verifies), and a pill lights only while
- *     the value IS that preset (`zoomPresetForFraction`).
- *
- * ⚠️ So the old "store the stop, derive the fraction" note is now INVERTED, and
- * deliberately: with an analogue input there is no stop to store. What must not
- * come back is the third possibility — storing the *ratio* the label shows, which
- * would make the label a second opinion on the camera's state instead of a
- * read-out of it. The ratio is never state; it is a rendering of the fraction.
- *
- * ⚠️ The track is linear in the FRACTION, not in the ratio. A ratio-linear track
- * would need the per-platform inverse solve on every drag pixel and would still
- * disagree with what iOS actually does (its mapping is exponential) — so the
- * track would be a straight lie on one of the two platforms.
+ * Rules:
+ *   · The screen stores the FRACTION (0..1 of the device's maximum, the value `<CameraView zoom>`
+ *     takes); the ratio on the label is derived from it through `zoomRatioFrom`, and a pill
+ *     lights only while the value IS that preset (`zoomPresetForFraction`). The ratio is never
+ *     state, only a rendering of the fraction.
+ *   · The conversion is per platform: Android linear (ratio = fraction × max), iOS exponential
+ *     (ratio = max ** fraction). `zoomRatioFrom` mirrors each native formula.
+ *   · expo-camera exposes no maximum zoom, so stops 2×/4× are solved against
+ *     `ASSUMED_MAX_ZOOM_RATIO` (8). Zoom is correct and bounded at every stop; only the number
+ *     on the pill is approximate. The track is linear in the fraction, not in the ratio.
  */
 
 /**
@@ -200,10 +142,8 @@ export function zoomFractionForStop(
 /**
  * Which stop an arbitrary fraction corresponds to, for display only.
  *
- * ⚠️ NOT used to drive the camera — the screen stores the CHOSEN stop and derives
- * the fraction from it (one source of truth). This exists so a gate can assert
- * that the fraction the screen sends reads back as the stop the player tapped,
- * which is the round-trip that makes the indicator truthful rather than decorative.
+ * ⚠️ Not used to drive the camera — the screen stores the fraction and `zoomPresetForFraction`
+ * picks the lit pill. This nearest-match helper exists only for the pinch harness and gates.
  */
 export function zoomStopForFraction(
   fraction: number,

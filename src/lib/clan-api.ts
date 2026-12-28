@@ -85,7 +85,7 @@ function num(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-/** Normalise the caller's error into something a screen can show. */
+/** Returns the server's error `message` verbatim, or `clan_request_failed`. */
 function reasonOf(error: unknown): string {
   const record = asRecord(error);
   return str(record?.message) ?? 'clan_request_failed';
@@ -257,21 +257,9 @@ export async function myClans(): Promise<ApiResult<ClanSummary[]>> {
 }
 
 /**
- * The invite code, fetched EXPLICITLY (SCRUM-50 · doc 07 §4.6; **rewritten for
- * SCRUM-86 on 2026-10-09**).
- *
- * ⚠️ AN RPC, NOT A TABLE READ. As of migration `0015`, `clans.code` is **no
- * longer granted** to `authenticated`, so `select('code')` fails with
- * `permission denied for column code`. `clan_invite_code` is the **only**
- * client-readable path to it, and the server owns the rule:
- * **elder and above** (SCRUM-86: *"limit link sharing to elder and above
- * seniority"*).
- *
- * ⚠️ The client check below is a UI convenience, never the boundary. This
- * function USED to be a table read that merely *withheld* the code from a
- * non-head, over a column any member could select directly — the shortcut
- * SCRUM-86 option C rejected as security theatre. The gate now lives in the
- * database, which is why this call can simply be made and trusted.
+ * The invite code, read through `clan_invite_code()` — the only client-readable path to
+ * `clans.code`, which is not granted to `authenticated` (SCRUM-50 · SCRUM-86). The database
+ * requires elder and above; the client check is a UI convenience, never the boundary.
  */
 export async function fetchClanCode(clanId: string): Promise<ApiResult<string>> {
   const { data, error } = await supabase().rpc('clan_invite_code', { p_clan_id: clanId });
@@ -340,15 +328,12 @@ export async function removeMember(clanId: string, userId: string): Promise<ApiR
 }
 
 /**
- * Leave a clan — the SCRUM-84 ramp (PM-answered 2026-10-08).
+ * Leave a clan (SCRUM-84). A member or elder just leaves. A sole head-power holder leaves by
+ * promoting: name who should lead next (`successorId`), or pass nothing and the server promotes
+ * the oldest elder by `joined_at`. The only refusal left is "no co-head, no elder, nobody
+ * named" — there is no candidate.
  *
- * A member or elder just leaves. A **sole head-power holder** leaves *by
- * promoting*: name who should lead next (`successorId`), or pass nothing and the
- * server promotes the **oldest elder by `joined_at`**. The only refusal left is
- * "no co-head, no elder, nobody named" — there is no candidate.
- *
- * ⚠️ Returns WHAT HAPPENED, not just success: the screen has to tell the family
- * who leads now, and whether the server chose for them.
+ * ⚠️ Returns WHAT HAPPENED: `was`, `successor` and whether the server chose for them.
  */
 export async function leaveClan(
   clanId: string,
@@ -485,13 +470,12 @@ export async function clanAncestors(clanId: string): Promise<ApiResult<Ancestor[
 /**
  * Create or edit a tablet — `save_ancestor` (SCRUM-146 · SCRUM-168).
  *
- * ⚠️ **The client does not re-implement the ladder or the cap as the AUTHORITY.** The RPC checks
- * the ladder (`head · co_head · elder`), `ancestors_enforce_cap` checks the cap, and the RLS
- * policies check both again on a direct write. `canEditTablets()` exists so the app does not
- * *offer* an action that will be refused — it never decides that the action is allowed.
+ * ⚠️ The server is the authority: the RPC checks the ladder (`head · co_head · elder`),
+ * `ancestors_enforce_cap` checks the cap, and RLS checks both again on a direct write.
+ * `canEditTablets()` only keeps the app from offering an action that will be refused.
  *
- * ⚠️ `p_slot: null` on a create asks the server for the first free slot 0..9. Guessing a slot
- * here would collide with `ancestors_live_slot_uniq` the moment two devices add at once.
+ * ⚠️ `p_slot: null` on a create asks the server for the first free slot 0..9 — guessing a slot
+ * here would collide with `ancestors_live_slot_uniq` when two devices add at once.
  */
 export async function saveAncestor(input: {
   readonly clanId: string;
@@ -530,12 +514,11 @@ export async function saveAncestor(input: {
 /**
  * Archive a tablet — a plain UPDATE, because `ancestors_update_elder` already grants it.
  *
- * ⚠️ **An UPDATE that matches NO ROWS is not a success.** RLS *filters* rather than raises, so a
- * plain member's archive returns zero rows and **no error** — an app that only checked `error`
- * would show "archived" over a tablet that is still on the altar. The empty result IS the
- * refusal, and `.select('id')` is what makes it observable.
+ * ⚠️ An UPDATE that matches no rows is not a success: RLS filters rather than raises, so a plain
+ * member's archive returns zero rows and no error. The empty result IS the refusal, and
+ * `.select('id')` makes it observable.
  *
- * ⚠️ Archiving is the ONLY removal path: a hard delete would break the ledger that a burn's
+ * ⚠️ Archiving is the only removal path: a hard delete would break the ledger that a burn's
  * `ancestor_id` points at, and the cap counts live rows (`archived_at is null`).
  */
 export async function archiveAncestor(

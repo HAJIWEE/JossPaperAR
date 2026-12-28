@@ -1,41 +1,16 @@
 /**
- * clan-pill.ts — the PURE rules of the Home clan pill (SCRUM-92 · SCRUM-91 §option A).
+ * clan-pill.ts — the pure rules of the Home clan pill (SCRUM-92).
  *
- * ── WHY A PILL, AND WHY THESE NUMBERS ────────────────────────────────────────
- * SCRUM-91's design pass MEASURED the signed-off Home instead of assuming it:
- * rasterising all 35 layers and solving for the largest empty rectangle returns
- * exactly ONE region — the header row. Every other band is occupied (tribute /
- * streak 280–328 · altar-state caption 332–350 · art 340–760 · CTA 856–922 ·
- * tab bar 944–1024), so a *card* was never placeable without unzipping a
- * signed-off layout. The control is therefore a **pill**, chosen because it
- * occupies space that is ALREADY empty and moves nothing.
+ * Geometry read off Penpot (identical on all four boards) and frozen by `check:lib`:
+ * pill 236×44 · r14 · name dx 14 · chip dx 106 dy 10 · h 24 · r12 · affordance dx 204 · 18×18.
  *
- * ⚠️ **The geometry below is READ OFF Penpot, not invented.** It was measured on
- * 2026-10-10 across all four boards (`EN|ZH` × 1 / 2+ clans), identical in every
- * one: pill **236×44 · r14** · name dx 14 · chip dx 106 dy 10 **h 24 · r12** ·
- * affordance dx 204 **18×18**. `check:lib` freezes them so a later edit cannot
- * quietly drift from the approved design — the same reason `tokens.css` is
- * asserted rather than trusted.
+ * One glyph, two states: the affordance is `›` (U+203A) in both; the 2+ state is the same glyph
+ * rotated 90°, never a second character.
  *
- * ── THE ONE GLYPH, TWO STATES RULE (do not "improve" this) ───────────────────
- * The affordance is `›` (U+203A) in BOTH states. The 2+ state is **the same
- * glyph ROTATED 90°**, never a second character. S36b fixed exactly this class of
- * bug: `›` (punctuation) and `▾` (a geometric shape) are different Unicode blocks,
- * so they carry different weight and optical size and read as inconsistent. The
- * file's own convention is the angle-quote family (`‹ Back`), so the open state
- * must be a rotated angle quote.
- *
- * ── THE TOKENS ARE ROLES, NOT HEXES ──────────────────────────────────────────
- * Every colour maps to an existing token, and each was already verified:
- *   pill fill    `surface.paperDeep` (#EAE2D2) — a surface
- *   pill stroke  `brand.ink`         (#1A1A1A) — decorative, correct for a border
- *   name         `text.ink`          (#1A1A1A) — text on cream, worst 13.52
- *   chip fill    `brand.gold`        (#D4AF37) — decorative, correct for a fill
- *   chip label   `text.ink`          (#1A1A1A) — on that gold fill = 8.28:1 ✅
- *   affordance   `text.inkSoft`      (#4A463F) — on cream
- * ⚠️ **The chip label is the pair SCRUM-93 just fixed** (ink on gold, 8.28:1). The
- * component must NOT reach for `text.gold` — that is a CREAM-backdrop token and on
- * this gold fill it measures **2.77:1**, which is the exact defect SCRUM-93 closed.
+ * Tokens are roles, not hexes: pill fill `surface.paperDeep`, stroke `brand.ink`, name
+ * `text.ink`, chip fill `brand.gold`, chip label `text.ink` (8.28:1 on gold), affordance
+ * `text.inkSoft`. ⚠️ The chip label must never use `text.gold` — that is a cream-backdrop
+ * token and measures 2.77:1 on the gold fill.
  */
 
 import { ROLE_LABEL_KEY } from './clan-flow.ts';

@@ -51,20 +51,14 @@ export interface PurchaseReceipt {
 }
 
 /**
- * ⚠️⚠️ **A REFUSAL THE SERVER TYPED** (SCRUM-242). `purchase_item` puts a machine-readable reason in
- * Postgres `DETAIL` as JSON, which PostgREST returns as `error.details`:
+ * ⚠️ `PurchaseRefusal` and `parseRefusal` live in `purchase-refusal.ts` (SCRUM-242) — a module that
+ * imports nothing, because `checks/run.ts` runs under plain Node and importing this file drags in
+ * the Supabase client. Re-exported here so callers keep one import site.
  *
- *   {"refusal":"insufficient_funds","needed":400,"available":0,"short_by":400}
- *
- * ⚠️ **The client maps THIS, never the message sentence.** That is the whole point of the migration: a
- * reworded `raise` must not silently degrade the copy, which is exactly what string-matching the prose
- * would do. ⚠️ The prose is still carried in `reason` for logs — it is simply never rendered.
- */
-/**
- * ⚠️ **`PurchaseRefusal` and `parseRefusal` MOVED to `purchase-refusal.ts`** (SCRUM-242) — a module that
- * imports nothing, because `checks/run.ts` runs under plain Node and importing THIS file drags in the
- * Supabase client (`react-native-url-polyfill`) and **crashes the suite**. Re-exported so callers keep one
- * import site.
+ * The server types the refusal in `purchase_item`'s Postgres `DETAIL` JSON, which PostgREST
+ * returns as `error.details` (e.g.
+ * `{"refusal":"insufficient_funds","needed":400,"available":0,"short_by":400}`). The client
+ * maps that, never the message sentence; the prose is carried in `reason` for logs only.
  */
 import { parseRefusal, type PurchaseRefusal } from './purchase-refusal.ts';
 export { parseRefusal, type PurchaseRefusal };
@@ -75,22 +69,11 @@ export type PurchaseResult =
   | { readonly ok: false; readonly reason: string; readonly refusal: PurchaseRefusal | null };
 
 /**
- * ⚠️ The parser, its kind list and the `PurchaseRefusal` union all live in `purchase-refusal.ts` now — the
- * re-export above is the only copy. Nothing here may re-implement them: two parsers is how one of them ends
- * up not knowing a kind the server sends.
- */
-
-/**
- * Buy one of a catalogue offering with **tribute points**.
+ * Buy one of a catalogue offering with tribute points.
  *
  * ⚠️ The idempotency key is required by the RPC, so a retry after a dropped response cannot charge
- * twice — the same reason `submitBurn` mints one per attempt.
- *
- * ⚠️⚠️ **THE SERVER'S PROSE IS NEVER RENDERED** (SCRUM-242). Until 2026-11-21 this returned
- * `error.message` and the screen printed it, so a 中文 player buying with too few points read
- * *"not enough tribute: 2000 needed, 0 available"* in red English. Now the RPC puts a typed reason in
- * `DETAIL`, this parses it into `refusal`, and the caller renders LOCALISED copy — falling back to its
- * own generic line when the refusal is `null`, because an unexplained database message is not copy.
+ * twice. ⚠️ The server's prose is never rendered: `error.message` goes in `reason` for logs only,
+ * the typed refusal is parsed from `DETAIL`, and the caller renders localised copy.
  */
 export async function purchaseItem(
   itemCode: string,
@@ -120,11 +103,8 @@ export async function purchaseItem(
       itemCode: typeof row.item_code === 'string' ? row.item_code : itemCode,
       price: num('price'),
       /**
-       * ⚠️ **`balance`, not `balance_after`.** `purchase_item` returns the key
-       * **`balance`** (`20261004094000_purchase_item_balances_fix.sql:124`) — this read
-       * used to ask for `balance_after`, a key the RPC has never sent, so
-       * `balanceAfter` was **always 0**. Nothing renders it yet, which is why it went
-       * unnoticed; it would have read as *"you have nothing left"* the moment something did.
+       * ⚠️ The RPC returns the key `balance` (`20261004094000_purchase_item_balances_fix.sql:124`),
+       * not `balance_after`.
        */
       balanceAfter: num('balance'),
     },

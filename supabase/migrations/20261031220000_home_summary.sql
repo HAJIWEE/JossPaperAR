@@ -1,11 +1,11 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 -- HOME SUMMARY — the shrine's two panels (SCRUM-161)
 --
--- The shrine shows a cumulative tribute total and the current streak. ⚠️ Neither is
--- readable by the client today: `tributes` has **no policy** (it is server-written, by
--- design — 0001's RLS header calls that "the correct posture for server-written tables"),
--- and `streaks` is the same. So this is a SECURITY DEFINER read that returns ONLY the
--- caller's own aggregate — the narrowest possible exposure: no rows, no ids, no names.
+-- The shrine shows a cumulative tribute total and the current streak. ⚠️ Neither is exposed to a
+-- plain client read: `tributes` comes through its clan-members policy `tributes_select_member`
+-- (clan members only) and `streaks` has no policy at all. So this is a SECURITY DEFINER read that
+-- returns ONLY the caller's own aggregate — the narrowest possible exposure: no rows, no ids, no
+-- names.
 --
 -- ⚠️ IT DOES NOT RE-DERIVE THE STREAK. `streaks.current_days` is returned as stored.
 -- The streak's day maths lives inside `submit_burn` (SCRUM-113's local-day period window)

@@ -28,8 +28,8 @@
 --          sizes a limit at ≈3× the fastest honest play, and an honest user
 --          joins one or two family clans in an hour (a link from a relative) —
 --          so 3/hour is generous for real use and tight enough to blunt a
---          code-scraping sweep. ⚠️ It must stay BELOW the clan cap or it is
---          dead logic: every membership IS a clan, so a joins-per-hour limit of
+--          code-scraping sweep. ⚠️ The joins-per-hour limit must stay BELOW the clan
+--          cap, or it is dead logic: every membership IS a clan, so a joins-per-hour limit of
 --          10 can never fire before the 10-clan cap does. Both are named
 --          constants in ONE place, so changing them is a value change.
 --   §10.4  head exit → **promote-first**, the spec's own proposal (a head must

@@ -1,30 +1,14 @@
 /**
- * The shrine's two panels — tribute points and the streak (SCRUM-161).
+ * The shrine's two panels (tribute points and the streak); renders nothing when the read failed
+ * (SCRUM-161).
  *
- * ── PORTED FROM THE BOARD ───────────────────────────────────────────────────
- * `panel · tribute (bg)` 20,100 230×48 · `panel · streak (bg)` 258,100 112×48. Both are
- * `#F5F0E8` (= **`surface.paper`**) with an ink stroke and **r14** — the same treatment
- * as the clan pill and the settings button.
+ * Board: `panel · tribute (bg)` 20,100 230×48 · `panel · streak (bg)` 258,100 112×48 — both
+ * `surface.paper`, ink stroke, r14. `brand.cinnabarDeep` (#9A2B18) is used as text here (6.77:1
+ * on `surface.paper`, asserted by `check:lib` §20) — the token-role exception is measured;
+ * `text.cinnabar` (#B73820) is the role-correct alternative.
  *
- * | layer | offset in panel | size | colour |
- * |---|---|---|---|
- * | tribute label | 8, 2 | 9.5 | `text.inkSoft` — uppercased and letter-spaced by STYLE |
- * | tribute value | 8, 16 | 22 · 700 | `text.ink` |
- * | streak flame | centred, 8 | 15 | `brand.cinnabarDeep` |
- * | streak label | centred, 18 | 10.5 · 700 | `brand.cinnabarDeep` |
- *
- * ⚠️ **`brand.cinnabarDeep` (#9A2B18) IS used as TEXT here, which the token role rule
- * normally forbids** (`brand.*` is decorative; `text.*` is for text). The board inks these
- * two run in that colour, so the exception is taken and **measured**: 6.77:1 on
- * `surface.paper` — `check:lib` §20 asserts the arithmetic, so it cannot drift below AA
- * unnoticed. `text.cinnabar` (#B73820) is the role-correct alternative if the board ever
- * moves.
- *
- * ── ⚠️ IT RENDERS NOTHING UNLESS THE READ SUCCEEDED ──────────────────────────
- * No zero, and no "—" invented to stand in for a failure. `homePanels` returns
- * `failed` and this component draws **nothing**, because *"0 tribute points"* would be a
- * claim about the user's history and a stated "unavailable" needs a copy row this project
- * has not signed off. An empty band is honest; a wrong number is not.
+ * ⚠️ No zero and no "—" on failure: `homePanels` returns `failed` and this component draws
+ * nothing. An empty band is honest; a wrong number is not.
  */
 
 import { Text, View } from 'react-native';

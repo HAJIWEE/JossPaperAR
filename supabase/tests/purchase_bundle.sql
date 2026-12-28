@@ -57,12 +57,9 @@ begin
     '{"provider":"anonymous","providers":["anonymous"]}', '{}', now(), now()
   );
 
-  -- ⚠️ PRE-CLEAN — make a RE-RUN safe after a FAILED run. Under `run-sql-tests.sh` psql
-  -- autocommits every statement, so a run that aborts at assertion N leaves the rows of steps
-  -- 1..N-1 COMMITTED and its teardown never executes. ⚠️ That is exactly what happened on
-  -- 2026-11-09: the Festive Set purchase had committed, so a key it had already used (`bundle-key-0003` collided with B3's plain-item key on the first attempt)
-  -- hit the REPLAY branch (which returns no `kind`) and the assertion failed for a reason that
-  -- had nothing to do with the code. Same lesson as `pr3_verification.sql`'s pre-clean.
+  -- ⚠️ PRE-CLEAN — make a RE-RUN safe after a FAILED run: `run-sql-tests.sh` autocommits, so an
+  -- aborted run leaves committed rows behind and its teardown never executes (a committed
+  -- Festive Set purchase once made a re-run hit the replay branch).
   delete from public.inventory     where user_id = v_u1;
   delete from public.ledger_events where user_id = v_u1;
 

@@ -5,7 +5,7 @@
 -- *"Festive Set is just the rest of the decorations being sold together as a set, it should not be a selectable
 -- item for the decorations. when a user buys the Festive set he is getting all the other decorations in one shot."*
 --
--- ⚠️⚠️ **THE FESTIVE SET WAS BEING SOLD AS AN ALTTARPIECE IT IS NOT.** It sat in `decorations_catalog` as a plain
+-- ⚠️⚠️ **THE FESTIVE SET WAS BEING SOLD AS AN ALTAR PIECE, WHICH IT IS NOT.** It sat in `decorations_catalog` as a plain
 -- priced decoration, so `purchase_item` took the decoration branch, found no composition for it ANYWHERE (the
 -- composition read only looked at `offerings_catalog`), and would have written a single `festive_set` row into
 -- `inventory` — an item that cannot be placed in any of the six slots. This is the same defect the WEALTH BUNDLE had

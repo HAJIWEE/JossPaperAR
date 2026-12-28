@@ -2,21 +2,15 @@
 /**
  * credits-check.js — the BEST VALUE rule, as a gate (SCRUM-100).
  *
- * ── WHY THIS EXISTS ──────────────────────────────────────────────────────────
- * `BEST VALUE` on the 1,000-credit row was a hand-placed label. On a price change it
- * would still say the same thing — and become a LIE, silently. ⚠️ That is the same
- * failure class this repo keeps catching: a claim that cannot fail the right way.
- *
- * So the badge is a FORMULA, and this file is the proof that it has not drifted:
+ * ── WHAT IT ENFORCES ─────────────────────────────────────────────────────────
+ * The BEST VALUE badge is a formula, not a hand-placed label:
  *
  *     perCredit(b) = priceCents(b) / credits(b)
  *     bestRate     = min(perCredit)                       ← "best value" = cheapest credit
  *     winner       = bestRate, then SMALLEST credits      ← the documented tie-break
  *
- * ⚠️ CI cannot reach Penpot, so `credits-ladder.json` freezes the shelf as DRAWN
- * (the same shape as `penpot-pairs.json` for contrast). Refresh it with
- * `penpot-sweeps/credits-best-value.js`. This check then asserts the design against
- * the economy rule, so a price edit cannot land without the badge moving too.
+ * ⚠️ CI cannot reach Penpot, so `credits-ladder.json` freezes the shelf as drawn (the same
+ * shape as `penpot-pairs.json` for contrast). Refresh it with `penpot-sweeps/credits-best-value.js`.
  *
  * Run: npm run check:credits   (also part of `npm run check`)
  */
@@ -81,11 +75,7 @@ function main() {
   //     Largest = base rate; every step DOWN adds one premium step per 1,000.
   //     Change base or step and the prices must follow — that is what "formulaic" means.
   const desc = [...bundles].sort((a, b) => b.credits - a.credits);   // largest first
-  // ⚠️ THE PREMIUM IS INDEXED FROM THE LARGEST BUNDLE (i = 0 at the biggest), and the exact
-  //    price is then rounded to the PM's 5¢ grid. ⚠️ Get the index direction wrong and you
-  //    invert the ladder while still producing a perfectly monotone-looking shelf — I did
-  //    exactly that in Penpot on 2026-10-10, and my verifier asserted the rates ASCEND with
-  //    credits, i.e. the inverse of the rule, so it passed a backwards shelf as correct.
+  // ⚠️ Premium index: i = 0 is the largest bundle, and the exact price is rounded to the 5¢ grid.
   const roundStep = data.pricing.roundingStepCents;
   const exact = (credits, i) => Math.round(((base + step * i) * credits) / 1000);
   const expected = (credits, i) => Math.round(exact(credits, i) / roundStep) * roundStep;

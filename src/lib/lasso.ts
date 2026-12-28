@@ -49,19 +49,10 @@ import {
 export const LASSO_CLOSE_TOLERANCE_PX = 28;
 
 /**
- * How close a crossing may pass to an endpoint before it counts as "just touching".
- *
- * ⚠️ THIS IS A **SUB-PIXEL NUMERICAL** MARGIN, NOT A JITTER TOLERANCE — and getting that
- * wrong was a real defect, measured this session. It was `1` px, applied as a fraction of
- * each segment, which is harmless on a 100 px edge and catastrophic on a 2 px one: the
- * stroke is sampled every `PATH_MIN_STEP_PX` (2 view px), so `eps = 1 / 2 = 0.5` excluded
- * EVERY crossing anywhere on a short segment — i.e. most of a hand-drawn figure-eight
- * would not register as crossing itself at all. The parameter fraction is therefore CLAMPED
- * (`MAX_ENDPOINT_EPS`) so it can never swallow a short segment, whatever the constant is.
- *
- * The job of the closure's own self-contact belongs to `LASSO_JUNCTION_GUARD_PX`, which
- * knows the difference between "the ends met" and "the loop crossed itself" — so this
- * tolerance no longer has to be generous, and a generous one is actively harmful.
+ * How close a crossing may pass to an endpoint before it counts as "just touching" — endpoint
+ * tolerance in view px, applied as a fraction of segment length and clamped by `MAX_ENDPOINT_EPS`
+ * so it can never swallow a short segment. The closure's own self-contact belongs to
+ * `LASSO_JUNCTION_GUARD_PX`.
  */
 export const LASSO_INTERSECT_TOLERANCE_PX = 0.25;
 
@@ -75,33 +66,13 @@ export const LASSO_INTERSECT_TOLERANCE_PX = 0.25;
 const MAX_ENDPOINT_EPS = 0.25;
 
 /**
- * The stretch of the loop around its CLOSURE in which self-contact is NOT a crossing.
+ * The stretch of the loop around its closure in which self-contact is not a crossing: self-contact
+ * within this path distance of the closure is not a crossing. Measured along the path (the shorter
+ * arc around the closure), not as a radius around the start point — a figure-eight meeting near
+ * the start is still a crossing (`check:framing` asserts both).
  *
- * ── WHY THIS EXISTS: THE RULE WAS TOO STRICT, AND THE OWNER SAID SO (S64) ────
- * A closed hand-drawn loop's two ends overlap — a finger lays the last few millimetres
- * back over the first, and the overlap is a real, visible little spur (the owner drew one
- * and the screen answered *"Your outline crosses itself"* about a loop that is obviously
- * a loop). Under the even-odd fill that overlap cancels out into a sub-fingertip notch,
- * which is invisible; but a naive "do any two edges cross?" test calls it a crossing and
- * refuses a perfectly ordinary gesture.
- *
- * So the crossing test ignores self-contact between parts of the outline that are within
- * this distance of each other ALONG THE PATH — measured around the closure (the shorter
- * arc of the loop), not in a straight line.
- *
- * ⚠️ WHY "ALONG THE PATH" IS THE RIGHT MEASURE, and a radius around the start point is not:
- * a genuine crossing between two parts of the outline that happen to meet NEAR the start is
- * still a crossing — a spatial radius would quietly accept it. Path distance asks the
- * question we actually mean: *"are these two stretches the same end-meets-beginning
- * overlap, or is the loop really crossing itself?"*. A figure-eight's arms are hundreds of
- * pixels apart along the path, so it is still refused — `check:framing` asserts both.
- *
- * `2 × LASSO_CLOSE_TOLERANCE_PX` because the overlap is two-sided: the stroke runs that far
- * back along its own start AND that far forward from its own end, so the two stretches are
- * up to twice the tolerance apart along the path. The honest limit, stated rather than
- * hidden: a closure that overshoots its start by more than a fingertip's travel (≈56 px) is
- * reported as a crossing. That is deliberate — an overshoot that long has gone past the
- * junction and into the loop — and it is a rare way to end a stroke.
+ * `2 × LASSO_CLOSE_TOLERANCE_PX` because the overlap is two-sided; a closure that overshoots its
+ * start by more than ≈56 px is reported as a crossing.
  */
 export const LASSO_JUNCTION_GUARD_PX = 2 * LASSO_CLOSE_TOLERANCE_PX;
 
@@ -172,9 +143,8 @@ export function pathIsClosed(
  * Do two segments properly cross? `false` for segments that merely TOUCH (within
  * `tolerance` of an endpoint) — a closed loop's neighbours always share a point.
  *
- * The test is the parametric solve, so `tolerance` is in the same units as the
- * coordinates (pixels of travel along the segment) rather than an area-like
- * cross-product threshold whose meaning depends on the segment's length.
+ * The test is the parametric solve, so `tolerance` is in view px along the segment, not an area
+ * threshold.
  *
  * ⚠️ Collinear overlap IS a crossing — a stroke that doubles back along itself
  * encloses two regions that cancel, which is exactly the ambiguity this rule exists

@@ -13,15 +13,14 @@
  * a *sink*, so photo capture stays the cheap path (doc 07 §6).
  *
  * ── PROVENANCE (why some fields are marked) ──────────────────────────────────
- * `documented` = the number appears in a locked doc. `derived` = reconstructed
- * from doc 07 §5.3's list (`400/480 · 600/720 · 800/960 · House 1,440 ·
- * bundle 2,000/2,400`) and arithmetic, and **still needs a PM confirmation**:
- *   1. The House's PRICE (doc 07 wrote only its base, 1,440 → 1,440 ÷ 1.2 = 1,200).
- *   2. ✅ **ANSWERED 2026-11-09 (SCRUM-230) — WHICH item takes the 600 and which the 800.** The docs give the
- *      SET of prices, not the pairing, and the pairing here was originally assigned by *list position* — which
- *      had **Gold Bar and Phone transposed**. ⚠️ The boards settle it in their own layer NAMES
- *      (`card · Gold Bar points` = 800 · `card · Phone points` = 600), so the catalogue now follows them:
- *      **Gold Bar 800 · Phone 600**. ⚠️ The House stays pinned to 1,200 by the *"House 1,440"* note.
+ * `documented` = the number appears in a locked doc. `derived` = reconstructed from doc 07 §5.3's
+ * list (`400/480 · 600/720 · 800/960 · House 1,440 · bundle 2,000/2,400`) and arithmetic.
+ *
+ * ⚠️ Open — one item still needs a PM confirmation:
+ *   1. The House's PRICE (doc 07 wrote only its base: 1,440 ÷ 1.2 = 1,200).
+ * ✅ Answered 2026-11-09 (SCRUM-230): which item takes 600 and which 800 — Gold Bar 800 · Phone
+ * 600, per the board layer names (`card · Gold Bar points` = 800 · `card · Phone points` = 600).
+ * The House stays pinned to 1,200 by the "House 1,440" note.
  */
 
 export type OfferingCode = 'joss_paper_stack' | 'gold_bar' | 'smartphone' | 'house' | 'wealth_bundle';
@@ -76,39 +75,21 @@ export function baseValueOf(price: number): number {
  * Stack"*, and the House is **楼房** in the store but **祖屋** in the collection board.
  */
 /**
- * ⚠️⚠️ **THE OFFERINGS' CASH RAIL WAS UNREAD UNTIL 2026-11-09, AND IT WAS DESIGNED ALL ALONG.**
+ * ⚠️ Offerings' cash prices — read off the board (`EN · 7 Store`, `ZH · 7 商店`), which draws two
+ * pills per card and names the item in the layer:
+ *   `card · Joss Paper Stack cash` = $0.99 · `card · Gold Bar cash` = $1.99 ·
+ *   `card · Phone cash` = $1.49 · `card · featured cash` = $2.99
+ *   (`ZH` agrees: `$0.99 / $1.99 / $1.49 / $2.99`)
  *
- * The store drew a points pill and no cash pill, because a note here said the cash prices *"are the next
- * read"* — the same mistake the decoration price pass made (a transposition, fixed under SCRUM-204): an unread
- * price is not an absent design.
- * `EN · 7 Store` and `ZH · 7 商店` both draw **two pills on every card**, and the layer NAMES state the
- * pairing outright, which is what makes it trustworthy:
- *   `card · Joss Paper Stack cash = $0.99` · `card · Gold Bar cash = $1.99` · `card · Phone cash = $1.49`
- *   `card · featured cash = $2.99`         (`ZH` agrees: `$0.99 / $1.99 / $1.49 / $2.99`)
- * ⚠️ **The House is the ONE price on this rail that is DERIVED, not read** — the board draws its card OWNED
- * with no cash layer, so the owner ruled (2026-11-09): *"Use the rest of the objects cash price vs their
- * points and calculate an appropriate value."* The three singles sit at **404.04 · 402.68 · 402.01 points per
- * dollar** (a spread of 0.5%), i.e. ≈**403 points per $1**; 1,200 points ÷ 402.91 (their mean) = **$2.9783**,
- * and the median gives **$2.9800** — so the House is **$2.98**. ⚠️ It carries `cashSource: 'derived'` so this
- * is visible in code and machine-checked, instead of looking like a transcription. ⚠️ `$2.99` would also sit
- * inside the band (401.34 pts/$) and matches the store's other `.99`/`.49` price points; `$2.98` is shipped
- * because it is the arithmetic, and the difference is one number if the PM prefers the price point.
- * ⚠️ The **featured bundle is excluded** from the derivation on purpose: at 2,000 pts for $2.99 it is
- * **668.9 pts/$** — a deliberate bundle discount, and including it would drag the House down.
+ * ⚠️ The House is the one price on this rail that is DERIVED, not read (the board draws its card
+ * OWNED with no cash layer): 1,200 points ÷ 402.91 (the mean of the three singles' ~403 pts/$) =
+ * $2.9783, median $2.9800 → **$2.98**, carried with `cashSource: 'derived'` and machine-checked.
+ * The featured bundle (668.9 pts/$, a deliberate discount) is excluded from the derivation.
  *
- * ⚠️⚠️ **THE TRANSPOSITION THIS READ EXPOSED IS NOW FIXED (2026-11-09, SCRUM-230).** The boards pair
- * **Gold Bar = 800 pts (base 960)** and **Phone = 600 pts (base 720)**; this catalogue had them the OTHER WAY
- * ROUND — `gold_bar` 600/base 720, `smartphone` 800/base 960 — so the app charged 600 for the gold bar and 800
- * for the phone, 200 points each way in the wrong direction.
- *
- * ⚠️ It is the **same class as the decoration price transposition** (Door Gods ↔ Lanterns, fixed under
- * SCRUM-204) and came from the same shape of mistake: the pairing was assigned by *list position* under a
- * `priceSource: 'derived'` that admits it *"still needs a PM confirmation"*.
- * ✅ **The fix is the board's pairing, and it had to be made in FOUR places at once** — here, `seed.sql`, a NEW
- * migration for the hosted `offerings_catalog` mirror (an applied one is never edited), and the Store's own
- * gates — because points are what `purchase_item` actually charges, and a client/server disagreement would mean
- * the card says 800 while the server charges 600.
- * ⚠️ `cashPrice` did **NOT** move: the cash rail is a separate pairing and it was already right.
+ * ✅ SCRUM-230 (2026-11-09): the points pairing was transposed — `gold_bar` 600/base 720,
+ * `smartphone` 800/base 960 — and is now the board's: Gold Bar 800 (base 960), Phone 600 (base
+ * 720), fixed in the catalogue, `seed.sql`, a new mirror migration and the Store gates.
+ * `cashPrice` did not move: the cash rail was already right.
  */
 export const OFFERINGS: readonly Offering[] = [
   {

@@ -1,30 +1,11 @@
 /**
- * THE OFFERING ART — the five standard items (SCRUM-150).
+ * The offering art — five raster cut-outs, one per standard item, keyed by catalogue code
+ * (SCRUM-150). Regenerated in the Path C style (`fal-ai/nano-banana-2`, stage ④ cutout
+ * `fal-ai/birefnet/v2`) so they match the low-poly look rather than the flat Penpot vectors.
  *
- * ⚠️⚠️ **THIS WAS 82 HAND-PORTED SVG SHAPES AND IS NOW FIVE RASTER CUT-OUTS** — the owner's call,
- * 2026-11-01: *"use `<image>` · use option 2"*.
- *
- * ── WHY ──────────────────────────────────────────────────────────────────────
- * The Penpot vectors were **flat fills with hard outlines**; a capture that comes back from **Path C**
- * is a **very coarse low-poly 3D cartoon**. The owner's finding: *"the standard items' Art Style is
- * not consistent with the art generated thru the pipeline."* Two visual languages on one screen.
- *
- * So all five were regenerated **in the pipeline's own style** — `fal-ai/nano-banana-2`, the endpoint
- * `_shared/pathc.ts` calls, from `STYLE_TEMPLATE_V3` verbatim — and then cut out with
- * **`fal-ai/birefnet/v2`**, the pipeline's **own stage ④**, because a generated image sits on the warm
- * rice-paper background the template *asks for* and the app draws the offering **over the camera**.
- *
- * ── ⚠️ THE TRADE-OFF, STATED PLAINLY ─────────────────────────────────────────
- * ⚠️ **The art can no longer be recoloured, and it does not scale losslessly.** That is the cost of
- * option 2, accepted deliberately over re-tracing five raster illustrations as `react-native-svg`
- * (which is what every OTHER illustration in this app does — `fire-art.tsx`, `altar-halo.tsx`).
- * ⚠️ **~2.4 MB of bundled assets.** If the style changes again, these are regenerated, not edited.
- *
- * ── ⚠️ WHY THE SIZES LIVE IN A PURE MODULE ───────────────────────────────────
- * `lib/offering-art.ts` holds the boxes and the fitting, because a `.tsx` that imports
- * `react-native` **cannot be reached by `check:lib`**. ⚠️ The numbers there MIRROR the PNGs on disk,
- * and §29 reads each file's **IHDR** to prove they still agree — a mirror that drifts is worse than
- * no mirror at all.
+ * ⚠️ The art cannot be recoloured and does not scale losslessly (~2.4 MB of bundled assets).
+ * Boxes and fit live in `lib/offering-art.ts` (pure); `check:lib` §29 reads each PNG's IHDR to
+ * prove the sizes still agree.
  */
 
 import { Image, type ImageSourcePropType } from 'react-native';

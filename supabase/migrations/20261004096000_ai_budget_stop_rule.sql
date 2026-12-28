@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
--- 0011 · THE GLOBAL AI-BUDGET STOP-RULE — SCRUM-59, option B (PM, 2026-10-04)
+-- 0011 · THE GLOBAL AI-BUDGET STOP-RULE — SCRUM-59, option B (product-manager decision, PM, 2026-10-04)
 --
 -- ── WHAT THIS IS FOR ───────────────────────────────────────────────────────
 -- Burn limits ARE the AI-cost control (doc 10 §1), and until now the slice had

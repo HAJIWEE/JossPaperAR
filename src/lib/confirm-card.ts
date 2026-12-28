@@ -1,40 +1,17 @@
 /**
- * confirm-card.ts — THE designed confirm dialog's SPEC (SCRUM-123, option A).
+ * confirm-card.ts — the designed confirm dialog's spec (SCRUM-123, option A); `check:lib`
+ * holds the geometry while `confirm-card.tsx` renders it.
  *
- * ── ⚠️ WHY THE NUMBERS LIVE HERE AND NOT IN THE COMPONENT ────────────────────
- * They are MEASURED off the Penpot boards, and a measurement that only exists as a
- * style object cannot be asserted without a device. This is the project's usual
- * pure/device split — the same one `src/lib/clan-pill.ts` uses for the Home pill —
- * so `check:lib` can hold the geometry still while `confirm-card.tsx` only renders it.
+ * Measured from `EN · 9b Buy offerings · confirm` (390 × 844): scrim #1a1512 @ 0.5; dialog
+ * x20 y300 350×284 #f5f0e8 r16; title x36 y324 #2b2420 17/700; body x36 y416 #5a5048 12.5/400;
+ * buy button x36 y454 318×56 #c23b22 r18; cancel label x36 y544 #4a463f 13/400. Paddings:
+ * 16 horizontal, 24 top, 20 bottom (the bottom padding keeps the cancel label on the card).
  *
- * ── ⚠️ MEASURED, NOT ESTIMATED ───────────────────────────────────────────────
- * Read from **`EN · 9b Buy offerings · confirm`** (390 × 844 — the design reference)
- * via the Penpot plugin, shape by shape:
- *
- *   overlay · scrim    390 × 844        #1a1512 @ 0.5
- *   dialog · iap (bg)  x20 y300  350 × 284   #f5f0e8   r16
- *   dialog · title     x36 y324              #2b2420   17 / 700
- *   dialog · body      x36 y416              #5a5048   12.5 / 400
- *   btn · buy (bg)     x36 y454  318 × 56    #c23b22   r18
- *   btn · buy (label)                        #fff8e8   17 / 700
- *   btn · cancel       x36 y544              #4a463f   13 / 400
- *
- * The board's own paddings follow from those: **16** horizontal (36 − 20), **24**
- * top (324 − 300), **20** bottom (584 − 564). ⚠️ The 20 bottom padding is load-bearing
- * — it is exactly what `SCRUM-104` fixed, so the cancel label sits ON the card instead
- * of escaping onto the scrim (where it measured 2.50:1).
- *
- * ── ⚠️ TWO DELIBERATE DEVIATIONS FROM THE BOARD, BOTH STATED ─────────────────
- * 1. **`#2b2420` (title) and `#5a5048` (body) are NOT in `tokens.css`.** They are
- *    carried here verbatim because *matching the six boards* is the requirement, and
- *    `src/components/fire-art.tsx` is the precedent for a component owning its own
- *    palette. ⚠️ Because they are outside the token set, `penpot-pairs.json` cannot
- *    cover them — so `CONFIRM_TEXT_PAIRS` below does, and `check:lib` computes their
- *    ratios rather than trusting a snapshot.
- * 2. **The cancel's VISIBLE height is 20 px but its TOUCH target is 44.** The board
- *    draws a 20 px label; 44 dp is this project's floor for the 40–50s audience. The
- *    same resolution as the halved zoom pills: shrink what the eye sees, never the
- *    thing the finger has to hit.
+ * Rules that constrain an edit:
+ * 1. `#2b2420` (title) and `#5a5048` (body) are not in `tokens.css`; `CONFIRM_TEXT_PAIRS` below
+ *    carries them and `check:lib` computes their ratios.
+ * 2. The cancel label's visible height is 20 px, but its touch target is 44 — 44 dp is the
+ *    project's floor for the 40–50s audience.
  */
 
 /**

@@ -3,11 +3,11 @@
 --
 -- WHY THIS EXISTS
 --   Until now the streak day was the global SERVER day (UTC) via `burn_day()`.
---   For a Singapore-first audience that boundary rolls at 08:00 SGT, so a real
+--   For a Singapore-first audience that boundary rolls at 08:00 Singapore time (SGT), so a real
 --   user could live two days and see one streak day, or advance twice before
 --   breakfast — the travel behaviour SCRUM-113 was opened about (doc 22 §4).
 --
--- THE RULE (doc 22 §4.2, PM 2026-10-11)
+-- THE RULE (doc 22, `22-streak-spec.md`, §4.2; PM 2026-10-11)
 --   period_end(n+1) = the earliest LOCAL midnight, in the user's CURRENT zone,
 --                     that is >= period_end(n) + interval '23 hours'
 --
@@ -33,8 +33,8 @@
 --
 -- ⚠️ AND THE GAP IS NOT DEAD TIME (doc 22 §4.3, option (ii)): a burn inside the
 --   travel gap counts for the NEXT period and advances immediately. That is
---   what absorbs the gap into the window and makes the >= 24h floor the honest
---   reading rather than a refinement.
+--   what absorbs the gap into the window, so the 23h floor is the honest reading
+--   rather than a refinement.
 --
 -- ⚠️ THE QUOTA AND THE DAILY AI CEILING ARE **NOT TOUCHED HERE** — but they are
 --   DECIDED. PM, 2026-10-11: *"Yes it should be on the user's local day too."*

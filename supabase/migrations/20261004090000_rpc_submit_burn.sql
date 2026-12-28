@@ -20,7 +20,8 @@
 --     GRANT, not by convention: EXECUTE on this function is revoked from
 --     PUBLIC/anon/authenticated and granted ONLY to `service_role`, so the
 --     only way to reach it is from an Edge Function holding the secret key.
---     (`award-service` resolves the caller from the user's JWT first.)
+--     (`award-service` resolves the caller from the user's JWT — the signed sign-in
+--     token — first.)
 --
 -- Applied to the hosted project yercgevebxvtzkgctfai (ap-southeast-1).
 -- ═══════════════════════════════════════════════════════════════════════════

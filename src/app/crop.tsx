@@ -14,21 +14,12 @@
  * all (`src/lib/capture-size.ts`). Framing the offering first removes the background
  * AROUND it; the server-side stage ④ cutout (SCRUM-129) removes what is left INSIDE.
  *
- * ── ⚠️ THE BLACK SCREEN THIS SCREEN MUST NOT REPEAT ──────────────────────────
- * The owner's report was that the frame step "showed a black screen" instead of the
- * photo just taken. That is a MEASURED failure with a known cause: a route param
- * arrives DECODED (`…/ExperienceData/@scope/slug/Camera/a.jpg`) while the sandbox
- * directory on disk is literally `%40scope%2Fslug`, and every native loader decodes a
- * URI exactly ONCE — so the loader looks for a path that does not exist and draws
- * nothing. `Image.getSize` answers `ENOENT`; `<Image>` paints the background.
- *
- * So the display URI and the manipulator input BOTH go through
- * `nativeLoaderUriFromAnyForm` — the same fix `/burn` needed for the tutorial
- * offering (`src/lib/native-path.ts` measures all three encodings). ⚠️ Do not
- * "simplify" that away: the raw param renders a black rectangle, and it does so
- * silently. ⚠️ And it is the FORM-AGNOSTIC one on purpose — S64 measured a real capture
- * arriving as the RAW form on this very hop, which `nativeLoaderUriFromDecoded` (the S60
- * answer, right for the decoded form) passes through untouched.
+ * ── ⚠️ THE BLACK-SCREEN TRAP ─────────────────────────────────────────────────
+ * A route param arrives DECODED while the sandbox path on disk is percent-encoded, and every
+ * native loader decodes a URI exactly ONCE — so the wrong encoding draws a black rectangle,
+ * silently. The display URI and the manipulator input both go through
+ * `nativeLoaderUriFromAnyForm` (the form-agnostic helper: `src/lib/native-path.ts` measures all
+ * three encodings). Do not "simplify" that away.
  *
  * ── THE TWO MODES, AND WHAT EACH ONE ACTUALLY SENDS (rewritten in S64) ───────
  *   RECTANGLE — a true pixel crop. Drag a box; `rectToImagePixels` maps it to whole
@@ -171,33 +162,11 @@ export default function CropScreen(): React.JSX.Element {
   const declaredH = parsed.ok ? (parsed.declaredSize?.height ?? 0) : 0;
 
   /**
-   * ⚠️ THE BLACK-SCREEN FIX, IN ONE LINE — see the file header.
-   *
-   * This uri is used for BOTH the `<Image>` and the manipulator, on purpose: they are
-   * the same kind of consumer (a native decoder that decodes once), so they must be
-   * given the same encoding. Deriving it once is also what stops the two drifting
-   * apart into "the preview loads but the crop fails".
-   *
-   * ⚠️ S64 ADDENDUM — THIS WAS THE BLACK SCREEN, AND THE `getSize` FALLBACK HID IT. A probe
-   * run this session caught a REAL capture arriving as form 1 (`%40scope%2Fslug…`), on which
-   * `nativeLoaderUriFromDecoded` is a no-op and every native decoder answers ENOENT — while
-   * the declared-size fallback below kept the screen laying out its overlays, so it looked
-   * like a working screen whose photo happened to be dark. The uri now goes through
-   * `nativeLoaderUriFromAnyForm`, which is right for all three encodings.
-   *
-   * ⚠️ Four things about the fix are load-bearing, because each was a way this broke before:
-   *
-   *  ① The DISPLAY and the MANIPULATOR get the SAME string, derived once — they are the same
-   *     kind of consumer (a native decoder that decodes once), so two derivations would only
-   *     let them drift into "the preview loads but the crop fails".
-   *  ② The SVG mask's `<SvgImage href={nativeUri}>` is that same string — a third consumer,
-   *     same encoding, no separate rule.
-   *  ③ `uploadableUri` is the OTHER side of the same fact: it wants form 1, and — unlike a
-   *     naive pass-through — it is correct for all three forms too, so the skip path and the
-   *     framed path hand the uploader the same shape.
-   *  ④ So nothing on this screen may call `nativeLoaderUriFromDecoded` or
-   *     `escapeForNativeLoader` directly. `check:framing` asserts the form-agnostic helper is
-   *     the one used.
+   * Use `nativeLoaderUriFromAnyForm` for this uri: the `<Image>`, the manipulator and the SVG
+   * mask href all take this same string (one consumer kind — a native decoder that decodes once).
+   * `uploadableUri` is form 1 for all three forms too, so the skip path and the framed path hand
+   * the uploader the same shape. Nothing on this screen may call `nativeLoaderUriFromDecoded` or
+   * `escapeForNativeLoader` directly — `check:framing` asserts the form-agnostic helper is used.
    */
   const nativeUri = useMemo(() => (uri.length > 0 ? nativeLoaderUriFromAnyForm(uri) : ''), [uri]);
 
@@ -922,15 +891,12 @@ function locationOf(event: GestureResponderEvent): Point {
 /**
  * The `toDataURL` size in the units THIS platform's bridge expects.
  *
- * ⚠️ THE UNITS DIFFER, AND THAT IS WHY THE PREVIOUS REVISION PASSED NOTHING AT ALL.
- * Android reads `options.width/height` as PIXELS (`Bitmap.createBitmap(width, height)`);
- * iOS reads them as POINTS and multiplies by the screen scale. So the same number would
- * mean two different resolutions — a real trap, but the answer is to convert, not to
- * give up the size: without one the raster is the VIEW's dp bounds, which is what made
- * a masked offering a smear.
+ * ⚠️ Android reads `options.width/height` as pixels (`Bitmap.createBitmap(width, height)`);
+ * iOS reads them as points and multiplies by the screen scale. Converting keeps an explicit
+ * size: without one the raster is the view's dp bounds, which made a masked offering a smear.
  *
- * Android is the shipped platform (ADR-001), so the Android branch is the measured one;
- * the iOS division is reasoned from the documented behaviour and has NOT been run.
+ * Android is the shipped platform (ADR-001), so its branch is the measured one; the iOS
+ * division is reasoned from the documented behaviour and has not been run.
  */
 function rasterRequestSize(px: Size): { width: number; height: number } {
   const scale = Platform.OS === 'ios' ? PixelRatio.get() : 1;

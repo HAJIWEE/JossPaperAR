@@ -59,18 +59,12 @@ check('index.html names the Play package', index.includes('app.josspaperar'));
    URL — which is how this was missed the first time. Asserted BOTH ways. */
 check('index.html links the demo', index.includes('href="/demo/"'));
 
-/* ⚠️ SCRUM-119 — the DONATION surface (PayNow).
-   A payment QR is the one asset on this site where a silent swap is
-   indistinguishable from working: the page still renders, the alt text still
-   reads correctly, and the money goes to a different account. So the asset is
-   FROZEN BY HASH — and the hash failing is the point. It forces whoever changed
-   the QR to re-verify it, then update the hash AND the UEN stated on the page.
-   ⚠️ What is NOT asserted here: that the PNG encodes the UEN. This check is
-   deliberately dependency-free (Node strips the types) and a real QR decoder is
-   not available to it. The verified pair is therefore: the page STATES the UEN,
-   and the asset is byte-for-byte the file that was decoded and CRC-checked.
-   The decode for `2eec7dc5…` gave SG.PAYNOW · proxy type 2 (UEN) · 53533816C ·
-   amount editable · EMVCo CRC 4278 — validated, not assumed. */
+/* ⚠️ SCRUM-119 — the donation surface (PayNow): the QR asset is FROZEN BY HASH, so a changed asset
+   fails the check and forces re-verification of the image AND the UEN stated on the page.
+   ⚠️ What is NOT asserted here: that the PNG encodes the UEN — this check is dependency-free and
+   has no QR decoder. The verified pair: the page states the UEN, and the asset is byte-for-byte
+   the decoded, CRC-checked file (SG.PAYNOW · proxy type 2 (UEN) · 53533816C · amount editable ·
+   EMVCo CRC 4278). */
 const QR_FILE = 'public/paynow-qr.png';
 const QR_SHA256 = '2eec7dc517c5601b674bbcbcf6e6ba262768523c7ef8ab2ad9e642c55453ce91';
 const QR_UEN = '53533816C';

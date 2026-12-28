@@ -6,7 +6,7 @@
 -- tables are NOT here — they arrive with SCRUM-11.
 --
 -- ── THE FOUR RULES THIS FILE ENCODES ───────────────────────────────────────
---  1. RLS ON EVERY TABLE. A table with RLS enabled and NO policy denies
+--  1. Row-level security (RLS) ON EVERY TABLE. A table with RLS enabled and NO policy denies
 --     everything to client roles — which is exactly right for the tables only
 --     the server writes (burns · ledger_events · quotas · rate_counters …).
 --     RLS is therefore not an afterthought here; it is the access model.
@@ -18,7 +18,7 @@
 --  4. ANCESTOR NAMES ARE THE MOST SENSITIVE COLUMN IN THE SYSTEM. They live
 --     under RLS, visible only to clan members, and never reach analytics.
 --
--- Applied to the hosted project yercgevebxvtzkgctfai (ap-southeast-1).
+-- Applied to the hosted Supabase project `yercgevebxvtzkgctfai` (region `ap-southeast-1`).
 -- ═══════════════════════════════════════════════════════════════════════════
 
 -- ── Enums — the closed sets the code already assumes ───────────────────────

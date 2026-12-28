@@ -1,4 +1,4 @@
-/** consent.ts — the consent gate (SCRUM-152 · t_80f22dea · Option A). */
+/** consent.ts — the consent gate (SCRUM-152). */
 
 import { supabase, isConfigured } from './supabase';
 

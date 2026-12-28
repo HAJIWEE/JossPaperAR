@@ -1,27 +1,12 @@
 /**
  * route-params.ts — the ritual's ROUTE CONTRACT, as code.
  *
- * WHY THIS FILE EXISTS (and why it is not "just" two objects)
+ * Every hop of the slice is a route push and must carry the **capture id** onward: it is what the
+ * award is keyed to, and nothing server-side knows which offering this is. Route params are an
+ * untyped string bag, so each reader refuses a missing id by name (`missing_capture_id`).
  *
- * Each hop of the slice is a route push, and every hop must carry the
- * **capture id** onward: it is what the award is keyed to, and rule ① means no
- * later step can re-derive it (the id was minted on the capture screen, before
- * the upload; nothing server-side knows which offering this is).
- *
- * The bug this file was written for, found 2026-10-06: `burn.tsx` pushed to
- * `/reward` with `{ offsetPx, throwNumber }` and **no `captureId`**, because the
- * burn screen never read its own route params at all. `reward.tsx` then refused
- * with a generic `bad_params`, so the last screen of the slice could never show a
- * receipt — the slice could not complete. Nothing in the type system objected,
- * because expo-router params are `Record<string, string | string[] | undefined>`:
- * every hop is untyped by construction, and a dropped key fails at run time on a
- * device, in the one place the player was expecting a reward.
- *
- * So the contract lives here, in a pure module, and `npm run check:wire` asserts
- * it — including the **regression itself**: a reward route with no capture id
- * must be *refused by name* (`missing_capture_id`), not coerced to `undefined`.
- *
- * Deliberately free of React and of expo-router, so plain Node can check it.
+ * Pure: free of React and of expo-router, so plain Node can check it. `npm run check:wire` asserts
+ * the contract, including the regression (a reward route with no capture id is refused by name).
  */
 
 import { DEMO_VALUE, isDemo } from './tutorial.ts';

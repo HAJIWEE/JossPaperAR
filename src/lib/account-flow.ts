@@ -164,18 +164,9 @@ export const AFTER_ACCOUNT_ROUTE = '/clan';
 export const ACCOUNT_ROUTE = '/account';
 
 /**
- * ⚠️ **WHERE A CONFIRMED ACCOUNT GOES — and it is NOT always the fork** (found on glass 2026-11-08).
- *
- * `AFTER_ACCOUNT_ROUTE` is the **first-run** handoff: the account is created, and the clan fork is the next
- * required step (ADR-004 Amendment 1). ⚠️ **But a RETURNING user already has a clan**, and sending them to
- * the fork made them go through create-or-join again — the owner hit it on their own account: *"After i
- * re-login, it asked me to create or join a clan again, so i created the same clan, then the tablet i create
- * was still there."* ⚠️ So the data was fine and the **workflow was wrong**, which is the worse of the two:
- * it invites a second clan on top of a good one.
- *
- * ⚠️ **`hasClan: null` means the check could not be made** (offline, or the read failed). It keeps the
- * **documented first-run chain** — fork — because that is the safe, recoverable direction for a new user, and
- * the fork is also where a clan-less returning user must go anyway.
+ * Where a confirmed account goes: home (`/`) when the user already has a clan, the clan fork
+ * (`AFTER_ACCOUNT_ROUTE`) otherwise. `hasClan: null` means the check could not be made and falls back
+ * to the fork, the safe recoverable direction for a new user.
  */
 export function routeAfterAccount(hasClan: boolean | null): string {
   return hasClan === true ? '/' : AFTER_ACCOUNT_ROUTE;

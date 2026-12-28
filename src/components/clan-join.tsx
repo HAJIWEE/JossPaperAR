@@ -12,19 +12,11 @@ import { t } from '@/lib/i18n';
 import { text } from '@/theme/tokens';
 
 /**
- * The join body — ONE implementation for two entry points (SCRUM-50):
- *   · `/clan/join` — the user types, pastes or scans a code
- *   · `/join`      — the user tapped a family link (doc 07 §4.6)
+ * The join body — one implementation for `/clan/join` (typed, pasted or scanned code) and `/join`
+ * (family link): both resolve a code identically.
  *
- * ⚠️ WHY THIS FILE EXISTS AT ALL: the deep-link route and the typed route must
- * resolve a code IDENTICALLY. Two copies of "look it up, show the preview, join"
- * is how a link joiner ends up with a subtly different rule from a typist — and
- * the difference would only ever show up on glass.
- *
- * ⚠️ THE BUG THIS FIXES: the first implementation collapsed *"that code is not
- * valid"* and *"we could not reach the shrine"* into one flag, so going offline
- * told the user their family's code was wrong and the invite was never retried.
- * `resolveState` keeps them apart (`notFound` ≠ `unreachable`).
+ * `resolveState` keeps "not found" and "unreachable" apart (`notFound` ≠ `unreachable`), so an
+ * offline failure never tells the user their family's code is wrong.
  */
 export default function ClanJoin({ initialCode = null }: { initialCode?: string | null }) {
   const [code, setCode] = useState(() => normaliseClanCode(initialCode) ?? '');

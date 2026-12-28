@@ -1,35 +1,15 @@
 /**
- * The slice's state machine — the ONE piece of the slice that must be right.
+ * The slice's state machine — the one piece of the slice that must be right.
  *
- * WHY THIS FILE IS PURE AND SEPARATE
+ * Three rules govern `capture → cartoonize → burn → award → persist` (doc 19 §12 / §12.5):
+ *   ① The capture id is generated BEFORE the upload (`captures` deliberately has no UPDATE
+ *      policy, so a row created server-side cannot be adopted).
+ *   ② A FAILED generation means a NEW capture: `unique(capture_id)` is the cost guarantee, and a
+ *      non-`queued` job is a paid replay.
+ *   ③ `200 { code: 'shrine_busy', queued: true }` is a QUEUE, not an error (ADR-006 / SCRUM-59).
  *
- * The slice (SCRUM-53 / PR-4) is `capture → cartoonize → burn → award →
- * persist`. Almost all of that is a screen, a camera and a network call. But
- * three rules from doc 19 §12 / §12.5 govern it, and all three arrived as
- * *warnings* — the kind that get violated by a well-meaning refactor six weeks
- * later, because nothing in the type system objects to violating them:
- *
- *   ①  The capture id is generated BEFORE the upload. `captures` deliberately
- *       has NO UPDATE policy, so a row created server-side cannot be adopted.
- *   ②  A FAILED generation means a NEW capture. `unique(capture_id)` on
- *       `cartoonize_jobs` is the cost guarantee (one job per capture), and
- *       `request_cartoonize` treats any non-`queued` job as a paid replay. So
- *       retrying the same offering is not "retry" — it is a second charge for
- *       one photo, or a silent failure.
- *   ③  `200 { code: 'shrine_busy', queued: true }` is a QUEUE, not an error.
- *       The AI-budget stop-rule (ADR-006 / SCRUM-59) answers 200 *on purpose*
- *       rather than 429, because "queue, never fail" is the product decision.
- *       Treating it as a failure would show the player an error for a system
- *       that is working exactly as designed.
- *
- * Encoding them as prose has already failed once (they were discovered by the
- * live project, not by reading the docs). So they live here as an explicit
- * state machine with the transitions *typed*, and this module is checked by
- * `npm run check:slice` with the boundaries fault-tested.
- *
- * DELIBERATELY FREE OF REACT AND OF THE NETWORK, so it loads under plain Node
- * and can be asserted without a device or a server — the same property that
- * makes `src/domain/*` testable.
+ * They live here as an explicit state machine with typed transitions, checked by
+ * `npm run check:slice`. Free of React and the network, so it loads under plain Node.
  */
 
 import type { BandId } from './aim.ts';

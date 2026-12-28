@@ -31,18 +31,9 @@ import Svg, { Ellipse, G, Path, Rect } from 'react-native-svg';
 import { brand, surface } from '@/theme/tokens';
 
 /**
- * ⚠️⚠️ **THE STROKES AND TWO CORNER RADII MUST BE SCALED — AND THEY WERE NOT (fixed 2026-11-08).**
- *
- * The board draws the mark in **170 units**; this header export is that board divided by `MARK_SCALE`
- * into a **53.012** box. The x/y/width/height and the frame bars' `rx` were converted correctly — but
- * the tablet and ring **stroke widths (8 · 9)** and their **`rx` (8 · 3)** were copied **verbatim**,
- * i.e. ~3.2× too thick in a canvas 3.2× smaller.
- *
- * ⚠️ That is why the in-app mark read as a **black slab** while `assets/app-mark.svg` (built from the
- * 170 board, and the source of the launcher icon) reads as a clean gold tablet: at the same rendered
- * size the tablet's border in the app was **26%** of its own edge instead of **9%**. The ratio is the
- * thing that matters, so every size-derived value here goes through `MARK_SCALE` rather than being
- * written as a literal that can silently stop matching the board.
+ * ⚠️ Every stroke width and radius is divided by `MARK_SCALE`, so the 170-unit board scales into
+ * the 53.012 box. A literal copied verbatim reads ~3.2× too thick (a black slab instead of a
+ * clean gold tablet), so every size-derived value goes through `MARK_SCALE`.
  */
 const MARK_SCALE = 53.012 / 170; // 0.31184 — the board's 170 box, reduced to this export's 53.012
 
