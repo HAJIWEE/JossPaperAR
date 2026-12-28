@@ -5703,6 +5703,152 @@ function coupletInscriptionChecks(): void {
   }
 }
 
+/**
+ * 37 · STORAGE BUCKET CONFIG MATCHES THE APPLIED MIGRATIONS.
+ *
+ * `supabase/config.toml` declares the local-stack buckets and the applied
+ * migrations declare the hosted buckets. This section reads both and ties
+ * them together: the `allowed_mime_types` set and the `file_size_limit` byte
+ * value of `[storage.buckets.styled]` and `[storage.buckets.captures]`.
+ *
+ * Size-string derivation: 1KB = 1024 bytes, so "150KB" → 153600 and
+ * "300KB" → 307200, matching the migrations' literal byte limits.
+ */
+function storageBucketConfigChecks(): void {
+  section('37 · Storage bucket config matches the applied migrations');
+
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+
+  const EXPECTED: Record<string, { mimes: string[]; bytes: number }> = {
+    styled: { mimes: ['image/png', 'image/webp'], bytes: 153600 },
+    captures: { mimes: ['image/jpeg'], bytes: 307200 },
+  };
+
+  const config = read('supabase/config.toml');
+
+  // `[storage.buckets.<id>]` block values from config.toml, comment lines ignored.
+  const configBucket = (id: string): Record<string, string> | null => {
+    const lines = config.split('\n');
+    const start = lines.findIndex((l) => l.trim() === `[storage.buckets.${id}]`);
+    if (start === -1) return null;
+    const values: Record<string, string> = {};
+    for (let i = start + 1; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (line.startsWith('[')) break;
+      if (line === '' || line.startsWith('#')) continue;
+      const m = line.match(/^([a-z_]+)\s*=\s*(.+)$/);
+      if (m) values[m[1]] = m[2].trim();
+    }
+    return values;
+  };
+
+  const sortMimes = (list: string[]): string[] =>
+    list.map((s) => s.trim().replace(/^['"]|['"]$/g, '')).filter((s) => s.length > 0).sort();
+
+  const parseTomlMimes = (raw: string | undefined): string[] | null => {
+    if (raw === undefined) return null;
+    const m = raw.match(/^\[(.*)\]$/);
+    if (m === null) return null;
+    return sortMimes(m[1].split(','));
+  };
+
+  const decodeSize = (raw: string | undefined): number | null => {
+    if (raw === undefined) return null;
+    const m = raw.trim().replace(/^"|"$/g, '').match(/^(\d+)\s*(KB|MB|B)?$/i);
+    if (m === null) return null;
+    const n = Number(m[1]);
+    const unit = (m[2] ?? 'B').toUpperCase();
+    if (unit === 'KB') return n * 1024;
+    if (unit === 'MB') return n * 1024 * 1024;
+    return n;
+  };
+
+  // Effective bucket state replayed from the applied migrations in filename order,
+  // with SQL comments stripped so prose in a migration header cannot match.
+  const stripSqlComments = (sql: string): string =>
+    sql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+
+  type BucketDef = { public: boolean | null; fileSizeLimit: number | null; allowedMimeTypes: string[] | null };
+  const fromMigrations: Record<string, BucketDef> = {};
+  const bucketDef = (id: string): BucketDef => {
+    if (fromMigrations[id] === undefined) {
+      fromMigrations[id] = { public: null, fileSizeLimit: null, allowedMimeTypes: null };
+    }
+    return fromMigrations[id];
+  };
+
+  const migrationFiles = readdirSync(join(ROOT, 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
+  for (const file of migrationFiles) {
+    const sql = stripSqlComments(read(`supabase/migrations/${file}`));
+
+    const rowRe = /\(\s*'([a-z_]+)'\s*,\s*'[a-z_]+'\s*,\s*(true|false)\s*,\s*(\d+)\s*,\s*array\[([^\]]*)\]\s*\)/g;
+    for (const m of sql.matchAll(rowRe)) {
+      const def = bucketDef(m[1]);
+      def.public = m[2] === 'true';
+      def.fileSizeLimit = Number(m[3]);
+      def.allowedMimeTypes = sortMimes(m[4].split(','));
+    }
+
+    const updateRe = /update\s+storage\.buckets\s+set\s+([\s\S]*?)\s+where\s+id\s*=\s*'([a-z_]+)'/gi;
+    for (const m of sql.matchAll(updateRe)) {
+      const def = bucketDef(m[2]);
+      const setClause = m[1];
+      const publicM = setClause.match(/public\s*=\s*(true|false)/);
+      if (publicM !== null) def.public = publicM[1] === 'true';
+      const sizeM = setClause.match(/file_size_limit\s*=\s*(\d+)/);
+      if (sizeM !== null) def.fileSizeLimit = Number(sizeM[1]);
+      const mimeM = setClause.match(/allowed_mime_types\s*=\s*array\[([^\]]*)\]/);
+      if (mimeM !== null) def.allowedMimeTypes = sortMimes(mimeM[1].split(','));
+    }
+  }
+
+  const sameList = (a: string[] | null, b: string[]): boolean =>
+    a !== null && a.length === b.length && a.every((v, i) => v === b[i]);
+
+  for (const id of Object.keys(EXPECTED)) {
+    const expected = EXPECTED[id];
+    const cfg = configBucket(id);
+    const mig = fromMigrations[id];
+
+    check(`[storage.buckets.${id}] has a block in config.toml`, cfg !== null);
+
+    const cfgMimes = parseTomlMimes(cfg?.allowed_mime_types);
+    check(
+      `[storage.buckets.${id}] config.toml allowed_mime_types is [${expected.mimes.join(', ')}]`,
+      sameList(cfgMimes, expected.mimes),
+      `config.toml=[${(cfgMimes ?? []).join(', ')}]`,
+    );
+
+    const migMimes = mig?.allowedMimeTypes ?? null;
+    check(
+      `[storage.buckets.${id}] config.toml allowed_mime_types matches the applied migrations`,
+      sameList(cfgMimes, expected.mimes) && sameList(migMimes, expected.mimes),
+      `config.toml=[${(cfgMimes ?? []).join(', ')}] migrations=[${(migMimes ?? []).join(', ')}]`,
+    );
+
+    const cfgSize = decodeSize(cfg?.file_size_limit);
+    check(
+      `[storage.buckets.${id}] config.toml file_size_limit decodes to ${expected.bytes} bytes`,
+      cfgSize === expected.bytes,
+      `config.toml=${cfg?.file_size_limit ?? 'none'} → ${cfgSize ?? 'unparseable'} bytes`,
+    );
+
+    const migSize = mig?.fileSizeLimit ?? null;
+    check(
+      `[storage.buckets.${id}] config.toml file_size_limit matches the applied migrations' ${expected.bytes} bytes`,
+      cfgSize === expected.bytes && migSize === expected.bytes,
+      `config.toml=${cfg?.file_size_limit ?? 'none'} → ${cfgSize ?? 'unparseable'} bytes; migrations=${migSize ?? 'none'} bytes`,
+    );
+
+    check(
+      `[storage.buckets.${id}] config.toml public matches the applied migrations (false)`,
+      cfg?.public === 'false' && mig?.public === false,
+      `config.toml=${cfg?.public ?? 'none'} migrations=${String(mig?.public ?? 'none')}`,
+    );
+  }
+}
+
 async function main(): Promise<void> {
   await storageChecks();
   await drainChecks();
@@ -5792,6 +5938,7 @@ async function main(): Promise<void> {
   edgeFunctionChecks();
   edgeErrorSurfaceChecks();
   coupletInscriptionChecks();
+  storageBucketConfigChecks();
 
   check('guard: a 5-character key is NOT valid', !isValidIdempotencyKey('12345'));
   check('guard: junk is NOT a clan code', normaliseClanCode('not-a-code!!') === null);
