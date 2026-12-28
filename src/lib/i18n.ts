@@ -38,15 +38,15 @@ export const MESSAGES = {
     // `ritual.cannotPrepare`, so a photo that never left the phone was told its offering
     // "cannot be prepared"; and the title was permanently "being prepared…". The mapping
     // that pairs these keys with a phase is `PREPARING_COPY` in `domain/slice.ts`.
-    'ritual.spentBody': 'This photo cannot be used for an offering — a new one is the only way on.',
+    'ritual.spentBody': 'This photo cannot be used for an offering. Please take a new photo.',
     'ritual.offlineTitle': 'The offering could not reach the shrine.',
     'ritual.offlineBody': 'Nothing has been used — your offering is safe.',
     // ⚠️ Two DIFFERENT retries, deliberately. `common.retry` is for a request
     // that did not cost anything (parked by the budget, or never sent);
     // `common.recapture` is for a capture that IS spent and needs a new photo.
     // One shared "try again" would imply a re-offer is free when it is not.
-    'common.retry': 'Check again',
-    'common.recapture': 'Offer a new photo',
+    'common.retry': 'Try again',
+    'common.recapture': 'Take a new photo',
     'common.done': 'Return to the shrine',
     'quota_spent': QUOTA_SPENT_COPY.en,
 
@@ -140,10 +140,10 @@ export const MESSAGES = {
     'crop.failed': 'That frame could not be applied — the whole photo will be used.',
     'crop.loading': 'Loading your photo…',
     'crop.photoFailed': 'Your photo could not be loaded.',
-    'crop.badParams': 'That photo is missing something — please take it again.',
+    'crop.badParams': 'We could not use that photo — please take it again.',
     'burn.aimHint': 'Swipe up and aim for the heart',
     'burn.dragHint': 'Drag up from here, and release over the fire.',
-    'burn.lostPlace': 'This offering lost its place — begin again.',
+    'burn.lostPlace': 'Something went wrong with this offering — please start again.',
     'burn.returns': 'Missed the heart — the offering returns to you. Nothing is lost, nothing is earned.',
     'burn.capped': 'A rethrow reaches at most Devout — never Bullseye.',
     'burn.exhausted': 'The offering rests.',
@@ -222,7 +222,7 @@ export const MESSAGES = {
     'inscribe.save': 'Save text',
     'inscribe.required': 'Every line needs its own text — please fill all three.',
     'inscribe.rejected': 'The shrine cannot show these words — please change them.',
-    'inscribe.tooLong': 'The %{field} is too long — please shorten it.',
+    'inscribe.tooLong': 'One line is too long — please shorten it.',
     'inscribe.unsupported': 'Those characters cannot be shown — please use Chinese characters, letters or numbers.',
     'inscribe.failed': 'The text could not be saved — please check your connection.',
     // ⚠️ The tab bar's four labels — `nav · tab * label`, EN board.
@@ -649,7 +649,7 @@ export const MESSAGES = {
   zh: {
 
     'ritual_preparing': '供品制作中…',
-    'ritual_busy': '神龛正繁忙，您的供品稍后即成。',
+    'ritual_busy': '神龛正繁忙，你的供品稍后即成。',
     'ritual.cannotPrepare': '此供品无法制作。',
     // ── SCRUM-127 — the `/preparing` screen's copy, per phase (option B) ───────
     // ⚠️ DRAFTED, awaiting the owner's edit. 词汇沿用既有文案（制作 · 神龛 · 安然无恙）。
@@ -669,10 +669,10 @@ export const MESSAGES = {
     'common.confirm': '确认',
     'common.cancel': '取消',
     'capture.cameraNeeded': '需要使用相机',
-    'capture.cameraWhy': '供品就是您想焚烧的物品。未获得您的拍照许可，任何内容都不会离开这台手机。',
+    'capture.cameraWhy': '供品就是你想焚烧的物品。未获得你的拍照许可，任何内容都不会离开这台手机。',
     // ⚠️ SCRUM-170 — 永久拒绝状态：`canAskAgain === false` 时系统不会再弹窗，所以按钮改为打开设置，
     // 并且把原因说出来。一个写着「允许使用相机」却毫无反应的按钮，正是本工单要消除的死路。
-    'capture.cameraBlockedWhy': '本应用的相机权限已被关闭，系统无法再次询问。请在「设置」中开启相机，以便拍摄您的供品。',
+    'capture.cameraBlockedWhy': '本应用的相机权限已被关闭，系统无法再次询问。请在「设置」中开启相机，以便拍摄你的供品。',
     'capture.cameraBlockedCta': '打开设置',
     // ── SCRUM-171 · 三屏新手引导（`ZH · 0b 新手引导` ×3） ───────────────────────
     // ⚠️ 逐字取自设计稿（2026-11-15），请勿改写。
@@ -696,7 +696,7 @@ export const MESSAGES = {
     // ⚠️ N1 与 N2 已在下方 `privacy.firstRun` / `privacy.rawPhotoNote` 中存在，直接复用；
     // N3／N4 也加在那里。此处只放提示自身的标题、按钮与开关标签，避免同一段法律文案出现两份。
     'consent.title': '开始之前',
-    'consent.analyticsNote': '可选 — 只有您开启后才会启用。',
+    'consent.analyticsNote': '可选 — 只有你开启后才会启用。',
     'consent.agree': '我明白了 — 继续',
     'consent.decline': '拒绝并继续',
     'consent.on': '已开启',
@@ -712,7 +712,7 @@ export const MESSAGES = {
     'zoom.stopA11y': '变焦 %{label}',
     // 模拟滑杆的标签。⚠️ 它播报的数值是倍率，由 `zoom.ts` 生成。
     'zoom.sliderA11y': '变焦',
-    'crop.title': '框出您的供品',
+    'crop.title': '框出你的供品',
     'crop.hintRect': '在供品上拖动框选。',
     'crop.hintLasso': '沿供品画一圈并合上首尾。',
     'crop.modeRect': '方框',
@@ -729,13 +729,13 @@ export const MESSAGES = {
     'crop.confirm': '使用此框',
     'crop.working': '正在框取供品…',
     'crop.failed': '无法套用此框——将使用整张照片。',
-    'crop.loading': '正在载入您的照片…',
-    'crop.photoFailed': '无法载入您的照片。',
+    'crop.loading': '正在载入你的照片…',
+    'crop.photoFailed': '无法载入你的照片。',
     'crop.badParams': '这张照片缺少必要信息——请重新拍摄。',
     'burn.aimHint': '上滑对准火心抛入',
     'burn.dragHint': '从这里上滑，在火上松开。',
     'burn.lostPlace': '供品已失去记录，请重新开始。',
-    'burn.returns': '未中火心 · 供品回到您手中——未失未得。',
+    'burn.returns': '未中火心 · 供品回到你手中——未失未得。',
     'burn.capped': '重投最高至虔诚 ×1.5 —— 永不为正中 ×2.0。',
     'burn.exhausted': '三次已尽。',
     'burn.rethrow': '再次投掷',
@@ -753,7 +753,7 @@ export const MESSAGES = {
     'reward.oneMoreWatch': '▶ 观看',
     'reward.oneMoreDecline': '不用了',
     'store.buyConfirmTitle': '确认 — %{item}',
-    'store.buyConfirmBody': '%{item} · %{price}。Google Play 将请求您验证。',
+    'store.buyConfirmBody': '%{item} · %{price}。Google Play 将请求你验证。',
     'store.buyWithPlay': '通过 Google Play 购买',
     'store.buyCancel': '取消',
     'home.begin': '开始供奉',
@@ -794,7 +794,7 @@ export const MESSAGES = {
     'inscribe.save': '保存文字',
     'inscribe.required': '每一联都需要文字，请把三处填写完整后再试。',
     'inscribe.rejected': '神龛无法展示这些词语，请更换后再试。',
-    'inscribe.tooLong': '%{field}太长了，请缩短后再试。',
+    'inscribe.tooLong': '有一行太长了，请缩短后再试。',
     'inscribe.unsupported': '这些字符无法展示，请使用汉字、字母或数字。',
     'inscribe.failed': '文字未能保存，请检查网络连接。',
     'nav.shrine': '神龛',
@@ -870,7 +870,7 @@ export const MESSAGES = {
     'store.featured': '精选',
     'store.featuredValue': '基础 %{value}',
     'store.more': '更多供品',
-    'store.decorIntro': '装饰会留在你的神台上，用功德点购买。',
+    'store.decorIntro': '装饰会留在你的神龛上，用功德点购买。',
     'store.decorFeaturedValue': '四件 · 永久',
     'store.decorPermanent': '装饰 · 永久',
     'store.moreDecorations': '更多装饰',
@@ -884,11 +884,11 @@ export const MESSAGES = {
     'store.buyBodyBundle': '%{name} —— %{points} 功德点。它会变成每件标准供品各一份，随时可以焚烧。',
     // ── SCRUM-241 — 装饰同样可以购买，所以确认框需要「装饰」的说法 ──────────────────────
     'store.buyTitleDecoration': '购买这个装饰？',
-    'store.buyBodyDecoration': '%{name} —— %{points} 功德点。它会成为你的装饰，可以放在神台上。',
+    'store.buyBodyDecoration': '%{name} —— %{points} 功德点。它会成为你的装饰，可以放在神龛上。',
     // ── 卡片画了现金价，确认框也必须说出来 ─────────────────────────────────────────
     'store.buyBodyCash': '%{name} —— %{points} 功德点或 $%{cash}。它会进入你的供品，随时可以焚烧。',
     'store.buyBodyBundleCash': '%{name} —— %{points} 功德点或 $%{cash}。它会变成每件标准供品各一份，随时可以焚烧。',
-    'store.buyBodyDecorationCash': '%{name} —— %{points} 功德点或 $%{cash}。它会成为你的装饰，可以放在神台上。',
+    'store.buyBodyDecorationCash': '%{name} —— %{points} 功德点或 $%{cash}。它会成为你的装饰，可以放在神龛上。',
     // ── 拒绝提示（SCRUM-242）—— 原因由服务器给出，这些是给玩家看的文字 ──────────────────
     'store.refused': '这笔购买暂时无法完成 —— 请再试一次。',
     'store.refusedFunds': '你还需要 %{short} 功德点 —— 这件需要 %{needed}，你的钱包有 %{available}。',
@@ -967,13 +967,13 @@ export const MESSAGES = {
     'clan.forkJoin': '加入宗族',
     'clan.forkJoinHint': '家人发来了链接？输入邀请码。',
     'clan.forkCreate': '创建宗族',
-    'clan.forkCreateHint': '建立您家族的祭坛。',
+    'clan.forkCreateHint': '建立你宗族的神龛。',
     'clan_name': '宗族名称',
-    'clan.youWillBeHead': '您将成为族长。',
+    'clan.youWillBeHead': '你将成为族长。',
     'clan_code': '输入邀请码',
     'clan_preview': '%{name} · 先人 %{ancestors} 位 · 成员 %{members} 位',
     'clan_welcome': '欢迎加入%{name}。',
-    'clan.alreadyMember': '您已是此宗族的成员。',
+    'clan.alreadyMember': '你已是此宗族的成员。',
     'clan.invalidCode': '邀请码无效。',
     'clan.unreachableCode': '无法连上神龛。邀请码没有错——请再试一次。',
     'clan.inviteFamily': '邀请家人加入',
@@ -987,9 +987,9 @@ export const MESSAGES = {
     'invite.scanNeedsCameraBody': '允许使用相机以读取家人的邀请，或改为输入邀请码。',
     'invite.grantCamera': '允许使用相机',
     'invite.unreadableLink': '此链接没有邀请码。',
-    'invite.waiting': '您有一个待加入的邀请',
+    'invite.waiting': '你有一个待加入的邀请',
     'invite.waitingHint': '轻点即可加入。',
-    'invite.heldNoIdentity': '邀请码 %{code} 已储存。账号就绪后将带您加入宗族。',
+    'invite.heldNoIdentity': '邀请码 %{code} 已储存。账号就绪后将带你加入宗族。',
     'invite.heldOffline': '邀请码 %{code} 已储存。目前无法连上神龛——请于连线后再试。',
     'invite.qrFailed': '无法绘制二维码——请改为分享邀请码。',
     'invite.qrUnavailable': '二维码暂不可用——请改为分享邀请码。',
@@ -1006,7 +1006,7 @@ export const MESSAGES = {
     // ⚠️ Character conversion is not WORD conversion: 連結 → 链接 and 身分 → 身份 were
     // fixed by hand against doc 15 §8 (C2/C10) and the `ZH · 0e9` board, because a
     // char-level pass yields 连结/身分 — both wrong for a simplified-mainland reader.
-    'clan.forkTitle': '您家族的祭坛',
+    'clan.forkTitle': '你宗族的神龛',
     'clan.nameHint': '例：陈氏 · Tan Family',
     'clan.create': '创建',
     'clan.join': '加入',
@@ -1017,11 +1017,11 @@ export const MESSAGES = {
     'clan.placeFirstTablet': '安放第一块神主牌',
     'clan.offerTo': '向%{name}的先人供奉',
     'clan.manage': '成员',
-    'clan.yourRole': '您的身份',
+    'clan.yourRole': '你的身份',
     /* SCRUM-92 — the Home pill's accessibility label. ✅ Simplified, like the rest of
        this table since SCRUM-95, so the pill and its board now agree on BOTH the
        character set and the wording (`role_head` → 族长, matching the board's chip). */
-    'clan.pillA11y': '开启您的宗族：%{name}',
+    'clan.pillA11y': '开启你的宗族：%{name}',
     'clan.makeElder': '设为长老',
     'clan.makeCoHead': '设为副族长',
     'clan.rename': '重新命名',
@@ -1033,9 +1033,9 @@ export const MESSAGES = {
     // the SCRUM-84 head-exit ramp — the successor prompt and its refusals
     'clan.leaveHint': '系统将询问由谁接任带领宗族。',
     'clan.nameSuccessor': '指定继任者',
-    'clan.successorHint': '选择在您离开后带领宗族的人，或交由加入最久的长老接任。',
+    'clan.successorHint': '选择在你离开后带领宗族的人，或交由加入最久的长老接任。',
     'clan.leaveWithoutSuccessor': '不指定直接离开',
-    'clan.leaveNotMember': '您不是此宗族的成员。',
+    'clan.leaveNotMember': '你不是此宗族的成员。',
     'clan.leaveSelfSuccessor': '不能指定自己为继任者。',
     'clan.leaveStrangerSuccessor': '此人不是此宗族的成员。',
     'clan.leaveNoSuccessor': '目前没有可接任的人。请先设副族长，或删除宗族。',
@@ -1044,16 +1044,16 @@ export const MESSAGES = {
 
     // the FIRST-RUN TUTORIAL (SCRUM-85) — parity is enforced, so BOTH locales
     'tutorial.badge': '示范',
-    'tutorial.intro': '首次供奉为示范——您将供奉一份%{item}。不会留下纪录，也不会获得点数。',
+    'tutorial.intro': '首次供奉为示范——你将供奉一份%{item}。不会留下纪录，也不会获得点数。',
     'tutorial.demoStart': '供奉',
     'tutorial.receiptNote': '仅为示范——未获得点数，也未涉及任何宗族。',
-    'tutorial.finish': '建立您家族的祭坛',
+    'tutorial.finish': '建立你宗族的神龛',
     'tutorial.noClanNote': '示范不需要宗族——接下来你将创建账号。',
     // the ACCOUNT (SCRUM-215 · ADR-004) — the boards `ZH · 0d6` / `0d7` / `0c`, both locales
     'account.signupTitle': '创建账号',
-    'account.signupSub': '随后即可安奉你的家族神台。',
+    'account.signupSub': '随后即可安奉你的宗族神龛。',
     'account.signinTitle': '登录或注册新账号',
-    'account.signinSub': '登录，回到你的神台。',
+    'account.signinSub': '登录，回到你的神龛。',
     'account.emailLabel': '邮箱',
     'account.emailPlaceholder': '请输入邮箱',
     'account.languageCaption': '语言',
@@ -1074,7 +1074,7 @@ export const MESSAGES = {
     'account.codeWrong': '验证码不正确，请再试一次。',
     'account.genericIssue': '出了点问题，请再试一次。',
     'clan.deleteClan': '删除宗族',
-    'clan.deleteConfirm': '删除宗族？所有成员将失去祭坛与供奉簿，无法复原。',
+    'clan.deleteConfirm': '删除宗族？所有成员将失去神龛与供奉簿，无法复原。',
 
     'book_header': '供奉簿',
     'book_outside': '由宗族成员供奉。',
@@ -1090,7 +1090,7 @@ export const MESSAGES = {
     'league.rankN': '第 %{rank} 名',
     'league.points': '%{points}',
     'league.you': '你',
-    'league.families': '%{count} 个家族',
+    'league.families': '%{count} 个宗族',
     'league.zones': '前三名晋升 · 后三名下降',
     'league.live': '实时',
     'league.unreachable': '暂时无法取得榜单。',
