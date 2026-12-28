@@ -49,6 +49,8 @@ Fetched from **Google Play Console Help** on **2026-10-12**, verbatim:
 
 ✅ **This decision is already owned** — the account itself is **`SCRUM-76`** and the reasoning is [[20-business-registration-and-compliance]] §8.1/§8.5. **This document does not re-open it**; it only states the cost of each branch so the choice can be made with the timeline visible. ⚠️ If you want it restated as a standalone decision ticket, say the word.
 
+✅ **Done 2026-12-25** — the Play Console **organization** account is created and verified: D-U-N-S `599753293`, developer account ID `7858631140802994447`, developer name `superAdminJossPaperAR`, organisation **JOSSPAPERAR** (511 West Coast Drive #12-321 West Coast Vista, 120511, Singapore — matches the ACRA Business Profile), identity verification successful 25 Dec 2026, package name `app.josspaperar` registered 25 Dec 2026, fee US$25.00 charged **S$33.04** (logged in `project-costs.md`). Play-signed internal-testing build verified on glass 2026-12-27 (SCRUM-110). Remaining Play work: declarations + publish listing (SCRUM-290) and Play Billing products (SCRUM-292).
+
 ### A.2 The listing, step by step
 
 **Step 1 — the account.** Play Console → *Create account* → choose *Personal* or *Organization* (§A.1) → pay **US$25** → complete **identity verification** (Google reviews this; expect a wait).
