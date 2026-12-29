@@ -330,6 +330,10 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
   root `package.json` (dependencies AND devDependencies): change either and regenerate the lock
   (`deno check` WITHOUT `--frozen-lockfile`), or the edge-functions job reads a stale lock.
 - **Docs are part of "done"**: this file, `follow-up-items.md`, `project-costs.md`, and a Jira comment.
+- **Doc 19 `§12` numbers are first-merge-wins** (`SCRUM-299`): a new `§12.x` takes the next free
+  number above the top of `§12` **at merge time**. A second PR claiming the same number rebases,
+  renumbers its heading in place, and corrects its `doc 19 §12.x` cross-references in the same push.
+  The rule is written at the top of doc 19 `§12`.
 - ⚠️ **Read `AGENTS.md` before touching a device or the hosted project** — the worktree/`.env`/8081-port
   traps there each cost a session once already.
 
