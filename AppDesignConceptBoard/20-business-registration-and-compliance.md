@@ -193,6 +193,8 @@ Doc 12 §D8 still holds: the **single inventory from doc 13 §1** feeds all thre
 
 *Source: Google Play Console Help — *Get started with Play Console* · *Required information to create a Play Console developer account* · *Google Play Developer Verification: required documents by country and region (Singapore)* (all checked **2026-10-05**).*
 
+> **✅ Status (2026-12-25) — account live.** Play Console **Organisation** developer account created and verified: developer account ID `7858631140802994447` · D-U-N-S `599753293` · organisation **JOSSPAPERAR**, 511 West Coast Drive #12-321 West Coast Vista, 120511, Singapore (verified against the ACRA Business Profile) · developer name `superAdminJossPaperAR` · developer email `superAdmin@josspaperar.app` · developer phone `+65 9783 0688` · website `https://josspaperar.app/` verified · trader status Trader. Identity verification successful 25 Dec 2026; package name `app.josspaperar` registered 25 Dec 2026. Registration fee US$25.00 (charged **S$33.04**) — logged in `project-costs.md`. Tickets: SCRUM-76 / SCRUM-138.
+
 ### 8.1 Personal or organization account?
 
 **Organization.** Two reasons:

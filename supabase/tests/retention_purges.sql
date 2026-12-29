@@ -1,6 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 --  RETENTION PURGES — the windows the PRIVACY POLICY publishes
---  SCRUM-250 · review 2026-11-29
+--  SCRUM-250 · review 2026-11-29 · SCRUM-300 pending-capture bound 2026-12-29
 --
 -- `public/privacy.html` tells every user: photo auto-deleted after 7 days,
 -- location history 90 days, device records 90 days, fraud signals up to 12 months.
@@ -10,6 +10,12 @@
 -- ⚠️ EVERY WINDOW IS TESTED BOTH WAYS. "The old row went" alone would pass for a
 -- function that deletes everything, and "the new row stayed" alone would pass for a
 -- function that does nothing. A retention rule is the PAIR.
+--
+-- ⚠️ SCRUM-300 adds the pending-capture bound: an aged `pending` capture is purged
+-- only when it has NO LIVE JOB (a `queued` job created within the last 7 days, or
+-- one running within stale_job_grace()); a fresh pending capture and one with a
+-- live job are KEPT so retry stays possible. A `queued` job older than 7 days is
+-- an abandoned request (nothing advances it server-side) and is NOT live.
 --
 -- ── HOW TO RUN IT ───────────────────────────────────────────────────────────
 --   npx supabase start
@@ -40,14 +46,22 @@ $$;
 -- ═══ SETUP — one user, and for each window an EXPIRED row beside a FRESH one ═══
 do $setup$
 declare
-  v_u    uuid := 'ffff0250-0000-4000-8000-000000000001';
-  v_old  uuid := 'ffff0250-0000-4000-8000-0000000000a1';  -- terminal 8 days ago
-  v_new  uuid := 'ffff0250-0000-4000-8000-0000000000a2';  -- terminal 1 day ago
-  v_pend uuid := 'ffff0250-0000-4000-8000-0000000000a3';  -- never terminal
+  v_u       uuid := 'ffff0250-0000-4000-8000-000000000001';
+  v_old     uuid := 'ffff0250-0000-4000-8000-0000000000a1';  -- terminal 8 days ago
+  v_new     uuid := 'ffff0250-0000-4000-8000-0000000000a2';  -- terminal 1 day ago
+  v_pend    uuid := 'ffff0250-0000-4000-8000-0000000000a3';  -- aged pending, no job
+  v_fresh   uuid := 'ffff0250-0000-4000-8000-0000000000a4';  -- fresh pending, no job
+  v_queued  uuid := 'ffff0250-0000-4000-8000-0000000000a5';  -- aged pending, queued job 30 days old
+  v_running uuid := 'ffff0250-0000-4000-8000-0000000000a6';  -- aged pending, live running job
+  v_stale   uuid := 'ffff0250-0000-4000-8000-0000000000a7';  -- aged pending, stale running job
+  v_failed  uuid := 'ffff0250-0000-4000-8000-0000000000a8';  -- aged pending, failed job
+  v_qfresh  uuid := 'ffff0250-0000-4000-8000-0000000000a9';  -- aged pending, queued job 1 day old
 begin
-  -- pre-clean, so a re-run after a failure is safe
-  delete from public.storage_purge_queue;
-  delete from public.cartoonize_jobs where capture_id in (v_old, v_new, v_pend);
+  -- pre-clean, so a re-run after a failure is safe; the queue pre-clean is
+  -- scoped to this suite's fixture uid so other rows in the ledger survive
+  delete from public.storage_purge_queue where object_path like v_u::text || '/%';
+  delete from public.cartoonize_jobs where capture_id in
+    (v_old, v_new, v_pend, v_fresh, v_queued, v_running, v_stale, v_failed, v_qfresh);
   delete from public.captures        where user_id = v_u;
   delete from public.rate_counters   where user_id = v_u;
   delete from public.cell_burns      where user_id = v_u;
@@ -85,17 +99,28 @@ begin
     (v_u, 'probe_old', 1, now() - interval '13 months'),
     (v_u, 'probe_new', 1, now());
 
-  -- 5 · captures — three: terminal long ago, terminal yesterday, never terminal
+  -- 5 · captures — terminal (8-day, 1-day) and seven pending variants
   insert into public.captures (id, user_id, storage_path, status, created_at) values
-    (v_old,  v_u, v_u::text || '/' || v_old::text  || '.jpg', 'styled',  now() - interval '8 days'),
-    (v_new,  v_u, v_u::text || '/' || v_new::text  || '.jpg', 'styled',  now() - interval '1 day'),
-    (v_pend, v_u, v_u::text || '/' || v_pend::text || '.jpg', 'pending', now() - interval '30 days');
+    (v_old,     v_u, v_u::text || '/' || v_old::text     || '.jpg', 'styled',  now() - interval '8 days'),
+    (v_new,     v_u, v_u::text || '/' || v_new::text     || '.jpg', 'styled',  now() - interval '1 day'),
+    (v_pend,    v_u, v_u::text || '/' || v_pend::text    || '.jpg', 'pending', now() - interval '30 days'),
+    (v_fresh,   v_u, v_u::text || '/' || v_fresh::text   || '.jpg', 'pending', now() - interval '1 day'),
+    (v_queued,  v_u, v_u::text || '/' || v_queued::text  || '.jpg', 'pending', now() - interval '30 days'),
+    (v_running, v_u, v_u::text || '/' || v_running::text || '.jpg', 'pending', now() - interval '30 days'),
+    (v_stale,   v_u, v_u::text || '/' || v_stale::text   || '.jpg', 'pending', now() - interval '30 days'),
+    (v_failed,  v_u, v_u::text || '/' || v_failed::text  || '.jpg', 'pending', now() - interval '30 days'),
+    (v_qfresh,  v_u, v_u::text || '/' || v_qfresh::text  || '.jpg', 'pending', now() - interval '30 days');
 
-  insert into public.cartoonize_jobs (capture_id, provider, status, updated_at) values
-    (v_old, 'fal', 'styled', now() - interval '8 days'),
-    (v_new, 'fal', 'styled', now() - interval '1 day');
+  insert into public.cartoonize_jobs (capture_id, provider, status, created_at, updated_at) values
+    (v_old,     'fal', 'styled',  now() - interval '8 days',   now() - interval '8 days'),
+    (v_new,     'fal', 'styled',  now() - interval '1 day',    now() - interval '1 day'),
+    (v_queued,  'fal', 'queued',  now() - interval '30 days',  now() - interval '30 days'),
+    (v_qfresh,  'fal', 'queued',  now() - interval '1 day',    now() - interval '1 day'),
+    (v_running, 'fal', 'running', now() - interval '5 minutes', now() - interval '5 minutes'),
+    (v_stale,   'fal', 'running', now() - interval '30 days',  now() - interval '30 days'),
+    (v_failed,  'fal', 'failed',  now() - interval '30 days',  now() - interval '30 days');
 
-  raise notice 'setup: 4 windows + 3 captures (8-day terminal, 1-day terminal, 30-day pending)';
+  raise notice 'setup: 4 windows + 9 captures (2 terminal, 7 pending: aged abandoned, fresh, abandoned queued, fresh queued, live running, stale running, failed)';
 end
 $setup$;
 
@@ -159,30 +184,69 @@ begin
 end
 $r4$;
 
--- ═══ R5–R8 · raw captures — 7 days after TERMINAL ═════════════════════════
+-- ═══ R5–R8 · raw captures — 7 days after TERMINAL, and 7 days for ABANDONED
+-- ═══         pending captures (SCRUM-300) with NO LIVE JOB
 do $r5$
 declare v_removed integer;
 begin
   v_removed := public.purge_raw_captures();
 
-  perform pg_temp.assert_true(v_removed = 1,
-    'R5 purge_raw_captures removed EXACTLY the one eligible capture (got ' || v_removed || ')');
+  perform pg_temp.assert_true(v_removed = 5,
+    'R5 purge_raw_captures removed EXACTLY the five eligible captures (got ' || v_removed || ')');
 
   perform pg_temp.assert_true(
-    pg_temp.n($q$select count(*) from public.captures where storage_path is null and id='ffff0250-0000-4000-8000-0000000000a1'$q$) = 1,
-    'R6 …the 8-day-terminal capture''s storage_path is CLEARED');
+    pg_temp.n($q$select count(*) from public.captures where storage_path is null
+                 and id in ('ffff0250-0000-4000-8000-0000000000a1',
+                            'ffff0250-0000-4000-8000-0000000000a3',
+                            'ffff0250-0000-4000-8000-0000000000a5',
+                            'ffff0250-0000-4000-8000-0000000000a7',
+                            'ffff0250-0000-4000-8000-0000000000a8')$q$) = 5,
+    'R6 …the 8-day-terminal, the aged abandoned pending, the abandoned-queued, the stale-job pending and the failed-job pending captures'' storage_path are CLEARED');
 
   perform pg_temp.assert_true(
-    pg_temp.n($q$select count(*) from public.storage_purge_queue where object_path like '%ffff0250-0000-4000-8000-0000000000a1%'$q$) = 1,
-    'R7 ⚠️ …and its PATH was ENQUEUED FIRST — the only record that survives the clear');
+    pg_temp.n($q$select count(*) from public.storage_purge_queue
+                 where object_path = 'ffff0250-0000-4000-8000-000000000001/ffff0250-0000-4000-8000-0000000000a1.jpg'$q$) = 1,
+    'R7 ⚠️ …the 8-day-terminal capture''s PATH was ENQUEUED FIRST — the only record that survives the clear');
+
+  perform pg_temp.assert_true(
+    pg_temp.n($q$select count(*) from public.storage_purge_queue
+                 where object_path in (
+                   'ffff0250-0000-4000-8000-000000000001/ffff0250-0000-4000-8000-0000000000a3.jpg',
+                   'ffff0250-0000-4000-8000-000000000001/ffff0250-0000-4000-8000-0000000000a5.jpg',
+                   'ffff0250-0000-4000-8000-000000000001/ffff0250-0000-4000-8000-0000000000a7.jpg',
+                   'ffff0250-0000-4000-8000-000000000001/ffff0250-0000-4000-8000-0000000000a8.jpg')$q$) = 4,
+    'R7 ⚠️ …and the four purged ABANDONED pending captures'' PATHS were ENQUEUED FIRST');
 
   perform pg_temp.assert_true(
     pg_temp.n($q$select count(*) from public.captures where storage_path is not null and id='ffff0250-0000-4000-8000-0000000000a2'$q$) = 1,
     'R8 …the 1-day-terminal capture is KEPT (still inside the retry window)');
 
   perform pg_temp.assert_true(
-    pg_temp.n($q$select count(*) from public.captures where storage_path is not null and id='ffff0250-0000-4000-8000-0000000000a3'$q$) = 1,
-    'R8 …and the 30-day PENDING capture is KEPT — `pending` is not terminal');
+    pg_temp.n($q$select count(*) from public.captures where storage_path is not null and id='ffff0250-0000-4000-8000-0000000000a4'$q$) = 1,
+    'R8 …a FRESH 1-day pending capture is KEPT (inside the retention window)');
+
+  perform pg_temp.assert_true(
+    pg_temp.n($q$select count(*) from public.captures where storage_path is null and id='ffff0250-0000-4000-8000-0000000000a5'$q$) = 1,
+    'R8 …an aged pending capture WITH A QUEUED JOB OLDER THAN 7 DAYS is PURGED (the request was abandoned)');
+
+  perform pg_temp.assert_true(
+    pg_temp.n($q$select count(*) from public.captures where storage_path is not null and id='ffff0250-0000-4000-8000-0000000000a9'$q$) = 1,
+    'R8 …an aged pending capture WITH A QUEUED JOB 1 DAY OLD is KEPT (queued within the 7-day window — retry still open)');
+
+  perform pg_temp.assert_true(
+    pg_temp.n($q$select count(*) from public.captures where storage_path is not null and id='ffff0250-0000-4000-8000-0000000000a6'$q$) = 1,
+    'R8 …an aged pending capture WITH A LIVE RUNNING JOB is KEPT (within stale_job_grace)');
+
+  perform pg_temp.assert_true(
+    pg_temp.n($q$select count(*) from public.storage_purge_queue
+                 where object_path like 'ffff0250-0000-4000-8000-000000000001/%'
+                   and object_path not in (
+                     'ffff0250-0000-4000-8000-000000000001/ffff0250-0000-4000-8000-0000000000a1.jpg',
+                     'ffff0250-0000-4000-8000-000000000001/ffff0250-0000-4000-8000-0000000000a3.jpg',
+                     'ffff0250-0000-4000-8000-000000000001/ffff0250-0000-4000-8000-0000000000a5.jpg',
+                     'ffff0250-0000-4000-8000-000000000001/ffff0250-0000-4000-8000-0000000000a7.jpg',
+                     'ffff0250-0000-4000-8000-000000000001/ffff0250-0000-4000-8000-0000000000a8.jpg')$q$) = 0,
+    'R8 …and NONE of the kept captures'' paths was enqueued');
 end
 $r5$;
 
