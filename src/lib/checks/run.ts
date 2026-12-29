@@ -5978,7 +5978,7 @@ function telemetryChecks(): void {
 
   const consentSrc = read('src/lib/consent.ts');
   check('NOTICE_VERSION bumped for the Sentry disclosure', consentSrc.includes("NOTICE_VERSION = 'n5-2026-12'"));
-  check('the n5 version-setting migration exists', existsSync(join(ROOT, 'supabase/migrations/20261229120000_notice_version_n5.sql')));
+  check('the n5 version-setting migration exists', existsSync(join(ROOT, 'supabase/migrations/20261229143000_notice_version_n5.sql')));
   const privacy = read('public/privacy.html');
   check(
     '⚠️ privacy.html §4 names Sentry, de.sentry.io, the transfer and 30-day retention',
