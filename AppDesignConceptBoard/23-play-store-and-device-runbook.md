@@ -423,7 +423,7 @@ TRACK 1 — Play (Part A)                        TRACK 2 — the phone (Part B)
 
 **What they are.** Two `app_config` timestamp keys (`SCRUM-299`). The server half is PR #155's
 migration `20261229170000_cash_rail_closed_at.sql` (PR #155's server design record); this release
-ships the client read only (doc 19 §12.66):
+ships the client read only (doc 19 §12.67):
 
 | key | what it closes | open state |
 |---|---|---|
