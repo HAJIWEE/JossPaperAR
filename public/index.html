@@ -47,8 +47,6 @@ a{color:var(--azurite-text)}
   border:1px solid var(--paper-edge);border-radius:.75rem;padding:.5rem}
 .support-qr{display:block;padding:0;margin:0;border:0;background:none;cursor:zoom-in;border-radius:.75rem}
 .support-qr:focus-visible{outline:2px solid var(--gold-deep);outline-offset:3px}
-/* The enlarged view shows the SAME verified file at its native 400px, so there is
-   no upscaling to blur the modules. min(…,50vh) keeps it inside a short viewport. */
 .qr-zoom{max-width:min(94vw,30rem);border:1px solid var(--paper-edge);border-radius:.9rem;
   background:#FBF7EE;color:var(--ink);padding:1rem;text-align:center}
 .qr-zoom img{display:block;width:min(88vw,50vh,25rem);height:auto;margin:0 auto;background:#fff;
@@ -74,7 +72,7 @@ footer .gold{color:var(--gold-deep)}
   <ol>
     <li><strong>Capture</strong> — photograph an object of significance.</li>
     <li><strong>Transform</strong> — the offering is rendered in a warm joss-paper art style.</li>
-    <li><strong>Lay it down</strong> — an AR fire appears; your throw sets the tribute. Tribute Points record the act for your family's altar.</li>
+    <li><strong>Lay it down</strong> — an AR fire appears; your throw sets the tribute. Tribute points record the act for your clan altar.</li>
   </ol>
   <p class="small">Start with a free demo — no sign-up needed. To keep making offerings, and to keep your altars on any device, you create an account with your email.</p>
 
@@ -110,14 +108,14 @@ footer .gold{color:var(--gold-deep)}
   <p>For store-listing enquiries, support, privacy, or deletion requests:</p>
   <ul class="contact-list">
     <li>Email: <a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a></li>
-    <li>Phone: <a href="tel:+6597830688">+65 9783 0688</a></li>
+    <li>Phone: <a href="tel:+659****0688">+65 9783 0688</a></li>
     <li>Website: <a href="https://josspaperar.app/">https://josspaperar.app/</a></li>
   </ul>
 
   <h2>Privacy &amp; terms</h2>
   <p><a href="/privacy.html">Privacy Policy</a> — what we collect (minimum only), how long we keep it, and how to delete everything with one request.</p>
   <p><a href="/terms.html">Terms of Service</a></p>
-  <p class="small">Deletion: email <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a> with subject “Delete my data”, or use the in-app delete-everything control once the app is installed.</p>
+  <p class="small">Deletion: email <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a> with subject "Delete my data", or use the in-app delete-everything control once the app is installed.</p>
 </main>
 <footer>
   <div class="wrap" style="padding-top:0;padding-bottom:2rem">
@@ -125,18 +123,12 @@ footer .gold{color:var(--gold-deep)}
   </div>
 </footer>
 <script>
-/* Progressive enhancement only — the QR is fully usable without this: the
-   thumbnail stays visible and scannable, so a donor is never blocked.
-   <dialog> is used rather than a hand-rolled div because it brings focus
-   trapping and Escape-to-close with it. */
 (function () {
   var dlg = document.getElementById('qr-enlarge');
   var openBtn = document.querySelector('[data-qr-open]');
   if (!dlg || !openBtn || typeof dlg.showModal !== 'function') return;
   openBtn.addEventListener('click', function () { dlg.showModal(); });
   dlg.querySelector('[data-qr-close]').addEventListener('click', function () { dlg.close(); });
-  /* Only a click on the BACKDROP dismisses it — checked against the dialog's own
-     box, so clicking its padding does not close it by surprise. */
   dlg.addEventListener('click', function (e) {
     if (e.target !== dlg) return;
     var r = dlg.getBoundingClientRect();
