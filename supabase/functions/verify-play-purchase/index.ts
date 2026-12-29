@@ -17,6 +17,9 @@
  *     Only after it returns does the purchase get acknowledged
  *     (`purchases.products.acknowledge`), and only after that does
  *     `ack_play_purchase` record the acknowledgement timestamp.
+ *   · A token that has been refunded or revoked is refused — 409
+ *     `purchase_revoked`, raised by `grant_play_purchase` before its replay
+ *     branch (SCRUM-309).
  *   · A failed acknowledgement still returns the grant receipt with
  *     `acknowledged: false`; re-sending the same token re-attempts the
  *     acknowledgement without granting again.
@@ -27,75 +30,29 @@
  */
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { playServiceAccountJson, publishableKey, secretKey, supabaseUrl } from '../_shared/env.ts';
+import { publishableKey, secretKey, supabaseUrl } from '../_shared/env.ts';
 import { bearerToken, fail, json, logDetail, preflight, rpcErrorToHttp } from '../_shared/http.ts';
 import {
   PLAY_PACKAGE_NAME,
-  PLAY_TOKEN_URL,
+  PLAY_PROVIDER_TIMEOUT_MS,
+  PlayNotConfiguredError,
   acknowledgeProductPurchaseUrl,
+  fetchAccessToken,
   parsePlayPurchase,
-  parseServiceAccountCredential,
   parseVerifyRequestBody,
   playApiStatusToHttp,
   playRefusalToHttp,
   productPurchaseUrl,
-  signServiceAccountJwt,
   verdictForPurchase,
 } from '../_shared/playpurchase.ts';
 
-const PROVIDER_TIMEOUT_MS = 15_000;
-
-class PlayNotConfiguredError extends Error {}
-
-let cachedAccessToken: { value: string; expiresAtMs: number } | null = null;
+const PROVIDER_TIMEOUT_MS = PLAY_PROVIDER_TIMEOUT_MS;
 
 interface PlayApiResult {
   readonly ok: boolean;
   readonly status: number;
   readonly body?: unknown;
   readonly detail?: string;
-}
-
-async function fetchAccessToken(): Promise<string> {
-  let raw: string;
-  try {
-    raw = playServiceAccountJson();
-  } catch {
-    throw new PlayNotConfiguredError('service account credential is not set');
-  }
-  const credential = parseServiceAccountCredential(raw);
-  if (!credential) throw new PlayNotConfiguredError('service account credential is malformed');
-
-  if (cachedAccessToken && cachedAccessToken.expiresAtMs > Date.now() + 60_000) {
-    return cachedAccessToken.value;
-  }
-
-  const assertion = await signServiceAccountJwt(credential, Math.floor(Date.now() / 1000));
-  const response = await fetch(PLAY_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion,
-    }),
-    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    throw new Error(`token endpoint ${response.status}: ${detail.slice(0, 300)}`);
-  }
-  const payload = await response.json() as { access_token?: unknown; expires_in?: unknown };
-  if (typeof payload.access_token !== 'string' || payload.access_token.length === 0) {
-    throw new Error('token response carried no access_token');
-  }
-  const expiresIn = typeof payload.expires_in === 'number' && Number.isFinite(payload.expires_in)
-    ? payload.expires_in
-    : 3600;
-  cachedAccessToken = {
-    value: payload.access_token,
-    expiresAtMs: Date.now() + expiresIn * 1000,
-  };
-  return payload.access_token;
 }
 
 async function fetchProductPurchase(

@@ -530,13 +530,14 @@ section('13 · my_collection · {} · my_collection_totals · {}');
     'expected a permission error, but the call went through');
 }
 
-// ═══ 14 · the Play cash-rail RPCs are service_role-ONLY (SCRUM-285) ═════════
-// ⚠️ These three are the money path: the verify-play-purchase Edge Function calls
-// them with the service role and the client never reaches them. A signed-in
-// client calling with the real argument names must get 42501 permission denied —
-// NOT PGRST202 (which would mean the name/arguments are wrong) and never a row.
-// So this section pins BOTH the exact signatures and the grant boundary.
-section('14 · begin_play_purchase / grant_play_purchase / ack_play_purchase — service_role only');
+// ═══ 14 · the Play cash-rail RPCs are service_role-ONLY (SCRUM-285, SCRUM-309) ═
+// ⚠️ These are the money path and the revocation rail: the verify-play-purchase,
+// play-rtdn and play-voided-sweep Edge Functions call them with the service role
+// and the client never reaches them. A signed-in client calling with the real
+// argument names must get 42501 permission denied — NOT PGRST202 (which would
+// mean the name/arguments are wrong) and never a row. So this section pins BOTH
+// the exact signatures and the grant boundary.
+section('14 · the Play cash-rail RPCs (begin/grant/ack · record_play_revocation · the sweep token gate) — service_role only');
 {
   const calls = [
     ['begin_play_purchase', { p_actor: A.userId, p_product_id: 'credits_1000' }],
@@ -548,6 +549,18 @@ section('14 · begin_play_purchase / grant_play_purchase / ack_play_purchase —
       p_purchase_time: '2026-12-29T12:00:00Z',
     }],
     ['ack_play_purchase', { p_actor: A.userId, p_purchase_token: 'contract-probe-token-0001' }],
+    ['record_play_revocation', {
+      p_purchase_token: 'contract-probe-token-0001',
+      p_source: 'manual',
+      p_event_id: null,
+      p_order_id: null,
+      p_voided_time: null,
+      p_voided_reason: null,
+      p_voided_source: null,
+      p_refund_type: null,
+      p_product_type: null,
+    }],
+    ['play_voided_sweep_token_ok', { p_token: 'contract-probe-token-0001' }],
   ];
   for (const [name, args] of calls) {
     const { data, error } = await A.client.rpc(name, args);
