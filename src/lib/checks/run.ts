@@ -5975,10 +5975,40 @@ function telemetryChecks(): void {
   const crumbDump = JSON.stringify(crumb);
   check('⚠️ NEGATIVE: breadcrumbs are scrubbed too',
     !crumbDump.includes(CAPTURE_ID) && !crumbDump.includes('Grandpa Tan') && crumbDump.includes('/capture'));
+  const freeText = scrubCrashEvent({
+    message: `Failed to render offering for Grandpa Tan capture ${CAPTURE_ID}`,
+    breadcrumbs: [{ message: 'opened Grandma Lim profile' }],
+  });
+  const freeTextDump = JSON.stringify(freeText);
+  check('⚠️ NEGATIVE: free-text messages redact ancestor-name forms',
+    !freeTextDump.includes('Grandpa Tan') && !freeTextDump.includes('Grandma Lim') && !freeTextDump.includes(CAPTURE_ID));
+  const txDirty = {
+    type: 'transaction',
+    transaction: 'capture.upload',
+    spans: [{
+      span_id: 'b1',
+      trace_id: 't1',
+      description: `PUT https://proj.supabase.co/storage/v1/object/captures/user-9/${CAPTURE_ID}.jpg`,
+      data: {
+        url: `https://proj.supabase.co/storage/v1/object/captures/${CAPTURE_ID}.jpg`,
+        href: 'https://example.com/contact?token=abc',
+        email: 'grandson@example.com',
+        ancestorName: 'Grandpa Tan',
+        route: '/capture',
+      },
+      tags: { ancestorName: 'Grandpa Tan' },
+    }],
+  };
+  const txCleaned = scrubCrashEvent(txDirty) as Record<string, unknown>;
+  const txDump = JSON.stringify(txCleaned);
+  check('⚠️ NEGATIVE: transaction spans carry no capture ID / email / ancestor name',
+    !txDump.includes(CAPTURE_ID) && !txDump.includes('grandson@example.com') && !txDump.includes('Grandpa Tan'));
+  check('positive control: span timing and trace linkage survive scrubbing',
+    txDump.includes('"span_id":"b1"') && txDump.includes('"trace_id":"t1"') && txDump.includes('/capture'));
 
   const consentSrc = read('src/lib/consent.ts');
   check('NOTICE_VERSION bumped for the Sentry disclosure', consentSrc.includes("NOTICE_VERSION = 'n5-2026-12'"));
-  check('the n5 version-setting migration exists', existsSync(join(ROOT, 'supabase/migrations/20261229143000_notice_version_n5.sql')));
+  check('the n5 version-setting migration exists', existsSync(join(ROOT, 'supabase/migrations/20261229160000_notice_version_n5.sql')));
   const privacy = read('public/privacy.html');
   check(
     '⚠️ privacy.html §4 names Sentry, de.sentry.io, the transfer and 30-day retention',

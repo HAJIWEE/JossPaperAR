@@ -20,8 +20,9 @@ const URI_PATTERN = /\b(?:file|content|ph|blob):\/\/\S+/gi;
 const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const TOKEN_PATTERN = /\b(?:Bearer\s+\S+|sb_(?:publishable|secret)_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,})/g;
 const URL_QUERY_PATTERN = /(https?:\/\/[^\s?"']+)\?[^\s"']*/gi;
+const ANCESTOR_NAME_PATTERN = /\b(?:grandpa|grandma|grandfather|grandmother|ah\s?gong|ah\s?ma|gong\s?gong|popo|papa|mama|dad|mum|mom|father|mother|mister|madam|mr|mrs|ms)\.?\s+[A-Z][\p{L}'-]+/giu;
 
-/** Replace identifiers and sensitive substrings in free text. */
+/** Replace identifiers, ancestor names and sensitive substrings in free text. */
 export function redactCrashText(value: string): string {
   return value
     .replace(URI_PATTERN, '[redacted-uri]')
@@ -29,6 +30,7 @@ export function redactCrashText(value: string): string {
     .replace(CAPTURE_ID_PATTERN, '[redacted-id]')
     .replace(EMAIL_PATTERN, '[redacted-email]')
     .replace(TOKEN_PATTERN, '[redacted-token]')
+    .replace(ANCESTOR_NAME_PATTERN, '[redacted-name]')
     .replace(URL_QUERY_PATTERN, '$1');
 }
 
@@ -78,6 +80,17 @@ function scrubException(exception: unknown): unknown {
   return { ...(exception as Record<string, unknown>), values };
 }
 
+/** Scrub one transaction span while keeping timing and trace linkage intact. */
+function scrubSpan(span: unknown): unknown {
+  if (span === null || typeof span !== 'object') return span;
+  const copy: Record<string, unknown> = { ...(span as Record<string, unknown>) };
+  if (typeof copy.description === 'string') copy.description = redactCrashText(copy.description);
+  if (typeof copy.op === 'string') copy.op = redactCrashText(copy.op);
+  if (copy.data !== undefined) copy.data = scrubNode(copy.data, 0);
+  if (copy.tags !== undefined) copy.tags = scrubNode(copy.tags, 0);
+  return copy;
+}
+
 /** Sentry `beforeSend` scrubber for crash and transaction events. */
 export function scrubCrashEvent<T extends Record<string, unknown>>(event: T): T {
   const copy: Record<string, unknown> = { ...event };
@@ -89,6 +102,7 @@ export function scrubCrashEvent<T extends Record<string, unknown>>(event: T): T 
   if (copy.contexts !== undefined) copy.contexts = scrubNode(copy.contexts, 0);
   if (copy.breadcrumbs !== undefined) copy.breadcrumbs = scrubNode(copy.breadcrumbs, 0);
   if (copy.exception !== undefined) copy.exception = scrubException(copy.exception);
+  if (copy.spans !== undefined) copy.spans = Array.isArray(copy.spans) ? copy.spans.map(scrubSpan) : scrubNode(copy.spans, 0);
   if (typeof copy.message === 'string') copy.message = redactCrashText(copy.message);
   if (typeof copy.transaction === 'string') copy.transaction = redactCrashText(copy.transaction);
   return copy as T;
