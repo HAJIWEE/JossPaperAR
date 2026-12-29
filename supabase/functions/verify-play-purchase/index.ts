@@ -9,8 +9,10 @@
  *   · The caller is verified with their own JWT; the actor is the JWT's user id.
  *   · `begin_play_purchase` answers a replayed token (same account + same
  *     product) with the recorded receipt (`replay: true`) before the rate limit
- *     and before any provider call; otherwise it checks the product against the
- *     server catalogue (`play_products`) and the per-user rate limit.
+ *     and before any provider call; a token with a `play_revocations` row is
+ *     refused before that replay answer. Otherwise it checks the product
+ *     against the server catalogue (`play_products`) and the per-user rate
+ *     limit.
  *   · `purchases.products.get` (package `app.josspaperar`) must report the
  *     token in the purchased state, carrying the caller's own user id in
  *     `obfuscatedExternalAccountId` (and in `obfuscatedExternalProfileId` when
@@ -26,8 +28,8 @@
  *     `acknowledged: false` / `consumed: false`; re-sending the same token
  *     replays the grant without granting again and resumes the pending step.
  *   · A token that has been refunded or revoked is refused — 409
- *     `purchase_revoked`, raised by `grant_play_purchase` before its replay
- *     branch (SCRUM-309).
+ *     `purchase_revoked`, raised by `begin_play_purchase` before its replay
+ *     answer and by `grant_play_purchase` before its replay branch (SCRUM-309).
  *   · A purchase at or after the closed-at instant is refused — 409
  *     `cash_rail_closed`, raised by `grant_play_purchase` after its replay
  *     branch (SCRUM-299).

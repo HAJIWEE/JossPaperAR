@@ -25,6 +25,9 @@
 --      product lookup, the rate limit and any provider call, with the recorded
 --      receipt (`replay: true`): a retried request never grants again and never
 --      fails the receipt — even when Google no longer returns a consumed token.
+--      A token with a play_revocations row is refused BEFORE the replay answer
+--      (23514, detail refusal purchase_revoked), so a refunded token is never
+--      answered as a replay.
 --      The 2-argument form is dropped; the Edge Function is its only caller and
 --      `p_purchase_token` defaults to NULL for a token-less pre-flight.
 --    · public.grant_play_purchase(...)  — receipts gain `consumable` and
@@ -49,7 +52,9 @@
 --    · grant_play_purchase keeps the purchase_revoked refusal from
 --      20261229160000 (SCRUM-309): an exists(play_revocations) check BEFORE the
 --      replay branch, errcode 23514, detail refusal purchase_revoked — a
---      refunded token neither grants nor replays.
+--      refunded token neither grants nor replays. begin_play_purchase carries
+--      the same refusal before its replay answer, because the Edge Function
+--      answers a begin replay without calling grant_play_purchase.
 --    · grant_play_purchase keeps the cash_rail_closed refusal from
 --      20261229170000 (SCRUM-299 / SCRUM-310): public.rail_closed_at(
 --      'cash_rail_closed_at') is read AFTER the replay branch and before the
@@ -60,6 +65,11 @@
 --      cash_rail_closed_at / ads_closed_at (seeded JSON null = open, on
 --      conflict do nothing) and the app_config write revoke are re-declared
 --      here so the predicate exists whether or not 20261229170000 is applied.
+--
+--  ── ERROR CONTRACT (begin_play_purchase) ────────────────────────────────────
+--  | errcode | detail.refusal     | when                                              |
+--  | ------- | ------------------ | ------------------------------------------------- |
+--  | 23514   | purchase_revoked   | a play_revocations row exists (before the replay) |
 --
 --  ── ERROR CONTRACT (grant_play_purchase) ────────────────────────────────────
 --  | errcode | detail.refusal     | when                                             |
@@ -176,9 +186,18 @@ begin
     raise exception 'no profile for actor %', p_actor using errcode = '23503';
   end if;
 
-  -- ── replay first: before the product lookup, the rate limit and the provider ──
   if char_length(v_token) between 8 and 4096 then
     v_digest := encode(extensions.digest(v_token, 'sha256'), 'hex');
+  end if;
+
+  -- ── 0 · A REVOKED TOKEN IS REFUSED — before the replay branch ──────────────
+  if exists (select 1 from public.play_revocations where purchase_token_digest = v_digest) then
+    raise exception 'this purchase was refunded or revoked' using errcode = '23514',
+      detail = json_build_object('refusal', 'purchase_revoked')::text;
+  end if;
+
+  -- ── 1 · REPLAY FIRST (before the product lookup, the rate limit and the provider) ──
+  if v_digest is not null then
     select * into v_existing from public.play_purchases
      where purchase_token_digest = v_digest;
     if found and v_existing.user_id = p_actor and v_existing.product_id = v_product_id then
@@ -240,7 +259,7 @@ end;
 $$;
 
 comment on function public.begin_play_purchase(uuid, text, text) is
-  'Cash-rail pre-flight: replay lookup first (same account + product → recorded receipt, no rate limit, no provider call), then server product catalogue check, the per-user rate limit (6/min, rate_counters endpoint verify_play_purchase) and the project-wide daily provider-call budget (play_api_quota_take, 2 calls reserved). Returns {allowed, replay, consumable, ...} or {allowed:false, refusal}. SECURITY DEFINER, service_role only (SCRUM-285).';
+  'Cash-rail pre-flight: a token with a play_revocations row is refused first (23514 purchase_revoked); then the replay lookup (same account + product → recorded receipt, no rate limit, no provider call), then the server product catalogue check, the per-user rate limit (6/min, rate_counters endpoint verify_play_purchase) and the project-wide daily provider-call budget (play_api_quota_take, 2 calls reserved). Returns {allowed, replay, consumable, ...} or {allowed:false, refusal}. SECURITY DEFINER, service_role only (SCRUM-285, SCRUM-309).';
 
 revoke execute on function public.begin_play_purchase(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.begin_play_purchase(uuid, text, text) to service_role;

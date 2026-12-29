@@ -624,6 +624,14 @@ check('consume migration: begin_play_purchase carries the global Play API budget
   consumeBeginFn.includes('play_api_quota_take(')
     && /if not public\.play_api_quota_take\([\s\S]{0,160}'refusal', 'rate_limited'/.test(consumeBeginFn),
   'the re-created 3-argument begin_play_purchase dropped the 20261229150000 daily budget gate');
+const revokedBeforeReplay = (sql: string): boolean =>
+  /if exists \(select 1 from public\.play_revocations where purchase_token_digest = v_digest\) then/.test(sql)
+    && /errcode = '23514'[\s\S]{0,120}'refusal', 'purchase_revoked'/.test(sql)
+    && sql.indexOf('public.play_revocations') > -1
+    && sql.indexOf('public.play_revocations') < sql.indexOf("'idempotent_replay'");
+check('consume migration: begin_play_purchase refuses a revoked token BEFORE the replay receipt',
+  revokedBeforeReplay(consumeBeginFn),
+  'the re-created begin_play_purchase dropped the purchase_revoked gate before its replay receipt (the Edge Function answers a begin replay without calling grant_play_purchase)');
 const consumeGrantFn =
   /create or replace function public\.grant_play_purchase\([\s\S]*?\n\$\$;/.exec(consumeMigration)?.[0] ?? '';
 check('consume migration: grant_play_purchase carries the empty-composed_of guard',
@@ -631,10 +639,7 @@ check('consume migration: grant_play_purchase carries the empty-composed_of guar
     && !/coalesce\(c\.composed_of, array\[c\.code\]\)/.test(consumeGrantFn),
   'the re-created grant_play_purchase dropped the 20261229150000 composed_of guard');
 check('consume migration: grant_play_purchase refuses a revoked token BEFORE the replay branch',
-  /if exists \(select 1 from public\.play_revocations where purchase_token_digest = v_digest\) then/.test(consumeGrantFn)
-    && /errcode = '23514'[\s\S]{0,120}'refusal', 'purchase_revoked'/.test(consumeGrantFn)
-    && consumeGrantFn.indexOf('public.play_revocations') > -1
-    && consumeGrantFn.indexOf('public.play_revocations') < consumeGrantFn.indexOf("'idempotent_replay'"),
+  revokedBeforeReplay(consumeGrantFn),
   'the re-created grant_play_purchase dropped the 20261229160000 purchase_revoked gate (or moved it after the replay)');
 check('consume migration: grant_play_purchase refuses a closed rail AFTER the replay branch',
   /public\.rail_closed_at\('cash_rail_closed_at'\)/.test(consumeGrantFn)
@@ -1208,10 +1213,13 @@ check('playRefusalToHttp maps purchase_revoked → 409',
 section('13 · positive controls (SCRUM-309 detectors)');
 
 const fakeLateRevokeCheck = 'create or replace function public.grant_play_purchase(\n'
-  + "returns jsonb language plpgsql security definer as $$ begin return jsonb_build_object('idempotent_replay', true); if exists (select 1 from public.play_revocations where true) then raise exception 'x' using errcode = '23514', detail = json_build_object('refusal', 'purchase_revoked')::text; end if; end; $$;";
+  + "returns jsonb language plpgsql security definer as $$ begin return jsonb_build_object('idempotent_replay', true); if exists (select 1 from public.play_revocations where purchase_token_digest = v_digest) then raise exception 'x' using errcode = '23514', detail = json_build_object('refusal', 'purchase_revoked')::text; end if; end; $$;";
 check('guard: the revoked-before-replay detector FIRES when the check sits after the replay',
-  !(fakeLateRevokeCheck.indexOf("if exists (select 1 from public.play_revocations")
-    < fakeLateRevokeCheck.indexOf("'idempotent_replay', true")));
+  !revokedBeforeReplay(fakeLateRevokeCheck));
+const fakeBeginLateRevokeCheck = 'create or replace function public.begin_play_purchase(\n'
+  + "returns jsonb language plpgsql security definer as $$ begin if char_length(v_token) between 8 and 4096 then return jsonb_build_object('replay', true, 'receipt', jsonb_build_object('idempotent_replay', true)); end if; if exists (select 1 from public.play_revocations where purchase_token_digest = v_digest) then raise exception 'x' using errcode = '23514', detail = json_build_object('refusal', 'purchase_revoked')::text; end if; end; $$;";
+check('guard: the begin_play_purchase revoked-before-replay detector FIRES when the check sits after the replay',
+  !revokedBeforeReplay(fakeBeginLateRevokeCheck));
 const fakeUnconditionalRefund = "insert into public.ledger_events (user_id) values (v_uid);";
 check('guard: the zero-credit guard detector misses an unguarded refund insert',
   !/if v_credits_reversed > 0 then[\s\S]{0,500}insert into public\.ledger_events/.test(fakeUnconditionalRefund));

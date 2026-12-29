@@ -706,6 +706,35 @@ exit 0 · `deno check --node-modules-dir=none */index.ts _shared/*.ts` exit 0 ·
 isolated local stack (`JossPaperAR_333617cf`, ports 643xx) · `check:clanapi` 140/140 · fault-tested red →
 green: remove the revocation gate → I1a red; remove the closed-at gate → I2b red; restore → green.
 
+#### Round 3 — security-engineer P1: `begin_play_purchase` answered a revoked token's replay (card `t_333617cf`, 2026-12-30)
+
+`grant_play_purchase` carried the SCRUM-309 refusal, but this PR moves the replay answer into
+`begin_play_purchase` (replay first) and the Edge Function returns `receipt = gate.receipt` on that branch
+**without calling `grant_play_purchase`**. `begin_play_purchase` had no `play_revocations` check, so a token
+that had been granted and then refunded was answered HTTP 200 `granted:true, idempotent_replay:true` instead
+of 409 `purchase_revoked` — the revocation refusal defeated at the API boundary (the SQL suite and the
+`check:play` carry-forward assertion only inspected `grant_play_purchase`).
+
+- `supabase/migrations/20261229190000_play_purchase_consume.sql` — `begin_play_purchase` now computes the
+  token digest and refuses a `play_revocations` row (`23514`, `detail.refusal = purchase_revoked`) **before**
+  its replay branch; `playRefusalToHttp` already maps that detail to **409 `purchase_revoked`**. The
+  migration header (WHAT CHANGES, CARRIED FORWARD, a `begin_play_purchase` error-contract table), the
+  `comment on function begin_play_purchase`, and the `verify-play-purchase` contract comment now say both
+  RPCs refuse a revoked token before the replay answer.
+- `supabase/tests/play_purchase_consume.sql` — section I extended (102 assertions, +4): a
+  granted-then-revoked token is refused `23514 purchase_revoked` by `begin_play_purchase` with **no receipt
+  returned** (I1c–I1e), and a revoked digest with no grant row is refused at the pre-flight too (I1f).
+- `supabase/checks/play-rail-check.ts` — new carry-forward check: `begin_play_purchase` must refuse a
+  revoked token BEFORE the replay receipt, using a shared `revokedBeforeReplay(sql)` predicate (also used
+  for `grant_play_purchase`), plus a positive control that the detector fires when the check sits after the
+  replay. **False** against `02b09f8`'s migration, **true** against this file; `check:play` 233/233.
+
+**Evidence at the head:** `npm run check` exit 0 (incl. `check:play` 233/233, `check:lib` 1128/1128) ·
+`npx tsc --noEmit` exit 0 · `deno check --node-modules-dir=none */index.ts _shared/*.ts` exit 0 · SQL suite
+38/38 files on an isolated local stack (`JossPaperAR_333617cf`, ports 643xx; `play_purchase_consume.sql` 102
+assertions) · `check:clanapi` 140/140 · fault-tested red → green: remove the `begin_play_purchase`
+revocation gate → SQL I1c red; restore → green.
+
 ### 12.65 · SCRUM-309 — the Play refund / revocation rail: RTDN receiver + `voidedpurchases.list` sweep (2026-12-29)
 
 #### What landed

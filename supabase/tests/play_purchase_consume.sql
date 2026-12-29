@@ -28,7 +28,8 @@
 --    H1  privileges: the four RPCs are service_role only, no PUBLIC EXECUTE;
 --        the old 2-argument begin_play_purchase overload is gone
 --    I1  a revoked token (play_revocations row) is refused 23514
---        purchase_revoked BEFORE the replay branch
+--        purchase_revoked BEFORE the replay branch — by grant_play_purchase
+--        and by begin_play_purchase (which returns no receipt)
 --    I2  the closed-at gate: p_purchase_time >= app_config.cash_rail_closed_at
 --        is refused P0001 cash_rail_closed (equality is closed, zero writes),
 --        a purchase before the instant still grants, and a replay returns its
@@ -462,7 +463,37 @@ begin
     perform pg_temp.assert_true(v_refusal = 'purchase_revoked',
       'I1b detail names purchase_revoked (the revocation check precedes the replay)');
   end;
+
+  -- I1c-I1e · the pre-flight refuses the revoked replay too (the Edge Function
+  -- answers a begin replay without calling grant_play_purchase)
+  begin
+    v_r := public.begin_play_purchase(v_a, 'credits_1000', v_tok);
+    raise exception '✗ FAIL: I1c begin_play_purchase should have refused the revoked replay';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_det = pg_exception_detail;
+    v_refusal := case when coalesce(v_det, '') <> '' then (v_det::jsonb)->>'refusal' end;
+    perform pg_temp.assert_true(v_state = '23514',
+      'I1c begin_play_purchase refuses a revoked token → 23514');
+    perform pg_temp.assert_true(v_refusal = 'purchase_revoked',
+      'I1d begin_play_purchase detail names purchase_revoked');
+  end;
+  perform pg_temp.assert_true(v_r is null,
+    'I1e begin_play_purchase returned no receipt for a revoked token');
+
+  -- I1f · a revoked digest with no grant row is refused at the pre-flight
+  insert into public.play_revocations (user_id, purchase_token_digest, source, outcome)
+  values (v_a, pg_temp.digest_of('play-consume-revoked-fresh-0001'), 'rtdn', 'no_grant_found');
+  begin
+    v_r := public.begin_play_purchase(v_a, 'credits_1000', 'play-consume-revoked-fresh-0001');
+    raise exception '✗ FAIL: I1f begin_play_purchase should refuse an ungranted revoked token';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_det = pg_exception_detail;
+    v_refusal := case when coalesce(v_det, '') <> '' then (v_det::jsonb)->>'refusal' end;
+    perform pg_temp.assert_true(v_state = '23514' and v_refusal = 'purchase_revoked',
+      'I1f an ungranted revoked token is refused 23514 purchase_revoked at the pre-flight');
+  end;
   delete from public.play_revocations where purchase_token_digest = pg_temp.digest_of(v_tok);
+  delete from public.play_revocations where purchase_token_digest = pg_temp.digest_of('play-consume-revoked-fresh-0001');
 
   -- I2 · the closed-at gate
   select value into v_open from public.app_config where key = 'cash_rail_closed_at';
