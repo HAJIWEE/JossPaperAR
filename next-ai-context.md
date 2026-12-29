@@ -58,7 +58,7 @@ awaiting merge.
 | layer | state |
 |---|---|
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
-| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **70 migrations** · **30 tables, every one with RLS** |
+| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **71 migrations** · **30 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
 | **Gates** | **1111** client-library checks · **37** SQL test files · `npm run check` **0** (28 steps) · `tsc` **0** · `check:doctor` **20/21** local (react-dom deno-shadow; lockfile pins 19.2.3 — CI installs from the lock) · `check:buildenv` **6** · `check:cicoverage` **30** |
 | **CI** | 4 jobs in `ci.yml` (design-system · app-checks · edge-functions · sql-suite) · ✅ **app-checks green — dependency audit at 13 baselined advisories** (SCRUM-249, 2026-12-27; re-confirmed 2026-12-29 by **SCRUM-308** — lockfile-only `node-forge` 1.4.4 → 1.6.0 cleared 7 newly published GHSAs, no baseline entry) · **SCRUM-272**: the five local-only gates now run on every PR — build-env · capture-size · sprite-render · seed-guard + `check:cicoverage` in design-system-checks; framing in app-checks **before** the audit (a failed step skips what follows it) — and `check:cicoverage` fails if any chain step is ever unnamed in CI again. Superseded audit-baseline history: `follow-up-items.md` row 15. |
@@ -133,6 +133,12 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 **Notice copy:** the EN/ZH first-run notices name the processor and country — `fal.ai (United States)` / `fal.ai（美国）` — plus the request-history storage disablement; the "does not train" claim is removed from `public/privacy.html` §4 and the live EN/ZH strings. The `privacy.html` effective date moves 29 November → 26 December 2026 (the card's condition — the SCRUM-268 storage-queue fix — merged as `f35c5fe`).
 
 **Gates:** check:lib 1111/1111 (§34 consent-presence: `/reward` + `/preparing` route `consent_required` to the reconsent notice; §34b notice-version lockstep), check:site 63/63, `npm run check` 28 steps exit 0, `tsc --noEmit` exit 0. PR #115.
+
+### 2026-12-29 · SCRUM-285 P3/P4 findings batch — global Play API budget, composed_of guard, token-safe provider log (t_f5ee8cc7)
+
+**What changed (follow-up to `t_a568ad33`, one branch / one PR):** (1) `begin_play_purchase` now reserves **2 provider calls per allowed pre-flight** from `public.play_api_quota` via `play_api_quota_take()` against `app_config.daily_play_api_calls` (seeded **2000**/day ≈ 1,000 verified purchases; a missing/non-numeric knob reads 0 and **fails closed**), refusing with the existing `{allowed:false, refusal:'rate_limited'}` shape — the fix for the "per-user 6/min only, no project-wide budget" finding. (2) `grant_play_purchase` resolves bundle components with `coalesce(nullif(c.composed_of, '{}'::text[]), array[c.code])` — `purchase_item` parity, so an empty `composed_of` grants the item itself instead of `items_granted: []`. (3) the two provider-call `catch` blocks in `verify-play-purchase/index.ts` log `{ failure: 'network' }` instead of the raw error object (a Deno `fetch` `TypeError` carries the request URL — and the purchase token — into the operator log). Both RPCs are re-created in full in the new migration `20261229150000_play_purchase_budget_and_components.sql` — **the SCRUM-299 kill-switch migration (`t_8b66edca`) must re-derive from that body.**
+
+**Gates:** `npm run check` exit 0 (check:play 86/86 — new providers-log + 4b budget/component guards; check:lib 1128/1128; ci-coverage 33/33) · `npx tsc --noEmit` exit 0 · `supabase/tests/play_purchase_grant.sql` 109/109 on the local stack (`supabase db reset` applied both play migrations) · fault-tested red → green: NULL-only `coalesce` → B6b red, budget gate removed → C3b red, raw error object to `logDetail` → 2 check:play checks red. Docs: doc 19 §12.64 (new review-gate follow-ups subsection + corrected evidence figures).
 
 ### 2026-12-29 · SCRUM-285: the cash-rail server — Play Developer API verification + idempotent grant (t_a568ad33)
 

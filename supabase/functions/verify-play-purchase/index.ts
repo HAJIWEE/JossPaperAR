@@ -22,6 +22,8 @@
  *     acknowledgement without granting again.
  *   · Every error response carries a stable `code` only — provider text goes to
  *     the operator log through `logDetail`.
+ *   · A provider call that throws logs the stable label `{ failure: 'network' }`
+ *     only; the error object is never passed to `logDetail`.
  */
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -206,8 +208,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
   let lookup: PlayApiResult;
   try {
     lookup = await fetchProductPurchase(accessToken, productId, purchaseToken);
-  } catch (error) {
-    logDetail('verify-play-purchase:products.get', error);
+  } catch {
+    logDetail('verify-play-purchase:products.get', { failure: 'network' });
     return fail('play_unavailable', 502);
   }
   if (!lookup.ok) {
@@ -246,8 +248,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
       } else {
         logDetail('verify-play-purchase:acknowledge', { status: ack.status, detail: ack.detail });
       }
-    } catch (error) {
-      logDetail('verify-play-purchase:acknowledge', error);
+    } catch {
+      logDetail('verify-play-purchase:acknowledge', { failure: 'network' });
     }
   }
   if (acknowledged) {
