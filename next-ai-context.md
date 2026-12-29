@@ -126,6 +126,14 @@ real uploaded object, which then vanished from `storage.objects`. Before that ru
 do not describe the *deletion audit trail* as done, because there is none (the queue row is deleted,
 which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
+⚠️ **The ancestor-name limit on the privacy page (corrected 2026-12-30, SCRUM-306 / `t_92fb5a0a`).**
+`public/privacy.html` §1 published "up to 4" — the altar's **display** cap — while the app enforces the
+**clan** cap (`clans.ancestor_cap` default **10**, `ANCESTOR_CAP` in `src/lib/ancestor-sheet.ts`, asserted by
+`check:lib`). The page now publishes "up to 10" and `check:site` reads `ANCESTOR_CAP` from the source and
+pins the EN sentence — and the ZH sentence, once the bilingual section lands — to it (fault-tested red at 4
+and at a changed constant). ⚠️ **If SCRUM-47 (PR #164) ships paid slots the cap rises to 100**: the published
+figure and that gate need a compliance-approved update in the same release (also row 22, `follow-up-items.md`).
+
 ### Consent notice n4-2026-12 — consent and notice work (2026-12-27, SCRUM-271 · SCRUM-152)
 
 **Consent/notice complete:** NOTICE_VERSION bumped to `n4-2026-12`; migration `20261227170000` sets `app_config.current_notice_version` to `n4-2026-12` — a migration, not a live UPDATE, so the repo owns the value and gate 34b ties it to the client constant (the newest version-setting migration governs). `readConsentRecords` selects `id` and orders `at desc, id desc`, matching the server's newest-row predicate. `capture.tsx` gates the shutter on `consentReady`, set once after the async read: fresh → enabled, stale → redirect to `/onboarding?reconsent=1`. `settings.policies` opens the hosted privacy page. The dead `src/lib/i18n/en.ts`/`zh.ts` duplicates are deleted; every gate reads the live `src/lib/i18n.ts`.
