@@ -568,6 +568,59 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.67 · SCRUM-299 — the client feature-flag read for the cash rail and rewarded ads (2026-12-29)
+
+**Scope — option (b) of finding `t_5a1d00ab`, card `t_cb07af35`.** This PR ships the **client half
+only**: a fail-closed read of two boolean fields from the authenticated `client_feature_flags()` RPC
+and the UI gates that consume them. It carries **no migration** and no SQL test. The boolean
+`app_config` knobs the first revision of this branch seeded and its boolean-key
+`client_feature_flags()` definition were dropped (the keys are retired by PR #155's timestamp switch), so the
+only `client_feature_flags()` in the tree is PR #155's `20261229170000_cash_rail_closed_at.sql`
+(timestamp knobs `cash_rail_closed_at` / `ads_closed_at`, same signature and field names,
+authenticated-only grant). Two definitions of the same function on
+two open branches could not be ordered safely: the merge queue ranks approved cards and cannot
+enforce "merge #150 before #155", so a later-applied boolean-key body would have reverted the
+timestamp switch to the retired boolean keys.
+
+**The RPC shape the client reads** (PR #155's function, `20261229170000_cash_rail_closed_at.sql`): `client_feature_flags()` returns one
+row of two booleans named as `FLAG_KEYS` declares them, derived server-side from `now()` against the
+closed-at timestamps. The client treats the payload as data only.
+
+**Fail-closed, total (client side).** `parseFeatureFlags` / `flagOn` accept only the JSON boolean
+`true`; a missing row, `false`, `null`, the string `"true"`, a number or an object all read `false`.
+An RPC error, an empty payload, a malformed payload or a loading state resolves to `FLAGS_OFF`
+through `flagsFromResult`. So an absent/unreadable flag hides the cash rail and the rewarded-ad
+entry — the same disabled state — never a phantom control and never an error screen.
+
+**Client wiring.**
+- `src/lib/feature-flags.ts` — pure types, `FLAG_KEYS`, `parseFeatureFlags`, `flagsFromResult`,
+  `cashRailVisible`, `rewardedAdsVisible` (importable by `check:lib` under bare Node).
+- `src/lib/feature-flags-api.ts` — the authenticated `rpc('client_feature_flags')` call.
+- `src/lib/feature-flags-hook.ts` — shared snapshot + `useFeatureFlags()`; refreshes on mount and
+  on `AppState` → `active`, and a failed read publishes `FLAGS_OFF`.
+- `src/app/_layout.tsx` — reads at launch (`useFeatureFlags()`).
+- `src/app/store.tsx` — gates the cash chip, both cash price-pill rows, the confirm's cash body
+  and the confirm's secondary cash action on `cashRail`.
+- `src/components/rewarded-ad-gate.tsx` — renders children only while the rewarded-ads flag is on;
+  `src/app/reward.tsx` mounts the post-ritual entry seam inside it (`REWARDED_AD_ENTRY` is `null`
+  until `SCRUM-141/142` supplies the card — no UI invented here).
+
+**Refresh semantics (the "no app update" contract).** The app reads the flags (1) at launch,
+(2) on every mount of the Store screen and the rewarded-ad gate, and (3) whenever the app returns
+to the foreground. A server flip-off therefore takes effect on next launch, next screen mount or
+next foreground resume. A failed/offline read is the disabled state, not the last known ON.
+
+**Deploy ordering.** `supabase db push` PR #155's `20261229170000_cash_rail_closed_at.sql` **before**
+the app release that relies on it; a client ahead of the migration calls a missing RPC and fails
+closed (cash rail + rewarded-ad entry hidden), never open. Operator flip + verify: doc 23 §E.
+
+**Evidence.** `npx tsc --noEmit` 0 · `npm run check` 0 (30 steps; `check:lib` 1128 → **1146**; §44
+holds 18 client-only assertions; `check:sql` **71** migrations structurally sound) · the client gate
+is fault-tested red→green (`flagOn` treating a missing value as ON → 2 of 1146 fail, restored → 0) ·
+`npm run check:clanapi` **139/139** (main's contract, no feature-flag section; verified on a local
+stack reset to this head's 71 migrations). No SQL test here — PR #155's §15 drives
+`client_feature_flags` over real PostgREST. **US$0.00** — local node only; nothing deployed.
+
 ### 12.66 · SCRUM-285 follow-up — consume Play purchases for consumable products (`credits_*` + `offering_*`) (2026-12-29)
 
 #### The symptom this fixes

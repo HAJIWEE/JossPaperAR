@@ -55,6 +55,7 @@ import {
   normalizeInscription,
 } from '../couplet-inscription.ts';
 import { CASH_IS_READABLE, FEATURED_CODE, STORE, STORE_SWITCHER, STORE_TABS, baseMetaValue, cashText, pointsPrice, refusalCopy, storeList } from '../store.ts';
+import { FLAGS_OFF, FLAG_KEYS, cashRailVisible, flagOn, flagsFromResult, parseFeatureFlags, rewardedAdsVisible } from '../feature-flags.ts';
 /**
  * ⚠️ From `purchase-refusal.ts`, NOT `offerings-api.ts` — that file loads the Supabase client and importing
  * it here **crashes this runner** (measured 2026-11-21: `react-native-url-polyfill` under plain Node).
@@ -3406,6 +3407,105 @@ function accountChecks(): void {
     slabViolations.length === 3, `violations=${slabViolations.length}/3`);
 }
 
+function featureFlagChecks(): void {
+  section('44 · Client feature-flag read — cash rail + rewarded ads (SCRUM-299)');
+  const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const strip = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  // ── the pure fail-closed parser ────────────────────────────────────────────
+  const BOTH_ON = parseFeatureFlags({ cash_rail_enabled: true, rewarded_ads_enabled: true });
+  const BOTH_OFF = parseFeatureFlags({ cash_rail_enabled: false, rewarded_ads_enabled: false });
+  check('flagOn accepts only the boolean true',
+    flagOn(true) === true && flagOn(false) === false && flagOn('true') === false
+      && flagOn(1) === false && flagOn(null) === false && flagOn(undefined) === false);
+  check('both JSON booleans true ⇒ both flags on', BOTH_ON.cashRail === true && BOTH_ON.rewardedAds === true);
+  check('a single-row array payload parses the same as a row',
+    (() => {
+      const arr = parseFeatureFlags([{ cash_rail_enabled: true, rewarded_ads_enabled: true }]);
+      return arr.cashRail === true && arr.rewardedAds === true;
+    })());
+  check('both false ⇒ both flags off', BOTH_OFF.cashRail === false && BOTH_OFF.rewardedAds === false);
+  check('⚠️ an ABSENT row / empty array / non-object payload ⇒ both flags off (fail closed)',
+    [null, undefined, [], [null], {}, 'garbage', 42].every((payload) => {
+      const f = parseFeatureFlags(payload);
+      return f.cashRail === false && f.rewardedAds === false;
+    }));
+  check('⚠️ malformed values (string "true", 1, null, object) never read on',
+    parseFeatureFlags({ cash_rail_enabled: 'true', rewarded_ads_enabled: 'true' }).cashRail === false
+      && parseFeatureFlags({ cash_rail_enabled: 'true', rewarded_ads_enabled: 'true' }).rewardedAds === false
+      && parseFeatureFlags({ cash_rail_enabled: 1, rewarded_ads_enabled: null }).cashRail === false
+      && parseFeatureFlags({ cash_rail_enabled: 1, rewarded_ads_enabled: null }).rewardedAds === false
+      && parseFeatureFlags({ cash_rail_enabled: { on: true }, rewarded_ads_enabled: 'yes' }).cashRail === false
+      && parseFeatureFlags({ cash_rail_enabled: { on: true }, rewarded_ads_enabled: 'yes' }).rewardedAds === false);
+  check('the two flags are INDEPENDENT',
+    parseFeatureFlags({ cash_rail_enabled: true, rewarded_ads_enabled: false }).cashRail === true
+      && parseFeatureFlags({ cash_rail_enabled: true, rewarded_ads_enabled: false }).rewardedAds === false
+      && parseFeatureFlags({ cash_rail_enabled: false, rewarded_ads_enabled: true }).rewardedAds === true
+      && parseFeatureFlags({ cash_rail_enabled: false, rewarded_ads_enabled: true }).cashRail === false);
+
+  // ── the result / gate helpers ──────────────────────────────────────────────
+  check('⚠️ loading or a failed RPC read resolves to the disabled state',
+    flagsFromResult(null) === FLAGS_OFF
+      && flagsFromResult(undefined) === FLAGS_OFF
+      && flagsFromResult({ ok: false, reason: 'network_error' }) === FLAGS_OFF);
+  const ON = { cashRail: true, rewardedAds: true };
+  check('an ok result resolves to its data',
+    flagsFromResult({ ok: true, data: ON }) === ON);
+  check('the gates are false unless the matching flag is boolean true',
+    cashRailVisible(FLAGS_OFF) === false && rewardedAdsVisible(FLAGS_OFF) === false
+      && cashRailVisible(null) === false && rewardedAdsVisible(undefined) === false
+      && cashRailVisible({ cashRail: true, rewardedAds: false }) === true
+      && rewardedAdsVisible({ cashRail: false, rewardedAds: true }) === true);
+
+  // ── the RPC call and the response field names ──────────────────────────────
+  const API = strip(readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'feature-flags-api.ts'), 'utf8'));
+  const HOOK = strip(readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'feature-flags-hook.ts'), 'utf8'));
+  check('the client calls the SQL function by its exact name and declares its two fields',
+    API.includes("rpc('client_feature_flags')")
+      && FLAG_KEYS.length === 2
+      && FLAG_KEYS.includes('cash_rail_enabled')
+      && FLAG_KEYS.includes('rewarded_ads_enabled'));
+
+  // ── the device wiring ──────────────────────────────────────────────────────
+  check('a failed read publishes the disabled state and a foreground resume refreshes',
+    HOOK.includes('publish(result.ok ? result.data : FLAGS_OFF)')
+      && HOOK.includes('AppState.addEventListener')
+      && HOOK.includes("state === 'active'")
+      && HOOK.includes('useEffect'));
+  const LAYOUT = strip(readFileSync(join(PROJECT_ROOT, 'src', 'app', '_layout.tsx'), 'utf8'));
+  check('the app reads the flags at launch', LAYOUT.includes('useFeatureFlags()'));
+
+  const STORE = strip(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'store.tsx'), 'utf8'));
+  const cashRailGateIntact = (src: string): boolean =>
+    src.includes('useFeatureFlags()')
+      && src.includes('cashRailVisible(flags)')
+      && (src.match(/!cashRail \|\|/g) ?? []).length === 4
+      && /\{cashRail \? \([\s\S]{0,400}?testID="store-cash-chip"/.test(src)
+      && src.includes('secondaryLabel={cashRail ? buyCashLabel : undefined}')
+      && src.includes('secondaryNote={cashRail ? t(\'store.cashNotOpen\') : undefined}')
+      && src.includes('const buyingCash = cashRail ? cashText(')
+      && src.includes('<DecorationsBlock onBuy={openBuy} cashRail={cashRail} />');
+  check('⚠️ the cash rail is gated — chip, both price-pill rows, confirm action',
+    cashRailGateIntact(STORE));
+  check('⚠️ guard: an UNGATED cash rail source fails the same predicate',
+    !cashRailGateIntact(STORE.replaceAll('!cashRail || ', '')));
+
+  const AD_GATE = strip(readFileSync(join(PROJECT_ROOT, 'src', 'components', 'rewarded-ad-gate.tsx'), 'utf8'));
+  const adGateIntact = (src: string): boolean =>
+    src.includes('useFeatureFlags()')
+      && src.includes('rewardedAdsVisible(flags)')
+      && /rewardedAdsVisible\(flags\) \? <>\{children\}<\/> : null/.test(src);
+  check('⚠️ the rewarded-ad gate renders children only when the server flag is on',
+    adGateIntact(AD_GATE));
+  check('⚠️ guard: a gate that ignored the flag fails the same predicate',
+    !adGateIntact(AD_GATE.replace('rewardedAdsVisible(flags)', 'true')));
+
+  const REWARD = strip(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'reward.tsx'), 'utf8'));
+  check('the reward screen mounts the rewarded-ad entry inside the gate',
+    /<RewardedAdGate>[\s\S]{0,200}?REWARDED_AD_ENTRY[\s\S]{0,200}?<\/RewardedAdGate>/.test(REWARD));
+}
+
 function storeChecks(): void {
   section('29 · Store — the catalogue, the featured item, and the ported art (SCRUM-150)');
   // ⚠️ Re-derived here, not shared: `PROJECT_ROOT` is scoped to the function that makes it.
@@ -5927,6 +6027,7 @@ async function main(): Promise<void> {
   altarChecks();
   tabBarChecks();
   collectionChecks();
+  featureFlagChecks();
   storeChecks();
   itemBurnChecks();
   pickerChecks();
