@@ -537,7 +537,7 @@ section('13 · my_collection · {} · my_collection_totals · {}');
 // argument names must get 42501 permission denied — NOT PGRST202 (which would
 // mean the name/arguments are wrong) and never a row. So this section pins BOTH
 // the exact signatures and the grant boundary.
-section('14 · the Play cash-rail RPCs (begin/grant/ack · record_play_revocation · the sweep token gate) — service_role only');
+section('14 · the Play cash-rail RPCs (begin/grant/ack/consume · record_play_revocation · the sweep token gate) — service_role only');
 {
   const calls = [
     ['begin_play_purchase', { p_actor: A.userId, p_product_id: 'credits_1000' }],
@@ -549,6 +549,7 @@ section('14 · the Play cash-rail RPCs (begin/grant/ack · record_play_revocatio
       p_purchase_time: '2026-12-29T12:00:00Z',
     }],
     ['ack_play_purchase', { p_actor: A.userId, p_purchase_token: 'contract-probe-token-0001' }],
+    ['consume_play_purchase', { p_actor: A.userId, p_purchase_token: 'contract-probe-token-0001' }],
     ['record_play_revocation', {
       p_purchase_token: 'contract-probe-token-0001',
       p_source: 'manual',

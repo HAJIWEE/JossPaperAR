@@ -9,14 +9,19 @@
  *       as `offering_<code>`, every DECORATION as `decoration_<code>`
  *   2 · the pure verification helpers — purchase state, account binding,
  *       purchase-time parsing, request-body validation, refusal mapping,
- *       RS256 service-account JWT signing
- *   3 · the Edge Function wiring — catalogue/rate gate, grant RPC, ack AFTER
- *       the grant, no direct table writes, stable codes only, a thrown
+ *       RS256 service-account JWT signing, the settlement decision, and the
+ *       provider calls against a mocked fetch (consume vs acknowledge)
+ *   3 · the Edge Function wiring — catalogue/rate gate, grant RPC, replay
+ *       receipt, consume after the grant for consumables, acknowledge for
+ *       permanent unlocks, no direct table writes, stable codes only, a thrown
  *       provider call logs a stable failure label (never the raw error)
- *   4 · the migration — SECURITY DEFINER, service_role-only RPCs, RLS on both
- *       tables, UNIQUE purchase_token_digest, the ledger row is a credit topup
+ *   4 · the migrations — SECURITY DEFINER, service_role-only RPCs, RLS on both
+ *       tables, UNIQUE purchase_token_digest, the ledger row is a credit topup,
+ *       the consumable classification and the consumption timestamp
  *   4b· the follow-up migration — the project-wide daily Play API budget and
- *       the composed_of empty-array guard (purchase_item parity)
+ *       the composed_of empty-array guard (purchase_item parity), the
+ *       purchase_revoked gate (before the replay branch) and the
+ *       cash_rail_closed gate (after the replay branch + rail_closed_at)
  *   5 · config.toml declares verify-play-purchase with verify_jwt = true
  *   6 · positive controls — the detectors fire on a known-bad input
  */
@@ -28,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { OFFERINGS, DECORATIONS } from '../../src/domain/catalogue.ts';
 import {
   ACK_STATE,
+  CONSUMPTION_STATE,
   ONE_TIME_NOTIFICATION,
   PLAY_API_BASE,
   PLAY_API_SCOPE,
@@ -38,11 +44,15 @@ import {
   PlayNotConfiguredError,
   VOIDED_SWEEP_MAX_RESULTS,
   VOIDED_SWEEP_WINDOW_MS,
+  acknowledgeProductPurchase,
   acknowledgeProductPurchaseUrl,
   classifyDeveloperNotification,
+  consumeProductPurchase,
+  consumeProductPurchaseUrl,
   decodeDeveloperNotification,
   fetchAccessToken,
   isoFromMillis,
+  nextSettlementAction,
   parsePlayPurchase,
   parsePubSubPush,
   parseServiceAccountCredential,
@@ -98,6 +108,7 @@ function section(title: string): void {
 const migration = read('supabase/migrations/20261229140000_play_purchase_grant.sql');
 const hardening = read('supabase/migrations/20261229150000_play_purchase_budget_and_components.sql');
 const hardeningSql = hardening.replace(/--.*$/gm, '');
+const consumeMigration = read('supabase/migrations/20261229190000_play_purchase_consume.sql');
 const edgeFn = stripComments(read('supabase/functions/verify-play-purchase/index.ts'));
 const config = read('supabase/config.toml');
 const appJson = JSON.parse(read('app.json')) as { expo?: { android?: { package?: string } } };
@@ -168,6 +179,7 @@ const basePurchase: PlayPurchase = {
   productId: 'credits_1000',
   purchaseState: PURCHASE_STATE.purchased,
   acknowledgementState: ACK_STATE.yetToBeAcknowledged,
+  consumptionState: CONSUMPTION_STATE.yetToBeConsumed,
   orderId: 'GPA.1234-5678-9012-34567',
   purchaseTimeMillis: 1798000000000,
   obfuscatedAccountId: ACTOR,
@@ -178,8 +190,13 @@ const okVerdict = verdictForPurchase(basePurchase, ACTOR, 'credits_1000');
 check('purchased + bound to the caller → allowed',
   okVerdict.ok && okVerdict.orderId === 'GPA.1234-5678-9012-34567'
     && okVerdict.purchaseTimeIso === new Date(1798000000000).toISOString()
-    && okVerdict.acknowledged === false,
+    && okVerdict.acknowledged === false && okVerdict.consumed === false,
   JSON.stringify(okVerdict));
+
+const consumedVerdict = verdictForPurchase(
+  { ...basePurchase, consumptionState: CONSUMPTION_STATE.consumed }, ACTOR, 'credits_1000');
+check('consumptionState 1 → consumed:true',
+  consumedVerdict.ok && consumedVerdict.consumed === true);
 
 const acked = verdictForPurchase({ ...basePurchase, acknowledgementState: ACK_STATE.acknowledged }, ACTOR, 'credits_1000');
 check('acknowledgementState 1 → acknowledged:true', acked.ok && acked.acknowledged === true);
@@ -237,6 +254,12 @@ check('parsePlayPurchase rejects a missing or invalid purchaseTimeMillis',
     && parsePlayPurchase({ ...rawResponse, purchaseTimeMillis: 'abc' }) === null);
 check('parsePlayPurchase rejects a missing purchaseState',
   parsePlayPurchase({ ...rawResponse, purchaseState: undefined }) === null);
+check('parsePlayPurchase reads consumptionState (1 = consumed)',
+  parsePlayPurchase({ ...rawResponse, consumptionState: 1 })?.consumptionState === 1);
+check('parsePlayPurchase defaults a missing consumptionState to yet-to-be-consumed',
+  parsed !== null && parsed.consumptionState === CONSUMPTION_STATE.yetToBeConsumed);
+check('CONSUMPTION_STATE is 0 yet-to-be-consumed / 1 consumed',
+  CONSUMPTION_STATE.yetToBeConsumed === 0 && CONSUMPTION_STATE.consumed === 1);
 
 const bodyOk = parseVerifyRequestBody({ purchaseToken: 'token-12345678', productId: 'credits_1000' });
 check('parseVerifyRequestBody accepts { purchaseToken, productId }',
@@ -256,6 +279,7 @@ check('playRefusalToHttp maps every refusal code',
   playRefusalToHttp('{"refusal":"unknown_product"}')?.code === 'unknown_product'
     && playRefusalToHttp('{"refusal":"purchase_token_reused"}')?.status === 409
     && playRefusalToHttp('{"refusal":"purchase_payload_mismatch"}')?.code === 'purchase_payload_mismatch'
+    && playRefusalToHttp('{"refusal":"not_consumable"}')?.status === 409
     && playRefusalToHttp('{"refusal":"rate_limited"}')?.status === 429
     && playRefusalToHttp('{"refusal":"not_signed_in"}')?.status === 403
     && playRefusalToHttp('{"refusal":"bad_purchase_token"}')?.status === 400);
@@ -272,6 +296,75 @@ check('productPurchaseUrl encodes the path parameters',
   purchaseUrl);
 check('acknowledgeProductPurchaseUrl appends :acknowledge',
   acknowledgeProductPurchaseUrl(PLAY_PACKAGE_NAME, 'credits_1000', 'tok').endsWith('/tokens/tok:acknowledge'));
+check('consumeProductPurchaseUrl appends :consume',
+  consumeProductPurchaseUrl(PLAY_PACKAGE_NAME, 'credits_1000', tokenWithSpecials)
+    === `${PLAY_API_BASE}/applications/app.josspaperar/purchases/products/credits_1000/tokens/tok%2Fen%2Bwith%3Dchars:consume`,
+  consumeProductPurchaseUrl(PLAY_PACKAGE_NAME, 'credits_1000', tokenWithSpecials));
+
+// ── settlement decision: consume for consumables, acknowledge for permanent unlocks ──
+const settle = (
+  consumable: boolean,
+  recordedConsumed: boolean,
+  recordedAcknowledged: boolean,
+  observedConsumed: boolean,
+  observedAcknowledged: boolean,
+) => nextSettlementAction({
+  consumable, recordedConsumed, recordedAcknowledged, observedConsumed, observedAcknowledged,
+});
+check('settlement: a consumable not yet consumed → consume', settle(true, false, false, false, false) === 'consume');
+check('settlement: a consumable already consumed at the provider → mark_consumed',
+  settle(true, false, false, true, true) === 'mark_consumed');
+check('settlement: a consumable recorded as consumed → none (replay settles nothing)',
+  settle(true, true, true, false, false) === 'none');
+check('settlement: a consumable acknowledged but never consumed → consume',
+  settle(true, false, true, false, true) === 'consume');
+check('settlement: a decoration not yet acknowledged → acknowledge',
+  settle(false, false, false, false, false) === 'acknowledge');
+check('settlement: a decoration already acknowledged at the provider → mark_acknowledged',
+  settle(false, false, false, false, true) === 'mark_acknowledged');
+check('settlement: a decoration recorded as acknowledged → none',
+  settle(false, false, true, false, false) === 'none');
+
+// ── provider calls against a mock fetch (no real Play API) ──────────────────
+type FetchCall = { url: string; init?: RequestInit };
+const consumeCalls: FetchCall[] = [];
+const consumeOk = await consumeProductPurchase('access-token-1', 'credits_1000', 'token-abc', {
+  fetchImpl: async (url, init) => {
+    consumeCalls.push({ url, init });
+    return new Response(null, { status: 200 });
+  },
+});
+check('mock Google API: consumeProductPurchase POSTs the :consume URL with a bearer token and no body',
+  consumeCalls.length === 1
+    && consumeCalls[0].url === consumeProductPurchaseUrl(PLAY_PACKAGE_NAME, 'credits_1000', 'token-abc')
+    && consumeCalls[0].url.endsWith('/purchases/products/credits_1000/tokens/token-abc:consume')
+    && consumeCalls[0].init?.method === 'POST'
+    && (consumeCalls[0].init?.headers as Record<string, string> | undefined)?.Authorization === 'Bearer access-token-1'
+    && consumeCalls[0].init?.body === undefined
+    && consumeOk.ok === true && consumeOk.status === 200,
+  JSON.stringify({ call: consumeCalls[0], result: consumeOk }));
+
+const consumeFail = await consumeProductPurchase('access-token-1', 'credits_1000', 'token-abc', {
+  fetchImpl: async () => new Response('already consumed', { status: 400 }),
+});
+check('mock Google API: a non-2xx consume answer is ok:false with the provider detail',
+  consumeFail.ok === false && consumeFail.status === 400 && consumeFail.detail === 'already consumed',
+  JSON.stringify(consumeFail));
+
+const ackCalls: FetchCall[] = [];
+const ackOk = await acknowledgeProductPurchase('access-token-1', 'decoration_lanterns', 'token-xyz', {
+  fetchImpl: async (url, init) => {
+    ackCalls.push({ url, init });
+    return new Response(null, { status: 204 });
+  },
+});
+check('mock Google API: acknowledgeProductPurchase POSTs the :acknowledge URL with the {} body',
+  ackCalls.length === 1
+    && ackCalls[0].url === acknowledgeProductPurchaseUrl(PLAY_PACKAGE_NAME, 'decoration_lanterns', 'token-xyz')
+    && ackCalls[0].init?.method === 'POST'
+    && ackCalls[0].init?.body === '{}'
+    && ackOk.ok === true && ackOk.status === 204,
+  JSON.stringify({ call: ackCalls[0], result: ackOk }));
 
 // ── the RS256 service-account JWT round trip ────────────────────────────────
 function derToPem(der: ArrayBuffer): string {
@@ -331,19 +424,47 @@ if (credential) {
 // ═══ 3 · the Edge Function wiring ════════════════════════════════════════════
 section('3 · verify-play-purchase wiring');
 
-check('it calls begin_play_purchase, grant_play_purchase and ack_play_purchase',
+check('it calls begin_play_purchase, grant_play_purchase, consume_play_purchase and ack_play_purchase',
   edgeFn.includes("rpc('begin_play_purchase'")
     && edgeFn.includes("rpc('grant_play_purchase'")
+    && edgeFn.includes("rpc('consume_play_purchase'")
     && edgeFn.includes("rpc('ack_play_purchase'"));
 check('it calls begin_play_purchase BEFORE the Developer API lookup',
   edgeFn.indexOf("rpc('begin_play_purchase'") < edgeFn.indexOf('await fetchAccessToken()')
     && edgeFn.indexOf("rpc('begin_play_purchase'") < edgeFn.indexOf('await fetchProductPurchase('),
   'the catalogue/rate gate must run before any provider call');
-check('it grants BEFORE it acknowledges (ack only after the grant RPC)',
-  edgeFn.indexOf("rpc('grant_play_purchase'") < edgeFn.indexOf('await acknowledgePurchase(accessToken'),
-  'acknowledgePurchase(accessToken...) appears before the grant RPC');
-check('it acknowledges only after the grant succeeded (the error branch returns first)',
-  edgeFn.indexOf('if (grantError)') < edgeFn.indexOf('await acknowledgePurchase(accessToken'));
+check('it sends the purchase token to begin_play_purchase (the replay lookup)',
+  /p_purchase_token:\s*purchaseToken/.test(edgeFn) && edgeFn.includes('gate.replay'));
+check('a replayed token is answered from the recorded receipt before the grant RPC',
+  edgeFn.indexOf('if (replay)') > -1
+    && edgeFn.indexOf('if (replay)') < edgeFn.indexOf("rpc('grant_play_purchase'")
+    && /receipt = gate\.receipt/.test(edgeFn),
+  'the replay path must not call the grant RPC again');
+check('it grants BEFORE it settles with the provider (consume/ack only after the grant RPC)',
+  edgeFn.indexOf("rpc('grant_play_purchase'") < edgeFn.indexOf('await consumeProductPurchase(')
+    && edgeFn.indexOf("rpc('grant_play_purchase'") < edgeFn.indexOf('await acknowledgeProductPurchase('),
+  'a provider settlement call appears before the grant RPC');
+check('it settles only after the grant succeeded (the error branch returns first)',
+  edgeFn.indexOf('if (grantError)') < edgeFn.indexOf('await consumeProductPurchase(')
+    && edgeFn.indexOf('if (grantError)') < edgeFn.indexOf('await acknowledgeProductPurchase('));
+check('the consumable classification comes from the server product row',
+  edgeFn.includes('const consumable = gate.consumable === true'));
+check('the settlement step is decided by nextSettlementAction',
+  edgeFn.includes('nextSettlementAction(settlementState())'));
+check('it consumes a consumable and records the timestamp through consume_play_purchase',
+  edgeFn.includes('await consumeProductPurchase(') && edgeFn.includes("rpc('consume_play_purchase'"));
+check('it acknowledges a permanent unlock and records it through ack_play_purchase',
+  edgeFn.includes('await acknowledgeProductPurchase(') && edgeFn.includes("rpc('ack_play_purchase'"));
+check('it records consumption only after the consume call succeeded',
+  /if \(result\.ok\) \{\s*observed\.consumed = true;/.test(edgeFn),
+  'consumed must not be set without a successful provider answer');
+check('the receipt carries consumable / acknowledged / consumed',
+  edgeFn.includes('consumable,')
+    && edgeFn.includes('acknowledged: recordedAcknowledged || observed.acknowledged')
+    && edgeFn.includes('consumed: recordedConsumed || observed.consumed'));
+check('a failed settle still returns the receipt with acknowledged:false / consumed:false',
+  /acknowledged: recordedAcknowledged \|\| observed\.acknowledged/.test(edgeFn)
+    && /consumed: recordedConsumed \|\| observed\.consumed/.test(edgeFn));
 check('it writes no table directly — only the RPCs move money',
   !/\.from\(['"](ledger_events|inventory|play_purchases|play_products)['"]\)/.test(edgeFn),
   'a direct table write bypasses the grant transaction');
@@ -360,8 +481,6 @@ check('it sends the JWT-resolved user id as the grant actor',
   edgeFn.includes('p_actor: actorId') && edgeFn.includes('const actorId = authData.user.id'));
 check('it sends the server-verified purchaseTime to the grant RPC',
   edgeFn.includes('p_purchase_time: verdict.purchaseTimeIso'));
-check('acknowledged:false is returned with the grant receipt on an ack failure',
-  /acknowledged = true/.test(edgeFn) && /return json\(\{ \.\.\.base, acknowledged \}\)/.test(edgeFn));
 check('it reads the service-account credential through env.ts (the shared playpurchase helper)',
   read('supabase/functions/_shared/playpurchase.ts').includes("import { playServiceAccountJson } from './env.ts'")
     && read('supabase/functions/_shared/playpurchase.ts').includes('playServiceAccountJson;')
@@ -456,6 +575,87 @@ check('a bundle whose composed_of is the empty array grants the item itself',
     && !/coalesce\(c\.composed_of, array\[c\.code\]\)/.test(hardeningSql),
   'a NULL-only coalesce grants zero items for an empty composed_of array');
 
+// ── the consume migration (SCRUM-285 follow-up) ─────────────────────────────
+check('consume migration: play_products.consumable is a generated (kind <> decoration) column',
+  /add column consumable boolean not null generated always as \(kind <> 'decoration'\) stored/i.test(consumeMigration));
+check('consume migration: play_purchases gains consumed_at',
+  /add column consumed_at timestamptz/i.test(consumeMigration));
+check('consume migration: the old 2-argument begin_play_purchase is dropped',
+  /drop function public\.begin_play_purchase\(uuid, text\)/i.test(consumeMigration));
+const replayBranchAt = consumeMigration.search(/'replay',\s+true/);
+const beginRateLimitAt = consumeMigration.indexOf('rate_limit_allow');
+check('consume migration: begin_play_purchase answers a replay BEFORE the rate limit',
+  replayBranchAt > -1 && beginRateLimitAt > -1 && replayBranchAt < beginRateLimitAt,
+  'the replay receipt must be returned before rate_limit_allow');
+check('consume migration: grant receipts carry consumable and consumed',
+  /'consumable',\s+v_product\.consumable/.test(consumeMigration)
+    && /'consumed',\s+v_existing\.consumed_at is not null/.test(consumeMigration)
+    && /'consumed',\s+false/.test(consumeMigration));
+check('consume migration: consume_play_purchase records consumed_at and acknowledged_at idempotently',
+  /consumed_at = coalesce\(consumed_at, now\(\)\)/i.test(consumeMigration)
+    && /acknowledged_at = coalesce\(acknowledged_at, now\(\)\)/i.test(consumeMigration));
+check('consume migration: consume_play_purchase refuses a non-consumable product',
+  /not_consumable/.test(consumeMigration) && /v_consumable is distinct from true/i.test(consumeMigration));
+
+const CONSUME_RPC_SIGNATURES: [string, string][] = [
+  ['begin_play_purchase', 'uuid, text, text'],
+  ['grant_play_purchase', 'uuid, text, text, text, timestamptz'],
+  ['consume_play_purchase', 'uuid, text'],
+];
+for (const [name, args] of CONSUME_RPC_SIGNATURES) {
+  const def = new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?security definer`, 'i');
+  check(`consume migration: ${name} is SECURITY DEFINER`, def.test(consumeMigration));
+  const argPattern = args.replace(/, /g, ',\\s*');
+  const revoked = new RegExp(
+    `revoke execute on function public\\.${name}\\(${argPattern}\\)[\\s\\S]*?from public, anon, authenticated`,
+    'i',
+  );
+  check(`consume migration: ${name} is revoked from public/anon/authenticated`, revoked.test(consumeMigration));
+  const granted = new RegExp(
+    `grant execute on function public\\.${name}\\(${argPattern}\\)[\\s\\S]*?to service_role`,
+    'i',
+  );
+  check(`consume migration: ${name} is granted to service_role`, granted.test(consumeMigration));
+}
+
+const consumeBeginFn =
+  /create or replace function public\.begin_play_purchase\([\s\S]*?\n\$\$;/.exec(consumeMigration)?.[0] ?? '';
+check('consume migration: begin_play_purchase carries the global Play API budget gate',
+  consumeBeginFn.includes('play_api_quota_take(')
+    && /if not public\.play_api_quota_take\([\s\S]{0,160}'refusal', 'rate_limited'/.test(consumeBeginFn),
+  'the re-created 3-argument begin_play_purchase dropped the 20261229150000 daily budget gate');
+const revokedBeforeReplay = (sql: string): boolean =>
+  /if exists \(select 1 from public\.play_revocations where purchase_token_digest = v_digest\) then/.test(sql)
+    && /errcode = '23514'[\s\S]{0,120}'refusal', 'purchase_revoked'/.test(sql)
+    && sql.indexOf('public.play_revocations') > -1
+    && sql.indexOf('public.play_revocations') < sql.indexOf("'idempotent_replay'");
+check('consume migration: begin_play_purchase refuses a revoked token BEFORE the replay receipt',
+  revokedBeforeReplay(consumeBeginFn),
+  'the re-created begin_play_purchase dropped the purchase_revoked gate before its replay receipt (the Edge Function answers a begin replay without calling grant_play_purchase)');
+const consumeGrantFn =
+  /create or replace function public\.grant_play_purchase\([\s\S]*?\n\$\$;/.exec(consumeMigration)?.[0] ?? '';
+check('consume migration: grant_play_purchase carries the empty-composed_of guard',
+  /coalesce\(nullif\(c\.composed_of, '\{\}'::text\[\]\), array\[c\.code\]\)/.test(consumeGrantFn)
+    && !/coalesce\(c\.composed_of, array\[c\.code\]\)/.test(consumeGrantFn),
+  'the re-created grant_play_purchase dropped the 20261229150000 composed_of guard');
+check('consume migration: grant_play_purchase refuses a revoked token BEFORE the replay branch',
+  revokedBeforeReplay(consumeGrantFn),
+  'the re-created grant_play_purchase dropped the 20261229160000 purchase_revoked gate (or moved it after the replay)');
+check('consume migration: grant_play_purchase refuses a closed rail AFTER the replay branch',
+  /public\.rail_closed_at\('cash_rail_closed_at'\)/.test(consumeGrantFn)
+    && /errcode = 'P0001'[\s\S]{0,120}'refusal', 'cash_rail_closed'/.test(consumeGrantFn)
+    && /v_closed_at is not null and p_purchase_time >= v_closed_at/.test(consumeGrantFn)
+    && consumeGrantFn.indexOf('public.rail_closed_at') > consumeGrantFn.indexOf("'idempotent_replay'"),
+  'the re-created grant_play_purchase dropped the 20261229170000 cash_rail_closed gate (or moved it before the replay)');
+check('consume migration: rail_closed_at is re-declared and service_role-only, knobs seeded open',
+  /create or replace function public\.rail_closed_at\(p_key text\)[\s\S]*?security definer/i.test(consumeMigration)
+    && /revoke all on function public\.rail_closed_at\(text\) from public/.test(consumeMigration)
+    && /revoke all on function public\.rail_closed_at\(text\) from anon/.test(consumeMigration)
+    && /revoke all on function public\.rail_closed_at\(text\) from authenticated/.test(consumeMigration)
+    && /grant execute on function public\.rail_closed_at\(text\) to service_role/.test(consumeMigration)
+    && /'cash_rail_closed_at', 'null'::jsonb[\s\S]*?on conflict \(key\) do nothing/i.test(consumeMigration),
+  'the closed-at gate needs rail_closed_at + the seeded knobs to resolve on a tree without 20261229170000');
+
 // ═══ 5 · config.toml ════════════════════════════════════════════════════════
 section('5 · config.toml');
 check('verify-play-purchase is declared with verify_jwt = true',
@@ -480,6 +680,13 @@ const fakeEmptyCoalesce =
   'select coalesce(c.composed_of, array[c.code]) into v_items from public.offerings_catalog c where c.code = x;';
 check('guard: the composed_of detector FIRES on a NULL-only coalesce',
   /coalesce\(c\.composed_of, array\[c\.code\]\)/.test(fakeEmptyCoalesce));
+const fakeConsumeBeforeGrant =
+  "const r = await consumeProductPurchase(token, id, tok); const g = await admin.rpc('grant_play_purchase', args);";
+check('guard: the settle-after-grant detector FIRES when the consume call precedes the grant RPC',
+  !(fakeConsumeBeforeGrant.indexOf("rpc('grant_play_purchase'") < fakeConsumeBeforeGrant.indexOf('await consumeProductPurchase(')));
+const fakeHardCodedConsumable = 'const consumable = true;';
+check('guard: the server-classification detector does NOT accept a hard-coded flag',
+  !fakeHardCodedConsumable.includes('const consumable = gate.consumable === true'));
 
 // ═══ 7 · the revocation migration (SCRUM-309) ═══════════════════════════════
 section('7 · 20261229160000 — the revocation record, the claw-back RPC, the sweep gate');
@@ -1006,10 +1213,13 @@ check('playRefusalToHttp maps purchase_revoked → 409',
 section('13 · positive controls (SCRUM-309 detectors)');
 
 const fakeLateRevokeCheck = 'create or replace function public.grant_play_purchase(\n'
-  + "returns jsonb language plpgsql security definer as $$ begin return jsonb_build_object('idempotent_replay', true); if exists (select 1 from public.play_revocations where true) then raise exception 'x' using errcode = '23514', detail = json_build_object('refusal', 'purchase_revoked')::text; end if; end; $$;";
+  + "returns jsonb language plpgsql security definer as $$ begin return jsonb_build_object('idempotent_replay', true); if exists (select 1 from public.play_revocations where purchase_token_digest = v_digest) then raise exception 'x' using errcode = '23514', detail = json_build_object('refusal', 'purchase_revoked')::text; end if; end; $$;";
 check('guard: the revoked-before-replay detector FIRES when the check sits after the replay',
-  !(fakeLateRevokeCheck.indexOf("if exists (select 1 from public.play_revocations")
-    < fakeLateRevokeCheck.indexOf("'idempotent_replay', true")));
+  !revokedBeforeReplay(fakeLateRevokeCheck));
+const fakeBeginLateRevokeCheck = 'create or replace function public.begin_play_purchase(\n'
+  + "returns jsonb language plpgsql security definer as $$ begin if char_length(v_token) between 8 and 4096 then return jsonb_build_object('replay', true, 'receipt', jsonb_build_object('idempotent_replay', true)); end if; if exists (select 1 from public.play_revocations where purchase_token_digest = v_digest) then raise exception 'x' using errcode = '23514', detail = json_build_object('refusal', 'purchase_revoked')::text; end if; end; $$;";
+check('guard: the begin_play_purchase revoked-before-replay detector FIRES when the check sits after the replay',
+  !revokedBeforeReplay(fakeBeginLateRevokeCheck));
 const fakeUnconditionalRefund = "insert into public.ledger_events (user_id) values (v_uid);";
 check('guard: the zero-credit guard detector misses an unguarded refund insert',
   !/if v_credits_reversed > 0 then[\s\S]{0,500}insert into public\.ledger_events/.test(fakeUnconditionalRefund));
