@@ -422,8 +422,8 @@ TRACK 1 — Play (Part A)                        TRACK 2 — the phone (Part B)
 ## E · The kill switches — closing the cash rail or rewarded ads without an app update
 
 **What they are.** Two `app_config` timestamp keys (`SCRUM-299`). The server half is PR #155's
-migration `20261229170000_cash_rail_closed_at.sql` (design record doc 19 §12.65); this release ships
-the client read only (doc 19 §12.66):
+migration `20261229170000_cash_rail_closed_at.sql` (PR #155's server design record); this release
+ships the client read only (doc 19 §12.66):
 
 | key | what it closes | open state |
 |---|---|---|
@@ -474,9 +474,10 @@ Fail-closed: an absent or unreadable row, or an RPC error, resolves to the disab
 same hidden control), never to a showing control and never to an error screen.
 
 **What the switch is, and is not.** The client read is an **advisory UI gate**, the same posture as
-`credits_visible` (doc 19 §12.66): it hides our shipped entry points. The authoritative boundary for
-the cash rail is the server gate inside `grant_play_purchase` (doc 19 §12.65): a token bought at or
-after `cash_rail_closed_at` is refused `cash_rail_closed` before any write. Rewarded ads have **no
+`credits_visible` (`20261225120000_credits_visible_and_home_summary.sql`): it hides our shipped entry
+points. The authoritative boundary for the cash rail is the server gate inside `grant_play_purchase`
+(PR #155): a token bought at or after `cash_rail_closed_at` is refused `cash_rail_closed` before any
+write. Rewarded ads have **no
 server grant path yet** — when one lands it must call `rail_closed_at('ads_closed_at')` first
 (PR #155's follow-up note). Writes to `app_config` are `service_role`-only
 (`authenticated` holds no INSERT/UPDATE/DELETE/TRUNCATE and `app_config` has RLS on with no
