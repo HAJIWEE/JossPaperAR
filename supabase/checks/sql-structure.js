@@ -12,6 +12,13 @@
  *      closed by a `;`
  *   4. every plpgsql `begin` has its `end`  (counted only at statement level)
  *
+ * Two cross-file checks on the directory:
+ *   5. no two migration files share a 14-digit version prefix
+ *   6. every `client_feature_flags()` definition that reads the boolean
+ *      app_config keys (`cash_rail_enabled` / `rewarded_ads_enabled`) sorts
+ *      BEFORE one that reads the closed-at keys (`cash_rail_closed_at` /
+ *      `ads_closed_at`), i.e. the closed-at definition is the last one applied
+ *
  * It is a TEXT check, not a parser: it can miss a semantic error, and it will
  * never pass a truncated file. That is the point — it is a floor, not a ceiling.
  */
@@ -115,6 +122,256 @@ function checkFile(file) {
   return errors;
 }
 
+/** Strip line and block comments, keeping string literals and dollar-quoted bodies. */
+function stripComments(sql) {
+  let out = '';
+  let i = 0;
+  let inString = false;
+  let inDollar = null;
+
+  while (i < sql.length) {
+    const rest = sql.slice(i);
+
+    if (inDollar) {
+      if (rest.startsWith(inDollar)) {
+        out += inDollar;
+        i += inDollar.length;
+        inDollar = null;
+      } else {
+        out += sql[i];
+        i += 1;
+      }
+      continue;
+    }
+
+    if (inString) {
+      if (sql[i] === "'") {
+        if (sql[i + 1] === "'") { out += "''"; i += 2; continue; }
+        inString = false;
+      }
+      out += sql[i];
+      i += 1;
+      continue;
+    }
+
+    if (rest.startsWith('--')) {
+      while (i < sql.length && sql[i] !== '\n') i += 1;
+      continue;
+    }
+
+    if (rest.startsWith('/*')) {
+      const close = sql.indexOf('*/', i + 2);
+      i = close === -1 ? sql.length : close + 2;
+      continue;
+    }
+
+    const dollar = rest.match(/^\$[A-Za-z_0-9]*\$/);
+    if (dollar) { inDollar = dollar[0]; out += dollar[0]; i += dollar[0].length; continue; }
+
+    if (sql[i] === "'") { inString = true; out += "'"; i += 1; continue; }
+
+    out += sql[i];
+    i += 1;
+  }
+
+  return out;
+}
+
+/** Strip line and block comments outside string literals, including inside dollar-quoted bodies. */
+function stripAllComments(sql) {
+  let out = '';
+  let i = 0;
+  let inString = false;
+
+  while (i < sql.length) {
+    const rest = sql.slice(i);
+
+    if (inString) {
+      if (sql[i] === "'") {
+        if (sql[i + 1] === "'") { out += "''"; i += 2; continue; }
+        inString = false;
+      }
+      out += sql[i];
+      i += 1;
+      continue;
+    }
+
+    if (rest.startsWith('--')) {
+      while (i < sql.length && sql[i] !== '\n') i += 1;
+      continue;
+    }
+
+    if (rest.startsWith('/*')) {
+      const close = sql.indexOf('*/', i + 2);
+      i = close === -1 ? sql.length : close + 2;
+      continue;
+    }
+
+    if (sql[i] === "'") { inString = true; out += "'"; i += 1; continue; }
+
+    out += sql[i];
+    i += 1;
+  }
+
+  return out;
+}
+
+/** Slice the statement that starts at `start` through its top-level `;`. */
+function readStatement(text, start) {
+  let i = start;
+  let depth = 0;
+  let inString = false;
+  let inDollar = null;
+
+  while (i < text.length) {
+    const rest = text.slice(i);
+
+    if (inDollar) {
+      if (rest.startsWith(inDollar)) { i += inDollar.length; inDollar = null; }
+      else i += 1;
+      continue;
+    }
+
+    if (inString) {
+      if (text[i] === "'") {
+        if (text[i + 1] === "'") { i += 2; continue; }
+        inString = false;
+      }
+      i += 1;
+      continue;
+    }
+
+    const dollar = rest.match(/^\$[A-Za-z_0-9]*\$/);
+    if (dollar) { inDollar = dollar[0]; i += dollar[0].length; continue; }
+
+    if (text[i] === "'") { inString = true; i += 1; continue; }
+
+    if (text[i] === '(') depth += 1;
+    else if (text[i] === ')') depth -= 1;
+    else if (text[i] === ';' && depth === 0) { i += 1; break; }
+
+    i += 1;
+  }
+
+  return text.slice(start, i);
+}
+
+const VERSION_PREFIX = /^(\d{14})_/;
+const FEATURE_FLAGS_FUNCTION = /\bcreate\s+(?:or\s+replace\s+)?function\s+(?:public\.)?client_feature_flags\s*\(/gi;
+const BOOLEAN_FLAG_KEYS = /'(?:cash_rail_enabled|rewarded_ads_enabled)'/;
+const CLOSED_AT_FLAG_KEYS = /'(?:cash_rail_closed_at|ads_closed_at)'|\brail_closed_at\s*\(/;
+
+const BOOLEAN_DEF_PROBE = `create or replace function public.client_feature_flags()
+returns table (cash_rail_enabled boolean)
+language sql
+as $$
+  select (select value = 'true'::jsonb from public.app_config where key = 'cash_rail_enabled');
+$$;`;
+
+const CLOSED_AT_DEF_PROBE = `create or replace function public.client_feature_flags()
+returns table (cash_rail_enabled boolean)
+language sql
+as $$
+  select public.rail_closed_at('cash_rail_closed_at') is null;
+$$;`;
+
+const COMMENTED_CLOSED_AT_DEF_PROBE = `create or replace function public.client_feature_flags()
+returns table (cash_rail_enabled boolean)
+language sql
+as $$
+  -- legacy boolean key 'cash_rail_enabled' retired
+  select public.rail_closed_at('cash_rail_closed_at') is null;
+$$;`;
+
+/** Which app_config key family a client_feature_flags() statement reads. */
+function classifyDefinition(stmt) {
+  const code = stripAllComments(stmt);
+  return {
+    booleanKeys: BOOLEAN_FLAG_KEYS.test(code),
+    closedAtKeys: CLOSED_AT_FLAG_KEYS.test(code),
+  };
+}
+
+/** Positive controls for both classifiers in rule 6. */
+function classifierSelfTest() {
+  const errors = [];
+  const bool = classifyDefinition(BOOLEAN_DEF_PROBE);
+  if (!bool.booleanKeys || bool.closedAtKeys) {
+    errors.push('positive control: the boolean-key definition probe was not classified as boolean-key only');
+  }
+  const closed = classifyDefinition(CLOSED_AT_DEF_PROBE);
+  if (!closed.closedAtKeys || closed.booleanKeys) {
+    errors.push('positive control: the closed-at definition probe was not classified as closed-at only');
+  }
+  const commented = classifyDefinition(COMMENTED_CLOSED_AT_DEF_PROBE);
+  if (commented.booleanKeys || !commented.closedAtKeys) {
+    errors.push('positive control: an in-body comment quoting a boolean key was not ignored by the classifier');
+  }
+  return errors;
+}
+
+/** The `client_feature_flags()` definitions in one migration file, as statement text. */
+function featureFlagDefinitions(file) {
+  const text = stripComments(fs.readFileSync(path.join(ROOT, file), 'utf8'));
+  const defs = [];
+  const re = new RegExp(FEATURE_FLAGS_FUNCTION.source, 'gi');
+  let match;
+  while ((match = re.exec(text))) {
+    defs.push(readStatement(text, match.index));
+  }
+  return defs;
+}
+
+/** Directory-level checks: shared version prefixes, and a superseded client_feature_flags() definition. */
+function checkDirectory(files) {
+  const errors = classifierSelfTest();
+
+  const byVersion = new Map();
+  for (const f of files) {
+    const m = f.match(VERSION_PREFIX);
+    if (!m) continue;
+    if (!byVersion.has(m[1])) byVersion.set(m[1], []);
+    byVersion.get(m[1]).push(f);
+  }
+  for (const [version, names] of [...byVersion.entries()].sort()) {
+    if (names.length > 1) {
+      errors.push(`version prefix ${version} is shared by ${names.length} migration files: ${names.join(', ')}`);
+    }
+  }
+
+  const booleanKeyFiles = [];
+  const closedAtKeyFiles = [];
+  for (const f of files) {
+    for (const stmt of featureFlagDefinitions(f)) {
+      const kind = classifyDefinition(stmt);
+      // A definition matching both key families or neither is not counted in either list.
+      if (kind.booleanKeys === kind.closedAtKeys) continue;
+      if (kind.booleanKeys) booleanKeyFiles.push(f);
+      else closedAtKeyFiles.push(f);
+    }
+  }
+  for (const boolFile of booleanKeyFiles) {
+    for (const closedFile of closedAtKeyFiles) {
+      if (boolFile >= closedFile) {
+        errors.push(`client_feature_flags() reads the boolean app_config keys in ${boolFile}, which sorts at or after the closed-at definition in ${closedFile}`);
+      }
+    }
+  }
+
+  return { errors, booleanKeyFiles, closedAtKeyFiles };
+}
+
+/** The rule 6 clause of the directory summary, stating only what the pass observed. */
+function featureFlagsSummary(booleanKeyFiles, closedAtKeyFiles) {
+  if (booleanKeyFiles.length === 0 && closedAtKeyFiles.length === 0) {
+    return 'no client_feature_flags() definitions in the tree';
+  }
+  if (closedAtKeyFiles.length === 0) {
+    return 'client_feature_flags() definitions are boolean-key only (no closed-at definition in the tree)';
+  }
+  return 'client_feature_flags() closed-at definition is the last one';
+}
+
 function main() {
   if (!fs.existsSync(ROOT)) {
     console.log(`· no migrations directory at ${ROOT} — skipped`);
@@ -138,12 +395,23 @@ function main() {
     }
   }
 
+  const dirCheck = checkDirectory(files);
+  const dirErrors = dirCheck.errors;
+  if (dirErrors.length === 0) {
+    console.log(`  ✓ directory: version prefixes unique · ${featureFlagsSummary(dirCheck.booleanKeyFiles, dirCheck.closedAtKeyFiles)}`);
+  } else {
+    for (const e of dirErrors) console.log(`  ✗ directory: ${e}`);
+  }
+
   console.log(`\n${'─'.repeat(64)}`);
-  if (failed === 0) {
+  if (failed === 0 && dirErrors.length === 0) {
     console.log(`✓ all ${files.length} migration(s) structurally sound`);
     process.exit(0);
   }
-  console.log(`✗ ${failed} of ${files.length} migration(s) FAILED the structural check`);
+  const parts = [];
+  if (failed > 0) parts.push(`${failed} of ${files.length} migration(s) FAILED the structural check`);
+  if (dirErrors.length > 0) parts.push(`${dirErrors.length} directory check(s) FAILED`);
+  console.log(`✗ ${parts.join(' · ')}`);
   process.exit(1);
 }
 
