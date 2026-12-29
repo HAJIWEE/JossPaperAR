@@ -1,7 +1,7 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 --  ANCESTOR SLOTS — the REVOCATION branch (SCRUM-47 · SCRUM-312 Q2 = A)
 --
---  Proves `supabase/migrations/20261229230000_play_revocation_slots.sql`
+--  Proves `supabase/migrations/20261229240000_play_revocation_slots.sql`
 --  against a real database. Precondition: the seed applied (`supabase db
 --  reset`), and the SCRUM-309 refund rail (`20261229160000_play_revocation.sql`)
 --  plus the slots migration (`20261229220000_play_slots.sql`) are applied.

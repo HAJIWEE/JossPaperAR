@@ -44,7 +44,11 @@
 --  A NEW version number, sorting AFTER 20261229160000_play_revocation.sql — the
 --  table and function it extends are created there and that file is never
 --  edited. `record_play_revocation` is re-declared here IN FULL, so this file
---  is the latest definition of it.
+--  is the latest definition of it. Version 20261229230000 is taken by
+--  20261229230000_captures_storage_path_pinned.sql (SCRUM-300 follow-up,
+--  open PR #161): `supabase_migrations.schema_migrations.version` is the
+--  primary key, so two migration files cannot share a version — this file
+--  is 20261229240000.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 -- ═══ 1 · play_revocations — the slot reversal record ════════════════════════
