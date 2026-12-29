@@ -26,6 +26,7 @@
 | 12 | **Ad id** | later (beta) | ad SDK | SDK | S9/ADR-008 |
 | 13 | ⚠️ **The user's own name** (`profiles.chosen_name`, SCRUM-214A option B, **2026-11-08**) | optional — the person types it on their Profile | Postgres `profiles` (RLS: `user_id = auth.uid()`) | ⚠️ **owner only** — no RPC returns it, and it is **not** the league pseudonym | the user profile. ⚠️ **This is SELF-IDENTIFYING DATA**, and it is a name *they* chose — unlike `display_label`, which is generated precisely to avoid one (§4) |
 | 14 | ⚠️ **Client address** (`ai_abuse_buckets.client_address`, **SCRUM-270**) | automatic — the platform-observed address (`cf-connecting-ip`, never a client-supplied header) | Postgres `ai_abuse_buckets` (RLS on, no policies — server-only) · one row per (address, account, burn day) | server only · readable by the AI-abuse gate in `request_cartoonize` only | the AI-abuse throttle: refuses the 6th distinct account from one address in one day |
+| 15 | **Crash and ANR diagnostics** (**SCRUM-298**, 2026-12-29) | **opt-in only** — collected only while the latest `analytics` consent is `true` under the current `NOTICE_VERSION` (`n5-2026-12`); default OFF | Sentry EU project `joss-paper-ar` (**`de.sentry.io`**, Germany), 30-day retention | Sentry (processor); payloads scrubbed in `beforeSend`: `sendDefaultPii: false`, no user id, email, ancestor names or capture IDs; IP stripped at Sentry ingestion | find and fix crashes and ANRs |
 
 **Never collected:** NRIC · phone · contact lists · raw GPS trail · precise coordinates (only the coarse cell ever leaves the device) · payment cards (Play Billing handles money — we never see cards).
 
@@ -58,6 +59,7 @@ An email is collected when a user creates an account to create or join a clan (*
 | App/edge logs | **30 days**, events only — no photo bytes, no names, no coordinates (12 §A.3 S7) | platform config |
 | `consent_records` | while the account lives (proof of consent) | delete-all |
 | Analytics events (if opted in) | **13 months**, aggregated where possible | SCRUM-25 |
+| **Crash and ANR diagnostics** (`SCRUM-298`, opt-in) | **30 days** in Sentry (`de.sentry.io`, Germany) — only while analytics consent is current; `beforeSend` scrub + IP strip at ingestion | Sentry project retention setting (external handoff, `follow-up-items.md` §2) |
 | Play purchase records | held **by Google**, outside our deletion — stated in the receipt (§9.6) | n/a |
 | ⚠️ **Client address** (`ai_abuse_buckets.client_address`, SCRUM-270) | **2 days** — rows older than yesterday are deleted nightly at 03:40 UTC; the row also cascades with the account (`delete_my_data`) | nightly cron `purge_ai_abuse_buckets` (`20261226170000_consent_tripwire_merge.sql`) |
 

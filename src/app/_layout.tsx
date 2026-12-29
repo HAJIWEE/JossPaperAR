@@ -13,7 +13,9 @@ import { Stack, router, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import * as Sentry from '@sentry/react-native';
 
 import { LocaleProvider } from '@/components/locale-provider';
 import { ACCOUNT_ROUTE } from '@/lib/account-flow';
@@ -21,6 +23,7 @@ import { NOTICE_VERSION, readConsentRecords, wasReconsentAnswered } from '@/lib/
 import { INTRO_ROUTE, ROOT_ROUTE, consentNeedsReprompt, shouldShowIntro } from '@/lib/intro';
 import { readIntroSeen } from '@/lib/intro-seen';
 import { SIGN_IN_REQUIRED, ensureAnonymousSession } from '@/lib/session';
+import { syncTelemetryConsent } from '@/lib/telemetry';
 import { surface } from '@/theme/tokens';
 
 /**
@@ -137,6 +140,20 @@ function useBootGate(): void {
   }, [pathname]);
 }
 
+/** Re-check analytics consent on boot and on every foreground; Sentry init follows that answer. */
+function useTelemetryGate(): void {
+  useEffect(() => {
+    const sync = (): void => {
+      void syncTelemetryConsent().catch(() => {});
+    };
+    sync();
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') sync();
+    });
+    return () => subscription.remove();
+  }, []);
+}
+
 /**
  * The root navigator (doc 19 §7).
  *
@@ -144,13 +161,14 @@ function useBootGate(): void {
  * OUTSIDE `src/app/` (components · theme · domain · features · lib), which is why
  * this file only wires providers and a `Stack`.
  */
-export default function RootLayout() {
+function RootLayout() {
   /**
    * ⚠️ ORDER IS LOAD-BEARING AND IS NOT COSMETIC: the splash cover is installed **first**, so the
    * identity gate — which fires `ensureAnonymousSession()` — can never be what the cover waits on.
    * They are two independent effects and neither can hold the other.
    */
   useSplashCover();
+  useTelemetryGate();
   /**
    * ⚠️ ONE gate, not two (SCRUM-169). The identity outcome and the intro are
    * decided together so they cannot race: a device that must sign in is never
@@ -193,3 +211,5 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+export default Sentry.wrap(RootLayout);

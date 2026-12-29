@@ -154,6 +154,20 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
 ⚠️ **Deploy ordering:** the app release must NOT ship before `db push` adds the column (missing column → records-read error → empty consent state → lockout). The migration is safe to push any time (old clients ignore the column). → §4. Sibling cards in the same area: `t_9578f3e3` (clock_timestamp cherry-pick — compatible, finer-grained `at`) and `t_d352dff9` (teardown — same test file; expect an end-of-file merge conflict).
 
+### 2026-12-29 · SCRUM-298: opt-in Sentry crash/ANR telemetry (t_4b86031a)
+
+**What shipped:** `@sentry/react-native` `~7.11.0` (Expo SDK 57 resolver), `@sentry/react-native/expo` config plugin in `app.json` (`url: https://de.sentry.io/`, `organization: joss-paper-ar`, `project: joss-paper-ar`; auth from `SENTRY_AUTH_TOKEN` on EAS only — never inlined), `metro.config.js` with `getSentryExpoConfig`, root layout wrapped in `Sentry.wrap(RootLayout)`. Prepared from the current Expo guide (https://docs.expo.dev/guides/using-sentry/) and Sentry Expo guide (https://docs.sentry.io/platforms/react-native/guides/expo/, last_updated 2026-12-11), manual install path.
+
+**Consent gating (SCRUM-304 Option B):** `src/lib/telemetry.ts` initialises Sentry only when the latest `analytics` consent row is `granted: true` under the current `NOTICE_VERSION` (`n5-2026-12`); `stopTelemetry()` calls `Sentry.close()` when analytics is withdrawn. Re-checked on boot and every foreground (`AppState` 'active') in `_layout.tsx`, after consent answers in `onboarding.tsx` and `settings.tsx`. DSN comes only from `EXPO_PUBLIC_SENTRY_DSN`; absent DSN ⇒ init no-ops (`false`) so CI/local checks pass. No new consent kind (reuses `analytics`).
+
+**Privacy posture:** errors/crashes + tracing only — `tracesSampleRate` 1.0 development / 0.1 production; `enableLogs: false`; **no** Session Replay, Logs, Profiling or User Feedback. `sendDefaultPii: false`; `beforeSend`/`beforeBreadcrumb`/`beforeSendTransaction` scrub via `src/lib/telemetry-scrub.ts` (drops `user`, `request`, `server_name`, ancestor/capture/email/photo/uri/token keys; redacts UUIDs, capture IDs, emails, tokens, URIs, URL query strings in free text; stack frames preserved for symbolication). No `setUser`, no user id/email.
+
+**Notice + privacy:** `NOTICE_VERSION` bumped `n4-2026-12` → `n5-2026-12` with migration `20261229120000_notice_version_n5.sql` (lockstep gate 34b); EN/ZH `privacy.firstRun` and `privacy.analyticsOptIn` now name Sentry, `de.sentry.io`, and 30-day retention; `public/privacy.html` §1/§2/§3/§4 updated (effective 29 December 2026) with the Sentry processor + transfer disclosure (Germany, 30 days, opt-in conditional) and crash/ANR retention row. Play Data Safety rows written in doc 23 §4b (handoff for SCRUM-290); doc 13 §1 row 15 / §2, doc 20 §7.2 updated.
+
+**Gates:** check:lib §37 added (version/plugin/metro/init/consent/scrub negatives/disclosure) — fault-tested red→green (`sendDefaultPii: true` and an unscrubbed ancestor key each go red). `npx tsc --noEmit` exit 0; `npm run check` exit 0.
+
+**External handoffs (Sentry project settings, CLI cannot set):** 30-day retention (`Settings → Security & Privacy` / project retention), server-side IP strip ("Prevent Storing of IP Addresses"), Expo dashboard Sentry integration link — tracked in `follow-up-items.md` §2 rows 18–20.
+
 ---
 
 ## 3 · The 2026-11-29 review, and Sprint 4
@@ -257,14 +271,15 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - 📱 **Buy the Tier F floor device** (`SCRUM-52`) — Galaxy A05s / Redmi A5 / Nokia C-series, ~S$100–150.
   Repo + CI already landed; **this is now the blocking gate** because it becomes the named CI phone.
 - 📋 **Play Data Safety form** (`SCRUM-234`) — the policy page is now accurate; the *form* still has to
-  agree with it. One submission, two entries (email, approximate location).
+  agree with it. One submission, two entries (email, approximate location) **plus** the opt-in
+  crash/diagnostics rows added with SCRUM-298 (exact answers: doc 23 §4b → SCRUM-290).
 - 👁 **Whole-file visual review** of the 47 boards changed by the S21 contrast tranche — an eyeball still owed.
 - **Decision A** — Reward's *"Return to Shrine"* routes through the `5b` ad card but *"View League"* skips it. Should both?
 - **Decision B** — a credits chip was added to two **signed-off** Capture boards; confirm the change.
 - **Confirm the boot-flow wiring** — the file had `0b2 → 1a`, skipping `0b3 privacy notice`.
 - **Save a named Penpot version** — File → Version history, in the UI (the plugin API has no version endpoint).
 - ✅ **Schema-wide `TRUNCATE` privilege — RESOLVED (found via `SCRUM-273`, fixed via `t_12b38f21`).** SCRUM-273's devices probe proved `anon`/`authenticated` held `TRUNCATE` on 26 of 27 public tables (Supabase default `ALL` grant) and that **RLS does not gate `TRUNCATE`**. The schema-wide revoke **landed on main** as `20261226150000_revoke_client_truncate.sql` (t_12b38f21): TRUNCATE revoked from `anon`/`authenticated` on every public table + default privileges changed so future tables never re-inherit it. SCRUM-273's devices-specific revoke is kept as a replay-safe, self-contained gate. **No further action.**
-- 📋 **privacy.html effective date — decide.** `SCRUM-273` set the *Device records* row to **"Not collected"** (the table has no writer). The page still reads *"Effective 29 November 2026"*; its own §7 wants a **new effective date + an in-app note** for a material change. Compliance/PM to re-date + notify before this ships.
+- ✅ **privacy.html effective date — updated 2026-12-29 (SCRUM-298).** The page now reads **Effective 29 December 2026** with the Sentry processor disclosure (§4), the crash/ANR rows (§1/§3) and the n5-2026-12 in-app notice (EN/ZH `privacy.firstRun` + `privacy.analyticsOptIn`) — the re-consent gate re-shows the notice to every existing device under n5.
 - **Dependency audit (SCRUM-249)** — triaged 2026-12-27: 10/20 cleared by lockfile refresh, 10/20 accepted with revisit triggers; no CI red left.
 - 🔀 **Deploy ordering — `db push` BEFORE the next app release (`t_e844167c`).** The consent records read now orders by the new `seq` column (`src/lib/consent.ts` + migration `20261227180000`); an app release shipped before the column exists errors the read → empty consent state → lockout. The migration is safe to push any time (older clients ignore the column). Sequence the three consent-area merges: this PR, `t_9578f3e3` (clock_timestamp cherry-pick), `t_d352dff9` (teardown — same test file).
 

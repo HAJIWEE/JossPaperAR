@@ -52,6 +52,7 @@ import { signOutAccount } from '@/lib/account';
 import { ACCOUNT_ROUTE } from '@/lib/account-flow';
 import { clearCell } from '@/lib/cell';
 import { NOTICE_VERSION, readConsent, recordConsent } from '@/lib/consent';
+import { syncTelemetryConsent } from '@/lib/telemetry';
 import { clearFirstRun } from '@/lib/first-run';
 import { clearOnboarded } from '@/lib/onboarded';
 import { ScreenHud } from '@/components/screen-hud';
@@ -179,6 +180,7 @@ export default function SettingsScreen() {
         return;
       }
       setAnalytics(!analytics);
+      void syncTelemetryConsent().catch(() => {});
     })();
   }, [analytics, analyticsBusy]);
 
