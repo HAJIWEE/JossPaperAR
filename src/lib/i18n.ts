@@ -1,18 +1,18 @@
 /**
- * i18n — EN / 中文 (the two locales the design is signed off in, doc 15 §8).
+ * i18n — EN / 中文 message table.
  *
- * A deliberately TINY runtime: `i18n-js` plus one flat message table. The copy
- * itself is the locked product copy from the specs (doc 10 §4, doc 15 §8,
- * doc 13 §5) — where a string is already owned by another module, this file
- * IMPORTS it rather than restating it, so the two cannot drift.
+ * A small runtime: i18n-js plus one flat message table. The copy
+ * is the locked product copy from the specs — where a string is
+ * already owned by another module, this file imports it rather than
+ * restating it, so the two cannot drift.
  *
- * PURE ON PURPOSE: `i18n-js` is plain JavaScript, so this module loads under
- * plain Node and `src/lib/checks/run.ts` can assert the EN and 中文 tables have
- * exactly the same keys (a missing translation is a bug, not a fallback).
+ * Pure by design: i18n-js is plain JavaScript, so this module loads
+ * under plain Node and the parity check can assert the EN and 中文
+ * tables have exactly the same keys.
  *
- * ⚠️ `expo-localization` is NOT imported here. The device tag list is passed in
- * — that keeps the module Node-loadable and keeps the native dependency in the
- * device-only layer.
+ * ⚠️ expo-localization is not imported here. The device tag list is
+ * passed in — that keeps the module Node-loadable and keeps the
+ * native dependency in the device-only layer.
  */
 
 import { I18n } from 'i18n-js';
@@ -29,15 +29,11 @@ export const DEFAULT_LOCALE: Locale = 'en';
 export const MESSAGES = {
   en: {
 
-    // ── the ritual (doc 10 §4 / doc 07 §4.2 — "the wait is UI") ────────────
+    // ── the ritual ────────────────────────────────────────────────────────
     'ritual_preparing': 'The offering is being prepared…',
     'ritual_busy': 'The shrine is receiving many offerings — yours will be prepared shortly.',
     'ritual.cannotPrepare': 'This offering cannot be prepared.',
-    // ── SCRUM-127 — the `/preparing` screen's copy, per phase (option B) ───────
-    // ⚠️ DRAFTED, awaiting the owner's edit. The two failure phases used to share
-    // `ritual.cannotPrepare`, so a photo that never left the phone was told its offering
-    // "cannot be prepared"; and the title was permanently "being prepared…". The mapping
-    // that pairs these keys with a phase is `PREPARING_COPY` in `domain/slice.ts`.
+    // ── the /preparing screen's copy, per phase ───────────────────────────
     'ritual.spentBody': 'This photo cannot be used for an offering. Please take a new photo.',
     'ritual.offlineTitle': 'The offering could not reach the shrine.',
     'ritual.offlineBody': 'Nothing has been used — your offering is safe.',
@@ -61,14 +57,11 @@ export const MESSAGES = {
     'capture.cameraNeeded': 'The camera is needed',
     'capture.cameraWhy':
       'The offering is the object you would like to burn. Nothing leaves this phone without your permission to photograph it.',
-    // ⚠️ SCRUM-170 — the PERMANENTLY-DENIED state. `canAskAgain === false` means the OS will
-    // never show the dialog again, so the CTA must open Settings and say why. A button labelled
-    // "Allow camera" that silently does nothing is the dead end this ticket exists to remove.
+    // ── permanently denied state ──────────────────────────────────────────
     'capture.cameraBlockedWhy':
       'Camera access is switched off for this app, so it cannot ask again. Turn Camera on in Settings to photograph your offering.',
     'capture.cameraBlockedCta': 'Open Settings',
-    // ── SCRUM-171 · the three intro panels (`EN · 0b Onboarding` ×3) ──────────
-    // ⚠️ VERBATIM from the boards, 2026-11-15. Do not "improve" these — they are signed off.
+    // ── three intro panels ────────────────────────────────────────────────
     'intro.p1.e1': 'BURIED',
     'intro.p1.e2': 'BURNED',
     'intro.p1.e3': 'NOW',
@@ -88,21 +81,21 @@ export const MESSAGES = {
     'intro.next': 'Next',
     'intro.skip': 'Skip',
     'intro.start': 'Get started',
-    // ── SCRUM-251 · the FIRST-RUN CONSENT notice (doc 13 §5 · N1–N4) ────────
-    // ⚠️ THE NOTICE COPY IS NOT RESTATED HERE. N1 and N2 already live as
-    // `privacy.firstRun` / `privacy.rawPhotoNote` in the privacy block below (doc 13 §5's
-    // own wording), and N3/N4 are added THERE beside them. A second copy is how legal
-    // copy drifts — the rule this file's header states. These keys are the notice's own
-    // chrome only: its title, its acknowledge CTA and its toggle labels.
+    // ── first-run consent notice ──────────────────────────────────────────
+    // ⚠️ The notice copy is not restated here. N1 and N2 already live as
+    // privacy.firstRun / privacy.rawPhotoNote in the privacy block below,
+    // and N3/N4 are added there beside them. A second copy is how legal
+    // copy drifts — the rule this file's header states. These keys are the
+    // notice's own chrome only: its title, its acknowledge CTA and its toggle labels.
     'consent.title': 'Before you begin',
     'consent.analyticsNote': 'Optional — it stays off unless you switch it on.',
     'consent.agree': 'I understand — continue',
     /**
-     * ⚠️ SCRUM-152 decline path (Option A, @compliance ruling): the notice is no
-     * longer a one-way gate. Declining records `granted: false` per asked kind
-     * (append-only) and proceeds — UI-only for alpha, server-side enforcement is
-     * a follow-up. ⚠️ The copy says what decline DOES, not a threat: the app keeps
-     * working; the record simply says the user declined this wording.
+     * ⚠️ Decline path: the notice is no longer a one-way gate. Declining records
+     * granted: false per asked kind (append-only) and proceeds — UI-only for alpha,
+     * server-side enforcement is a follow-up. The copy says what decline does,
+     * not a threat: the app keeps working; the record simply says the user declined
+     * this wording.
      */
     'consent.decline': 'Decline — continue without sharing',
     'consent.on': 'On',
@@ -113,9 +106,8 @@ export const MESSAGES = {
     'capture.capturedA11y': 'Offering captured',
     'capture.failed': 'The photo was not taken — nothing has been used.',
     'capture.tryAgain': 'Try again',
-    // ── SCRUM-131: the zoom stops and the crop/lasso step ───────────────────
-    // ⚠️ The stop LABELS themselves ("1×"/"2×"/"4×") are numerals and live in
-    // `src/lib/zoom.ts` — see that file for why they are not translated.
+    // ── zoom stops and crop/lasso step ────────────────────────────────────
+    // ⚠️ The stop labels ("1×"/"2×"/"4×") are numerals and live in zoom.ts.
     'zoom.stopA11y': 'Zoom %{label}',
     // The analogue track's label. ⚠️ The VALUE it announces is the ratio, built in
     // `zoom.ts` (a numeral, like the labels above).
@@ -125,9 +117,9 @@ export const MESSAGES = {
     'crop.hintLasso': 'Draw a closed loop around your offering.',
     'crop.modeRect': 'Rectangle',
     'crop.modeLasso': 'Lasso',
-    // ⚠️ Rewritten in S64: the outline is applied FREE-FORM now. See SCRUM-130.
+    // ── free-form outline ─────────────────────────────────────────────────
     'crop.lassoNote': 'Freehand — everything outside your outline is removed.',
-    // ── the outline's four refusals (S64, `src/lib/lasso.ts`) ──────────────
+    // ── the outline's four refusals ───────────────────────────────────────
     // ⚠️ Four sentences for four faults, because they need four different actions.
     'crop.lassoTooShort': 'Draw a bigger loop around your offering.',
     'crop.lassoDegenerate': 'That loop encloses nothing — draw around your offering.',
@@ -154,13 +146,12 @@ export const MESSAGES = {
     'reward.alreadyRecorded': 'Already recorded',
     'reward.capped': 'Capped',
     'reward.balance': 'Balance %{points}',
-    // ── the two MONEY confirms' copy (SCRUM-137, option B — owner-approved 2026-10-25) ──
-    // ⚠️ READ OFF THE BOARDS, not invented: `5b Reward / one more offering` and
-    // `9b Buy offerings · confirm`. ⚠️ The reward TITLE is also verbatim in doc 10's
-    // "UX copy" table (the ad-gated offer row), so it is double-signed-off.
-    // ⚠️ NEITHER confirm is wired yet, and the reason is NOT copy: the store has no
-    // screen in the app, and the reward offer is AD-GATED (SCRUM-107 / ADR-008). The
-    // strings ship now so the wiring is "a few lines once the words exist".
+    // ── the two money confirms' copy ──────────────────────────────────────
+    // ⚠️ Read off the boards, not invented. The reward title is also verbatim
+    // in the UX copy table, so it is double-signed-off.
+    // ⚠️ Neither confirm is wired yet, and the reason is not copy: the store
+    // has no screen in the app, and the reward offer is ad-gated. The strings
+    // ship now so the wiring is "a few lines once the words exist".
     'reward.oneMoreTitle': 'Watch to prepare one more offering.',
     'reward.oneMoreBody':
       'A short video unlocks one extra photo. Always after the ritual — never during.',
@@ -175,15 +166,15 @@ export const MESSAGES = {
     'store.buyCancel': 'Cancel',
     'home.begin': 'Begin an offering',
     'home.clanEntry': 'Clan',
-    // ⚠️ BOTH strings are doc 15 §8's Board copy, read off `EN · 1 Home / Shrine` and
-    // `ZH · 1 Home / 首页` (Penpot, 2026-10-31) — NOT written here. The panels are
-    // `panel · tribute label` ("TRIBUTE POINTS" / 功德点) and `panel · streak label`
-    // ("12-day streak" / 连续 12 天). The EN is uppercased by the STYLE, not the string,
-    // so the same key can be reused where sentence case is wanted.
+    // ── board copy ────────────────────────────────────────────────────────
+    // ⚠️ Both strings are board copy, read off the home/shrine panels.
+    // The EN is uppercased by the style, not the string, so the same key
+    // can be reused where sentence case is wanted.
     'home.tributeLabel': 'Tribute points',
     'home.streakLabel': '%{days}-day streak',
-    // ⚠️ Board copy — `EN · 1 Home / Shrine` (Penpot, 2026-10-31). The caption and the hint
-    // were MISSING from the build until the owner diffed it against the board.
+    // ── board copy ────────────────────────────────────────────────────────
+    // ⚠️ The caption and the hint were missing from the build until the
+    // owner diffed it against the board.
     'home.altarEmpty': 'Your altar is empty — tap ＋ to add a tablet.',
     'home.ctaHint': 'Offer something meaningful, once a day',
     /** `EN · 1b`'s `hint · cta` — the line that teaches the carousel's gesture. ⚠️ Only when there is more than one tablet. */
@@ -197,10 +188,12 @@ export const MESSAGES = {
     'decor.slotHint': 'Tap a slot to place a decoration',
     'decor.emptyHint': 'No decorations yet — every slot is empty.',
     'decor.sheetTitleSide': 'Side decorations',
-    // ⚠️ `decor.sheetSubSide` is NOT the board's `1f2` line. That one reads *"Both sets are yours — the altar shows
-    // one set per category."* — true when `1f2` was drawn (two side items) and FALSE now the catalogue holds three
-    // (couplets · door gods · festive set): the sheet renders three rows under it. ⚠️ NEW COPY, flagged for review —
-    // count-neutral, so adding a fourth side item cannot make it lie again.
+    // ⚠️ decor.sheetSubSide is not the board's 1f2 line. That one reads
+    // "Both sets are yours — the altar shows one set per category." — true
+    // when 1f2 was drawn (two side items) and false now the catalogue holds
+    // three (couplets · door gods · festive set): the sheet renders three
+    // rows under it. New copy, flagged for review — count-neutral, so adding
+    // a fourth side item cannot make it lie again.
     'decor.sheetSubSide': 'Each category shows one set at a time.',
     'decor.sheetTitleTop': 'Top decorations',
     'decor.sheetSubTop': 'Lanterns and the wide centre slot — one set per slot.',
@@ -211,8 +204,9 @@ export const MESSAGES = {
     'decor.stateNotOwned': 'Not owned · $%{cash} / %{points} pts',
     'decor.equipSet': 'Equip this set',
     'decor.equipOne': 'Equip this',
-    // ── SCRUM-227 — the user-written couplet text (the keys and the components
-    //    that render them ship together; check:copy fails a key without a caller) ──
+    // ── user-written couplet text ─────────────────────────────────────────
+    // ⚠️ The keys and the components that render them ship together;
+    // check:copy fails a key without a caller.
     'decor.writeOwn': 'Write your own text',
     'inscribe.title': 'Your couplet text',
     'inscribe.crown': 'Top banner',
@@ -230,19 +224,19 @@ export const MESSAGES = {
     'nav.league': 'League',
     'nav.store': 'Store',
     'nav.profile': 'Profile',
-    // ── Settings (SCRUM-151) ────────────────────────────────────────────────
-    // ⚠️ Board copy: `EN · 8b Settings`, read 2026-11-01. ⚠️ The board's *"(SCRUM-43)"* on the
-    // policies row is a WIRE ANNOTATION and is deliberately NOT shipped — the same ruling the
-    // store's buy-confirm body got ("IAP sheet = placeholder in this wire.").
+    // ── Settings ──────────────────────────────────────────────────────────
+    // ⚠️ Board copy, read from the Settings panel. The board's own footnote
+    // on the policies row is a wire annotation and is deliberately not shipped.
     'settings.title': 'Settings',
     'settings.general': 'General',
     'settings.privacy': 'Privacy',
     'settings.language': 'Language',
     /**
-     * ⚠️ NOT `settings.notBuilt` — this row is LIVE (proven on glass 2026-11-09: EN → 中文 switched
-     * every string, and a `force-stop` + relaunch came back Chinese at first paint). The shared
-     * `notBuilt` label told the user the opposite of the truth on a working control.
-     * Same convention as the delete row: the sub names the CONSEQUENCE.
+     * ⚠️ Not settings.notBuilt — this row is live (proven on glass: EN → 中文
+     * switched every string, and a force-stop + relaunch came back Chinese at
+     * first paint). The shared notBuilt label told the user the opposite of
+     * the truth on a working control. Same convention as the delete row: the
+     * sub names the consequence.
      */
     'settings.languageSub': 'EN · 中文 — switches every screen and remembers the choice',
     'settings.notifications': 'Daily remembrance reminder',
@@ -250,9 +244,9 @@ export const MESSAGES = {
     'settings.retention': 'Original photos',
     'settings.retentionSub': 'Deleted automatically 7 days after your offering is made',
     'settings.analytics': 'Share usage analytics',
-    // ⚠️ AMENDED 2026-11-30 (SCRUM-251): the row is LIVE now — it records the answer
-    // through `record_consent()`, and switching it OFF records a WITHDRAWAL. The sub used
-    // to read "Off — we don't need it to run the app", which described the old inert row.
+    // ⚠️ The row is live now — it records the answer through record_consent(),
+    // and switching it off records a withdrawal. The sub used to read
+    // "Off — we don't need it to run the app", which described the old inert row.
     'settings.analyticsSub': 'No photos, names or location',
     'settings.analyticsFailed': 'That change did not go through — nothing was recorded. Try again.',
     'settings.export': 'View or export my data',
@@ -262,33 +256,36 @@ export const MESSAGES = {
     'settings.policies': 'Privacy policy · Terms of Service',
     'settings.policiesSub': 'Published at josspaperar.app',
     'settings.signOut': 'Sign out',
-    // ⚠️ SCRUM-215 — this row carried `settings.notBuilt` until the sign-out was built. A sub-label now
-    // says what the row DOES, because the sub is what distinguishes a real row from a dead one.
-    // ⚠️ AMENDED 2026-11-08 (ADR-004 Amendment 2): the sub used to promise "goes back to anonymous". That
-    // is no longer what happens — the device is signed out and the next screen is the sign-in wall.
+    // ⚠️ This row carried settings.notBuilt until the sign-out was built.
+    // A sub-label now says what the row does, because the sub is what
+    // distinguishes a real row from a dead one.
+    // ⚠️ The sub used to promise "goes back to anonymous". That is no longer
+    // what happens — the device is signed out and the next screen is the
+    // sign-in wall.
     'settings.signOutSub': 'You will need to sign in again',
     'settings.signOutTitle': 'Sign out?',
-    // ⚠️ The body NAMES the consequence, the standard the delete card is held to: the account is not
-    // erased, it is left behind — and the email is what brings it back. ⚠️ It no longer mentions an
-    // anonymous device, because there is no longer one to go back to.
+    // ⚠️ The body names the consequence, the standard the delete card is held to:
+    // the account is not erased, it is left behind — and the email is what brings
+    // it back. It no longer mentions an anonymous device, because there is no
+    // longer one to go back to.
     'settings.signOutBody': 'You will be signed out on this device and will need your email to get back in. Your offerings, collection and tribute points stay with the account.',
     'settings.signOutConfirm': 'Sign out',
     'settings.signingOut': 'Signing out…',
     'settings.signOutFailed': 'The sign out did not go through — you are still signed in. Try again.',
-    // ⚠️ The confirm's body names the CONSEQUENCES, which is what SCRUM-151 asks for — a card that
-    // says only "are you sure?" is the thing ADR-007's one-tap delete is not allowed to be.
+    // ⚠️ The confirm's body names the consequences, which is what the one-tap
+    // delete is not allowed to be.
     'settings.deleteTitle': 'Delete everything?',
     'settings.deleteBody': 'This erases your offerings, your collection and your tribute points. It cannot be undone, and you will start again from the beginning.',
     'settings.deleteConfirm': 'Delete everything',
     'settings.deleting': 'Deleting…',
     'settings.deleteFailed': 'The delete did not go through — nothing has been erased. Try again.',
-    // ⚠️ Shown on a row whose screen or server read does not exist yet. ⚠️ NOT a placeholder for a
-    // dead link: the row renders DISABLED with this as its sub-label (the tab-bar pattern).
+    // ⚠️ Shown on a row whose screen or server read does not exist yet.
+    // Not a placeholder for a dead link: the row renders disabled with this
+    // as its sub-label (the tab-bar pattern).
     'settings.notBuilt': 'Coming soon',
-    // ── History (SCRUM-151) ─────────────────────────────────────────────────
-    // ⚠️ Board copy: `EN · 8c History`, read 2026-11-01. ⚠️ The board's own footnote —
-    // *"Only your offerings — nothing about others."* — is the promise the SECURITY DEFINER read
-    // keeps, so it ships verbatim.
+    // ── History ───────────────────────────────────────────────────────────
+    // ⚠️ Board copy, read from the History panel. The board's own footnote
+    // is the promise the security definer keeps, so it ships verbatim.
     'hist.title': 'History',
     'hist.weekHead': 'This week',
     'hist.weekBurned': '%{count} burned',
@@ -661,21 +658,19 @@ export const MESSAGES = {
     'common.done': '回到神龛',
     'quota_spent': QUOTA_SPENT_COPY.zh,
 
-    // ── the RITUAL screens' copy (burn · capture · reward · Home) ────────────
-    // The ZH where a design board already carries it is used verbatim
-    // (上滑对准火心抛入 · 未中火心 · 重投最高至虔诚 ×1.5 · 三次已尽 · 再次投掷 · 功德点);
-    // the remainder is NEW copy and is listed for review in `SCRUM-97`.
+    // ── the ritual screens' copy ──────────────────────────────────────────
+    // The ZH where a design board already carries it is used verbatim;
+    // the remainder is new copy and is listed for review.
     'common.begin': '开始',
     'common.confirm': '确认',
     'common.cancel': '取消',
     'capture.cameraNeeded': '需要使用相机',
     'capture.cameraWhy': '供品就是你想焚烧的物品。未获得你的拍照许可，任何内容都不会离开这台手机。',
-    // ⚠️ SCRUM-170 — 永久拒绝状态：`canAskAgain === false` 时系统不会再弹窗，所以按钮改为打开设置，
-    // 并且把原因说出来。一个写着「允许使用相机」却毫无反应的按钮，正是本工单要消除的死路。
+    // ── permanently denied state ──────────────────────────────────────────
     'capture.cameraBlockedWhy': '本应用的相机权限已被关闭，系统无法再次询问。请在「设置」中开启相机，以便拍摄你的供品。',
     'capture.cameraBlockedCta': '打开设置',
-    // ── SCRUM-171 · 三屏新手引导（`ZH · 0b 新手引导` ×3） ───────────────────────
-    // ⚠️ 逐字取自设计稿（2026-11-15），请勿改写。
+    // ── three intro panels ────────────────────────────────────────────────
+    // ⚠️ Verbatim from the design boards (2026-11-15), do not rewrite.
     'intro.p1.e1': '陪葬',
     'intro.p1.e2': '焚烧',
     'intro.p1.e3': '如今',
@@ -692,13 +687,15 @@ export const MESSAGES = {
     'intro.next': '下一步',
     'intro.skip': '跳过',
     'intro.start': '开始',
-    // ── SCRUM-251 · 首次使用同意提示（doc 13 §5 · N1–N4）─────────────────
-    // ⚠️ N1 与 N2 已在下方 `privacy.firstRun` / `privacy.rawPhotoNote` 中存在，直接复用；
-    // N3／N4 也加在那里。此处只放提示自身的标题、按钮与开关标签，避免同一段法律文案出现两份。
+    // ── first-run consent notice ──────────────────────────────────────────
+    // ⚠️ N1 and N2 already live in privacy.firstRun / privacy.rawPhotoNote below;
+    // N3/N4 are also added there. This section carries only the notice's own
+    // chrome: its title, buttons and switch labels, avoiding two copies of the
+    // same legal text.
     'consent.title': '开始之前',
     'consent.analyticsNote': '可选 — 只有你开启后才会启用。',
     'consent.agree': '我明白了 — 继续',
-    'consent.decline': '拒绝并继续',
+    'consent.decline': '拒绝并继续——不共享',
     'consent.on': '已开启',
     'consent.off': '已关闭',
     'capture.photoHint': '拍摄供品',
@@ -707,8 +704,8 @@ export const MESSAGES = {
     'capture.capturedA11y': '已拍下供品',
     'capture.failed': '未能拍下照片——未消耗任何内容。',
     'capture.tryAgain': '再试一次',
-    // ── SCRUM-131：变焦档位与裁切／套索 ─────────────────────────────────────
-    // ⚠️ 档位标签（"1×"／"2×"／"4×"）是数字，定义在 `src/lib/zoom.ts`。
+    // ── zoom stops and crop/lasso ─────────────────────────────────────────
+    // ⚠️ Stop labels ("1×"/"2×"/"4×") are numerals, defined in zoom.ts.
     'zoom.stopA11y': '变焦 %{label}',
     // 模拟滑杆的标签。⚠️ 它播报的数值是倍率，由 `zoom.ts` 生成。
     'zoom.sliderA11y': '变焦',
@@ -717,9 +714,9 @@ export const MESSAGES = {
     'crop.hintLasso': '沿供品画一圈并合上首尾。',
     'crop.modeRect': '方框',
     'crop.modeLasso': '套索',
-    // ⚠️ S64 改写：轮廓现在是自由形状套用。见 SCRUM-130。
+    // ── free-form outline ─────────────────────────────────────────────────
     'crop.lassoNote': '手绘圈选——轮廓之外的部分会被去除。',
-    // ── 轮廓的四种拒绝（S64，`src/lib/lasso.ts`）──────────────────────────
+    // ── the outline's four refusals ───────────────────────────────────────
     'crop.lassoTooShort': '请绕着供品画大一点的圈。',
     'crop.lassoDegenerate': '这个圈没有围出范围——请绕着供品画。',
     'crop.lassoOpen': '请把首尾连起来——轮廓必须是闭合的圈。',
@@ -745,9 +742,10 @@ export const MESSAGES = {
     'reward.alreadyRecorded': '已记录',
     'reward.capped': '已达上限',
     'reward.balance': '余额 %{points}',
-    // ── the two MONEY confirms' copy (SCRUM-137, option B — owner-approved 2026-10-25) ──
-    // ⚠️ The same board-sourced strings as the EN block above. `%{item}` / `%{price}` are
-    // placeholders, so the only prose is the fixed part of each string.
+    // ── the two money confirms' copy ──────────────────────────────────────
+    // ⚠️ The same board-sourced strings as the EN block above. %{item} /
+    // %{price} are placeholders, so the only prose is the fixed part of each
+    // string.
     'reward.oneMoreTitle': '观看以再备一份供品。',
     'reward.oneMoreBody': '一段短视频，多一次拍照供品。仅在仪式之后 — 绝不在仪式之中。',
     'reward.oneMoreWatch': '▶ 观看',
@@ -758,16 +756,21 @@ export const MESSAGES = {
     'store.buyCancel': '取消',
     'home.begin': '开始供奉',
     'home.clanEntry': '宗族',
-    // ⚠️ Board copy — `ZH · 1 Home / 首页` (Penpot, 2026-10-31). 功德点 is already the
-    // unit used by `reward.tributeUnit`, so the shrine and the reward screen agree.
+    // ── board copy ────────────────────────────────────────────────────────
+    // ⚠️ Board copy from the home/shrine panel (Penpot, 2026-10-31).
+    // 功德点 is already the unit used by reward.tributeUnit, so the shrine
+    // and the reward screen agree.
     'home.tributeLabel': '功德点',
     'home.streakLabel': '连续 %{days} 天',
-    // ⚠️ Board copy — `ZH · 1 Home / 首页` (Penpot, 2026-10-31).
+    // ── board copy ────────────────────────────────────────────────────────
+    // ⚠️ Board copy from the home/shrine panel (Penpot, 2026-10-31).
     'home.altarEmpty': '尚未安奉牌位 — 轻点 ＋ 安放',
     'home.ctaHint': '每日供奉一件有意义之物',
     'home.swipeHint': '左右滑动切换牌位',
     'home.templeChip': '此处一切皆可自定义',
-    // ── 装饰选择器 — `ZH · 1f` / `1f2` / `1f3` / `1f4` / `1f5`（SCRUM-205）。⚠️ 图片名称不在此处。 ──
+    // ── decoration picker ─────────────────────────────────────────────────
+    // ⚠️ Item names are not here: they are DECORATIONS[].name, read through
+    // localized().
     'decor.slotTop': '顶部',
     'decor.slotSide': '侧边',
     'decor.slotBackground': '背景',
@@ -784,7 +787,8 @@ export const MESSAGES = {
     'decor.stateNotOwned': '未拥有 · $%{cash} / %{points} 点',
     'decor.equipSet': '展示此套',
     'decor.equipOne': '展示此件',
-    // ── SCRUM-227 —— 用户自撰对联文字（键与渲染组件同一提交）──
+    // ── user-written couplet text ─────────────────────────────────────────
+    // ⚠️ The keys and the components that render them ship in the same commit.
     'decor.writeOwn': '写自己的文字',
     'inscribe.title': '我的联文',
     'inscribe.crown': '横批',
