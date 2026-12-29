@@ -11,6 +11,8 @@
  *   3. every `create table` / `create view` / `create policy` statement is
  *      closed by a `;`
  *   4. every plpgsql `begin` has its `end`  (counted only at statement level)
+ *   5. no two migration files share a 14-digit version prefix
+ *      (`supabase_migrations.schema_migrations.version` is the primary key)
  *
  * It is a TEXT check, not a parser: it can miss a semantic error, and it will
  * never pass a truncated file. That is the point — it is a floor, not a ceiling.
@@ -138,12 +140,28 @@ function main() {
     }
   }
 
+  // 5 · migration versions are unique — schema_migrations.version is the primary key
+  const byVersion = new Map();
+  for (const f of files) {
+    const m = f.match(/^(\d{14})_/);
+    if (!m) continue;
+    const list = byVersion.get(m[1]) || [];
+    list.push(f);
+    byVersion.set(m[1], list);
+  }
+  for (const [version, list] of byVersion) {
+    if (list.length > 1) {
+      failed += 1;
+      console.log(`  ✗ duplicate migration version ${version}: ${list.join(', ')}`);
+    }
+  }
+
   console.log(`\n${'─'.repeat(64)}`);
   if (failed === 0) {
-    console.log(`✓ all ${files.length} migration(s) structurally sound`);
+    console.log(`✓ all ${files.length} migration(s) structurally sound, ${byVersion.size} distinct version(s)`);
     process.exit(0);
   }
-  console.log(`✗ ${failed} of ${files.length} migration(s) FAILED the structural check`);
+  console.log(`✗ ${failed} structural failure(s) across ${files.length} migration(s)`);
   process.exit(1);
 }
 

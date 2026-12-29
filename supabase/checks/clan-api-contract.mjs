@@ -571,6 +571,42 @@ section('14 · the Play cash-rail RPCs (begin/grant/ack/consume · record_play_r
   }
 }
 
+// ═══ 15 · ancestor slots — ancestor_cap is head-readable, client-unwritable (SCRUM-47)
+// ⚠️ The paid cap is server-owned: the clan settings read needs ancestor_cap, and
+// the client must have NO UPDATE path to it (SCRUM-265 column grants). Both limbs
+// are pinned here because there are no generated DB types to catch a drift.
+section('15 · clans.ancestor_cap — head-readable, client-unwritable');
+{
+  const D = await newDevice();
+  const created = await D.client.rpc('create_clan', { p_name: 'Slot Contract' });
+  const slotClanId = created.data?.clan_id ?? null;
+  check('create_clan accepts { p_name } for the slots probe',
+    created.error === null && slotClanId !== null, created.error?.message);
+  check('create_clan returns ancestor_cap 10 — the free cap', created.data?.ancestor_cap === 10);
+
+  const read = await D.client.from('clans').select('id, name, ancestor_cap').eq('id', slotClanId);
+  check('a member can SELECT clans.ancestor_cap (the settings read)',
+    read.error === null && read.data?.[0]?.ancestor_cap === 10,
+    read.error?.message ?? JSON.stringify(read.data));
+
+  const patch = await D.client.from('clans').update({ ancestor_cap: 50 }).eq('id', slotClanId).select('id');
+  check('⚠️ a head CANNOT PATCH clans.ancestor_cap (the column grant is revoked)',
+    patch.error !== null, 'the paid cap was writable by the client');
+  check('…the refused PATCH is 42501 permission denied, not a silent 0-row update',
+    patch.error !== null && (String(patch.error.code) === '42501' || /permission denied/i.test(patch.error.message)),
+    patch.error ? `${patch.error.code}: ${patch.error.message}` : 'no error');
+
+  const after = await D.client.from('clans').select('ancestor_cap').eq('id', slotClanId);
+  check('…and the cap is still 10', after.data?.[0]?.ancestor_cap === 10, JSON.stringify(after.data));
+
+  const products = await D.client.from('play_products').select('product_id').eq('product_id', 'slot_1');
+  check('⚠️ a client cannot read play_products (the slot catalogue is server-side)',
+    products.error !== null, 'play_products is readable by a signed-in client');
+
+  const cleanup = await D.client.rpc('delete_clan', { p_clan_id: slotClanId });
+  check('delete_clan cleans up the slots probe clan', cleanup.error === null, cleanup.error?.message);
+}
+
 // ═══ RESULT ════════════════════════════════════════════════════════════════
 console.log(`\n${'─'.repeat(64)}`);
 if (failures.length === 0) {
