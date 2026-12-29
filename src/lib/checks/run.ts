@@ -160,6 +160,14 @@ import {
   slotsRemaining,
 } from '../ancestor-sheet.ts';
 import {
+  FREE_ANCESTOR_CAP,
+  SLOT_CAP_MAX,
+  SLOT_PRODUCT_ID,
+  SLOT_PRODUCT_SLOTS,
+  capAfterSlotPurchase,
+  slotBuyRefusal,
+} from '../clan-slots.ts';
+import {
   HOME_BANDS,
   HOME_REGION_ORDER,
   HOME_REGION_TOPS,
@@ -1364,6 +1372,9 @@ function screenCopyChecks(): void {
     // MISSING against the board (`EN · 1 Home / Shrine`).
     'nav.shrine', 'nav.league', 'nav.store', 'nav.profile',
     'home.altarEmpty', 'home.ctaHint', 'home.templeChip',
+    // ⚠️ SCRUM-47 — the purchased-slot copy (doc 15 §8 C19–C22). C23 (slotsNotOpen) names
+    // Google Play and is therefore NOT in this list — the same reason store.cashNotOpen is not.
+    'clan.slotsTitle', 'clan.slotsCount', 'clan.slotsAdd', 'clan.slotsMaxed',
   ];
   const zh = MESSAGES.zh as unknown as Record<string, string>;
   const en = MESSAGES.en as unknown as Record<string, string>;
@@ -4541,7 +4552,7 @@ function storeChecks(): void {
          * moment the add-tablet ＋ arrived, without saying anything about whether the new control was guarded. Pinning each
          * control's own clause says *what* must be hidden and fails only if one of them loses its guard.
          */
-        && flat.includes("!customize && view.kind === 'tablet' && mayEdit && !capReached(view.count)");
+        && flat.includes("!customize && view.kind === 'tablet' && mayEdit && !capReached(view.count, ancestorCap)");
     })());
 
   /**
@@ -4700,6 +4711,65 @@ function ancestorSheetChecks(): void {
   check('⚠️ 10 IS full — `>=`, not `>` (the 11th insert is what the trigger refuses)', capReached(10));
   check('…and 2 slots remain at 8', slotsRemaining(8) === 2);
   check('…and a legacy over-cap clan does not underflow', slotsRemaining(14) === 0);
+
+  // ── the PURCHASABLE slots (SCRUM-47) — the cap is the clan's, not a constant ──
+  check('⚠️ capReached follows the clan cap, not the 10 constant (10 live at cap 12 is not full)',
+    capReached(10, 12) === false && capReached(12, 12) === true && capReached(13, 12) === true);
+  check('…and slotsRemaining follows the cap too', slotsRemaining(10, 12) === 2 && slotsRemaining(12, 12) === 0);
+  check('the slot product mirror is slot_1 granting 1 slot', SLOT_PRODUCT_ID === 'slot_1' && SLOT_PRODUCT_SLOTS === 1);
+  check('the cap ceiling mirror is 100 (clans.ancestor_cap CHECK)', SLOT_CAP_MAX === 100 && FREE_ANCESTOR_CAP === 10);
+  check('the buyer rule: head · co_head only — elder · member · none are refused not_clan_head',
+    slotBuyRefusal('head', 10) === null && slotBuyRefusal('co_head', 10) === null
+      && slotBuyRefusal('elder', 10) === 'not_clan_head' && slotBuyRefusal('member', 10) === 'not_clan_head'
+      && slotBuyRefusal(null, 10) === 'not_clan_head');
+  check('…a clan at 100 (or 99 with a 1-slot product) is refused slot_cap_reached',
+    slotBuyRefusal('head', 100) === 'slot_cap_reached' && slotBuyRefusal('head', 99) === null);
+  check('…and a purchase raises the cap by the product slots', capAfterSlotPurchase(10) === 11 && capAfterSlotPurchase(98, 2) === 100);
+  check('the free cap has ONE mirror constant — FREE_ANCESTOR_CAP aliases ANCESTOR_CAP', FREE_ANCESTOR_CAP === ANCESTOR_CAP && ANCESTOR_CAP === 10);
+
+  // ── the slots readout reads the count that arrives WITH the cap — never a local 0 ──
+  const manageSrc = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'app', 'clan', 'manage.tsx'),
+    'utf8',
+  );
+  const slotsReadoutAt = manageSrc.indexOf("'clan.slotsCount'");
+  const slotsReadoutBlock = slotsReadoutAt < 0 ? '' : manageSrc.slice(slotsReadoutAt, slotsReadoutAt + 200);
+  check('the slots readout uses clan.ancestorCount (same read as ancestorCap) — no local 0 state',
+    slotsReadoutBlock.includes('clan.ancestorCount') && slotsReadoutBlock.includes('clan.ancestorCap')
+      && !slotsReadoutBlock.includes('??'));
+  check('⚠️ the settings screen keeps no zero-initialised liveCount and does not fold a failed tablet read into 0',
+    !manageSrc.includes('setLiveCount') && !manageSrc.includes('liveCount') && !manageSrc.includes('tablets.ok ?'));
+  check('the add-slot seam is a GhostButton and its notice uses the neutral note style, not the failure tone',
+    /<GhostButton\s+testID="clan-add-slot"/.test(manageSrc)
+      && manageSrc.includes('<Text style={styles.note}>{slotIssue}</Text>')
+      && manageSrc.includes('note: { color: text.inkSoft'));
+
+  // ⚠️ THE DOC IS THE TABLE OF RECORD — the new slot copy must agree with doc 15 §8, both locales.
+  const doc15 = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'AppDesignConceptBoard', '15-clan-model-and-book-of-tributes.md'),
+    'utf8',
+  ).split('\n');
+  const docRow = (id: string): string[] => {
+    const line = doc15.find((l) => l.startsWith(`| ${id} |`)) ?? '';
+    return line.split('|').map((c) => c.trim().replace(/^\*+|\*+$/g, '').replace(/`/g, ''));
+  };
+  /** The doc writes placeholders as `{x}`; the message table writes them as `%{x}`. */
+  const plain = (s: string | undefined): string => (s ?? '').replace(/%\{/g, '{');
+  const msgEn = MESSAGES.en as unknown as Record<string, string>;
+  const msgZh = MESSAGES.zh as unknown as Record<string, string>;
+  for (const [rowId, key] of [
+    ['C19', 'clan.slotsTitle'],
+    ['C20', 'clan.slotsCount'],
+    ['C21', 'clan.slotsAdd'],
+    ['C22', 'clan.slotsMaxed'],
+    ['C23', 'clan.slotsNotOpen'],
+  ] as const) {
+    const cells = docRow(rowId);
+    check(`doc 15 §8 ${rowId} exists and its EN is ${key}`, cells.length >= 5 && plain(cells[3]) === plain(msgEn[key]),
+      `doc: ${cells[3] ?? '(row missing)'} · code: ${msgEn[key]}`);
+    check(`…and its 中文 is ${key}`, cells.length >= 5 && plain(cells[4]) === plain(msgZh[key]),
+      `doc: ${cells[4] ?? '(row missing)'} · code: ${msgZh[key]}`);
+  }
 
   // ── ⚠️ THE RELATIONSHIP CHIPS (the board port, 2026-11-01) ─────────────────────────────
   check('there are five chips, as the board draws', RELATIONSHIP_CHIPS.length === 5);

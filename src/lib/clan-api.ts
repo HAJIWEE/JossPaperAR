@@ -18,6 +18,7 @@
 
 import { normaliseClanCode } from './invites.ts';
 import { isValidClanName } from './clan-rules.ts';
+import { ANCESTOR_CAP } from './ancestor-sheet.ts';
 import { type ClanRole, isClanRole } from './clan-roles.ts';
 import { supabase } from './supabase.ts';
 
@@ -33,6 +34,8 @@ export interface ClanSummary {
   readonly role: ClanRole;
   readonly ancestorCount: number;
   readonly memberCount: number;
+  /** The clan's live-tablet ceiling — `clans.ancestor_cap`, raised by purchased slots (SCRUM-47). */
+  readonly ancestorCap: number;
   /**
    * The invite capability — returned by `create_clan` only, so the create
    * wizard's invite card (doc 15 §4.2 step 3) can show it without a second call.
@@ -97,12 +100,14 @@ function summaryOf(payload: unknown): ClanSummary | null {
   const name = str(r?.name);
   if (!clanId || !name) return null;
   const rawRole = r?.role;
+  const rawCap = num(r?.ancestor_cap);
   return {
     clanId,
     name,
     role: isClanRole(rawRole) ? rawRole : 'member',
     ancestorCount: num(r?.ancestor_count),
     memberCount: num(r?.member_count),
+    ancestorCap: rawCap > 0 ? rawCap : ANCESTOR_CAP,
     code: str(r?.code),
   };
 }
@@ -208,13 +213,19 @@ export async function myClans(): Promise<ApiResult<ClanSummary[]>> {
   if (ids.length === 0) return { ok: true, data: [] };
 
   // names — `clans_select_member` lets a member read their own clan's row
-  const { data: clans, error: clanError } = await supabase().from('clans').select('id, name').in('id', ids);
+  const { data: clans, error: clanError } = await supabase()
+    .from('clans')
+    .select('id, name, ancestor_cap')
+    .in('id', ids);
   if (clanError) return { ok: false, reason: reasonOf(clanError) };
   const nameById = new Map<string, string>();
+  const capById = new Map<string, number>();
   for (const c of (Array.isArray(clans) ? clans : []).map(asRecord)) {
     const id = str(c?.id);
     const name = str(c?.name);
     if (id && name) nameById.set(id, name);
+    const cap = num(c?.ancestor_cap);
+    if (id && cap > 0) capById.set(id, cap);
   }
 
   // counts — two grouped reads, not one per clan
@@ -247,6 +258,7 @@ export async function myClans(): Promise<ApiResult<ClanSummary[]>> {
       role: isClanRole(r.role) ? r.role : 'member',
       ancestorCount: ancestorCount.get(clanId) ?? 0,
       memberCount: memberCount.get(clanId) ?? 0,
+      ancestorCap: capById.get(clanId) ?? ANCESTOR_CAP,
       // ⚠️ `clans.code` is not selected here on purpose: a member who is not a
       // head should not have the invite capability handed to them by a list
       // read. The invite surface asks for it explicitly.
