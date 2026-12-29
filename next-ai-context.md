@@ -164,9 +164,11 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
 **Notice + privacy:** `NOTICE_VERSION` bumped `n4-2026-12` → `n5-2026-12` with migration `20261229120000_notice_version_n5.sql` (lockstep gate 34b); EN/ZH `privacy.firstRun` and `privacy.analyticsOptIn` now name Sentry, `de.sentry.io`, and 30-day retention; `public/privacy.html` §1/§2/§3/§4 updated (effective 29 December 2026) with the Sentry processor + transfer disclosure (Germany, 30 days, opt-in conditional) and crash/ANR retention row. Play Data Safety rows written in doc 23 §4b (handoff for SCRUM-290); doc 13 §1 row 15 / §2, doc 20 §7.2 updated.
 
-**Gates:** check:lib §37 added (version/plugin/metro/init/consent/scrub negatives/disclosure) — fault-tested red→green (`sendDefaultPii: true` and an unscrubbed ancestor key each go red). `npx tsc --noEmit` exit 0; `npm run check` exit 0.
+**Gates:** check:lib §38 added (version/plugin/metro/init/consent/scrub negatives/disclosure) — fault-tested red→green (`sendDefaultPii: true` and an unscrubbed ancestor key each go red). `npx tsc --noEmit` exit 0; `npm run check` exit 0.
 
-**External handoffs (Sentry project settings, CLI cannot set):** 30-day retention (`Settings → Security & Privacy` / project retention), server-side IP strip ("Prevent Storing of IP Addresses"), Expo dashboard Sentry integration link — tracked in `follow-up-items.md` §2 rows 18–20.
+**External handoffs (Sentry project settings, CLI cannot set):** 30-day retention (`Settings → Security & Privacy` / project retention), server-side IP strip ("Prevent Storing of IP Addresses"), Expo dashboard Sentry integration link — tracked in `follow-up-items.md` §2 rows 21–23 (Play Data Safety answers: row 24 → doc 23 §4b, SCRUM-290).
+
+**On-device verification status:** the preview build `ca6b4e18` (commit `17306dc`, APK in the EAS artifact URL) contains the Sentry native libs and the DSN inlined from `EXPO_PUBLIC_SENTRY_DSN`; the live throw-and-arrive check could **not** be performed — no physical device attached and the local AVD is prohibited (qemu crash-loop / host freeze, PM directive 2026-12-29). The temporary `/sentry-test` trigger was removed after the build.
 
 ---
 
