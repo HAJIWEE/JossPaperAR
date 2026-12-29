@@ -22,6 +22,8 @@
  *   · `testNotification` → 200 `{ test: true }`, no write.
  *   · Another `packageName`, `subscriptionNotification`,
  *     `pendingRefundReviewNotification` → 200 ignored (out of scope).
+ *   · A malformed push envelope or `DeveloperNotification` → 200 `{ ignored:
+ *     <code> }` (Pub/Sub retries every non-2xx and no retry can fix a payload).
  *   · A refusal raised by the RPC is answered 200 `{ recorded: false, refused:
  *     <code> }`; a database failure is 500.
  *   · No CORS headers: the operator response helpers only.
@@ -66,15 +68,15 @@ Deno.serve(async (request: Request): Promise<Response> => {
   try {
     body = await request.json();
   } catch {
-    return operatorFail('bad_envelope', 400);
+    return operatorJson({ ignored: 'bad_envelope' });
   }
   const push = parsePubSubPush(body);
-  if (!push.ok) return operatorFail(push.code, 400);
+  if (!push.ok) return operatorJson({ ignored: push.code });
 
   const notification = decodeDeveloperNotification(push.message.data);
   if (!notification) {
     logDetail('play-rtdn:decode', { failure: 'malformed_notification' });
-    return operatorFail('bad_notification', 400);
+    return operatorJson({ ignored: 'bad_notification' });
   }
 
   const action = classifyDeveloperNotification(notification);

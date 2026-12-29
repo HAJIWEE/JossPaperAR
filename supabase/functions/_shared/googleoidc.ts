@@ -35,6 +35,9 @@ export const GOOGLE_OIDC_MAX_SKEW_SECONDS = 300;
 /** Upper bound on the JWKS cache lifetime, in milliseconds. */
 export const GOOGLE_JWKS_MAX_AGE_MS = 60 * 60 * 1000;
 
+/** Shortest gap between two JWKS fetches, in milliseconds. */
+export const GOOGLE_JWKS_MIN_REFRESH_MS = 30 * 1000;
+
 /** Timeout for the JWKS fetch, in milliseconds. */
 export const GOOGLE_JWKS_TIMEOUT_MS = 10_000;
 
@@ -146,12 +149,14 @@ export interface GoogleKeyResolverOptions {
   readonly nowMs?: () => number;
   /** Cache lifetime in milliseconds, at most one hour. */
   readonly maxAgeMs?: number;
+  /** Shortest gap between two JWKS fetches in milliseconds. */
+  readonly minRefreshMs?: number;
 }
 
 /**
  * Create a `kid` → key resolver backed by Google's JWKS. Keys are cached for at
- * most `maxAgeMs` (default and ceiling: one hour); an unknown `kid` triggers one
- * refetch.
+ * most `maxAgeMs` (default and ceiling: one hour); an unknown `kid` triggers a
+ * refetch, floored to at most one fetch per `minRefreshMs`.
  */
 export function createGoogleKeyResolver(options: GoogleKeyResolverOptions = {}): GoogleKeyResolver {
   const fetchJwks = options.fetchJwks ?? fetchGoogleJwks;
@@ -160,6 +165,7 @@ export function createGoogleKeyResolver(options: GoogleKeyResolverOptions = {}):
     Math.max(options.maxAgeMs ?? GOOGLE_JWKS_MAX_AGE_MS, 0),
     GOOGLE_JWKS_MAX_AGE_MS,
   );
+  const minRefreshMs = Math.max(options.minRefreshMs ?? GOOGLE_JWKS_MIN_REFRESH_MS, 0);
 
   let keys = new Map<string, GoogleSigningKey>();
   let fetchedAtMs = Number.NEGATIVE_INFINITY;
@@ -185,7 +191,7 @@ export function createGoogleKeyResolver(options: GoogleKeyResolverOptions = {}):
     if (keys.size === 0 || nowMs() - fetchedAtMs >= maxAgeMs) await load();
     const cached = keys.get(kid);
     if (cached) return cached;
-    await load();
+    if (nowMs() - fetchedAtMs >= minRefreshMs) await load();
     return keys.get(kid) ?? null;
   };
 }

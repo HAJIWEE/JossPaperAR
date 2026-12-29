@@ -61,6 +61,7 @@ import {
 } from '../functions/_shared/playpurchase.ts';
 import {
   GOOGLE_JWKS_MAX_AGE_MS,
+  GOOGLE_JWKS_MIN_REFRESH_MS,
   GOOGLE_JWKS_URL,
   GOOGLE_OIDC_ISSUERS,
   GOOGLE_OIDC_MAX_SKEW_SECONDS,
@@ -582,8 +583,11 @@ check('the sweep job reads play_voided_sweep_url + play_voided_sweep_token from 
   /where name = 'play_voided_sweep_url'/.test(revocationSql)
     && /where name = 'play_voided_sweep_token'/.test(revocationSql)
     && /raise warning 'play-voided-sweep is DISABLED/.test(revocationSql));
-check('the pg_cron extension comment names nine jobs including play-voided-sweep',
-  /comment on extension pg_cron[\s\S]{0,900}Nine jobs[\s\S]{0,900}play-voided-sweep/.test(revocationSql));
+const cronComment = revocationSql.slice(revocationSql.indexOf('comment on extension pg_cron'));
+check('the pg_cron extension comment names eleven jobs including play-voided-sweep',
+  /Eleven jobs/.test(cronComment) && cronComment.includes('play-voided-sweep'));
+check('the pg_cron extension comment keeps ai-tripwire-signal and purge-ai-abuse-buckets',
+  cronComment.includes('ai-tripwire-signal') && cronComment.includes('purge-ai-abuse-buckets'));
 
 // ═══ 8 · config.toml — the two new entry points ═════════════════════════════
 section('8 · config.toml — play-rtdn + play-voided-sweep');
@@ -691,10 +695,16 @@ check('an expired token is refused (expired)', !expired.ok && expired.code === '
 const skewed = await verifyGoogleIdToken(
   await signIdToken({ ...baseIdClaims, exp: OIDC_NOW - 120 }), oidcExpectation, resolver);
 check('a token within the 5-minute skew is still accepted', skewed.ok === true);
+oidcClock += GOOGLE_JWKS_MIN_REFRESH_MS + 1;
 const unknownKid = await verifyGoogleIdToken(
   await signIdToken(baseIdClaims, { kid: 'some-other-kid' }), oidcExpectation, resolver);
 check('an unknown kid is refused (unknown_key) — after one JWKS refetch',
   !unknownKid.ok && unknownKid.code === 'unknown_key' && jwksFetches >= 2);
+const fetchesAfterRefetch = jwksFetches;
+await verifyGoogleIdToken(await signIdToken(baseIdClaims, { kid: 'some-other-kid' }), oidcExpectation, resolver);
+await verifyGoogleIdToken(await signIdToken(baseIdClaims, { kid: 'yet-another-kid' }), oidcExpectation, resolver);
+check('repeated unknown kids inside the refresh floor trigger no extra JWKS fetch',
+  jwksFetches === fetchesAfterRefetch, `fetches ${jwksFetches}`);
 const algNone = await verifyGoogleIdToken(
   await signIdToken(baseIdClaims, { alg: 'none' }), oidcExpectation, resolver);
 check('alg none is refused (unsupported_alg)', !algNone.ok && algNone.code === 'unsupported_alg');
@@ -893,6 +903,12 @@ check('play-rtdn returns 500 on a DB failure and 200 on a refusal (Pub/Sub retri
 check('play-rtdn answers { test: true } for a test notification and ignores the rest with 200',
   /action\.kind === 'test'\) return operatorJson\(\{ test: true \}\)/.test(rtdnFn)
     && /action\.kind === 'ignore'\) return operatorJson\(\{ ignored: action\.reason \}\)/.test(rtdnFn));
+check('play-rtdn answers 200 ignored on a malformed envelope or notification',
+  /operatorJson\(\{ ignored: 'bad_envelope' \}\)/.test(rtdnFn)
+    && /operatorJson\(\{ ignored: push\.code \}\)/.test(rtdnFn)
+    && /operatorJson\(\{ ignored: 'bad_notification' \}\)/.test(rtdnFn)
+    && !/operatorFail\('bad_(envelope|notification)', 400\)/.test(rtdnFn)
+    && !/operatorFail\(push\.code, 400\)/.test(rtdnFn));
 check('play-rtdn writes no table directly and uses no CORS helper',
   !/\.from\(['"](ledger_events|inventory|play_revocations|play_purchases|play_products)['"]\)/.test(rtdnFn)
     && !rtdnFn.includes('preflight(') && !rtdnFn.includes('corsHeaders'));
@@ -1006,6 +1022,9 @@ check('guard: the token-log detector FIRES when a function logs the bearer token
 const fakeLocalToken = 'async function fetchAccessToken() { return "x"; }';
 check('guard: the duplicated-fetchAccessToken detector FIRES on a local copy',
   /function fetchAccessToken/.test(fakeLocalToken));
+const fakeMalformed400 = "return operatorFail('bad_envelope', 400);";
+check('guard: the malformed-payload detector FIRES when a malformed envelope answers 400',
+  /operatorFail\('bad_(envelope|notification)', 400\)/.test(fakeMalformed400));
 
 // ── verdict ─────────────────────────────────────────────────────────────────
 console.log(`\n${'─'.repeat(64)}`);

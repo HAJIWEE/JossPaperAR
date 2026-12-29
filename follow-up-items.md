@@ -79,7 +79,7 @@ Recorded because each was carried as "open" for weeks, and a closed item that va
 
 | was open | settled by |
 |---|---|
-| *"`pg_cron` is NOT enabled"* | **9 jobs run**: `weekly-roll`, `stale-cartoonize-sweep`, the five retention purges (`SCRUM-250`), the storage drain (`SCRUM-267`) and the Play voided-purchases sweep (`SCRUM-309`). |
+| *"`pg_cron` is NOT enabled"* | **11 jobs run**: `weekly-roll`, `stale-cartoonize-sweep`, the five retention purges (`SCRUM-250`), the storage drain (`SCRUM-267`), the hourly `ai-tripwire-signal` and its `purge-ai-abuse-buckets` 2-day purge (`SCRUM-270`) and the Play voided-purchases sweep (`SCRUM-309`). |
 | *"The league has no spec / `weekly-roll` reports `stub`"* | the roll engine, `get_league_board()`, and a **15-assertion** cohort-scope test (`SCRUM-247`). |
 | *"PR-4 must generate the capture id BEFORE the upload"* | implemented and **asserted** — `check:wire` guards the route contract (`route-params.ts`). |
 | *"A failed generation cannot be retried for the same capture"* | deliberate: `unique(capture_id)` is the cost guarantee; the UI asks for a **new** capture, and `check:slice` asserts it. |

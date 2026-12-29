@@ -578,7 +578,7 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 | RTDN receiver | `supabase/functions/play-rtdn/index.ts` | `POST { verify_jwt = false }`; Pub/Sub push envelope → `DeveloperNotification` → `record_play_revocation(source='rtdn')` |
 | sweep floor | `supabase/functions/play-voided-sweep/index.ts` | `POST { verify_jwt = false }`; secret key OR the Vault token + throttle → `voidedpurchases.list` (last 30 days, ms times, `type=0`, `maxResults=1000`, paged) → `record_play_revocation(source='sweep')` |
 | shared helpers | `supabase/functions/_shared/playpurchase.ts` | + `fetchAccessToken` (moved here — ONE implementation and cache for all three functions), the Pub/Sub envelope + `DeveloperNotification` parse/classify, the sweep window/URL/page parse, `refusalCode`, `purchase_revoked → 409` in `playRefusalToHttp` |
-| gate | `supabase/checks/play-rail-check.ts` (`npm run check:play`) | **181 checks** (was 86) — §7 the revocation migration contract, §8 `config.toml`, §9 RS256 sign+verify round trips (wrong aud / email / iss, expired, skew, unknown kid, alg none, tampered, JWKS cache), §10 the notification table, §11 the sweep URL/window/pagination, §12 the Edge Function wiring + the `fetchAccessToken` cache, §13 positive controls |
+| gate | `supabase/checks/play-rail-check.ts` (`npm run check:play`) | **185 checks** (was 86) — §7 the revocation migration contract (incl. the 11-job pg_cron comment), §8 `config.toml`, §9 RS256 sign+verify round trips (wrong aud / email / iss, expired, skew, unknown kid, the 30 s JWKS refresh floor, alg none, tampered, JWKS cache), §10 the notification table, §11 the sweep URL/window/pagination, §12 the Edge Function wiring (incl. 200 on a malformed payload) + the `fetchAccessToken` cache, §13 positive controls |
 | SQL suite | `supabase/tests/play_revocation.sql` | **139 assertions**: revoke-once, duplicate no-op, `purchase_revoked` incl. replay, the Option A branch, the floor at zero, zero claw-back ⇒ no ledger row, `no_grant_found`, items / bundles / equipped decoration, privileges, RLS, the Vault gate fail-closed, the cron job row, the UNIQUE digest |
 | contract | `supabase/checks/clan-api-contract.mjs` §14 | + `record_play_revocation` and `play_voided_sweep_token_ok` → `42501` for a signed-in client (139 checks, was 137) |
 
@@ -615,6 +615,7 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 | `testNotification` | 200 `{ test: true }`, no write |
 | another `packageName` | 200 ignored (`package_mismatch`) |
 | `subscriptionNotification` · `pendingRefundReviewNotification` | 200 ignored (out of scope) |
+| a malformed push envelope or `DeveloperNotification` | 200 ignored (`bad_envelope` / `bad_notification`) — a retry cannot fix a payload |
 | a refusal from the RPC (payload-level) | 200 `{ recorded:false, refused:<code> }` — Pub/Sub retries every non-2xx for days and a retry cannot fix a payload |
 | a DB failure | **500** (so the delivery is retried) |
 

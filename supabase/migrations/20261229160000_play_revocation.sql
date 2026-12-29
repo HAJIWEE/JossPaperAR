@@ -618,8 +618,12 @@ select cron.schedule(
 );
 
 comment on extension pg_cron is
-  'Nine jobs: the league roll (SCRUM-11), the stale-job sweep (SCRUM-126), the five '
-  'retention purges promised by doc 13 §2 (SCRUM-250) — rate_counters 24 h · cell_burns '
-  '90 d · devices 90 d · integrity_flags 12 m · raw captures 7 d — the storage drain '
-  '(SCRUM-267) that erases the bytes those purges can only queue, and the '
-  'play-voided-sweep job (SCRUM-309) that catches a refund RTDN missed.';
+  'Eleven jobs: the league roll (weekly-roll, SCRUM-11), the stale-job sweep '
+  '(stale-cartoonize-sweep, SCRUM-126), the five retention purges promised by doc 13 §2 '
+  '(SCRUM-250) — purge-rate-counters 24 h · purge-cell-burns 90 d · purge-devices 90 d · '
+  'purge-integrity-flags 12 m · purge-raw-captures 7 d — the storage drain '
+  '(purge-storage-drain, SCRUM-267) that erases the bytes those purges can only queue, '
+  'the hourly ai-tripwire-signal (SCRUM-270) that surfaces an unacknowledged '
+  'AI-budget-drain aggregate while the day is still burning, its 2-day bucket purge '
+  '(purge-ai-abuse-buckets), and the play-voided-sweep job (SCRUM-309) that catches a '
+  'refund RTDN missed.';
