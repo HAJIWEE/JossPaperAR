@@ -467,6 +467,22 @@ verify_jwt = true
 [functions.verify-play-purchase]
 verify_jwt = true
 
+# ⚠️ `play-rtdn` is a webhook entry point (SCRUM-309): the caller is Google's
+# Cloud Pub/Sub push subscription, which authenticates with a Google OIDC bearer
+# token — not a Supabase JWT, so the gateway could not validate it. The function
+# verifies the OIDC token itself (RS256 against Google's JWKS, audience + service
+# account email) and refuses anything else with 401.
+[functions.play-rtdn]
+verify_jwt = false
+
+# ⚠️ `play-voided-sweep` is a CRON entry point (SCRUM-309), the same exception as
+# `purge-storage`: the nightly pg_cron job presents the Vault token
+# `play_voided_sweep_token`, which is not a JWT the gateway could validate. The
+# function's own gate — a Supabase secret key or `play_voided_sweep_token_ok()`
+# in Postgres — is the credential; an ordinary user's JWT gets 403.
+[functions.play-voided-sweep]
+verify_jwt = false
+
 # ⚠️ `weekly-roll` is the exception, for a concrete reason: it is a CRON entry
 # point, and it gates itself by requiring the project's SECRET key in the
 # Authorization header. A modern `sb_secret_…` key is NOT a JWT, so the gateway
