@@ -28,10 +28,12 @@
 --     FK (`on delete set null`) recording WHICH clan the slots were bought for.
 --     The entitlement is PER CLAN: the purchase row keeps the target clan even
 --     if the buyer later leaves it, so a revocation lowers the right clan's cap.
---   · public.grant_play_purchase — re-declared IN FULL with the `slots` branch:
---     the buyer's clan (see BUYER RULE) has `ancestor_cap` raised by
---     `play_products.slots`, the purchase row records `slots_granted` + `clan_id`,
---     and the receipt gains `slots_granted`, `clan_id`, `ancestor_cap`.
+--   · public.grant_play_purchase — re-declared IN FULL, consolidated onto the
+--     20261229160000 body (SCRUM-309's `purchase_revoked` refusal before the
+--     replay branch) plus the `slots` branch: the buyer's clan (see BUYER RULE)
+--     has `ancestor_cap` raised by `play_products.slots`, the purchase row
+--     records `slots_granted` + `clan_id`, and the receipt gains
+--     `slots_granted`, `clan_id`, `ancestor_cap`.
 --   · public.ancestors.slot — CHECK widened from 0..9 to 0..99. ⚠️ REQUIRED:
 --     `slot between 0 and 9` had exactly ten values, so an 11th tablet could
 --     not be placed once the cap is raised — the paid cap would have been inert.
@@ -40,6 +42,9 @@
 --     the first free index is at or past the clan's cap.
 --
 --  ── HOW (the slots branch of grant_play_purchase) ───────────────────────────
+--  0 · a token with a `play_revocations` row is refused `23514 purchase_revoked`
+--     BEFORE the replay branch (SCRUM-309's check, carried here because this
+--     file is the LATEST definition of the function — see WHEN).
 --  1 · REPLAY FIRST (unchanged) — the replay receipt carries the same new keys.
 --  2 · the product is read from `play_products` (unchanged).
 --  3 · kind = 'slots': resolve THE CLAN — the buyer's first head-power clan by
@@ -62,9 +67,10 @@
 --  in the RPC signature. An elder or member is refused `not_clan_head`.
 --
 --  ── REFUSAL CONTRACT (SCRUM-242 shape: SQLSTATE + detail.refusal) ───────────
+--    purchase_revoked 23514 a token with a play_revocations row (SCRUM-309)  → 409
 --    not_clan_head   42501  the buyer holds head power in no active clan  → 403
 --    slot_cap_reached P0001 the raise would exceed the 100 cap ceiling    → 409
---  ⚠️ Both map in `playRefusalToHttp` (_shared/playpurchase.ts); never provider
+--  ⚠️ All map in `playRefusalToHttp` (_shared/playpurchase.ts); never provider
 --  text (SCRUM-245).
 --
 --  ── PRIVILEGES ──────────────────────────────────────────────────────────────
@@ -73,18 +79,20 @@
 --  clients still cannot UPDATE `clans.ancestor_cap` (SCRUM-265 column grants).
 --
 --  ── WHEN (and the RPC collision it carries) ─────────────────────────────────
---  A NEW version number: 20261229140000_play_purchase_grant.sql and
---  20261229150000_play_purchase_budget_and_components.sql are applied on the
---  merge lane and an applied migration is never edited. This file is now the
---  LATEST definition of grant_play_purchase and save_ancestor.
---  ⚠️ HOTSPOT: `grant_play_purchase` is re-declared by THREE other in-flight
---  migrations (20261229160000_play_revocation.sql — purchase_revoked;
---  20261229170000_cash_rail_closed_at.sql — cash_rail_closed;
---  20261229190000_play_purchase_consume.sql — consumable). This body is the
---  20261229150000 body plus the slots branch ONLY; whichever of those files is
---  applied LAST wins the whole function, so the merge lane must apply this file
---  after them and re-derive their checks into THIS body (or rebase this file
---  onto their consolidated body). Raised to pm-coordinator on the card.
+--  A NEW version number: 20261229140000_play_purchase_grant.sql,
+--  20261229150000_play_purchase_budget_and_components.sql and
+--  20261229160000_play_revocation.sql are applied on the merge lane and an
+--  applied migration is never edited. This file is now the LATEST definition of
+--  grant_play_purchase and save_ancestor, and it carries SCRUM-309's
+--  `purchase_revoked` refusal (step 0) — NOT only the slots branch, because
+--  LAST APPLIED WINS and this file sorts above 20261229160000.
+--  ⚠️ HOTSPOT: two further in-flight migrations re-declare grant_play_purchase
+--  from earlier bodies (20261229170000_cash_rail_closed_at.sql —
+--  cash_rail_closed; 20261229190000_play_purchase_consume.sql — consumable).
+--  If EITHER lands on main before this file's merge, its branch must be
+--  consolidated into THIS body before review (and if either lands after this
+--  file, that PR must carry the slots branch). Raised to pm-coordinator on the
+--  card (t_9a01e1a7).
 -- ═══════════════════════════════════════════════════════════════════════════
 
 -- ═══ 1 · play_products — the `slots` kind ═══════════════════════════════════
@@ -281,6 +289,12 @@ begin
 
   v_digest := encode(extensions.digest(v_token, 'sha256'), 'hex');
 
+  -- ── 0 · A REVOKED TOKEN IS REFUSED — before the replay branch ──────────────
+  if exists (select 1 from public.play_revocations where purchase_token_digest = v_digest) then
+    raise exception 'this purchase was refunded or revoked' using errcode = '23514',
+      detail = json_build_object('refusal', 'purchase_revoked')::text;
+  end if;
+
   -- ── 1 · REPLAY FIRST (before the rate limit and before the product lookup) ──
   select * into v_existing from public.play_purchases
    where purchase_token_digest = v_digest;
@@ -461,7 +475,7 @@ end;
 $$;
 
 comment on function public.grant_play_purchase(uuid, text, text, text, timestamptz) is
-  'The ONE transaction that grants a Play cash purchase: idempotent on the SHA-256 digest of the purchase token (replay returns the recorded receipt), priced from play_products only, writes one credit topup ledger row for credits, the inventory grant for offerings/decorations (a bundle grants its composed_of components; an empty composed_of grants the item itself, matching purchase_item), or raises the buyer clan ancestor_cap by play_products.slots for kind=slots (refusals not_clan_head 42501, slot_cap_reached P0001). SECURITY DEFINER, service_role only — the verify-play-purchase Edge Function is its only caller (SCRUM-285, SCRUM-47).';
+  'The ONE transaction that grants a Play cash purchase: a token with a play_revocations row is refused (23514 purchase_revoked) BEFORE the replay branch; otherwise idempotent on the SHA-256 digest of the purchase token (replay returns the recorded receipt), priced from play_products only, writes one credit topup ledger row for credits, the inventory grant for offerings/decorations (a bundle grants its composed_of components; an empty composed_of grants the item itself, matching purchase_item), or raises the buyer clan ancestor_cap by play_products.slots for kind=slots (refusals not_clan_head 42501, slot_cap_reached P0001). SECURITY DEFINER, service_role only — the verify-play-purchase Edge Function is its only caller (SCRUM-285, SCRUM-309, SCRUM-47).';
 
 revoke execute on function public.grant_play_purchase(uuid, text, text, text, timestamptz)
   from public, anon, authenticated;

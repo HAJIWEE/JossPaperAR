@@ -481,6 +481,17 @@ check('the slots receipt carries slots_granted, clan_id and ancestor_cap (fresh 
 check('the re-created grant keeps its service_role-only posture',
   /revoke execute on function public\.grant_play_purchase\(uuid, text, text, text, timestamptz\)[\s\S]*?from public, anon, authenticated/i.test(slotsSql)
     && /grant execute on function public\.grant_play_purchase\(uuid, text, text, text, timestamptz\)[\s\S]*?to service_role/i.test(slotsSql));
+check('the consolidated grant keeps SCRUM-309\'s purchase_revoked refusal BEFORE the replay branch',
+  grantFn.includes("'refusal', 'purchase_revoked'")
+    && grantFn.indexOf('play_revocations') >= 0
+    && grantFn.indexOf('play_revocations') < grantFn.indexOf('select * into v_existing'));
+check('guard: the purchase_revoked detector misses a body that only mentions the refusal text after replay',
+  (() => {
+    const fake = "select * into v_existing from public.play_purchases; if x then raise exception 'r' using errcode = '23514', detail = json_build_object('refusal', 'purchase_revoked')::text; end if; if exists (select 1 from public.play_revocations where purchase_token_digest = v_digest) then null; end if;";
+    return !(fake.includes("'refusal', 'purchase_revoked'")
+      && fake.indexOf('play_revocations') >= 0
+      && fake.indexOf('play_revocations') < fake.indexOf('select * into v_existing'));
+  })());
 
 // ═══ 5 · config.toml ════════════════════════════════════════════════════════
 section('5 · config.toml');
