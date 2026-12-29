@@ -580,7 +580,7 @@ declare
 begin
   for v_fn in
     select unnest(array[
-      'public.begin_play_purchase(uuid,text)',
+      'public.begin_play_purchase(uuid,text,text)',
       'public.grant_play_purchase(uuid,text,text,text,timestamptz)',
       'public.ack_play_purchase(uuid,text)'
     ])
