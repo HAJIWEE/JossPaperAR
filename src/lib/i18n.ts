@@ -50,7 +50,7 @@ export const MESSAGES = {
     // ⚠️ These lived as HARDCODED literals inside the screens, several of them
     // *bilingually* (`开始 · Begin`), so a panel marked `zh` showed English and an EN
     // panel showed Chinese. Where a design board already carries the ZH it is used
-    // verbatim; the rest is new copy and is listed for review in `SCRUM-97`.
+    // verbatim; the rest is new copy.
     'common.begin': 'Begin',
     'common.confirm': 'Confirm',
     'common.cancel': 'Cancel',
@@ -180,8 +180,7 @@ export const MESSAGES = {
     /** `EN · 1b`'s `hint · cta` — the line that teaches the carousel's gesture. ⚠️ Only when there is more than one tablet. */
     'home.swipeHint': 'Swipe to bring a tablet forward',
     'home.templeChip': 'Everything here is customizable',
-    // ── the decoration picker — `EN · 1f` / `1f2` / `1f3` / `1f4` / `1f5`, copy taken from the boards
-    //    (SCRUM-205). ⚠️ Item NAMES are not here: they are `DECORATIONS[].name`, read through `localized()`. ──
+    // ── the decoration picker — copy taken from the boards
     'decor.slotTop': 'top',
     'decor.slotSide': 'side',
     'decor.slotBackground': 'background',
@@ -244,9 +243,6 @@ export const MESSAGES = {
     'settings.retention': 'Original photos',
     'settings.retentionSub': 'Deleted automatically 7 days after your offering is made',
     'settings.analytics': 'Share usage analytics',
-    // ⚠️ The row is live now — it records the answer through record_consent(),
-    // and switching it off records a withdrawal. The sub used to read
-    // "Off — we don't need it to run the app", which described the old inert row.
     'settings.analyticsSub': 'No photos, names or location',
     'settings.analyticsFailed': 'That change did not go through — nothing was recorded. Try again.',
     'settings.export': 'View or export my data',
@@ -301,14 +297,10 @@ export const MESSAGES = {
     // nothing" and "we could not reach the shrine" are different facts, and the empty copy
     // states the first one as fact.
     'hist.unreachable': 'Your history could not be loaded just now.',
-    // ── Profile (SCRUM-151) ────────────────────────────────────────────────
-    // ── Collection (SCRUM-151) ─────────────────────────────────────────────
-    // ⚠️ Read off `EN · 8 Collection` / `EN · 8d Collection / empty`, 2026-11-01 — not written here.
-    // ── Store (SCRUM-150) ──────────────────────────────────────────────────
-    // ⚠️ Read off `EN · 7 Store`, 2026-11-01. ⚠️ The note is NOT the board's: the board's says
-    // *"Pay with cash or Store Points"*, and there is no cash rail — see `lib/store.ts`.
-    // ── The offerings picker (SCRUM-149) ───────────────────────────
-    // ⚠️ `EN · 2e Offerings picker`, 2026-11-01 — the note is the board's own sentence.
+    // ── Profile ────────────────────────────────────────────────
+    // ── Collection ─────────────────────────────────────────────
+    // ── Store ──────────────────────────────────────────────────
+    // ── The offerings picker ───────────────────────────
     'picker.title': 'Choose an offering',
     'picker.note': 'Nothing to photograph? Choose a standard offering — it arrives already in joss style.',
     'picker.base': 'base %{value}',
@@ -319,7 +311,7 @@ export const MESSAGES = {
     'store.title': 'Store',
     'store.intro': 'Standard offerings.',
     'store.pointsChip': 'Tribute points %{points}',
-    // ⚠️ The CASH rail's copy (owner, 2026-11-08: build the layout, not the payment). ⚠️ `%{cash}` is
+    // ⚠️ The CASH rail's copy. ⚠️ `%{cash}` is
     // formatted in cents->dollars at the call site, so no float ever reaches the string.
     'store.cashChip': 'Cash $%{cash}',
     'store.cashPrice': '$%{cash}',
@@ -339,28 +331,21 @@ export const MESSAGES = {
     'store.base': 'base %{value}',
     'store.price': '%{points} points',
     'store.note': 'Pay with Tribute points. Every offering you burn earns back 20% of its value in points.',
-    // ── Buying (SCRUM-150) ────────────────────────────────────────
+    // ── Buying ────────────────────────────────────────
     'store.buyTitle': 'Buy this offering?',
     'store.buyBody': '%{name} — %{points} Tribute points. It lands in your offerings, ready to burn.',
     'store.buyBodyBundle': '%{name} — %{points} Tribute points. It lands as one of each standard offering, ready to burn.',
-    // ── SCRUM-241 — the decorations tab buys too, so the modal needs a DECORATION promise ──────────
+    // ── decorations tab buys too, so the modal needs a DECORATION promise ──────────
     // ⚠️ The offering body's *"lands in your offerings, ready to burn"* is a FALSE statement about a permanent
     // decoration: it is never burned and it is not an offering. Its own title too — "Buy this offering?" asks the
     // wrong question on that tab.
     'store.buyTitleDecoration': 'Buy this decoration?',
     'store.buyBodyDecoration': '%{name} — %{points} Tribute points. It becomes yours to place on the shrine.',
-    // ── …and a CASH variant for every class whose card draws a cash pill (SCRUM-241) ───────────────
-    // ⚠️ The owner's review: *"the confirmation dialog only mentions the points costs not the cash cost."* The
-    // dialog was contradicting the card behind it, which shows both. ⚠️ The cash rail is still unbuilt (SCRUM-212),
-    // so the modal's own `store.cashNotOpen` note is what tells the player cash is not open yet — these strings
-    // only stop the dialog HIDING a price the card already displayed.
+    // ── CASH variant for classes whose card draws a cash pill ───────────────
     'store.buyBodyCash': '%{name} — %{points} Tribute points or $%{cash}. It lands in your offerings, ready to burn.',
     'store.buyBodyBundleCash': '%{name} — %{points} Tribute points or $%{cash}. It lands as one of each standard offering, ready to burn.',
     'store.buyBodyDecorationCash': '%{name} — %{points} Tribute points or $%{cash}. It becomes yours to place on the shrine.',
-    // ── REFUSALS (SCRUM-242) — the server types the reason; these are the words ────────────────
-    // ⚠️ Every one of these REPLACES a raw Postgres message that used to reach the screen. `refused` is
-    // the fallback for an error with no typed reason — an unexplained failure gets an honest line, never
-    // a database sentence.
+    // ── REFUSALS — the server types the reason; these are the words ────────────────
     'store.refused': 'That purchase could not be completed just now — please try again.',
     'store.refusedFunds': 'You need %{short} more Tribute Points — this costs %{needed}, and your wallet has %{available}.',
     'store.refusedBusy': 'The shrine is busy — try again in a moment.',
@@ -397,9 +382,6 @@ export const MESSAGES = {
     'profile.nameRow': 'Your name',
     'profile.nameNotSet': 'Not set yet',
     'profile.nameHint': "Your own name, for your profile. Your clan's name lives on the Clan page.",
-    // ⚠️ THE LIMIT IS ITS OWN LINE, NOT A CLAUSE INSIDE THE HINT (owner, 2026-11-08: *"i dont see one when i go
-    // to change the name"*). Buried at the end of a paragraph it read as boilerplate. It now has one job and its
-    // own styled row in the sheet, because it is a COST the user is about to pay.
     'profile.nameLimitNote': 'You can change your name once every %{days} days.',
     'profile.namePlaceholder': 'e.g. Ah Gwee',
     'profile.nameSave': 'Save name',
@@ -407,15 +389,12 @@ export const MESSAGES = {
     'profile.nameEmpty': 'Enter a name first.',
     'profile.nameTooLong': 'That name is too long — the limit is %{max} characters.',
     'profile.nameFailed': 'The name was not saved — try again.',
-    // ⚠️ The once-a-week limit (SCRUM-223). ⚠️ `{days}` is the DATABASE's interval and `{remaining}` is this
+    // ⚠️ The once-a-week limit. ⚠️ `{days}` is the DATABASE's interval and `{remaining}` is this
     // user's wait — two different numbers. Reusing one placeholder for both would print "once every 2 days" to
     // someone with 2 days left.
     'profile.nameLockedSub': 'Change again in %{remaining} days',
     'profile.nameTooSoon': 'A name can be changed once every %{days} days. Try again in %{remaining} days.',
-    // ⚠️ The tablet sheet (SCRUM-146 · SCRUM-168). Every limit named here is the DB's own.
-    // ⚠️ The sheet's copy is `EN · 1s Ancestor sheet` / `EN · 1s2 … / edit mode`, read off
-    // Penpot 2026-11-01 — NOT written here. The title says *ancestor* (the person), not
-    // *tablet* (the object), which is the board's own wording.
+    // ── the tablet sheet — copy read off the ancestor sheet board
     'ancestor.titleAdd': 'Add an ancestor',
     'ancestor.titleEdit': 'Edit ancestor',
     'ancestor.sheetSub': 'Their name is painted onto the tablet',
@@ -526,9 +505,7 @@ export const MESSAGES = {
     'clan.removeConfirm': 'Remove %{name} from the clan? Their past offerings stay.',
     'clan.leave': 'Leave this clan',
     'clan.leaveConfirm': 'Leave this clan? Your past offerings stay.',
-    // ── the SCRUM-84 head-exit ramp (PM-answered 2026-10-08) ──────────────
-    // The prompt is step ONE of the rule, so its copy prepares the head for the
-    // question instead of refusing them.
+    // ── the head-exit ramp — the successor prompt and its refusals
     'clan.leaveHint': 'You will be asked who leads the clan next.',
     'clan.nameSuccessor': 'Name a successor',
     'clan.successorHint':
@@ -562,8 +539,7 @@ export const MESSAGES = {
     'account.emailLabel': 'EMAIL',
     'account.emailPlaceholder': 'you@example.com',
     'account.languageCaption': 'LANGUAGE',
-    // ⚠️ THE PROMISE IS "ads or messages", NOT "ads or email" (owner, 2026-11-08 · SCRUM-217.2: *"we can
-    // generalize the ZH to 信息 instead"*). ⚠️ The ZH draft said 邮件推送 — which quietly promised something
+    // ⚠️ THE PROMISE IS "ads or messages", NOT "ads or email". ⚠️ The ZH draft said 邮件推送 — which quietly promised something
     // narrower than the EN sentence: only EMAIL pushes would be excluded, so an SMS, a notification or any
     // future channel fell outside the promise the user was shown. 信息推送 keeps the two languages saying the
     // same thing. `check:lib` holds this line, because a narrowing here is a privacy claim getting weaker.
@@ -593,7 +569,7 @@ export const MESSAGES = {
     'book_header': 'Book of Tributes',
     'book_outside': 'A member made this offering.',
     'book_window': 'Showing the last month.',
-    // ⚠️ SCRUM-122 / SCRUM-144 — the Book's EMPTY state. ✅ **SIGNED OFF 2026-10-31 (option A)**:
+    // ⚠️ SCRUM-122 / SCRUM-144 — the Book's EMPTY state. ✅ **option A**:
     // it is doc 15 §8's row **C18**, the copy table of record. ⚠️ Until then it was a marked
     // PROPOSAL — §8 carried no empty-state row (C14–C16 only), so the ZH could not be taken from
     // the table without inventing it. `check:copy` rule 4 now holds §8 ↔ these keys, so a row
@@ -621,7 +597,7 @@ export const MESSAGES = {
     //    note that the demoted copy names no fault: no "you lost", no "don't slip".
     // ⚠️ THE BODIES USED TO RESTATE THE MECHANISM ("three families rise each week",
     //    "your family stays in %{tier}"), which the TITLE and the tier delta already
-    //    say — the PM's review, 2026-10-12. Each body now carries only what the
+    //    say. Each body now carries only what the
     //    title cannot: where the new week STARTS (promoted), that it starts at all
     //    (demoted), and that points reset weekly (held). ⚠️ Held no longer takes
     //    `%{tier}` for the same reason — the title names the rung.
@@ -637,7 +613,7 @@ export const MESSAGES = {
       "Your photos, your ancestors' names and your approximate location stay in your account. We use them only to make your offering. Your photo is sent to our AI partner fal.ai (in the United States) to turn it into joss style. fal.ai does not keep a history of our requests. We never sell your data or use it in ads.",
     'privacy.rawPhotoNote':
       'We delete your original photo automatically 7 days after your offering is made.',
-    // ⚠️ NEW 2026-11-30 (SCRUM-251) — doc 13 §5's N3 and N4, verbatim, beside N1/N2 so the
+    // ⚠️ doc 13 §5's N3 and N4, verbatim, beside N1/N2 so the
     // four notices have ONE home. The first-run screen renders all four and records each answer.
     'privacy.ritualConsent': 'This app saves a record of your offerings. Continue?',
     'privacy.analyticsOptIn':
@@ -648,8 +624,7 @@ export const MESSAGES = {
     'ritual_preparing': '供品制作中…',
     'ritual_busy': '神龛正繁忙，你的供品稍后即成。',
     'ritual.cannotPrepare': '此供品无法制作。',
-    // ── SCRUM-127 — the `/preparing` screen's copy, per phase (option B) ───────
-    // ⚠️ DRAFTED, awaiting the owner's edit. 词汇沿用既有文案（制作 · 神龛 · 安然无恙）。
+    // ── the `/preparing` screen's copy, per phase (option B) ───────
     'ritual.spentBody': '这张照片无法制作供品——只能重新拍摄。',
     'ritual.offlineTitle': '供品未能送达神龛。',
     'ritual.offlineBody': '未消耗任何内容——供品安然无恙。',
