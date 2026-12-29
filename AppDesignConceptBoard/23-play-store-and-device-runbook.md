@@ -417,4 +417,59 @@ TRACK 1 — Play (Part A)                        TRACK 2 — the phone (Part B)
 
 ---
 
+## E · The server kill switches — flipping the cash rail or rewarded ads OFF without an app update
+
+**What they are.** Two `app_config` keys (`SCRUM-299`, migration
+`20261229120000_feature_flags_kill_switch.sql`), read by the app through the authenticated
+`client_feature_flags()` RPC:
+
+| key | what it hides when `false` | seeded |
+|---|---|---|
+| `cash_rail_enabled` | the Store's **cash chip**, the cash price pills beside the points prices, the cash line in the buy-confirm body, and the confirm's **Buy for cash** action | `true` |
+| `rewarded_ads_enabled` | the post-ritual **rewarded-ad entry** on the reward screen (`SCRUM-141/142`) | `true` |
+
+**Flip it OFF (Dashboard SQL editor or any `service_role` connection):**
+
+```sql
+-- cash rail off
+update public.app_config set value = 'false'::jsonb, updated_at = now()
+ where key = 'cash_rail_enabled';
+
+-- rewarded ads off
+update public.app_config set value = 'false'::jsonb, updated_at = now()
+ where key = 'rewarded_ads_enabled';
+```
+
+**Flip it back ON:**
+
+```sql
+update public.app_config set value = 'true'::jsonb, updated_at = now()
+ where key = 'cash_rail_enabled';      -- or 'rewarded_ads_enabled'
+```
+
+**Verify the server state:**
+
+```sql
+select key, value, updated_at from public.app_config
+ where key in ('cash_rail_enabled', 'rewarded_ads_enabled');
+```
+
+⚠️ **Set the row to `false` — do not delete it.** A missing row fails closed at runtime (reads
+`false`), but it is a non-durable kill: a fresh apply / `supabase db reset` / new environment
+re-seeds `true` from the migration. The durable off-state is `value = 'false'::jsonb`.
+
+**When the app sees the flip.** The client reads the flags on app launch, on mount of the Store
+screen / the rewarded-ad gate, and whenever the app returns to the foreground. A flip-off takes
+effect on the next launch, screen mount or foreground resume — **no app update and no deploy**.
+Fail-closed: an absent or unreadable row, or an RPC error, resolves to the disabled state (the
+same hidden control), never to a showing control and never to an error screen.
+
+**What the switch is, and is not.** It is an **advisory UI gate**, the same posture as
+`credits_visible` (doc 19 §12.64): it hides our shipped entry points. A modified client
+could call the RPC (or ignore it) itself; this is not a server-side payment boundary. Writes to
+`app_config` are `service_role`-only (`authenticated` holds no INSERT/UPDATE/DELETE/TRUNCATE and
+`app_config` has RLS on with no policies); `client_feature_flags()` is authenticated-only.
+
+---
+
 **⚠️ Provenance.** Every claim above is sourced either to a file in this repo (section named), to a Jira ticket, or to a primary web source fetched **2026-10-12** (**Google Play Console Help**: *App testing requirements for new personal developer accounts* · *Target API level requirements for Google Play apps*). ⚠️ **The items marked as measured — the missing `expo-dev-client`, the single fingerprint, the absent privacy page, the two env variables, `versionCode: None` — were run against this working tree on 2026-10-12**, not recalled. ⚠️ **One of those has since changed: the privacy page now EXISTS** — ✅ corrected in **§A.2 step 4a** on **2026-10-16**. The list records what was measured *on that date*, **not** the current state.

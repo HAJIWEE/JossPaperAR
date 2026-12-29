@@ -19,6 +19,7 @@ import { LocaleProvider } from '@/components/locale-provider';
 import { ACCOUNT_ROUTE } from '@/lib/account-flow';
 import { NOTICE_VERSION, readConsentRecords, wasReconsentAnswered } from '@/lib/consent';
 import { INTRO_ROUTE, ROOT_ROUTE, consentNeedsReprompt, shouldShowIntro } from '@/lib/intro';
+import { useFeatureFlags } from '@/lib/feature-flags-hook';
 import { readIntroSeen } from '@/lib/intro-seen';
 import { SIGN_IN_REQUIRED, ensureAnonymousSession } from '@/lib/session';
 import { surface } from '@/theme/tokens';
@@ -157,6 +158,8 @@ export default function RootLayout() {
    * also sent to the panels.
    */
   useBootGate();
+  /** Reads the server kill switches at launch and refreshes them on foreground resume. */
+  useFeatureFlags();
 
   return (
     <SafeAreaProvider>

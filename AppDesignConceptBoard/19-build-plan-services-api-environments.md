@@ -533,6 +533,72 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.64 · SCRUM-299 — server-read kill switches for the cash rail and rewarded ads (`app_config` + `client_feature_flags()`) (2026-12-29)
+
+**The gap (measured at `e34d365`).** No feature-flag table, Remote Config, or flag row existed in
+`supabase/migrations`, `supabase/functions`, or `src`. If the cash rail (`SCRUM-285/286`) or the
+rewarded-ad entry (`SCRUM-141/142`) misbehaved live, the only off switch was an app update.
+
+**The mechanism follows the existing precedent — `app_config` is the kill-switch row.** No new
+table and no second mechanism. Migration `20261229120000_feature_flags_kill_switch.sql` adds:
+
+| `app_config` key | authoritative for | seeded |
+|---|---|---|
+| `cash_rail_enabled` | the Store's cash chip, the cash price pills and the confirm's "Buy for cash" action | `true` |
+| `rewarded_ads_enabled` | the post-ritual rewarded-ad entry (`SCRUM-141/142`) | `true` |
+
+**The read path — `client_feature_flags()`.** One SECURITY DEFINER SQL function, `authenticated`
+EXECUTE only (`public` and `anon` revoked, `proacl` pinned in the SQL test), returning BOTH flags
+in one row so the client needs one round trip and one snapshot. `app_config` keeps RLS-on /
+no-policies and stays unreachable directly. The migration also revokes
+`INSERT/UPDATE/DELETE/TRUNCATE` on `app_config` from `public`/`anon`/`authenticated`
+(defence-in-depth over RLS default-deny); `service_role` and `postgres` keep the write grants —
+the operator's flip path.
+
+**Fail-closed, total.** Each flag is read with the jsonb comparison `value = 'true'::jsonb`, which
+is true only for the JSON boolean `true`; a missing row, `false`, `null`, a string `"true"`, a
+number or an object all read `false`, with no exception path. The client's `parseFeatureFlags`
+accepts only boolean `true`; an RPC error, an empty payload or a loading state resolves to the
+disabled state (`FLAGS_OFF`). So an absent/unreadable flag hides the cash rail and the rewarded-ad
+entry — the same disabled state — never a phantom control and never an error state.
+
+**Client wiring.**
+- `src/lib/feature-flags.ts` — pure types, `FLAG_KEYS`, `parseFeatureFlags`, `flagsFromResult`,
+  `cashRailVisible`, `rewardedAdsVisible` (importable by `check:lib` under bare Node).
+- `src/lib/feature-flags-api.ts` — the authenticated `rpc('client_feature_flags')` call.
+- `src/lib/feature-flags-hook.ts` — shared snapshot + `useFeatureFlags()`; refreshes on mount and
+  on `AppState` → `active`, and a failed read publishes `FLAGS_OFF`.
+- `src/app/_layout.tsx` — reads at launch (`useFeatureFlags()`).
+- `src/app/store.tsx` — gates the cash chip, both cash price-pill rows, the confirm's cash body
+  and the confirm's secondary cash action on `cashRail`.
+- `src/components/rewarded-ad-gate.tsx` — renders children only while `rewarded_ads_enabled` is
+  on; `src/app/reward.tsx` mounts the post-ritual entry seam inside it (`REWARDED_AD_ENTRY` is
+  `null` until `SCRUM-141/142` supplies the card — no UI invented here).
+
+**Refresh semantics (the "no app update" contract).** The app reads the flags (1) at launch,
+(2) on every mount of the Store screen and the rewarded-ad gate, and (3) whenever the app returns
+to the foreground. A server flip-off therefore takes effect on next launch, next screen mount or
+next foreground resume. A failed/offline read is the disabled state, not the last known ON.
+
+**Operator flip (no deploy, no app update)** — see doc 23 §E for the runbook:
+
+```sql
+update public.app_config set value = 'false'::jsonb, updated_at = now()
+ where key = 'cash_rail_enabled';      -- or 'rewarded_ads_enabled'
+```
+
+The durable off-state is `value = 'false'::jsonb`; deleting the row fails closed at runtime but is
+not durable (a `db reset` / fresh apply re-seeds `true` from the migration).
+
+**Evidence.** `npx tsc --noEmit` 0 · `npm run check` 0 (28 steps; `check:lib` 1123 → **1151**) ·
+SQL test `feature_flags_kill_switch.sql` **28/28** (seeded booleans · authenticated read ·
+independent flags · operator off-state · missing/malformed/non-boolean values · grants · app_config
+write lock-down) with the fault test red→green (missing row defaulting ON → `K4a` fails, exit 3;
+restored → exit 0) · `npm run check:clanapi` **141/141** (new §14 drives `client_feature_flags`
+over real PostgREST as an authenticated user, rejects a wrong argument, refuses an unsigned
+client) · client gate fault-tested red→green (`parseFeatureFlags` missing-row ON → 1 of 1151
+fails; restored → 0). **US$0.00** — local stack only; nothing pushed to hosted.
+
 ### 12.63 · SCRUM-275 — the two operator gates: digest compare, failed-attempt throttle, no wildcard CORS; local env-file and harness scratch-dir hygiene (2026-12-27)
 
 #### The symptom

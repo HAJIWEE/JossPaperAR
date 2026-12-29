@@ -58,9 +58,9 @@ awaiting merge.
 | layer | state |
 |---|---|
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
-| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **67 migrations** · **30 tables, every one with RLS** |
+| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **68 migrations** · **30 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **1111** client-library checks · **35** SQL test files · `npm run check` **0** (28 steps) · `tsc` **0** · `check:doctor` **20/21** local (react-dom deno-shadow; lockfile pins 19.2.3 — CI installs from the lock) · `check:buildenv` **6** · `check:cicoverage` **30** |
+| **Gates** | **1151** client-library checks · **36** SQL test files · `npm run check` **0** (28 steps) · `tsc` **0** · `check:doctor` **20/21** local (react-dom deno-shadow; lockfile pins 19.2.3 — CI installs from the lock) · `check:buildenv` **6** · `check:cicoverage` **30** |
 | **CI** | 4 jobs in `ci.yml` (design-system · app-checks · edge-functions · sql-suite) · ✅ **app-checks green — dependency audit at 13 baselined advisories** (SCRUM-249, 2026-12-27) · **SCRUM-272**: the five local-only gates now run on every PR — build-env · capture-size · sprite-render · seed-guard + `check:cicoverage` in design-system-checks; framing in app-checks **before** the audit (a failed step skips what follows it) — and `check:cicoverage` fails if any chain step is ever unnamed in CI again. Superseded audit-baseline history: `follow-up-items.md` row 15. |
 | **Proven on glass** | EAS build `8de806f2` on `HN…5386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
@@ -93,6 +93,17 @@ awaiting merge.
   rules module is React-Native-free so `check:lib` can load and assert it; couplet pieces are never
   mirrored (the inscription must read correctly, and the couplet art is symmetric); the client trims
   and simplifies but deliberately does not duplicate the server's validation.
+- **Server kill switches** (`SCRUM-299`, built 2026-12-29, kanban `t_e0fa5f4e`): two `app_config`
+  keys — `cash_rail_enabled` and `rewarded_ads_enabled` (seeded `true`) — read through the
+  authenticated-only `client_feature_flags()` RPC. Fail-closed: absent/malformed/error ⇒ `false`
+  (cash rail and rewarded-ad entry hidden — the same disabled state). The Store gates its cash chip,
+  cash price pills and confirm cash action on `cashRail`; the reward screen mounts its rewarded-ad
+  entry seam inside `RewardedAdGate` (`REWARDED_AD_ENTRY` stays `null` until SCRUM-141/142 supplies
+  the card). App reads at launch, on screen/gate mount and on foreground resume — a server flip-off
+  needs no app update and no deploy. Operator runbook: doc 23 §E; design record: doc 19 §12.64.
+  SQL test `feature_flags_kill_switch.sql` (28 assertions) + `check:lib` §44 (28 checks) + new
+  `check:clanapi` §14, all fault-tested red→green. `app_config` write privileges revoked from
+  `public`/`anon`/`authenticated` (service_role/postgres keep them).
 - **Operator-gate hardening + local key hygiene** (`SCRUM-275`, built 2026-12-27): the two
   `verify_jwt = false` gates (`weekly-roll`, `purge-storage`) now compare SHA-256 digests
   (`acceptsSecretKey()` async + migration `20261227190000_purge_storage_token_digest.sql`),

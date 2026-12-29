@@ -530,6 +530,39 @@ section('13 · my_collection · {} · my_collection_totals · {}');
     'expected a permission error, but the call went through');
 }
 
+// ═══ 14 · client_feature_flags — the server kill switches (SCRUM-299) ═══════
+// ⚠️ `feature-flags-api.ts` reads `cash_rail_enabled` / `rewarded_ads_enabled`
+// from this RPC. The client has no generated DB types, so a renamed column or
+// changed return SHAPE would be invisible to `tsc` and fail only on a device —
+// where it would read OFF and hide the Store's cash rail silently.
+section('14 · client_feature_flags · {}');
+{
+  const { data, error } = await A.client.rpc('client_feature_flags');
+  check('client_feature_flags accepts no arguments', error === null, error?.message);
+  check('⚠️ client_feature_flags returns a LIST (a `returns table` fn is an array)',
+    Array.isArray(data), typeof data);
+  const row = Array.isArray(data) ? data[0] : null;
+  check('…with exactly one row', row !== null && typeof row === 'object');
+  for (const key of ['cash_rail_enabled', 'rewarded_ads_enabled']) {
+    check(`  … has the "${key}" field, as a boolean`,
+      row !== null && typeof row[key] === 'boolean');
+  }
+
+  // ⚠️ POSITIVE CONTROL — a WRONG argument name must be rejected, or a shape change
+  // could not be seen.
+  const wrongArg = await A.client.rpc('client_feature_flags', { p_wrong: 1 });
+  check('⚠️ a WRONG argument is rejected (so a rename cannot pass silently)',
+    !!wrongArg.error, 'expected PostgREST to reject an unknown argument');
+
+  // ⚠️ An UNSIGNED client is refused: EXECUTE was revoked from anon.
+  const anon = createClient(URL, ANON, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const anonFlags = await anon.rpc('client_feature_flags');
+  check('an UNSIGNED client cannot read the feature flags', !!anonFlags.error,
+    'expected a permission error, but the call went through');
+}
+
 // ═══ RESULT ════════════════════════════════════════════════════════════════
 console.log(`\n${'─'.repeat(64)}`);
 if (failures.length === 0) {
