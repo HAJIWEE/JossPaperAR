@@ -47,10 +47,6 @@ export const MESSAGES = {
     'quota_spent': QUOTA_SPENT_COPY.en,
 
     // ── the RITUAL screens' copy (burn · capture · reward · Home) ────────────
-    // ⚠️ These lived as HARDCODED literals inside the screens, several of them
-    // *bilingually* (`开始 · Begin`), so a panel marked `zh` showed English and an EN
-    // panel showed Chinese. Where a design board already carries the ZH it is used
-    // verbatim; the rest is new copy.
     'common.begin': 'Begin',
     'common.confirm': 'Confirm',
     'common.cancel': 'Cancel',
@@ -91,11 +87,7 @@ export const MESSAGES = {
     'consent.analyticsNote': 'Optional — it stays off unless you switch it on.',
     'consent.agree': 'I understand — continue',
     /**
-     * ⚠️ Decline path: the notice is no longer a one-way gate. Declining records
-     * granted: false per asked kind (append-only) and proceeds — UI-only for alpha,
-     * server-side enforcement is a follow-up. The copy says what decline does,
-     * not a threat: the app keeps working; the record simply says the user declined
-     * this wording.
+     * Decline path: records granted: false for the current notice version and proceeds.
      */
     'consent.decline': 'Decline — continue without sharing',
     'consent.on': 'On',
@@ -147,11 +139,6 @@ export const MESSAGES = {
     'reward.capped': 'Capped',
     'reward.balance': 'Balance %{points}',
     // ── the two money confirms' copy ──────────────────────────────────────
-    // ⚠️ Read off the boards, not invented. The reward title is also verbatim
-    // in the UX copy table, so it is double-signed-off.
-    // ⚠️ Neither confirm is wired yet, and the reason is not copy: the store
-    // has no screen in the app, and the reward offer is ad-gated. The strings
-    // ship now so the wiring is "a few lines once the words exist".
     'reward.oneMoreTitle': 'Watch to prepare one more offering.',
     'reward.oneMoreBody':
       'A short video unlocks one extra photo. Always after the ritual — never during.',
@@ -173,11 +160,9 @@ export const MESSAGES = {
     'home.tributeLabel': 'Tribute points',
     'home.streakLabel': '%{days}-day streak',
     // ── board copy ────────────────────────────────────────────────────────
-    // ⚠️ The caption and the hint were missing from the build until the
-    // owner diffed it against the board.
+    // ⚠️ The caption and the hint were missing from the build.
     'home.altarEmpty': 'Your altar is empty — tap ＋ to add a tablet.',
     'home.ctaHint': 'Offer something meaningful, once a day',
-    /** `EN · 1b`'s `hint · cta` — the line that teaches the carousel's gesture. ⚠️ Only when there is more than one tablet. */
     'home.swipeHint': 'Swipe to bring a tablet forward',
     'home.templeChip': 'Everything here is customizable',
     // ── the decoration picker — copy taken from the boards
@@ -204,8 +189,6 @@ export const MESSAGES = {
     'decor.equipSet': 'Equip this set',
     'decor.equipOne': 'Equip this',
     // ── user-written couplet text ─────────────────────────────────────────
-    // ⚠️ The keys and the components that render them ship together;
-    // check:copy fails a key without a caller.
     'decor.writeOwn': 'Write your own text',
     'inscribe.title': 'Your couplet text',
     'inscribe.crown': 'Top banner',
@@ -253,17 +236,9 @@ export const MESSAGES = {
     'settings.policiesSub': 'Published at josspaperar.app',
     'settings.signOut': 'Sign out',
     // ⚠️ This row carried settings.notBuilt until the sign-out was built.
-    // A sub-label now says what the row does, because the sub is what
-    // distinguishes a real row from a dead one.
-    // ⚠️ The sub used to promise "goes back to anonymous". That is no longer
-    // what happens — the device is signed out and the next screen is the
-    // sign-in wall.
     'settings.signOutSub': 'You will need to sign in again',
     'settings.signOutTitle': 'Sign out?',
-    // ⚠️ The body names the consequence, the standard the delete card is held to:
-    // the account is not erased, it is left behind — and the email is what brings
-    // it back. It no longer mentions an anonymous device, because there is no
-    // longer one to go back to.
+    // ⚠️ The body names the consequence.
     'settings.signOutBody': 'You will be signed out on this device and will need your email to get back in. Your offerings, collection and tribute points stay with the account.',
     'settings.signOutConfirm': 'Sign out',
     'settings.signingOut': 'Signing out…',
@@ -276,12 +251,8 @@ export const MESSAGES = {
     'settings.deleting': 'Deleting…',
     'settings.deleteFailed': 'The delete did not go through — nothing has been erased. Try again.',
     // ⚠️ Shown on a row whose screen or server read does not exist yet.
-    // Not a placeholder for a dead link: the row renders disabled with this
-    // as its sub-label (the tab-bar pattern).
     'settings.notBuilt': 'Coming soon',
     // ── History ───────────────────────────────────────────────────────────
-    // ⚠️ Board copy, read from the History panel. The board's own footnote
-    // is the promise the security definer keeps, so it ships verbatim.
     'hist.title': 'History',
     'hist.weekHead': 'This week',
     'hist.weekBurned': '%{count} burned',
@@ -293,9 +264,7 @@ export const MESSAGES = {
     'hist.photoOffering': 'Photo offering',
     'hist.note': 'Only your offerings — nothing about others.',
     'hist.empty': 'Nothing here yet — your first offering lands here.',
-    // ⚠️ A FAILED read says so. ⚠️ It must NOT render as the empty state: "you have burned
-    // nothing" and "we could not reach the shrine" are different facts, and the empty copy
-    // states the first one as fact.
+    // ⚠️ A FAILED read says so.
     'hist.unreachable': 'Your history could not be loaded just now.',
     // ── Profile ────────────────────────────────────────────────
     // ── Collection ─────────────────────────────────────────────
@@ -316,14 +285,14 @@ export const MESSAGES = {
     'store.cashChip': 'Cash $%{cash}',
     'store.cashPrice': '$%{cash}',
     'store.buyCash': 'Buy for cash',
-    // ⚠️ A control that exists must SAY what it does — this is not a greyed-out promise, it is the truth.
+    // ⚠️ A control that exists must say what it does.
     'store.cashNotOpen': 'Cash purchases are not available yet — please use Tribute points for now.',
     'store.tabOfferings': 'Offerings',
     'store.tabDecorations': 'Decorations',
     'store.featured': 'FEATURED',
     'store.featuredValue': 'base value %{value}',
     'store.more': 'More offerings',
-    // ── DECORATIONS (`EN · 7b Store · Decorations`) — the board's own copy, not a paraphrase. ────
+    // ── DECORATIONS — the board's own copy.
     'store.decorIntro': 'Decorations stay on your altar. Buy them with Tribute points.',
     'store.decorFeaturedValue': 'four pieces · permanent',
     'store.decorPermanent': 'Decoration · permanent',
@@ -335,10 +304,7 @@ export const MESSAGES = {
     'store.buyTitle': 'Buy this offering?',
     'store.buyBody': '%{name} — %{points} Tribute points. It lands in your offerings, ready to burn.',
     'store.buyBodyBundle': '%{name} — %{points} Tribute points. It lands as one of each standard offering, ready to burn.',
-    // ── decorations tab buys too, so the modal needs a DECORATION promise ──────────
-    // ⚠️ The offering body's *"lands in your offerings, ready to burn"* is a FALSE statement about a permanent
-    // decoration: it is never burned and it is not an offering. Its own title too — "Buy this offering?" asks the
-    // wrong question on that tab.
+    // ── decorations tab buys too, so the modal needs a decoration promise.
     'store.buyTitleDecoration': 'Buy this decoration?',
     'store.buyBodyDecoration': '%{name} — %{points} Tribute points. It becomes yours to place on the shrine.',
     // ── CASH variant for classes whose card draws a cash pill ───────────────
@@ -358,14 +324,14 @@ export const MESSAGES = {
     'collection.title': 'Collection',
     'collection.burnedLabel': 'offerings burned',
     'collection.collectedLabel': 'items collected',
-    // ⚠️ `×` is U+00D7, the multiplication sign — the board's glyph, not the letter `x`.
+    // ⚠️ `×` is U+00D7, the multiplication sign.
     'collection.meta': 'burned ×%{count}',
     'collection.emptyFirst1': 'Nothing here yet',
     'collection.emptyFirst2': 'your first burn lands here',
     'collection.emptyNext1': 'Offer something new',
     'collection.emptyNext2': 'and it lands here',
     'collection.note': 'Every offering you burn is kept here.',
-    // ⚠️ A FAILED read says so — it must NOT render as the empty state, for the reason `hist.unreachable` records.
+    // ⚠️ A FAILED read says so.
     'collection.unreachable': 'Your collection could not be loaded just now.',
     'profile.title': 'Profile',
     'profile.rowHistory': 'History',
@@ -375,9 +341,7 @@ export const MESSAGES = {
     'profile.rowSettings': 'Settings',
     'profile.rowSettingsSub': 'Language · notifications · privacy',
     'profile.tributeLabel': 'Tribute Points',
-    // ── The USER'S OWN NAME (SCRUM-214(A) option B) ──────────────────────────
-    // ⚠️ This is the person's name on their own profile — NOT the clan's name (Clan page) and NOT the league
-    // pseudonym (doc 13 §4, never shown as a name). The hint says so, because the three are easy to confuse.
+    // ── The user's own name.
     'profile.namePrompt': 'Add your name',
     'profile.nameRow': 'Your name',
     'profile.nameNotSet': 'Not set yet',
@@ -389,9 +353,7 @@ export const MESSAGES = {
     'profile.nameEmpty': 'Enter a name first.',
     'profile.nameTooLong': 'That name is too long — the limit is %{max} characters.',
     'profile.nameFailed': 'The name was not saved — try again.',
-    // ⚠️ The once-a-week limit. ⚠️ `{days}` is the DATABASE's interval and `{remaining}` is this
-    // user's wait — two different numbers. Reusing one placeholder for both would print "once every 2 days" to
-    // someone with 2 days left.
+    // ⚠️ The once-a-week limit.
     'profile.nameLockedSub': 'Change again in %{remaining} days',
     'profile.nameTooSoon': 'A name can be changed once every %{days} days. Try again in %{remaining} days.',
     // ── the tablet sheet — copy read off the ancestor sheet board
@@ -405,14 +367,11 @@ export const MESSAGES = {
     'ancestor.placeOnAltar': 'Place on altar',
     'ancestor.remove': 'Remove',
     'ancestor.previewCaption': 'Tablet preview',
-    // ⚠️ The empty preview's placeholder — the board's own `preview · tablet · text (姓)`,
-    // i.e. the word "surname" standing where the name will be painted. Same in both locales.
+    // ⚠️ The empty preview's placeholder.
     'ancestor.previewPlaceholder': '姓',
-    // ⚠️ The board's rule, verbatim — it is the ONLY place the 3-character limit and the
-    // 姓+氏 fallback are explained to the user, and `tabletName()` implements both.
+    // ⚠️ The board's rule, verbatim.
     'ancestor.sheetHint': 'Surname + given name paint up to 3 characters. No given name → 姓 + 氏, the traditional short form.',
-    // ⚠️ The relationship chips write their OWN label into the free-text column — see
-    // `RELATIONSHIP_CHIPS`. `—` is the chip that clears it.
+    // ⚠️ The relationship chips write their own label.
     'ancestor.rel.none': '—',
     'ancestor.rel.grandfather': 'Grandfather',
     'ancestor.rel.grandmother': 'Grandmother',
@@ -422,11 +381,10 @@ export const MESSAGES = {
     'ancestor.problemTooLong': 'Too long — the limit is %{max} characters.',
     'ancestor.capReached': 'The altar holds %{cap} tablets. Archive one to add another.',
     'ancestor.archiveConfirm': 'An archived tablet leaves the altar. This cannot be undone.',
-    // ⚠️ `caption · altar state` on `EN · 1b Home / tablets (carousel)`, read 2026-11-01. The
-    // singular is OURS: the board only draws the 3-tablet case, and "1 ancestors" is not copy.
+    // ⚠️ Caption · altar state.
     'home.altarFilledOne': 'One ancestor enshrined — swipe or tap a tablet to edit.',
     'home.altarFilled': '%{count} ancestors enshrined — swipe or tap a tablet to edit.',
-    /** ⚠️ Spoken names for the carousel arrows (`EN · 1b`): they are the only way to reach a tablet that is off-screen. */
+    /** Spoken names for the carousel arrows. */
 
     // ── the throw (doc 05 §2 — the four bands) ────────────────────────────
     'band_bullseye': 'Bullseye',
@@ -493,9 +451,7 @@ export const MESSAGES = {
     'clan.offerTo': "Offer to %{name}'s ancestors",
     'clan.manage': 'Members',
     'clan.yourRole': 'Your role',
-    /* SCRUM-92 — the Home pill's accessibility label (the visible text is the clan
-       name + the role chip). ⚠️ The ZH side below stays TRADITIONAL, matching this
-       table; the simplified/traditional question is SCRUM-95, not a per-string call. */
+    /* SCRUM-92 — the Home pill's accessibility label. */
     'clan.pillA11y': 'Open your clan, %{name}',
     'clan.makeElder': 'Make Elder',
     'clan.makeCoHead': 'Make Co-Head',
@@ -522,8 +478,7 @@ export const MESSAGES = {
       'No successor named — %{name}, the longest-standing elder, now leads the clan.',
 
     // ── the FIRST-RUN TUTORIAL (SCRUM-85 · the SCRUM-83 answer) ────────────
-    // ⚠️ The copy must be HONEST that nothing is recorded and nothing is spent.
-    // A demo the player mistakes for a real award is worse than no demo at all.
+    // ⚠️ The copy must be honest that nothing is recorded and nothing is spent.
     'tutorial.badge': 'Demo',
     'tutorial.intro':
       'This first offering is a demonstration — you offer a %{item}. Nothing is recorded and no points are earned.',
@@ -539,10 +494,7 @@ export const MESSAGES = {
     'account.emailLabel': 'EMAIL',
     'account.emailPlaceholder': 'you@example.com',
     'account.languageCaption': 'LANGUAGE',
-    // ⚠️ THE PROMISE IS "ads or messages", NOT "ads or email". ⚠️ The ZH draft said 邮件推送 — which quietly promised something
-    // narrower than the EN sentence: only EMAIL pushes would be excluded, so an SMS, a notification or any
-    // future channel fell outside the promise the user was shown. 信息推送 keeps the two languages saying the
-    // same thing. `check:lib` holds this line, because a narrowing here is a privacy claim getting weaker.
+    // ⚠️ The promise is "ads or messages", not "ads or email".
     'account.privacy': 'Your email is only used to sign you in — never for ads or messages.',
     'account.create': 'Create account',
     'account.sendCode': 'Send code',
@@ -551,8 +503,7 @@ export const MESSAGES = {
     'account.resendIn': 'Resend code in %{time}',
     'account.resendNow': 'Resend a new code',
     'account.editEmail': 'Wrong email? Edit',
-    // ⚠️ A TEMPORARY refusal, and it must not read as a broken sign-in. The server answers 429 when the
-    // address was mailed too recently, so the copy names the WAIT and keeps the code road alive.
+    // ⚠️ A temporary refusal.
     'account.tooMany': 'A code was just sent to this address — give it a minute, then ask again.',
     'account.verify': 'Verify',
     'account.signIn': 'Sign in',
@@ -569,11 +520,7 @@ export const MESSAGES = {
     'book_header': 'Book of Tributes',
     'book_outside': 'A member made this offering.',
     'book_window': 'Showing the last month.',
-    // ⚠️ SCRUM-122 / SCRUM-144 — the Book's EMPTY state. ✅ **option A**:
-    // it is doc 15 §8's row **C18**, the copy table of record. ⚠️ Until then it was a marked
-    // PROPOSAL — §8 carried no empty-state row (C14–C16 only), so the ZH could not be taken from
-    // the table without inventing it. `check:copy` rule 4 now holds §8 ↔ these keys, so a row
-    // that goes missing again turns the gate red instead of shipping an invented string.
+    // ⚠️ SCRUM-122 / SCRUM-144 — the Book's empty state.
     'book_empty': 'No offerings yet. The first one will appear here.',
 
     // ── the LEAGUE BOARD (SCRUM-11 step 6 · doc 07 §4.7 · doc 18 E7) ───────
@@ -587,20 +534,10 @@ export const MESSAGES = {
     'league.zones': 'The top 3 rise · the bottom 3 fall',
     'league.live': 'Live',
     'league.unreachable': 'The board could not be reached.',
-    // ⚠️ The SERVER's `note` is EN prose and is deliberately NOT rendered — a ZH
-    //    screen cannot localise it. The two states it names are expressed here
-    //    instead, chosen from `cohortId === null` / week dates. See league-api.ts.
+    // ⚠️ The server's note is EN prose and is deliberately not rendered.
     'league.noWeek': 'The league opens with the first weekly roll.',
     'league.notPlaced': 'You are not in a cohort this week — the next roll places you.',
-    // ⚠️ THE MOMENT (SCRUM-111 answer C). ONLY the promoted pair animates — see
-    //    `promotionMoment()` in domain/league.ts for why a demotion must not, and
-    //    note that the demoted copy names no fault: no "you lost", no "don't slip".
-    // ⚠️ THE BODIES USED TO RESTATE THE MECHANISM ("three families rise each week",
-    //    "your family stays in %{tier}"), which the TITLE and the tier delta already
-    //    say. Each body now carries only what the
-    //    title cannot: where the new week STARTS (promoted), that it starts at all
-    //    (demoted), and that points reset weekly (held). ⚠️ Held no longer takes
-    //    `%{tier}` for the same reason — the title names the rung.
+    // ⚠️ THE MOMENT (SCRUM-111 answer C).
     'league.momentPromotedTitle': 'Risen to %{tier}',
     'league.momentPromotedBody': 'A new week begins a rung higher.',
     'league.momentDemotedTitle': 'Moved to %{tier}',
@@ -613,8 +550,7 @@ export const MESSAGES = {
       "Your photos, your ancestors' names and your approximate location stay in your account. We use them only to make your offering. Your photo is sent to our AI partner fal.ai (in the United States) to turn it into joss style. fal.ai does not keep a history of our requests. We never sell your data or use it in ads.",
     'privacy.rawPhotoNote':
       'We delete your original photo automatically 7 days after your offering is made.',
-    // ⚠️ doc 13 §5's N3 and N4, verbatim, beside N1/N2 so the
-    // four notices have ONE home. The first-run screen renders all four and records each answer.
+    // ⚠️ doc 13 §5's N3 and N4, verbatim, beside N1/N2.
     'privacy.ritualConsent': 'This app saves a record of your offerings. Continue?',
     'privacy.analyticsOptIn':
       'Help us improve — share anonymous usage. Never your photos, names, or location.',
@@ -645,7 +581,7 @@ export const MESSAGES = {
     'capture.cameraBlockedWhy': '本应用的相机权限已被关闭，系统无法再次询问。请在「设置」中开启相机，以便拍摄你的供品。',
     'capture.cameraBlockedCta': '打开设置',
     // ── three intro panels ────────────────────────────────────────────────
-    // ⚠️ Verbatim from the design boards (2026-11-15), do not rewrite.
+    // ⚠️ Verbatim from the design boards, do not rewrite.
     'intro.p1.e1': '陪葬',
     'intro.p1.e2': '焚烧',
     'intro.p1.e3': '如今',
@@ -663,10 +599,7 @@ export const MESSAGES = {
     'intro.skip': '跳过',
     'intro.start': '开始',
     // ── first-run consent notice ──────────────────────────────────────────
-    // ⚠️ N1 and N2 already live in privacy.firstRun / privacy.rawPhotoNote below;
-    // N3/N4 are also added there. This section carries only the notice's own
-    // chrome: its title, buttons and switch labels, avoiding two copies of the
-    // same legal text.
+    // ⚠️ N1 and N2 already live in privacy.firstRun / privacy.rawPhotoNote below; N3/N4 are also added there.
     'consent.title': '开始之前',
     'consent.analyticsNote': '可选 — 只有你开启后才会启用。',
     'consent.agree': '我明白了 — 继续',
@@ -718,9 +651,7 @@ export const MESSAGES = {
     'reward.capped': '已达上限',
     'reward.balance': '余额 %{points}',
     // ── the two money confirms' copy ──────────────────────────────────────
-    // ⚠️ The same board-sourced strings as the EN block above. %{item} /
-    // %{price} are placeholders, so the only prose is the fixed part of each
-    // string.
+    // ⚠️ The same board-sourced strings as the EN block above.
     'reward.oneMoreTitle': '观看以再备一份供品。',
     'reward.oneMoreBody': '一段短视频，多一次拍照供品。仅在仪式之后 — 绝不在仪式之中。',
     'reward.oneMoreWatch': '▶ 观看',
@@ -732,20 +663,17 @@ export const MESSAGES = {
     'home.begin': '开始供奉',
     'home.clanEntry': '宗族',
     // ── board copy ────────────────────────────────────────────────────────
-    // ⚠️ Board copy from the home/shrine panel (Penpot, 2026-10-31).
-    // 功德点 is already the unit used by reward.tributeUnit, so the shrine
-    // and the reward screen agree.
+    // ⚠️ Board copy from the home/shrine panel.
     'home.tributeLabel': '功德点',
     'home.streakLabel': '连续 %{days} 天',
     // ── board copy ────────────────────────────────────────────────────────
-    // ⚠️ Board copy from the home/shrine panel (Penpot, 2026-10-31).
+    // ⚠️ Board copy from the home/shrine panel.
     'home.altarEmpty': '尚未安奉牌位 — 轻点 ＋ 安放',
     'home.ctaHint': '每日供奉一件有意义之物',
     'home.swipeHint': '左右滑动切换牌位',
     'home.templeChip': '此处一切皆可自定义',
     // ── decoration picker ─────────────────────────────────────────────────
-    // ⚠️ Item names are not here: they are DECORATIONS[].name, read through
-    // localized().
+    // ⚠️ Item names are not here: they are DECORATIONS[].name.
     'decor.slotTop': '顶部',
     'decor.slotSide': '侧边',
     'decor.slotBackground': '背景',
@@ -781,7 +709,7 @@ export const MESSAGES = {
     'nav.store': '商店',
     'nav.profile': '我的',
     // ── 设置（SCRUM-151）────────────────────────────────────────────────────
-    // ⚠️ 文案取自 `ZH · 8b 设置`（Penpot，2026-11-01）。⚠️ 板上的「(SCRUM-43)」是线稿批注，不予发布。
+    // ⚠️ 文案取自设置板稿。
     'settings.title': '设置',
     'settings.general': '通用',
     'settings.privacy': '隐私',
@@ -827,9 +755,9 @@ export const MESSAGES = {
     'hist.empty': '暂无记录 — 你的第一次供奉将出现在这里。',
     'hist.unreachable': '暂时无法载入历史记录。',
     // ── 我的（SCRUM-151）────────────────────────────────────────────────────
-    // ── 收藏（SCRUM-151）─────────────────────────────────────────────────────
-    // ── 商店（SCRUM-150）──────────────────────────────────────────────────────
-    // ── 供品选择（SCRUM-149）────────────────────────────────
+    // ── 收藏─────────────────────────────────────────────────────
+    // ── 商店──────────────────────────────────────────────────────
+    // ── 供品选择────────────────────────────────
     'picker.title': '选择供品',
     'picker.note': '没有照片？选一份标准供品——它已经是金银纸的样子。',
     'picker.base': '基础 %{value}',
@@ -857,18 +785,18 @@ export const MESSAGES = {
     'store.base': '基础 %{value}',
     'store.price': '%{points} 点',
     'store.note': '使用功德点购买。每焚烧一份供品，可赚回其价值 20% 的功德点。',
-    // ── 购买（SCRUM-150）───────────────────────────────────────────
+    // ── 购买───────────────────────────────────────────
     'store.buyTitle': '购买这份供品？',
     'store.buyBody': '%{name} —— %{points} 功德点。它会进入你的供品，随时可以焚烧。',
     'store.buyBodyBundle': '%{name} —— %{points} 功德点。它会变成每件标准供品各一份，随时可以焚烧。',
-    // ── SCRUM-241 — 装饰同样可以购买，所以确认框需要「装饰」的说法 ──────────────────────
+    // ── SCRUM-241 — 装饰同样可以购买，所以确认框需要「装饰」的说法。
     'store.buyTitleDecoration': '购买这个装饰？',
     'store.buyBodyDecoration': '%{name} —— %{points} 功德点。它会成为你的装饰，可以放在神龛上。',
     // ── 卡片画了现金价，确认框也必须说出来 ─────────────────────────────────────────
     'store.buyBodyCash': '%{name} —— %{points} 功德点或 $%{cash}。它会进入你的供品，随时可以焚烧。',
     'store.buyBodyBundleCash': '%{name} —— %{points} 功德点或 $%{cash}。它会变成每件标准供品各一份，随时可以焚烧。',
     'store.buyBodyDecorationCash': '%{name} —— %{points} 功德点或 $%{cash}。它会成为你的装饰，可以放在神龛上。',
-    // ── 拒绝提示（SCRUM-242）—— 原因由服务器给出，这些是给玩家看的文字 ──────────────────
+    // ── 拒绝提示——原因由服务器给出，这些是给玩家看的文字。
     'store.refused': '这笔购买暂时无法完成 —— 请再试一次。',
     'store.refusedFunds': '你还需要 %{short} 功德点 —— 这件需要 %{needed}，你的钱包有 %{available}。',
     'store.refusedBusy': '神龛正忙 —— 请稍后再试。',
@@ -896,7 +824,7 @@ export const MESSAGES = {
     'profile.rowSettings': '设置',
     'profile.rowSettingsSub': '语言 · 通知 · 隐私',
     'profile.tributeLabel': '功德点',
-    // ── 用户自己的名字（SCRUM-214(A) 方案 B）────────────────────────────────
+    // ── 用户自己的名字。
     'profile.namePrompt': '添加你的名字',
     'profile.nameRow': '你的名字',
     'profile.nameNotSet': '尚未设置',
@@ -908,11 +836,10 @@ export const MESSAGES = {
     'profile.nameEmpty': '请先输入名字。',
     'profile.nameTooLong': '名字太长——最多 %{max} 个字符。',
     'profile.nameFailed': '名字未能保存 — 请重试。',
-    // ⚠️ 每 7 天只能修改一次（SCRUM-223）。`{days}` 是数据库的间隔，`{remaining}` 是这位用户还需等待的天数 —
-    // 两个不同的数字，混用会让只剩 2 天的人看到「每 2 天可修改一次」。
+    // ⚠️ 每 7 天只能修改一次。
     'profile.nameLockedSub': '%{remaining} 天后可再次修改',
     'profile.nameTooSoon': '名字每 %{days} 天只能修改一次，请 %{remaining} 天后再试。',
-    // ⚠️ 牌位弹层 — 文案取自 `ZH · 1s 安奉牌位` / `ZH · 1s2 … / 编辑`（Penpot，2026-11-01）。
+    // ⚠️ 牌位弹层 — 文案取自板稿。
     'ancestor.titleAdd': '添加祖先',
     'ancestor.titleEdit': '编辑祖先',
     'ancestor.sheetSub': '名字将刻于牌位',
@@ -977,14 +904,7 @@ export const MESSAGES = {
     'role_elder': '长老',
     'role_member': '成员',
 
-    // ✅ SIMPLIFIED — SCRUM-95, answered by the PM on 2026-10-10: *"Simplified Chinese.
-    // Has a significant larger market."* This table was TRADITIONAL until then, while
-    // doc 15 §8 and all four S36 ZH design boards were already simplified — so the code
-    // was the one holdout. It is now simplified throughout, and `check:lib` asserts it
-    // (section 15), so it cannot drift back.
-    // ⚠️ Character conversion is not WORD conversion: 連結 → 链接 and 身分 → 身份 were
-    // fixed by hand against doc 15 §8 (C2/C10) and the `ZH · 0e9` board, because a
-    // char-level pass yields 连结/身分 — both wrong for a simplified-mainland reader.
+    // ✅ SIMPLIFIED — SCRUM-95, answered by the PM on 2026-10-10.
     'clan.forkTitle': '你宗族的神龛',
     'clan.nameHint': '例：陈氏 · Tan Family',
     'clan.create': '创建',
@@ -997,9 +917,7 @@ export const MESSAGES = {
     'clan.offerTo': '向%{name}的先人供奉',
     'clan.manage': '成员',
     'clan.yourRole': '你的身份',
-    /* SCRUM-92 — the Home pill's accessibility label. ✅ Simplified, like the rest of
-       this table since SCRUM-95, so the pill and its board now agree on BOTH the
-       character set and the wording (`role_head` → 族长, matching the board's chip). */
+    /* SCRUM-92 — the Home pill's accessibility label. */
     'clan.pillA11y': '开启你的宗族：%{name}',
     'clan.makeElder': '设为长老',
     'clan.makeCoHead': '设为副族长',
@@ -1021,14 +939,14 @@ export const MESSAGES = {
     'clan.successorNamed': '现由 %{name} 带领宗族。',
     'clan.successorAuto': '未指定继任者——由加入最久的长老 %{name} 带领宗族。',
 
-    // the FIRST-RUN TUTORIAL (SCRUM-85) — parity is enforced, so BOTH locales
+    // the FIRST-RUN TUTORIAL (SCRUM-85) — parity is enforced.
     'tutorial.badge': '示范',
     'tutorial.intro': '首次供奉为示范——你将供奉一份%{item}。不会留下纪录，也不会获得点数。',
     'tutorial.demoStart': '供奉',
     'tutorial.receiptNote': '仅为示范——未获得点数，也未涉及任何宗族。',
     'tutorial.finish': '建立你宗族的神龛',
     'tutorial.noClanNote': '示范不需要宗族——接下来你将创建账号。',
-    // the ACCOUNT (SCRUM-215 · ADR-004) — the boards `ZH · 0d6` / `0d7` / `0c`, both locales
+    // the ACCOUNT (SCRUM-215 · ADR-004) — the boards, both locales.
     'account.signupTitle': '创建账号',
     'account.signupSub': '随后即可安奉你的宗族神龛。',
     'account.signinTitle': '登录或注册新账号',
@@ -1058,8 +976,7 @@ export const MESSAGES = {
     'book_header': '供奉簿',
     'book_outside': '由宗族成员供奉。',
     'book_window': '仅显示最近一个月。',
-    // ⚠️ SCRUM-122 / SCRUM-144 — ✅ **已获签核（2026-10-31 · 方案 A）**：即 doc 15 §8 的 **C18** 行。
-    // ⚠️ 用词沿用既有文案（供奉 · 显示），未新增词汇；`check:copy` 规则 4 会比对 §8 与本键。
+    // ⚠️ SCRUM-122 / SCRUM-144 — 已获签核（2026-10-31 · 方案 A）。
     'book_empty': '尚无供奉。第一笔将显示在这里。',
 
     // ── 联赛榜（SCRUM-11 第 6 步 · doc 07 §4.7 · doc 18 E7）────────────────
@@ -1088,36 +1005,19 @@ export const MESSAGES = {
     'privacy.firstRun':
       '你的照片、先人姓名和大致位置只保存在你的账号中，仅用于制作供品。你的照片会发送给我们的 AI 合作伙伴 fal.ai（美国）来生成水墨供品。fal.ai 不会保存我们的请求记录。我们绝不会出售你的资料，也不会用于广告。',
     'privacy.rawPhotoNote': '供品完成 7 天后，我们会自动删除你的原始照片。',
-    // ⚠️ 2026-11-30 新增（SCRUM-251）— doc 13 §5 的 N3 与 N4，与 N1／N2 放在一起。
+    // ⚠️ 2026-11-30 新增（SCRUM-251）— doc 13 §5 的 N3 与 N4。
     'privacy.ritualConsent': '此应用会记录你的供奉。是否继续？',
     'privacy.analyticsOptIn': '分享匿名使用情况以帮助改进 — 绝不包含照片、姓名或位置。',
   },
 } as const;
 
 /**
- * ⚠️ THE KEY SEPARATOR — AND WHY `.` IS A BUG HERE.
+ * The key separator.
  *
- * `i18n-js` reads `.` as a SCOPE separator, so `t('ritual.cannotPrepare')` was
- * looked up as the nested path `messages.en.ritual.cannotPrepare`, which does not
- * exist. Every DOTTED key in the table above was therefore unreachable, while
- * every underscore key (`ritual_preparing`, `clan_welcome`) worked — which is
- * exactly the pattern that made it so easy to miss.
+ * `i18n-js` reads `.` as a scope separator, so dotted keys were unreachable.
+ * Every key is looked up whole, dots and all.
  *
- * Found on glass 2026-10-06 (SCRUM-53 / SCRUM-64): the slice's failure screen
- * rendered `[missing "en.ritual.cannotPrepare" translation]` instead of the copy
- * we signed off, so a player hitting a recoverable error was shown nothing
- * readable. It survived the whole gate suite because `check:lib` compared key
- * SETS between the locales — and the one key it happened to interpolate is an
- * underscore one.
- *
- * THE TABLE IS FLAT ON PURPOSE ("one lookup, no nesting rules" — see MESSAGES
- * above), and a dotted key is a flat key that merely LOOKS nested. So the fix is
- * a separator that cannot occur inside a key: scope splitting is disabled
- * entirely, and every key is looked up whole, dots and all.
- *
- * ⚠️ Do not "tidy this away". Deleting it silently re-breaks every dotted key;
- * `check:lib` now asserts that every message RESOLVES, which is the check that
- * was missing the first time.
+ * `check:lib` asserts that every message resolves.
  */
 const FLAT_KEY_SEPARATOR = '\u0000';
 
@@ -1139,25 +1039,16 @@ export function activeLocale(): Locale {
 }
 
 /**
- * Pick the ACTIVE locale's field from a bilingual value — the `{ en, zh }` shape used by
- * `domain/aim.ts`, `domain/catalogue.ts` and `domain/throw.ts`.
+ * Pick the active locale's field from a bilingual value.
  *
- * ⚠️ **This exists because screens used to render `{value.zh} {value.en}`** — BOTH
- * languages, in EVERY locale — which is exactly how a panel marked `zh` still showed an
- * English label (and an EN panel showed Chinese). It is now the only supported way to
- * read such a field, and `check:lib` section 16 fails on user-visible copy that does not
- * go through `t()` or this.
- *
- * ⚠️ It reads the locale at CALL time, so a screen re-renders correctly after
- * `setLocale`. Call it inside the render, never once at module scope.
+ * Screens used to render both languages in every locale.
+ * It reads the locale at call time.
  */
 export function localized(value: { readonly en: string; readonly zh?: string }): string {
   if (activeLocale() !== 'zh') return value.en;
   /**
-   * ⚠️ A MISSING translation must not silently pass. `check:lib` section 15 asserts that
-   * every bilingual value in the domain (`AIM_BANDS`, `OFFERINGS`) carries BOTH fields, so
-   * this fallback is unreachable in practice — it exists only so a gap degrades to
-   * readable English rather than to a blank label.
+   * A missing translation must not silently pass.
+   * This fallback is unreachable in practice.
    */
   return value.zh ?? value.en;
 }
