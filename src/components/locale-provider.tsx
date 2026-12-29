@@ -1,32 +1,12 @@
 /**
- * locale-provider.tsx — the language choice, and the ONE thing that makes it visible (SCRUM-151).
+ * locale-provider.tsx — holds the active locale and remounts the tree on change via
+ * `key={locale}` (SCRUM-151).
  *
- * ── ⚠️⚠️ THE TRAP: `setLocale` CHANGES NO PIXELS ─────────────────────────────
- * `t()` reads `i18n.locale` at **call** time. Changing it re-renders nothing, because React has no
- * idea `t()` read it — the dependency is invisible to React. ⚠️ So a switcher that only called
- * `setLocale` would look BROKEN: the label you tapped would stay English until some unrelated state
- * change happened to re-render that screen. That is the whole reason this file exists.
+ * ⚠️ Why a remount: `t()` reads `i18n.locale` at call time and screens do not consume this
+ * context, so a re-render reaches nothing — React bails out on the same `children` element and
+ * react-navigation memoises its descriptors. `key={locale}` is what makes `t()` re-read.
  *
- * ── ⚠️ WHY THE SUBTREE IS REMOUNTED, AND NOT MERELY RE-RENDERED ─────────────
- * The obvious fix — hold the locale in state and let the re-render cascade — **does not work here**,
- * and the reason is worth recording so nobody "simplifies" it back:
- *
- *   · React re-renders a component when its state/props change, or when a context it **consumes**
- *     changes. Screens do not consume this context — they call `t()` — so a context change never
- *     reaches them.
- *   · A provider that re-renders with the **same** `children` element makes React **bail out** of
- *     that subtree entirely.
- *   · And re-rendering the navigator is not enough either: react-navigation memoises its descriptors,
- *     so with an unchanged navigation state `descriptor.render()` returns the **same** element and
- *     the screen does not re-render.
- *
- * ⚠️ So the only reliable trigger is a **remount**, via `key`. That is why `key={locale}` below is
- * load-bearing rather than cosmetic.
- *
- * ⚠️ **The cost, stated rather than hidden:** a language change restarts navigation at the initial
- * route, because the navigator is remounted with everything else. That is a real behaviour, and it is
- * the honest trade for the ticket's acceptance — *"EN ↔ 中文 switches every visible string"* — which a
- * partial re-render cannot guarantee.
+ * ⚠️ The cost: a language change restarts navigation at the initial route.
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';

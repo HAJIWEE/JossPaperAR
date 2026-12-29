@@ -1,70 +1,20 @@
 /**
  * FRAMING CHECKS — `node src/lib/checks/framing.ts`
  *
- * ⚠️ WHY THIS FILE EXISTS (SCRUM-131, 2026-10-18; extended S64, 2026-10-18)
+ * Guards three features no other gate can see (SCRUM-131):
+ *   ① ZOOM on the shutter screen — an analogue slider with the stops kept as presets.
+ *      `expo-camera`'s `zoom` is a fraction of the device maximum, converted per platform
+ *      (Android multiplies, iOS raises to a power), so "2×" is a per-platform solve against an
+ *      assumed maximum.
+ *   ② THE CROP/LASSO STEP — its promise is that what leaves the screen is the region the player
+ *      chose: container vs letterboxed photo, a crop one pixel wide, `NaN` to a native decoder,
+ *      and an overlay styled with `x`/`y`.
+ *   ③ THE FREE-FORM LASSO — the outline must close, not cross itself and enclose something
+ *      (`src/lib/lasso.ts`, applied by `crop-frame.ts`). Section ③ also holds the SOURCE
+ *      assertions that the screens consume the pure modules, including the rasterizer gates.
+ * Section ⑤ pins the four shutter/burn layout decisions; section ⑥ the full-bleed camera.
  *
- * Three features, none of them visible to any other gate:
- *
- *   ① ZOOM on the shutter screen — first three stops, now an ANALOGUE SLIDER with the
- *      stops kept as presets. `expo-camera`'s `zoom` prop is a FRACTION of the device's
- *      maximum, and the two platforms convert it with DIFFERENT arithmetic (Android
- *      multiplies, iOS raises to a power). So "2×" is not a constant — it is a solve,
- *      per platform, against an assumed device maximum. Nothing but a check can hold
- *      that still, and getting it wrong is invisible: the preview simply zooms the
- *      wrong amount.
- *
- *   ② THE CROP/LASSO STEP. Its whole promise is that what leaves the screen is the
- *      region the player chose. The failure modes are geometric and silent — a selection
- *      measured against the CONTAINER instead of the letterboxed photo, a crop one pixel
- *      wide, `NaN` handed to a native decoder, and (the one the owner actually hit) a
- *      dimming overlay laid out with `x`/`y`, which React Native has no style property
- *      for. Every one of those is arithmetic, so it is asserted here, with no device.
- *
- *   ③ THE FREE-FORM LASSO (S64). A region defined by a drawn outline is only defined if
- *      that outline CLOSES, does not CROSS ITSELF and encloses something — otherwise the
- *      mask is computed from a shape nobody drew and the player pays for the wrong
- *      region. The rules live in `src/lib/lasso.ts`; the path that applies them lives in
- *      `crop-frame.ts`; both are asserted here.
- *
- * Section ③ is the SOURCE assertions: that the screens actually consume the pure modules
- * above rather than re-deciding — including the two gates on the *rasterizer*, because a
- * mask that is drawn but never sent (or sent but never drawn) is invisible to `tsc`.
- *
- * Section ⑤ (S64) pins the four COSMETIC decisions the owner asked for on the shutter and
- * burn screens — where the zoom strip sits, how small the preset pills are, what the hint
- * chip is made of, and that the fire is never still. They are layout and appearance, so no
- * other gate can see them; the reasoning and the fault-test are at the section itself.
- *
- * ⚠️ FAULT-TESTED FIVE TIMES THIS SESSION (S64) — every number MEASURED, not asserted,
- * against a green baseline of 174 checks:
- *   · `rectToViewStyle` returned to `{ x, y, width, height }` (the reported bug) →
- *     **3 of 174 red**, and `tsc` ALSO catches it (TS2353 — the return type is spelled out,
- *     so the type system and the gate agree);
- *   · `dimPathPolygon` made to drop its hole (the mask does nothing) → **3 of 174 red**;
- *   · `LASSO_CLOSE_TOLERANCE_PX` 28 → 1000 (an open loop silently accepted) →
- *     **4 of 174 red**;
- *   · the slider's drag mapping left unclamped → **1 of 174 red**;
- *   · the raster's `data:image/png;base64,` prefix changed → **1 of 174 red**.
- * Restored → 174/174 green.
- *
- * ⚠️ SECTION ⑥ — THE FULL-BLEED CAMERA (S68, 2026-10-19). Seven breaks, seven reds, zero
- * survivors, restored green at 217:
- *   · `burn.tsx` back to a bare `<CameraView style={absoluteFill}>` → **3 red**;
- *   · the component mounting the camera BEFORE the container is measured (the two-pass
- *     form that still clipped on 2 of 3 device runs) → **1 red**;
- *   · `styles.pinned` gaining `right`/`bottom` (the ambiguity the fix removes) → **1 red**;
- *   · the wrapper's `pointerEvents="none"` → `"box-none"` → **1 red**;
- *   · the explicit pixel pin replaced by `absoluteFill` → **2 red**;
- *   · `ref={ref}` dropped (the two capture screens lose their camera handle) → **1 red**;
- *   · `clan/scan.tsx` back to a bare `<CameraView>` → **2 red**.
- *
- * ⚠️ AND THE ORIGINAL TWO, MEASURED WHEN THEY WERE WRITTEN (the count then was 88):
- *   · change the Android branch of `zoomRatioFrom` to `1 + f * (max - 1)` (the arithmetic
- *     the SDK does NOT use) → the per-platform solves go red. A stop whose RATIO is edited
- *     instead is caught by the "three standard stops" check, because a solve is
- *     self-consistent by construction — this catches MAPPING drift.
- *   · change `manipulate(nativeUri)` to `manipulate(uri)` in `crop.tsx` (the black screen)
- *     → the uri assertions in section ③ go red.
+ * ⚠️ FAULT-TESTED: every break named at a section above goes RED, then restores green.
  */
 
 import { readFileSync } from 'node:fs';
@@ -954,45 +904,14 @@ check('⚠️ …and only the FLAME sways — the ember bed is planted, not tilt
 
 // ── ⑥ the FULL-BLEED CAMERA (SCRUM-135, 2026-10-19) ─────────────────────────
 /*
- * ⚠️ THE BUG THIS SECTION EXISTS FOR, AND WHY NOTHING ELSE COULD SEE IT.
+ * ⚠️ THE FULL-BLEED CAMERA. A camera view must get an explicit pixel size after the container is
+ * measured: `expo-camera`'s Android `onMeasure` latches the view to its child's square under
+ * AT_MOST, and Yoga never re-measures it. The fix is `src/components/full-bleed-camera.tsx`.
  *
- * On `/burn` the live preview rendered as a **720 × 720 px SQUARE** — 360 × 360 dp
- * on a 360 × 800 dp screen — with the ritual's controls over the full screen and
- * black below. It was INTERMITTENT, and it depended on HOW the screen was
- * entered: a direct deep link to `/burn` measured FULL in **12/12** runs, while
- * the real flow (`capture → shutter → crop → preparing → burn`) measured CLIPPED
- * at exactly `y = 720` in **2/2**.
- *
- * The JS layout was NEVER wrong, which is the whole reason `tsc` and every other
- * gate were silent: `onLayout` on the screen reports `360 × 800` and the Yoga box
- * is right. The fault is in `expo-camera`'s Android `onMeasure`, which resolves
- * its own size from its child `PreviewView`:
- *
- *     setMeasuredDimension(resolveSize(previewView.measuredWidth,  wSpec),
- *                          resolveSize(previewView.measuredHeight, hSpec))
- *
- * `resolveSize(x, EXACTLY h)` is `h`; under **AT_MOST** it is `min(x, h)`. So a
- * first pass whose height spec is not EXACT latches the whole camera view to the
- * child's own square, and because nothing ever changes its style, Yoga never
- * re-measures it — the wrong size is kept for the screen's lifetime.
- *
- * MEASURED, not inferred — SurfaceFlinger on the reproduction (`25128PC17G`,
- * Android 16, 720 × 1600 px):
- *
- *     Layer [8944] SurfaceView[host.exp.exponent/…]#8944
- *         bounds={0,0,720,720}   toDisplayTransform={ scale x=1.3333 y=0.7500 }
- *
- * The fix is `src/components/full-bleed-camera.tsx`: once the container has been
- * measured the camera is given an **explicit pixel width and height**, so its
- * spec is EXACTLY the container's on every pass — and setting the size changes
- * the style, which is what forces the re-measure that unsticks an already-square
- * native view.
- *
- * THESE ASSERTIONS ARE SOURCE ASSERTIONS ON PURPOSE. The defect is invisible to
- * every value-level test: it is a NATIVE measure pass, and the only place it can
- * be caught without a device is in how the view is mounted. A bare
- * `<CameraView style={StyleSheet.absoluteFill}>` anywhere is the defect coming
- * back, so that is asserted ABSENT.
+ * THESE ASSERTIONS ARE SOURCE ASSERTIONS ON PURPOSE: the defect is a native measure pass, so the
+ * only place it can be caught without a device is how the view is mounted. A bare
+ * `<CameraView style={StyleSheet.absoluteFill}>` anywhere is the defect coming back, so that is
+ * asserted ABSENT.
  */
 section('⑥ the full-bleed camera — a native measure pass, gated at the mount');
 

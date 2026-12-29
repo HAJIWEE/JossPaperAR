@@ -1,21 +1,10 @@
 /**
  * THE THEME BRIDGE — the React Native mirror of `design-system/tokens.css`.
  *
- * ── WHY THIS FILE EXISTS ─────────────────────────────────────────────────────
- * The design file (Penpot) and the CI colour gate both speak `tokens.css`. The
- * app cannot import CSS, so this file carries the SAME values into TypeScript.
- * Two sources of truth for one palette is exactly the drift that already burned
- * this project once (tokens.css's own header: 4 of 5 hand-carried hexes were
- * wrong and *re-introduced the very drift the tranche was fixing*).
+ * ⚠️ `tokens.css` is authoritative; this file mirrors it, and `node src/theme/checks/parity.ts`
+ * asserts they agree. Never edit a hex here without re-running the design-system contrast check.
  *
- * So the rule is: **`tokens.css` is authoritative. This file mirrors it, and a
- * check asserts they agree** — `node src/theme/checks/parity.ts`. Never edit a
- * hex here without re-running the design-system contrast check.
- *
- * ── THE ROLE RULE (do not "simplify" this) ───────────────────────────────────
- * A colour can be a perfect border/fill and still FAIL as text (tokens.css:
- * `--gold-deep` is fine as a border, 2.67:1 as body text). Tokens are split by
- * ROLE, not renamed:
+ * The role rule — tokens are split by ROLE, not renamed:
  *   brand.*    decorative ONLY — borders, fills, strokes. NEVER text on cream.
  *   text.*     verified ≥4.5:1 on EVERY cream surface. Use for text/icons on paper.
  *   onCream    cream content (#FFF8E8) sitting ON a brand-colour fill.

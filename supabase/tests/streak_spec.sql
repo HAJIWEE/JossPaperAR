@@ -230,27 +230,15 @@ begin
     'doc 22 §3 · NO freeze exists anywhere in public — no table, column or function (PM 112.3: declined, not deferred; got ' || v_n || ')');
 
   -- ═══ §5.2 · THE REMINDER HOURS, DERIVED FROM THE BOUNDARY ═══════════════
-  --    ⚠️ WHAT IS *NOT* ASSERTED, DELIBERATELY: the reminder SCHEDULE itself.
-  --    The three reminders are CLIENT-side local notifications (doc 22 §5.1
-  --    consequence 2) and nothing schedules them yet, so an assertion here could
-  --    only restate a constant — a check that cannot fail. What IS derivable is
-  --    the consequence of the boundary the server actually uses.
-  -- ⚠️ SCRUM-113 MOVED THE BOUNDARY, AND THE HOURS WITH IT. The expiry is no longer
-  -- 24:00 UTC — the user's own LOCAL midnight is — so the same three offsets now land
-  -- at sane local hours. Derived from the RULE rather than from a stored row, so it
-  -- holds whatever the cases above left behind.
+  --    ⚠️ NOT ASSERTED: the reminder schedule (client-side notifications; nothing schedules them).
+  --    What is derivable is the consequence of the boundary the server actually uses.
+  -- ⚠️ SCRUM-113 moved the boundary to the user's own LOCAL midnight, so the three offsets land
+  -- at sane local hours; derived from the rule, not from a stored row.
   v_expiry := public.next_local_midnight(public.streak_tz(v_u), now());
-  --    ⚠️ DERIVED AND *REPORTED* — DELIBERATELY NOT ASSERTED, and that is the point.
-  --    The expiry instant is never materialised in the schema, and the three
-  --    reminders are CLIENT-side local notifications that nothing schedules yet, so
-  --    any assertion here could only restate fixed timezone arithmetic: it would
-  --    hold for every value the code could take.
-  --    ⚠️ MEASURED, not assumed: fault-testing an earlier version of this block against
-  --    a boundary swap left it GREEN, which is how a decorative assertion was caught
-  --    and deleted. The notice below is a NUMBER TO READ, not a gate.
-  --    ✅ AND IT NOW SHOWS THE SCRUM-113 FIX: with the boundary at the user's own
-  --    midnight the three decided reminders land at 12:00 / 20:00 / 23:00 SGT, instead
-  --    of the 20:00 / 04:00 / 07:00 that the UTC day produced (doc 22 §5.2).
+  --    ⚠️ DERIVED AND REPORTED — deliberately not asserted: the expiry instant is never
+  --    materialised and the reminders are client-side, so an assertion could only restate fixed
+  --    timezone arithmetic. ✅ With the boundary at the user's own midnight the three decided
+  --    reminders land at 12:00 / 20:00 / 23:00 SGT (doc 22 §5.2).
   raise notice '  ⓘ doc 22 §5.2 · the three decided reminders land at % / % / % SGT',
     to_char((v_expiry - interval '12 hours') at time zone 'Asia/Singapore', 'HH24:MI'),
     to_char((v_expiry - interval '4 hours')  at time zone 'Asia/Singapore', 'HH24:MI'),

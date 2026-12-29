@@ -47,22 +47,11 @@ export function publishableKey(): string {
 }
 
 /**
- * Every full-privilege token a scheduler may legitimately present, deduped.
- *
- * ⚠️ WHY THIS IS A LIST AND NOT ONE VALUE — measured 2026-11-29 (SCRUM-267).
- * On a hosted project the new-style `SUPABASE_SECRET_KEYS` (`sb_secret_…`) and the
- * legacy `SUPABASE_SERVICE_ROLE_KEY` JWT are **both** set, and they are **different
- * strings**. `secretKey()` prefers the new one, so a gate written as
- * `presented !== secretKey()` **refuses a scheduler holding the legacy key**.
- *
- * That is not a security win: both are the same privilege (either bypasses RLS), so
- * accepting either widens nothing. Refusing one, however, turns a nightly drain into
- * a silent 403 that no gate reads — a privacy promise that is never kept while every
- * check stays green. Measured on the local stack: the legacy JWT got **403** from
- * `purge-storage` while `sb_secret_…` got **200**.
- *
- * Rotation is unaffected: each key is still rotated independently, and removing one
- * from the environment removes it from this list.
+ * Every full-privilege token a scheduler may legitimately present, deduped: both the
+ * `sb_secret_…` keys and the legacy service-role JWT, because a hosted project sets both and
+ * they are different strings. Either bypasses RLS, so accepting either widens nothing; refusing
+ * the legacy one turned a nightly drain into a silent 403. Removing a key from the environment
+ * removes it from this list.
  */
 export function secretKeys(): string[] {
   const candidates = [
@@ -116,6 +105,18 @@ export function falKey(): string {
     throw new Error(
       'FAL_KEY is not set. Local: supabase/functions/.env (gitignored). '
       + 'Hosted: supabase secrets set --env-file supabase/functions/.env',
+    );
+  }
+  return value;
+}
+
+/** The Google Play Developer API service-account credential JSON. */
+export function playServiceAccountJson(): string {
+  const value = Deno.env.get('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON');
+  if (!value) {
+    throw new Error(
+      'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is not set. '
+      + 'Hosted: supabase secrets set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=@service-account.json',
     );
   }
   return value;

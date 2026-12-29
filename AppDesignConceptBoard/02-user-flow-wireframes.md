@@ -1,6 +1,6 @@
 # 📱 02 - User Flow & Wireframes
 
-> **JIRA**: SCRUM-9 | **Status**: 🔄 In Progress — Phase 3, Penpot: 26 boards (EN + 中文, wired) | **Started**: 2026-09-23
+> **JIRA**: SCRUM-9 | **Status**: ✅ Closed — 43 boards signed off (2026-09-24) | **Started**: 2026-09-23
 > **Goal**: Map the complete user journey and sketch every core screen before development.
 
 ---
@@ -141,20 +141,20 @@
 ## 🔍 Tasks
 
 ### Phase 1: Flow & Sketches
-- [ ] Finalise the core flow diagram (this doc)
-- [ ] Sketch each High priority screen (paper or Penpot)
-- [ ] Define gesture interactions (swipe to throw, pinch, tap)
-- [ ] Design the cartoonization "reveal" moment
+- [x] Finalise the core flow diagram (this doc)
+- [x] Sketch each High priority screen (paper or Penpot)
+- [x] Define gesture interactions (swipe to throw, pinch, tap)
+- [x] Design the cartoonization "reveal" moment
 
 ### Phase 2: Wireframes
-- [ ] Low-fi wireframes of all screens 1-8
-- [ ] Interactive prototype of core loop (capture → burn → reward)
-- [ ] Annotate flows with states (loading, error, empty)
+- [x] Low-fi wireframes of all screens 1-8
+- [x] Interactive prototype of core loop (capture → burn → reward)
+- [x] Annotate flows with states (loading, error, empty)
 
 ### Phase 3: Deliverables
-- [ ] Full wireframe set
-- [ ] Clickable prototype for user testing
-- [ ] Design handoff notes
+- [x] Full wireframe set
+- [x] Clickable prototype for user testing
+- [x] Design handoff notes
 
 ---
 

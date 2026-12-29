@@ -1,14 +1,9 @@
 /**
- * user-name.ts — the PURE rules for the user's own name (SCRUM-214(A) option B).
+ * user-name.ts — the pure rules for the user's own name (SCRUM-214(A)): max 24 characters (the
+ * `profiles.chosen_name` CHECK), trimmed, change allowed once every 7 days.
  *
- * ⚠️⚠️ **THIS FILE EXISTS BECAUSE THE SPLIT IS LOAD-BEARING, NOT CEREMONY.** The first version of this feature
- * put the rules and the Supabase calls in ONE file — and `check:lib` **crashed instantly**:
- * `ERR_MODULE_NOT_FOUND: react-native-url-polyfill/auto`, because the check runs under plain **Node** and the
- * device half imports `supabase.ts`. ⚠️ The project's pure-beside-device pattern (`session-map.ts` beside
- * `session.ts`) is what lets a rule be asserted with no device, no key and no native module — and the gate
- * suite enforces it by failing.
- *
- * ⚠️ No React, no storage, no network.
+ * ⚠️ Pure beside the device half: `check:lib` runs under plain Node and cannot import `supabase.ts`.
+ * No React, no storage, no network.
  */
 
 /**

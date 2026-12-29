@@ -1,10 +1,10 @@
 # 08 · Style-D spike — candidate & pricing survey (SCRUM-41)
 
-**Status:** 🟢 **Tier 1 + Track B + Path B EXECUTED (2026-09-26)** — results & PM scoring sheet → [`spike/results/RESULTS.md`](../spike/results/RESULTS.md) · spend ≈ **US$1.27** of the US$20 cap · key findings: **closed-set ID required** (zero-shot VLM misread joss paper as "packaged snacks") · `cartoonify` latency up to 58.4s · Path B image→3D works but stays reserve
+**Status:** 🟢 **Tier 1 + Track B + Path B EXECUTED (2026-09-26)** — results & PM scoring sheet → [`spike/results/RESULTS.md`](../spike/results/RESULTS.md) · spend ≈ **US$4.49** across 133 runs of the US$20 cap (ADR-002) · key findings: **closed-set ID required** (zero-shot VLM misread joss paper as "packaged snacks") · `cartoonify` latency up to 58.4s · Path B image→3D works but stays reserve
 **Date:** 2026-09-26 (Session 17)
 **Jira:** SCRUM-10 (pipeline) · **SCRUM-41** (log the actual spend — due 2026-10-06)
 **Budget:** ✅ approved **US$10–20** — hard stop at US$20, flag overrun in `project-costs.md`
-**Related:** [[06-tech-stack-options]] §2.3 (AI-pipeline research) · [[07-system-architecture]] (`cartoonize_jobs.cost_micros` / `latency_ms` land here) · ADR-002 (to be written from this spike's numbers)
+**Related:** [[06-tech-stack-options]] §2.3 (AI-pipeline research) · [[07-system-architecture]] (`cartoonize_jobs.cost_micros` / `latency_ms` land here) · ADR-002 (accepted 2026-09-26 from this spike's numbers)
 
 ---
 

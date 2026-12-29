@@ -72,7 +72,9 @@ The prototype answered the **product** questions it was built to answer — styl
 4. **The 40–50s device reality** — mid-range Android, storage pressure, permissions, older OS versions. Mitigation: a written device matrix as an NFR, the non-AR mode, small asset budgets.
 5. **Privacy of the most personal data imaginable** — photos of family objects, ancestors' names, where they burn. Mitigation: retention windows, opt-in analytics that never see names, delete-all, no raw location trails.
 
-## 8. What Session 9 (architecture) should produce
+## 8. What the architecture work produced
+
+> ✅ **Delivered** — items 1–9 became ADR-001…008, [[07-system-architecture]], [[10-economy-spec]], [[14-nfr-device-and-performance-targets]], [[13-privacy-and-retention]] and doc 19's repo plan. The list below is the brief that produced them.
 
 1. **ADRs** for the nine decisions above, each with the rejected options and the reason.
 2. **A system architecture diagram** + service boundaries + the API sketch: capture → cartoonize job → result → burn → award → league.
@@ -84,7 +86,7 @@ The prototype answered the **product** questions it was built to answer — styl
 8. **Milestones** (feeds SCRUM-14): spike → vertical slice (one offering end-to-end on a real device) → family alpha → beta.
 9. **The handover pack from the prototype** — the §2 spec table, the aim maths, the copy, the art targets.
 
-**Spikes that ride along**: (a) the cartoonization experiment with real cost and latency numbers · (b) the fire over a live camera on a mid-range Android · (c) a tiny end-to-end backend: award → ledger → weekly roll. **(a) ran S18 → ADR-002; (b) is now planned → [[17-ar-fire-spike-plan|doc 17]] (SCRUM-8); (c) still to come.**
+**Spikes that ride along**: (a) the cartoonization experiment with real cost and latency numbers · (b) the fire over a live camera on a mid-range Android · (c) a tiny end-to-end backend: award → ledger → weekly roll. **(a) completed 2026-09-26 → ADR-002; (b) planned → doc 17 (AR fire spike, SCRUM-8); (c) still to come.**
 
 **Prep for the user (~10 min)**: which phone/platform you actually carry (this picks the first target) · who in the family would pilot it, and whether they are comfortable entering ancestors' names into it · whether ads may appear in the ritual flow at all.
 

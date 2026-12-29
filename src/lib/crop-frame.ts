@@ -22,15 +22,10 @@
  * is what lets `check:framing` assert every edge case without a device. The screen
  * does the drawing; this file decides what the drawing MEANS.
  *
- * ── ⚠️ THE LASSO IS NOW A TRUE FREE-FORM MASK (S64, 2026-10-18) ──────────────
- * SCRUM-130 shipped the lasso as its BOUNDING RECTANGLE, because
- * `expo-image-manipulator` (SDK 57) can only crop rectangles (`ActionCrop`:
- * *"fields specify top-left corner and dimensions of a crop rectangle"*) and the
- * app has no rasterizer. The owner rejected that in one sentence: *"the Lasso tool
- * currently is effecting a rectangle area which defeats the purpose."*
- *
- * So the mask is now real, and it is built where a rasterizer already exists — in
- * `react-native-svg`, which this project already depends on (15.15.4):
+ * ── ⚠️ THE LASSO IS A TRUE FREE-FORM MASK (SCRUM-130) ────────────────────────
+ * The lasso was first shipped as its bounding rectangle, because `expo-image-manipulator`
+ * (SDK 57) can crop only rectangles. The mask is now rasterized with `react-native-svg`
+ * (already a dependency, 15.15.4):
  *
  *   · the outline is validated as a CLOSED, SIMPLE, non-degenerate loop
  *     (`src/lib/lasso.ts` — the shape rules live there, with the copy that
@@ -214,26 +209,9 @@ export function scrimAround(selection: Rect, box: Rect): readonly Rect[] {
 /**
  * The RN view style for a rectangle — ⚠️ `left`/`top`, NOT `x`/`y`.
  *
- * ── THIS FUNCTION EXISTS BECAUSE OF A MEASURED BUG (S64, 2026-10-18) ─────────
- * The frame step's first version spread a bare `Rect` straight into a style —
- * `style={[styles.scrim, scrim]}`, i.e. `{x, y, width, height}`. React Native has
- * no `x`/`y` **style** property: `LayoutProps` declares `left`, `top`, `right`,
- * `bottom` and `inset*`, and `ReactNativeStyleAttributes` — the map that decides
- * which style keys actually reach the native view — contains **no `'x'` and no
- * `'y'` entry at all** (`node_modules/react-native/Libraries/Components/View/
- * ReactNativeStyleAttributes.js`: 0 matches). So `x` and `y` were dropped
- * silently, `width` and `height` were honoured, and all four scrims stacked at the
- * stage's top-left corner. The owner's report was exact:
- *
- *     "the animation is inverted where inside the crop rectangle selected area is
- *      actually getting darker than the outside unselected area."
- *
- * …which is precisely what four 55%-dark rects piled on the origin look like.
- *
- * ⚠️ Two things about the fix are load-bearing: it is a NAMED function, so a gate
- * can assert which keys it emits, and it is the ONLY place a `Rect` becomes a
- * style. Reverting it to `{x, y}` turns `check:framing` red — fault-tested, and
- * the measurement is recorded in `handover-prompt.md` §6.
+ * Emits `left`/`top`: RN has no `x`/`y` style keys, so a spread `Rect` loses position (all four
+ * scrims stacked at the stage's top-left). This is the only place a `Rect` becomes a style, and a
+ * gate asserts which keys it emits — reverting to `{x, y}` turns `check:framing` red.
  */
 export function rectToViewStyle(rect: Rect): {
   readonly left: number;

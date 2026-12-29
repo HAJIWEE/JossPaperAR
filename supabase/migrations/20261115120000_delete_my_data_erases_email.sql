@@ -2,7 +2,7 @@
 -- 0027 · `delete_my_data()` MUST ERASE THE EMAIL — the `auth.users` row
 -- (SCRUM-219 · ADR-004 Amendment 1 · ADR-007 §9 · doc 13)
 --
--- ⚠️⚠️ THE FAILURE THIS CLOSES, IN THE FUNCTION'S OWN WORDS. Until Amendment 1
+-- ⚠️ THE FAILURE THIS CLOSES, IN THE FUNCTION'S OWN WORDS. Until Amendment 1
 -- there WAS no email, so a delete never had to consider `auth.users` — and the
 -- function said so, in its own receipt:
 --
@@ -13,7 +13,7 @@
 -- ⚠️ A delete that removes the ledger, the ancestors and the photos but LEAVES
 -- THE EMAIL is the worst possible shape of defect: it looks complete and is
 -- not, and the one field it leaves is the only one that identifies a PERSON
--- rather than a device (doc 13 §4, PII row 13).
+-- rather than a device (doc 13 §4, personally identifiable information (PII) row 13).
 --
 -- ── WHY THIS IS SQL AND NOT THE ADMIN API ────────────────────────────────
 -- The old note ASSUMED the Admin API was required. It is not. Four facts were

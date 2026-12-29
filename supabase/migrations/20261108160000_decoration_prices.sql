@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════════════════
--- 20261108160000_decoration_prices
+-- DECORATION PRICES — the five null prices that blocked the whole customisation workflow
 --
 -- ── WHY (owner, 2026-11-08) ──────────────────────────────────────────────────
 -- *"i think the prices stated and the points stated they are ok to adopt as it is"* — the five decoration prices

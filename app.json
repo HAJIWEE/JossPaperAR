@@ -77,7 +77,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#1b1613"
         }
-      ]
+      ],
+      "expo-iap"
     ],
     "web": {
       "favicon": "./assets/favicon.png",

@@ -104,15 +104,9 @@ function Piece({
 /**
  * Everything the shrine should draw, from what the server said is equipped.
  *
- * ⚠️⚠️ **EVERY PIECE IS THE WAY IN** (owner, 2026-11-09: *"the mode change needs to work on all components of
- * decorations"*). ⚠️ The first cut made only the piece that runs through the CHIP'S BAND tappable — so the left lantern
- * opened customising and the right one (301,210, outside the band at 28–252) did nothing. That is the defect this
- * comment replaces.
- *
- * ⚠️ `onEnter` is therefore given to EVERY piece when the shrine is in normal mode. It is not given while customising:
- * there the six zones are the controls and a piece underneath them must not answer first.
- * ⚠️ A decoration still cannot steal a tap that belongs to another control: the tablet is mounted AFTER `DecorBack` and
- * therefore wins inside its own bounds, and nothing a decoration draws overlaps the CTA or the tab bar.
+ * ⚠️ Every decoration piece receives `onEnter` in normal mode, and none while customising (the
+ * six zones are the controls there). The tablet mounts after `DecorBack` and wins inside its own
+ * bounds; nothing a decoration draws overlaps the CTA or the tab bar.
  */
 interface LayerProps {
   scale: number;

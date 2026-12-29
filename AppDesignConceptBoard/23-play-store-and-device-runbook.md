@@ -1,8 +1,8 @@
 # 23 · Play Store registration & the device run — the two runbooks
 
-**Date:** 2026-10-12 · **Jira:** **SCRUM-110** (the Play listing · the store fallback · the 2nd fingerprint) · **SCRUM-109** (the Tier-F device delivery → `SCRUM-88` · `106` · `92` AC 6 · `51` · `108`) · **Status:** ⚠️ **written AHEAD of the actions — every step below is unexecuted.** The facts it cites are verified and dated; the clicks are not yet done.
+**Date:** 2026-10-12 · **Jira:** **SCRUM-110** (the Play listing · the store fallback · the 2nd fingerprint) · **SCRUM-109** (the Tier-F floor-device delivery — the named lowest-spec Android phone — unblocks SCRUM-88, SCRUM-106, SCRUM-92 (acceptance criterion 6), SCRUM-51 and SCRUM-108) · **Status:** ⚠️ **partly executed** — §A.2 item 4a (the privacy policy page) is live since 2026-10-16, and §A.4 steps 1–4 were done 2026-12-27; the rest is still a runbook. The facts it cites are verified and dated; the clicks are not yet done.
 **Depends on:** [[20-business-registration-and-compliance]] **§8 — the authoritative entity-facing Play section** (account type · fee · documents · **the D-U-N-S lead time**) · [[19-build-plan-services-api-environments]] §6.2 (#6 domain ✅ · #7 package id ✅ · **#10 Play = this document**) · `public/.well-known/README.md` (the live fingerprint, and the `apksigner` trap) · `public/_redirects` (§A.5 — the fallback is already built) · [[13-privacy-and-retention]] (the policy the listing must link)
-**Feeds:** **SCRUM-110** · **SCRUM-109** → `SCRUM-88` · `SCRUM-106` · `SCRUM-92` (AC 6) · `SCRUM-51` · ⚠️ **SCRUM-76** owns the *account*; this document covers the *listing* on top of it
+**Feeds:** **SCRUM-110** · **SCRUM-109** → SCRUM-88, SCRUM-106, SCRUM-92 (acceptance criterion 6), SCRUM-51 · ⚠️ **SCRUM-76** owns the *account*; this document covers the *listing* on top of it
 
 > **In one line:** these are two very different gates that look like one — **Play is paperwork you can finish in an evening but cannot compress** (a new **personal** account owes **12 testers, opted in continuously for 14 days**, before production access is even requestable), and **the device is a 20-minute setup that unblocks five tickets the automated gates structurally cannot check.**
 
@@ -91,6 +91,23 @@ Fetched from **Google Play Console Help** on **2026-10-12**, verbatim:
 - `npx eas-cli@latest build --profile production --platform android` → EAS produces the **AAB** Play wants (confirm the artifact type on the build page — ⚠️ Play takes `.aab`, not `.apk`).
 - ⚠️ **EAS owns `versionCode`** — `eas.json` sets `appVersionSource: "remote"` and the `production` profile sets `autoIncrement: true`. **Do not hand-edit it.** ✅ Measured 2026-10-12: `npx expo config --type introspect` reports `versionCode: None`, i.e. it is deliberately absent from the repo.
 - ⚠️ Check the **target API** first (§A.3) — a build that fails that gate cannot be submitted at all.
+
+**Step 5a — ⚠️ Play Billing: one-time products need `com.android.vending.BILLING` in an uploaded AAB** *(added 2026-12-28, SCRUM-286)*
+
+Play Console refuses to create **one-time products** until a build whose manifest declares the **`com.android.vending.BILLING`** permission has been uploaded: *"To add one-time products, you need to add the BILLING permission to your APK."* That blocked the Play Billing product setup (SCRUM-292).
+
+- The permission comes from the Play Billing client library: **`expo-iap` 6.8.2** (config plugin `expo-iap`), listed by Expo's *Using in-app purchases* guide (https://docs.expo.dev/guides/in-app-purchases/) as working out of the box with CNG + config plugins. ⚠️ Pinned **exactly** `6.8.2` (not `^6.8.2`): the CI `Edge Functions (deno check)` job enforces Deno's 24-hour minimum-dependency-age policy, and `6.8.3` (published 2026-12-27T16:59Z) failed to resolve there with *"Could not find npm package 'expo-iap' matching '^6.8.3' … newer than the specified minimum dependency date"* — an exact pin keeps CI deterministic instead of waiting out the 24 h window (and `deno.lock` gains the matching entry). Its Android library manifest (`node_modules/expo-iap/android/src/main/AndroidManifest.xml`) declares `<uses-permission android:name="com.android.vending.BILLING"/>`, which the Android manifest merger folds into the app manifest.
+- `app.json` lists `android.permissions: ["android.permission.CAMERA"]` explicitly. Library permissions are still merged — the list only adds app-level permissions, and `blockedPermissions` (the only removal list) holds only `ACCESS_FINE_LOCATION`. ⚠️ Verify in the artifact, do not assume.
+- Verify in the built AAB: `java -jar bundletool.jar dump manifest --bundle <file>.aab | grep BILLING`.
+- SDK 57 note: the OpenIAP Expo setup page (https://www.openiap.dev/docs/setup/expo) pins **Kotlin 2.1.20** for Expo SDK 57, which is the SDK 57 default toolchain — no `expo-build-properties` override is needed.
+- ✅ **Measured 2026-12-28** — EAS build `02aaded4-3c7b-458a-a047-d623c2b86c95` (`production`, git `edec8df`, `versionCode 4`, `compileSdk 36`) produced the AAB (`yerDaJ7iB7E0qkseQYX-Ff2h2fliGpH5rJWFl_vtQYk.aab`, sha256 `54c521eec76a4fd0b8d386a5ada02c5ccdd03197367a3cadce663ec00af3211f`). `java -jar bundletool.jar dump manifest --bundle <aab>` (bundletool 1.17.2) prints `<uses-permission android:name="com.android.vending.BILLING"/>`, and `ACCESS_FINE_LOCATION` count is **0** (still blocked). Upload to Internal testing is a **user hand-off** (no Play service-account credential in the repo environment).
+- **The native dependency surface — what Gradle pulls that no lockfile covers** *(added 2026-12-28, `SCRUM-286` P3 finding from the security-engineer gate on PR #148, card `t_c7035433`)*. The npm tarball is covered: `expo-iap@6.8.2` has integrity `sha512-8kgJ4FrgO7OdCfk745aAUE+wLpnd/TMaT2cv4WQ/PwNyXRhthLrRcOFx284Ddl+3CLkTBFiQjfVOq4/O9RP80Q==`, matching `package-lock.json` and `deno.lock`. **But `expo-iap/android/build.gradle` also reads `node_modules/expo-iap/openiap-versions.json` (`"google": "4.5.1"`) and adds a Maven coordinate at Gradle time:** `io.github.hyochan.openiap:openiap-google:4.5.1` (packaging `aar`) on the `api` configuration, through `openIapAddStoreDependencies('api', googleVersionString, ':openiap-google')`. `app.json` pins no store, so a release build resolves the default `play` store and pulls `openiap-google` (not `openiap-google-horizon` / `-amazon`). The artifact is on Maven Central — measured 2026-12-28: `https://repo1.maven.org/maven2/io/github/hyochan/openiap/openiap-google/4.5.1/openiap-google-4.5.1.pom` → HTTP 200. **Resolved native graph** (that POM, read 2026-12-28):
+  - `com.android.billingclient:billing:9.1.0` — Google Play Billing **v9.1** (Google Maven) — the library that carries the BILLING permission
+  - `io.github.hyochan.openiap:openiap-core:4.5.1`
+  - `com.google.android.play:integrity:1.6.0` · `com.google.android.play:core-common:2.0.4`
+  - `androidx.core:core:1.18.0` · `androidx.lifecycle:lifecycle-runtime:2.10.0` · `androidx.lifecycle:lifecycle-viewmodel:2.10.0` · `androidx.compose.runtime:runtime:1.11.4` · `androidx.compose.ui:ui:1.11.4`
+  - `org.jetbrains.kotlin:kotlin-stdlib:2.2.0` · `org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0` · `org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0` · `com.google.code.gson:gson:2.14.0`
+- **Why this is accepted, and what stays uncovered** *(measured 2026-12-28 on `expo-iap@6.8.2`)*: every version above is a fixed literal — no ranges, no snapshots — and the config plugin adds no repository of its own (its project-Gradle edit only normalises an existing JitPack URL to the `uri(...)` form; it also strips a stale `openiap:` line from the app Gradle file). ⚠️ **Not covered:** the repo ships no `gradle/verification-metadata.xml` (`android/` is generated at build time and not in git), so Gradle checks no checksum for these aars/jars — a republished or tampered Maven artifact would be accepted. **Evaluated for `SCRUM-286`'s P3 roll-up (`t_c7035433`) and deferred:** pinning them needs a config plugin that writes verification metadata into the generated `android/` project, which touches the release build path for a gap bounded by exact fixed versions. Re-open if a second native Maven coordinate arrives, if a build-integrity ticket is raised, or when the cash rail (`SCRUM-212` / `SCRUM-292`) ships its first production build on this dependency.
 
 **Step 6 — the testing tracks.**
 - **Internal testing** — optional, ≤100 testers, available within minutes. ✅ The fastest way to get a real **Play** install into your own hands.
@@ -181,7 +198,7 @@ adb shell dumpsys package app.josspaperar | grep -i targetSdk
 
 ### B.0 ⚠️ Two things to be clear about before touching the phone
 
-1. **The phone must exist.** ⚠️ `SCRUM-52` is `Done`, but that ticket was the **purchase**; the **undelivered handset** is tracked in **`SCRUM-109`** — 1 × **POCO C81 Pro** (Android 15 / HyperOS 3 · 4 GB RAM · 720×1600 · 64 GB + microSD · 6,000 mAh). **Nothing has run on it yet**, which is why `SCRUM-88` · `106` · `92` (AC 6) · `51` · `108` are "blocked in practice" while reading as done on paper.
+1. **The phone must exist.** ⚠️ `SCRUM-52` is `Done`, but that ticket was the **purchase**; the **undelivered handset** is tracked in **`SCRUM-109`** — 1 × **POCO C81 Pro** — measured 2026-10-18: **Android 16 / SDK 36** · **≈3.6 GiB RAM (3,822,588 kB)** · 720×1600 @ 320 dpi · 64 GB + microSD · 6,000 mAh (see §B.3.1). **Nothing has run on it yet**, which is why `SCRUM-88` · `106` · `92` (AC 6) · `51` · `108` are "blocked in practice" while reading as done on paper.
 2. ⚠️ **The emulator is not a substitute.** `SCRUM-64` says so itself: the floor AVD is *"a **development** target, **not** an acceptance target."* Everything below needs **glass**.
 
 ### B.1 What to set up on the phone — about 20 minutes
@@ -286,6 +303,14 @@ This is the list the device tickets are waiting on. Each row names the ticket it
 
 ⚠️ **The server half of row 3** (whether the code reaches analytics/logs on the *server*) is checkable too, via the Supabase log stream — **ask and I will pull it.**
 
+### B.6 ⚠️ Honest limits of this run
+
+- ⚠️ **4 GB is the *top edge* of Tier F.** So this handset **cannot prove the strict 3 GB Go-class case** — already recorded against `SCRUM-52`, and it does not go away by running the phone.
+- ⚠️ **Expect defects the gates structurally cannot see.** S32's first device run found **three**, all in a write path that had never executed. The paths that have never run are exactly the ones under test here — **the clan screens and the tutorial**.
+- ✅ **The emulator is still the right tool for development** (§B.1 · `SCRUM-64`) — just not for acceptance.
+
+---
+
 ### B.7 Hosted Auth settings — the record and the `config.toml` diff (SCRUM-275, 2026-12-27)
 
 Recorded because the review (finding 9) found the hosted auth settings asserted nowhere, and
@@ -367,14 +392,6 @@ is recorded in doc 12 §A.3 — **PM decision 2026-12-28 (`SCRUM-282`, Mr Gwee) 
 AsyncStorage spill is accepted until follow-up build ticket **`SCRUM-283`** (backlog, not this
 sprint) shards the bulk session value into encrypted SecureStore.
 
-### B.6 ⚠️ Honest limits of this run
-
-- ⚠️ **4 GB is the *top edge* of Tier F.** So this handset **cannot prove the strict 3 GB Go-class case** — already recorded against `SCRUM-52`, and it does not go away by running the phone.
-- ⚠️ **Expect defects the gates structurally cannot see.** S32's first device run found **three**, all in a write path that had never executed. The paths that have never run are exactly the ones under test here — **the clan screens and the tutorial**.
-- ✅ **The emulator is still the right tool for development** (§B.1 · `SCRUM-64`) — just not for acceptance.
-
----
-
 ## C · The order, on one screen
 
 ```
@@ -382,14 +399,12 @@ TRACK 1 — Play (Part A)                        TRACK 2 — the phone (Part B)
 ─────────────────────────                      ─────────────────────────────
 1. Decide personal vs org   (§A.1) ⚠️ FIRST    1. Phone arrives (SCRUM-109)
 2. Create account + verify  (§A.2)             2. Dev setup on the phone (§B.1)
-3. ⚠️ Privacy policy page — the one            3. npx expo install expo-dev-client
-   artifact that does not exist (§A.2 4a)      4. Build + install the dev build (§B.2)
-4. ⚠️ Check target API ≥ 36  (§A.3)            5. npx expo start → the run (§B.3)
-5. Listing + declarations   (§A.2)             6. Run §B.5, capture evidence
-6. Upload the AAB           (§A.2)             7. Comment the results onto
-7. Closed test: 12 × 14 ⚠️  (§A.2)                SCRUM-88 / 106 / 92 / 51
-8. Listing live → the curl  (§A.5)
-9. ⚠️ Add Play's fingerprint +
+3. ⚠️ Check target API ≥ 36  (§A.3)            3. npx expo install expo-dev-client
+4. Listing + declarations   (§A.2)             4. Build + install the dev build (§B.2)
+5. Upload the AAB           (§A.2)             5. npx expo start → the run (§B.3)
+6. Closed test: 12 × 14 ⚠️  (§A.2)             6. Run §B.5, capture evidence
+7. Listing live → the curl  (§A.5)             7. Comment the results onto
+8. ⚠️ Add Play's fingerprint +                   SCRUM-88 / 106 / 92 / 51
    re-verify the App Link   (§A.4)
 ```
 

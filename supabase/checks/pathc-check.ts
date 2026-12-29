@@ -115,19 +115,16 @@ check('a clean run costs 91,000 micros', costMicrosFor(0) === 91_000, String(cos
 check('the one-retry case costs 182,000 micros', costMicrosFor(1) === 182_000, String(costMicrosFor(1)));
 check('retries are clamped at the cap', costMicrosFor(9) === 182_000);
 
-// The sprite budget decision (doc 14 §3): measured 2026-10-04 — 1K PNG is
-// ≈1.3 MB, 1K WebP is ≈50 KB, against a 150 KB budget. Guarded here so nobody
-// "tidies" it back to PNG and silently breaks the NFR.
+// The sprite budget (doc 14 §3: ≤150 KB) — 1K PNG is ≈1.3 MB vs WebP ≈50 KB; guarded here so
+// nobody "tidies" it back to PNG.
 check('the sprite format is webp (the 150 KB budget is otherwise unreachable)', GENERATE_OUTPUT_FORMAT === 'webp');
 check('the sprite MIME is image/webp (the styled bucket allows it)', GENERATE_CONTENT_TYPE === 'image/webp');
 
 // ── 1b · STAGE ④ — the cutout that makes the sprite TRANSPARENT ─────────────
 //
-// ⚠️ MEASURED ON GLASS 2026-10-18: without this stage the stored WebP is an
-// OPAQUE CREAM CARD (#F3EDD8) floating over the live camera. "Clean background
-// by construction" was true of the CONTENTS and false of the ALPHA CHANNEL —
-// a t2i model paints the background and emits no transparency. ADR-002
-// Amendment 2 adds the cut; these assertions stop it being dropped again.
+// ⚠️ Stage ④ must exist: without it the stored WebP is an opaque cream card (#F3EDD8) with no
+// alpha (measured 2026-10-18) — a text-to-image model paints the background. ADR-002 Amendment 2
+// adds the cut; these assertions fail if the cutout call is dropped.
 section('1b · Stage ④ — the cutout (ADR-002 Amendment 2, measured 2026-10-18)');
 check('the cutout is fal-ai/birefnet/v2', CUTOUT_MODEL === 'fal-ai/birefnet/v2');
 check(
@@ -181,12 +178,10 @@ check(
 
 // ── 1c · THE SELECTION STAGE — detect ≤3, cartoonize 1 (Amendment 3) ────────
 //
-// ⚠️ WHY THIS SECTION IS BEHAVIOURAL, NOT JUST CONSTANT-READING. The owner's
-// decision ("only 1 object cartoonized") is enforced by `stylePrompt` taking ONE
-// object instead of an array — but a caller could still reintroduce a list by
-// widening the signature, and every constant would stay green. The last three
-// checks read `pathc.ts` and assert the pipeline really ranks and really passes
-// the subject, the same way §1b asserts the cutout is really called.
+// Behavioural checks: `stylePrompt` takes ONE object, `rankObjects` ranks, and the selected
+// subject reaches the prompt — a caller could otherwise widen the signature and leave every
+// constant green. The last three checks read `pathc.ts`, the same way §1b asserts the cutout is
+// really called.
 section('1c · The selection stage — detect ≤3, cartoonize 1 (ADR-002 Amendment 3)');
 
 const threeObjects = [

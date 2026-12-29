@@ -1,21 +1,10 @@
 /**
- * THE DECORATION ART — hand-ported from Penpot as `react-native-svg` (SCRUM-212 · owner, 2026-11-08).
+ * Decoration art as react-native-svg drawings, transcribed from the Penpot boards (SCRUM-212);
+ * every coordinate is the board's own, normalised to each motif's own box.
  *
- * ── ⚠️ WHY THESE ARE SVG WHEN THE OFFERINGS ARE RASTERS ──────────────────────
- * The offerings are **photoreal objects**, and their rasters were regenerated through the pipeline precisely so
- * they would match the low-poly camera capture (`offering-art.tsx` records that decision). ⚠️ **Decorations are
- * the opposite kind of drawing — printed, flat and graphic** (couplets, door gods, lanterns are ink-on-paper
- * motifs). Here the flat-vector look is *correct*, it recolours with the token set, and it costs no bundle size.
- *
- * ── ⚠️ TRANSCRIBED, NEVER DRAWN ─────────────────────────────────────────────
- * Every coordinate is the board's own, read out of the Penpot shapes on 2026-11-08 and normalised to each motif's
- * own box. ⚠️ Nothing is estimated: if a value looks odd, the board says so.
- *
- * ⚠️⚠️ **AND THE BOARD IS NOT COMPLETE — SAY SO RATHER THAN INVENTING.** Two of the four card icons
- * (`option · couplets (icon)`, `option · zhongkui (icon)`) are **byte-identical to `option · lanterns (icon)`** —
- * copy-paste placeholders, not art. So those two are ported from the **real in-situ motifs** instead. ⚠️
- * `festive_set` has no drawing of its own: the board shows it as the *assembled* home
- * (`EN · 1e Home / decorated (festive set)`), so it must be composed from the parts rather than traced.
+ * ⚠️ Two card icons on the board are byte-identical placeholders, so `couplets` and `zhong_kui`
+ * are ported from the real in-situ motifs instead; `festive_set` has no drawing of its own and is
+ * composed from its parts.
  */
 
 import { View } from 'react-native';
@@ -274,18 +263,10 @@ const DOORGODS: { box: readonly [number, number]; inks: readonly Ink[]; trails: 
 };
 
 /**
- * `decor · door god (side)` — **ONE leaf**, for the SIDE slots (owner, 2026-11-09: *"door gods should be 1 per side not 2
- * per side"*).
- *
- * ⚠️⚠️ **THE PAIR MOTIF IS THE STORE CARD'S ILLUSTRATION AND MUST NEVER BE STRETCHED INTO A SLOT.** A side slot is
- * **41 × 160** and `DOORGODS` is 85.1 × 72 with TWO leaves, so the altar drew **four door gods** with their spears
- * crossing — the defect the owner caught on glass. It is the same split the couplets and lanterns already have
- * (`COUPLET_SCROLL`, `LANTERN_SINGLE`): ⚠️ **a slot needs its own object drawing, chosen by SLOT**, and door gods were
- * the one set without one.
- * ⚠️ It is the **LEFT leaf of `DOORGODS`**, re-based to its own frame box (**22.4 × 56.3**) and carrying its own spear —
- * **ported, not redrawn**, so the altar and the card cannot disagree about the figure.
- * ⚠️ It is still stretched into the slot's 41 × 160, because that rect is the design's own shape; a leaf **drawn at**
- * 41 × 160 is SCRUM-226's generated art.
+ * `decor · door god (side)` — one leaf for the altar's side slots; the two-leaf `DOORGODS` pair is
+ * the store card only. The left leaf of `DOORGODS`, re-based to its own 22.4 × 56.3 box and
+ * carried over, not redrawn. The slot's 41 × 160 rect stretches it; art drawn at that size is
+ * SCRUM-226.
  */
 const DOORGOD_LEAF: Motif = {
   box: [22.4, 56.3],

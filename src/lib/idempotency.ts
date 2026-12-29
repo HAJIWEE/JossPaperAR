@@ -7,10 +7,8 @@
  * key is the whole mechanism, which is why it is generated here and stored with
  * the queued payload rather than regenerated on send.
  *
- * PURE ON PURPOSE: no React, no network, no native module, and the uuid factory
- * is INJECTED. That keeps it checkable under plain Node (trap #6: Node's ESM
- * resolver needs the explicit `.ts` extension on relative imports) and lets the
- * device supply `expo-crypto`'s `randomUUID` while a test supplies a stub.
+ * Pure: no React, no network, no native module; the uuid factory is injected so plain Node can
+ * run it (relative imports need the explicit `.ts` extension under Node's ESM resolver).
  */
 
 /** The server's window, mirrored from `submit_burn`: 8..200 characters. */

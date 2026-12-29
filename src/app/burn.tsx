@@ -7,7 +7,7 @@
  * that matters: turn a drag-and-release into the **px offset from the fire's
  * heart**, and hand that offset to `gradeThrow`.
  *
- * Two deliberate decisions:
+ * Three deliberate decisions:
  *
  *   1. **The fire is screen-fixed, not world-locked** (ADR-003, the Pokémon GO
  *      catch pattern). So the heart is a *fraction* of the screen measured on
@@ -72,18 +72,10 @@ import {
 } from '@/theme/tokens';
 
 /**
- * ⚠️ `HEART_AT` / `REST_AT` / `heartPoint` / `restingPoint` live in
- * `src/domain/throw.ts`, NOT here — deliberately.
- *
- * They used to be local constants, and that is precisely how the artwork drifted
- * from the grader. Keeping both halves of that coupling in one pure module is
- * what lets `check:throw` assert they agree without a device. Do not re-localise
- * them.
- *
- * Both were raised 12 % on 2026-10-18 (`HEART_AT.y` 0.56 → 0.44,
- * `REST_AT.y` 0.86 → 0.74). Raising the heart is GRADING-SAFE: every band is a
- * RADIUS from that point, so moving the point moves the whole target and changes
- * no offset. `FireArt` draws AROUND the heart, never beside it.
+ * ⚠️ `HEART_AT` / `REST_AT` / `heartPoint` / `restingPoint` live in `src/domain/throw.ts`, not here —
+ * `check:throw` asserts the artwork and the grader agree without a device. Do not re-localise them.
+ * Raising the heart is grading-safe: every band is a radius from that point, and `FireArt` draws
+ * around the heart, never beside it.
  */
 
 /**
@@ -293,17 +285,12 @@ export default function BurnScreen() {
   const offeringUri = spriteUrl;
 
   /**
-   * ═══ SCRUM-12 · PRIME THE COARSE CELL (SCRUM-233 option A) ════════════════
-   *
-   * ⚠️⚠️ **HERE, AND NOT INSIDE `postBurn`.** The OS permission dialog must never appear *after*
-   * the player has thrown, and the award path must never await a GPS fix. Mounting this screen is
-   * the last honest moment to ask — and it is reached by BOTH burn kinds (the photo path through
-   * `/preparing`, the item path straight from the picker), so one call here covers both.
-   *
-   * ⚠️ **FIRE-AND-FORGET, DELIBERATELY.** Nothing waits for it. If the dialog is still open, or
-   * the fix lands after the throw, the burn simply goes without a cell: a bonus missed on the
-   * first throw, never a ritual blocked. `primeCell()` is single-flight and swallows every
-   * failure, so a re-mount costs nothing and a denial is not an error.
+   * Prime the coarse geolocation cell on mount (fire-and-forget), not inside `postBurn`: the OS
+   * permission dialog must never appear after the player has thrown, and the award path must never
+   * await a GPS fix. Mounting this screen is reached by both burn kinds (photo via `/preparing`,
+   * item straight from the picker), so one call covers both. Nothing waits for it: a burn without
+   * a cell simply misses the bonus, never blocks. `primeCell()` is single-flight and swallows every
+   * failure.
    */
   useEffect(() => {
     void primeCell();
@@ -553,11 +540,8 @@ export default function BurnScreen() {
    * derives the band (ADR-005) and is the only writer of the award.
    */
   const confirm = useCallback(() => {
-    // ⚠️ A MISS is not confirmable (it earns nothing and the offering RETURNS); a HIT always
-    // is, whatever the throw number (SCRUM-145). ⚠️ The old `!canThrow(throwNumber)` guard
-    // refused a hit on the LAST throw — and the render showed "the offering rests" — so the
-    // award would have been LOST. Unreachable until now only because the inert-button defect
-    // blocked the third throw from ever landing.
+    // ⚠️ A miss is not confirmable (it earns nothing and the offering returns); a hit is
+    // confirmable on any throw number (SCRUM-145).
     if (preview === null || preview.returns) return;
     // ⚠️ THE FIX (2026-10-06): the capture id used to be dropped right here, so
     // `/reward` refused with `bad_params` and the slice could never show a

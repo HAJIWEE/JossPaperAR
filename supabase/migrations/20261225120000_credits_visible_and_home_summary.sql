@@ -2,6 +2,9 @@
 --  THE CREDITS CHIP'S TWO GATES — `credits_visible()` + the boot-time balance
 --  Ratified 2026-12-25 (JossPaperAR App Dev Group) · kanban t_6095c40f
 --
+--  What this migration does: adds `credits_visible()`; seeds `app_config.credits_visible = true`;
+--  drops and recreates `home_summary()` with one new `photo_credits` column.
+--
 --  The photo-credits chip renders at BOOT from ONE call — `home_summary()` —
 --  behind ONE gate — `credits_visible()`. The frontend contract (encoded in
 --  josspaperar-demo design-tokens.json as four render states) is:

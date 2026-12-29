@@ -13,9 +13,9 @@ We are currently focused on **two parallel tracks** (SCRUM-6 & SCRUM-9):
 | Track | JIRA | Focus | Status |
 |-------|------|-------|--------|
 | 🖌️ **Look & Style** | SCRUM-6 | Research joss paper cartoon styles & visual elements | ✅ Style Locked (2026-09-24) |
-| 📱 **Flow & UX** | SCRUM-9 | Map core user flow & create wireframes | ✅ **Closed (S14)** — 43 boards signed off; remaining design rides SCRUM-28 ✅ · 29 ✅ · 31 · 33 · 34 · 35 · 36 · 37 · 38 |
+| 📱 **Flow & UX** | SCRUM-9 | Map core user flow & create wireframes | ✅ **Closed 2026-09-24** — 43 boards signed off; remaining design work is tracked in SCRUM-28, SCRUM-29, SCRUM-31, SCRUM-33, SCRUM-34, SCRUM-35, SCRUM-36, SCRUM-37 and SCRUM-38 |
 
-**Goal**: Get a feel of the **look, flow, and style** of the app *before* diving into technical implementation.
+**Goal**: Record the design research and visual references behind the Joss Paper AR app.
 
 ---
 
@@ -31,7 +31,7 @@ We are currently focused on **two parallel tracks** (SCRUM-6 & SCRUM-9):
 | [[05-concept-to-mvp-gap-analysis]] | Concept vs prototype vs real MVP: every fake, every missing feature, and the decisions architecture must close | ✅ Complete (Session 8) — the Session-9 brief |
 | [[06-tech-stack-options]] | Tech stack options for SCRUM-10 — Fedora 44 + Cline + low-cost + cross-platform constraints, 4 options compared, AI pipeline research | ✅ Decided (S16) — **Option A (Expo/RN + Supabase + hosted AI) leaned**, iOS deferred, spike approved, hosted APIs day one |
 | [[07-system-architecture]] | System architecture — service boundaries, the capture → cartoonize → burn → award → league API sketch, and the full data model (ledger, cohorts, quotas, grid cells) | ✅ v2 (Session 17) — **authoritative for the locked stack (ADR-001)** |
-| [[ADRs/README\|ADRs]] | Architecture decision records — the nine decisions from [[05-concept-to-mvp-gap-analysis]] §6; **ADR-001 locks Option A** (Expo/RN + Supabase + hosted AI) · **ADR-003 locks the AR mode** (non-AR AR) | 🔄 **5 accepted (ADR-001 · 002 · 003 · 005 · 007)** · open: ADR-004 · 006 · 008 |
+| [[ADRs/README\|ADRs]] | Architecture decision records — the nine decisions from [[05-concept-to-mvp-gap-analysis]] §6; **ADR-001 locks Option A** (Expo/RN + Supabase + hosted AI) · **ADR-003 locks the AR mode** (non-AR AR) | ✅ All eight accepted (ADR-001–ADR-008) |
 | [[08-style-d-spike-plan]] | Style-D spike — fal.ai candidate + pricing survey (2 paths, 15 endpoints priced), budget math vs US$10–20, test matrix | ✅ **Closed (S18)** — 133 runs ≈ US$4.49; ADR-002 accepted (Path C) |
 | [[09-economy-quick-check]] | Can ad revenue fund the pipeline? — unit economics vs published eCPM benchmarks, break-even identity, exposure-level scenarios | ✅ **Closed (S18)** — derivation + §7.7 price lock |
 | [[10-economy-spec]] | **SCRUM-18 deliverable** — economy, quota & AI-cost model: pricing, wallets, burn-limit rule (UX copy + backend), ceilings, stop rule | ✅ **Complete (S18)** — inputs locked at $1.55/1,000 · feeds ADR-006/008 |

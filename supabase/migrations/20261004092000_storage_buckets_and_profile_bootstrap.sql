@@ -17,7 +17,8 @@
 --     premise) could not burn, upload or request anything. Fixed with the
 --     standard auth trigger, made safe the hard way: SECURITY DEFINER with
 --     EXECUTE revoked from every client role, because a trigger does not need
---     the grant and must never be callable at /rest/v1/rpc/ (traps #1 + 0003).
+--     the grant and must never be callable at /rest/v1/rpc/ (the PUBLIC-grant trap — see
+--     supabase/migrations/20261003091500_revoke_trigger_function.sql).
 -- ═══════════════════════════════════════════════════════════════════════════
 
 -- ═══ THE TWO PRIVATE BUCKETS ═══════════════════════════════════════════════

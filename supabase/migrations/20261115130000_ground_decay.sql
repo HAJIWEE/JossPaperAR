@@ -6,9 +6,9 @@
 -- time a user burned in a coarse cell, then ×1.0 forever. SCRUM-235 (answered
 -- 2026-11-15) makes it a DECAY:
 --
---   the first burn is ×2.0, and each later burn in the same cell decays the
---   bonus above ×1.0 exponentially and FRONT-LOADED — the first drop is 0.25,
---   then the rate of dropping shrinks — so as to encourage exploration.
+--   The first burn pays ×2.0. Each later burn in the same cell pays less, and the drop is
+--   front-loaded: the first drop is 0.25, then the rate of dropping shrinks. That is what
+--   encourages exploration.
 --
 --     multiplier(n) = 1 + min(×2.0 − 1, 0.75^(n−1))      n = lifetime burn no.
 --                     2.000 · 1.750 · 1.563 · 1.422 · 1.316 · 1.237 … → 1.000

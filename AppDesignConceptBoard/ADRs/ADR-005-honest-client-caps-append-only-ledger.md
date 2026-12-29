@@ -17,7 +17,7 @@ The leaderboard is the product's competition, and its honesty is the whole prize
 
 1. **Honest client + hard server-side bounds.** The client's `accuracy` is the *only* client-held number that reaches money, and it is accepted deliberately — documented as a bounded, monitored risk.
 2. **The server derives everything around the throw.** `band` is computed from `accuracy` (the client no longer sends it); award, streak, new-ground, catalogue value, and quota are recomputed inside the `submit_burn` transaction. Cheating accuracy is the sole remaining lever.
-3. **Every lever is capped:** award clamped 0–1,650/burn; 10+20 burns/day ⇒ **≤ 49,500 tribute/user/day** by construction; 6/min `submit_burn` (idempotent queue replays exempt); weekly impossible-score line 346,500.
+3. **Every lever is capped:** award cap **1,650 per burn**; **10 photo and 20 store burns per day** (⇒ **≤ 49,500 tribute per user per day**); **6 `submit_burn` calls per minute** (idempotent queue replays exempt); weekly impossible-score line **346,500**.
 4. **Append-only ledger** (already schema'd in 07 §5.3): `award-service` the only award writer, no UPDATE/DELETE for any role, `idempotency_key` UNIQUE ⇒ replay-safe offline queue; corrections = compensating `adjustment` events; balances are a `SUM` view.
 5. **Log anomalies, don't auto-punish (alpha):** award velocity · perfect-aim streaks · impossible streaks · clock/tz tampering · cell hopping · ledger anomalies → `integrity_flags`, **log-only** at alpha; escalation ladder defined but deferred to beta (SCRUM-11).
 

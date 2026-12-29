@@ -31,7 +31,7 @@ A streak counts **consecutive server days on which the user earned something**. 
 
 1. **A second burn in the same day does not advance the streak** — it cannot be farmed by burning repeatedly — and it does **not** reset it either.
 2. **Day 1 is not "active", so it earns no +50.** The bonus begins on the **second consecutive day**: a one-off burn is not a streak, and the reward says so.
-3. ⚠️ **A MISS does not touch the `streaks` row at all.** A miss sets `v_streak_day := 0`, writes `burns.streak_day = NULL`, and — because the upsert sits inside `if v_award > 0` (`:421`) — **`last_burn_date` is left exactly as it was**. So a miss neither advances the streak nor breaks it. That is generous and it is intended (S9: the offering returns), but it was **nowhere written down** until this document.
+3. ⚠️ **A MISS does not touch the `streaks` row at all.** A miss sets `v_streak_day := 0`, writes `burns.streak_day = NULL`, and — because the upsert sits inside `if v_award > 0` (`:421`) — **`last_burn_date` is left exactly as it was**. So a miss neither advances the streak nor breaks it. That is generous and it is intended (a miss does not destroy the offering), but it was **nowhere written down** until this document.
 
 ## 3 · Reset
 
@@ -75,7 +75,16 @@ To meet *"we don't shorten or lengthen the time allowed to extend the streak"*, 
 
 **The boundary is the user's own local midnight** — option **B**, not the global UTC day (A) and not a rolling 24 h window (C). ✅ **CONFIRMED 2026-10-11:** *"Yes it should be on the user's local day too"* — so the **quota** and the **daily AI ceiling** move to the same per-user key as well. ⚠️ Doc 10's *values* are untouched; what changes is the **key** they are counted against, so two users' AI-ceiling windows no longer coincide. That is a **cost-model** change, so it lands as its own reviewed change rather than being folded into the streak.
 
-**The rule, derived — and this document has now had TWO versions of it, the first wrong outright and the second too strict.** The wording asks for two things at once, and a single "next local midnight" satisfies only the first:
+**The rule.** Every streak period ends at a local midnight, and the next threshold is the earliest local midnight in the user's CURRENT zone that is at least 23 hours after the previous one:
+
+```
+period_end(n+1) = the earliest local midnight, in the user's CURRENT zone,
+                  that is >= period_end(n) + interval '23 hours'
+```
+
+⚠️ **Two earlier versions failed** — v1 (no floor) permitted a 12 h travel window, and v2 (a 24 h floor) destroyed a 23 h DST-shortened day. The rest of this section derives why 23 h is the floor, and the comparison table records all five cases.
+
+The wording asks for two things at once, and a single "next local midnight" satisfies only the first:
 
 1. each period **ends at a local midnight**; and
 2. the boundary is **forward-only** — never *earlier* than the previous one. ⚠️ But monotonicity alone is not enough: as the arithmetic below shows, it still permitted a **12 h** window, so a floor is needed too.
@@ -103,7 +112,7 @@ period_end(n+1) = the earliest local midnight, in the user's CURRENT zone,
 
 The wording settled the boundaries but not what a burn *inside* the travel gap counts as. The PM chose **(ii)**: **a burn in the gap counts for the NEXT period — it advances immediately, and the user is "already in" the new day when it opens.**
 
-**Why (ii) is the only option consistent with the rest of the decision: it leaves no dead time.** Under **(i)** a burn in the gap does nothing, which a user cannot tell apart from a penalty for flying; under **(iii)** the streak silently stalls. (ii) is the only one in which the deadline moves **only later** — the same forward-only principle as the boundary itself. ⚠️ It is also what makes §4.2's **≥ 24 h half** the honest reading rather than a refinement: with the gap absorbed into the next period, the window ends at the next *usable* midnight, not at a nominal one 12 h away.
+**Why (ii) is the only option consistent with the rest of the decision: it leaves no dead time.** Under **(i)** a burn in the gap does nothing, which a user cannot tell apart from a penalty for flying; under **(iii)** the streak silently stalls. (ii) is the only one in which the deadline moves **only later** — the same forward-only principle as the boundary itself. ⚠️ It is also what makes §4.2's 23 h floor the honest reading rather than a refinement: with the gap absorbed into the next period, the window ends at the next *usable* midnight, not at a nominal one 12 h away.
 
 ⚠️ **Accepted cost, recorded:** a burn just before the gap ends lands on the new day, so it cannot also count for the old one. It favours the user, which is the intended direction.
 

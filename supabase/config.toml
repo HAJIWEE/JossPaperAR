@@ -146,11 +146,11 @@ public = false
 file_size_limit = "300KB"
 allowed_mime_types = ["image/jpeg"]
 
-# Styled Path C results — transparent PNG produced by the model by construction.
+# Styled Path C results — transparent WebP produced by the cutout stage (stage ④); accepts WebP and PNG.
 [storage.buckets.styled]
 public = false
 file_size_limit = "150KB"
-allowed_mime_types = ["image/png"]
+allowed_mime_types = ["image/webp", "image/png"]
 
 # Allow connections via S3 compatible clients
 [storage.s3_protocol]
@@ -253,13 +253,9 @@ web3 = 30
 enable_signup = true
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
-# ⚠️ **FALSE — and this is a HARD REQUIREMENT of the anonymous → email upgrade, not a preference
-# (SCRUM-215 · ADR-004, measured 2026-11-07.)** With it TRUE, GoTrue mails the *old* address FIRST and
-# only codes the new one afterwards. ⚠️ **An ANONYMOUS user has no old address**, so there is no
-# recipient: GoTrue answers **200**, writes a pending `email_change` + token — and **sends NOTHING**,
-# forever. Measured exactly that: `PUT /user` → 200, `auth.users.email_change` set, a real
-# `email_change_token_new`, and Inbucket empty. ⚠️ Supabase's DEFAULT is `true`, so this must be set on
-# the HOSTED project too or the sign-up road cannot deliver a code.
+# ⚠️ Set FALSE: with TRUE, GoTrue mails the old address first and an anonymous user has none, so
+# no code is sent. Measured 2026-11-07 (SCRUM-215): `PUT /user` → 200 with Inbucket empty.
+# Supabase's default is true, so this must also be false on the hosted project.
 double_confirm_changes = false
 # If enabled, users need to confirm their email address before signing in.
 # ⚠️ **TRUE locally (SCRUM-215, 2026-11-07 — this flag was FALSE and it HID the whole flow.)** With it
@@ -288,9 +284,8 @@ otp_expiry = 3600
 # sender_name = "Admin"
 
 # ═══ Email templates (SCRUM-215) ═══════════════════════════════════════════
-# ⚠️ THE SUBJECTS CARRY A `[JossPaperAR]` PREFIX BECAUSE THE HOSTED PROJECT DOES — verified against the live
-# config on 2026-11-08 (mailer_subjects_magic_link / _email_change). ⚠️ Before that the local copy said the bare
-# subject, so a local run and a real email disagreed about what the mail is called.
+# ⚠️ Subjects carry the `[JossPaperAR]` prefix, matching the hosted project
+# (mailer_subjects_magic_link / _email_change).
 # ⚠️ **THESE CARRY `{{ .Token }}`, AND THAT IS THE POINT.** GoTrue's SHIPPED templates render
 # a LINK (`{{ .ConfirmationURL }}`) — but the account screen is a SIX-BOX CODE ENTRY, so a
 # template with no `{{ .Token }}` sends an email that `verifyOtp(...)` can never match.
@@ -463,6 +458,13 @@ verify_jwt = true
 # access token, and it is the ONLY writer of couplet_inscriptions (the RPC it
 # calls is service_role-only).
 [functions.moderate-couplet-text]
+verify_jwt = true
+
+# SCRUM-285 — client-facing: the app invokes it with the signed-in user's access
+# token and sends only { purchaseToken, productId }. The grant RPCs it calls
+# (begin_play_purchase · grant_play_purchase · ack_play_purchase) are
+# service_role-only in Postgres.
+[functions.verify-play-purchase]
 verify_jwt = true
 
 # ⚠️ `weekly-roll` is the exception, for a concrete reason: it is a CRON entry

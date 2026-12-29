@@ -43,20 +43,14 @@ on conflict (code) do update set
 -- Names are locked (S14). Prices come from `EN · 7b` / `ZH · 7b`, adopted as-is by the owner
 -- (2026-11-08), and they MUST match `DECORATIONS` in src/domain/catalogue.ts.
 --
--- ⚠️⚠️ **THE FESTIVE SET IS A BUNDLE, NOT AN ALTTARPIECE** (owner, 2026-11-09): *"it should not be a
--- selectable item for the decorations. when a user buys the Festive set he is getting all the other
--- decorations in one shot."* So `composed_of` names the four it is made of — the same column, and the
--- same `purchase_item` path, as `wealth_bundle` on the offerings side.
+-- ⚠️ The Festive Set is a bundle, not an altar piece: `composed_of` names the four it is made of
+-- (the same column and `purchase_item` path as `wealth_bundle`).
 --
--- ⚠️⚠️ **THESE ARE SEEDED WITH THEIR PRICES ON PURPOSE.** They used to be inserted as NULL, and that made
--- the LOCAL database a different product from the hosted one: the pricing migrations run BEFORE the seed, so
--- on a fresh `supabase db reset` their UPDATEs matched no rows and every decoration stayed unpriced —
--- `purchase_item` answered *"has no price yet"* and `equip_decoration` could never be reached. ⚠️ It also
--- made `pr3_verification.sql`'s "an unpriced decoration fails loudly" assertion pass for a reason that did
--- not exist on the hosted project.
+-- ⚠️ Seed the decoration prices: `supabase db reset` runs the seed after the pricing migrations,
+-- so NULL prices would leave every decoration unpriced locally and answer "has no price yet".
 --
--- ⚠️ Pairing is asserted in `check:lib` against the board's own layer names, not against this file. It is
--- stated here because it was got wrong once (2026-11-09): DOOR GODS $1.49 / 1,200 · LANTERNS $1.99 / 1,600.
+-- Pairing is asserted in `check:lib` against the board's layer names: DOOR GODS $1.49 / 1,200 ·
+-- LANTERNS $1.99 / 1,600.
 insert into public.decorations_catalog (code, slot_category, name_en, name_zh, price, composed_of) values
   ('spring_couplets', 'side',       'Spring Couplets', '春联',     800, null),
   ('zhong_kui',       'background', 'Zhong Kui Print', '鍾馗像',  1000, null),

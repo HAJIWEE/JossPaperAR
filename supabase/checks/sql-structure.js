@@ -4,13 +4,8 @@
  *
  * Zero dependencies. Run before any `supabase db push`.
  *
- * ── WHY THIS EXISTS (trap #7, paid for once already) ────────────────────────
- * A migration was edited in chunks and shipped TRUNCATED — a `create table` was
- * never closed. Nothing in `npm run check` noticed; only `supabase db push`
- * caught it, against the live project. This is the cheap local gate that runs
- * in CI instead.
- *
- * It checks the four things a truncation actually breaks in SQL text:
+ * ── WHAT IT CHECKS ──────────────────────────────────────────────────────────
+ * The four text breaks a truncated SQL file shows:
  *   1. `$$` dollar-quote balance (an unterminated function body)
  *   2. parenthesis balance outside strings/comments
  *   3. every `create table` / `create view` / `create policy` statement is

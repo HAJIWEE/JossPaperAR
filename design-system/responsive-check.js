@@ -3,11 +3,8 @@
    responsive-check.js — does the responsive foundation keep its promises, and
    does a stylesheet avoid the prototype's failure mode?
 
-   Why it exists: contrast-check.js asserts the COLOUR layer; nothing asserted
-   the LAYOUT layer. The census of the retired prototype found 470 hardcoded px
-   values, 0 clamp()/min()/max(), 0 safe-area insets and a fixed 390×844
-   canvas — the exact failure mode design-system/responsive.css exists to
-   prevent. A rule nothing enforces is a wish, so this enforces three:
+   Why it exists: contrast-check.js asserts the COLOUR layer; nothing asserted the LAYOUT
+   layer. A rule nothing enforces is a wish, so this enforces three:
 
      1. the type scale — every clamp() is re-derived at the 390 px reference
         and must equal the design px from the Penpot census (2026-09-30);

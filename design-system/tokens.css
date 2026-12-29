@@ -1,44 +1,23 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    JOSS PAPER AR · Design Tokens — accessible layer
-   Derived from the locked SCRUM-6 palette (styles.css :root), 2026-09-28.
+   Derived from the locked SCRUM-6 palette, 2026-09-28.
 
-   WHY THIS FILE EXISTS
-   --------------------
-   The Penpot accessibility sweep found 130 low-contrast text findings across
-   135 boards. Chasing them shape-by-shape would have been wasted effort, because
-   every one of them traces back to four colour pairings — and those pairings are
-   the *locked SCRUM-6 palette itself*. Sampling the prototype CSS against the
-   same rule found 11 of 19 real pairings failing. So the defect is in the token
-   layer, not in the artwork: fix it once here and both the design file and the
-   real build inherit the fix.
+   A colour can be good as a border or a fill and still fail as text, so tokens are split by
+   ROLE:
+     --<colour>          brand value, DECORATIVE only: borders, fills, strokes, gradients.
+                         Never use for text on cream.
+     --<colour>-text     verified ≥4.5:1 on EVERY cream surface below — text and icons on paper.
+     --on-<colour>       verified ≥4.5:1 for cream content on that colour used as a fill.
 
-   THE RULE THAT SHAPES THIS FILE
-   ------------------------------
-   A colour can be perfectly good as a border or a fill and still fail as text.
-   `--gold-deep` is fine as `border-color` on .league-row.is-you and fails at
-   2.67:1 as `.mini-rank` text. So tokens are split by ROLE, not renamed wholesale:
+   Every ratio quoted here was computed with the WCAG 2.x relative-luminance formula and
+   machine-verified. Do not edit a value without re-running `node design-system/contrast-check.js`
+   — it asserts each pair below.
 
-     --<colour>          brand value, unchanged. Decorative: borders, fills,
-                         strokes, gradients. Never use for text on cream.
-     --<colour>-text     verified ≥4.5:1 on EVERY cream surface below. Use for
-                         text and icons that sit on paper.
-     --on-<colour>       verified ≥4.5:1 for cream content sitting ON that
-                         colour used as a fill (avatar discs, badges).
-
-   Every ratio quoted here was computed with the WCAG 2.x relative-luminance
-   formula and machine-verified. Do not edit a value without re-running
-   `node design-system/contrast-check.js` — it asserts each pair below.
-   (Path corrected 2026-09-29: the checker moved out of the retired
-   `prototype/` folder alongside this file.)
-
-   Cream surfaces, DARKEST (hardest to pass on) first:
+   Cream surfaces, darkest (hardest to pass on) first:
      #EAE2D2  --paper-deep            #F5F0E8  --paper
      #F8F1DC  .league-row.in-zone     #FBF7EE  .league-row
      #FDF8E7  .league-row.is-you
-   Every brand colour here is darker than every cream, so contrast shrinks as the
-   background darkens and #EAE2D2 is the binding surface — not the lightest one.
-   (#4A6FA5 reads 4.81 on #FDF8E7 but only 3.97 on #EAE2D2.) Each -text token is
-   therefore qualified against all five, and the ratio quoted is the worst.
+   #EAE2D2 is the binding surface; each -text token is qualified against all five.
    ═══════════════════════════════════════════════════════════════════════════ */
 :root{
   /* ── Brand palette (SCRUM-6, locked) — DECORATIVE USE ONLY ─────────────── */

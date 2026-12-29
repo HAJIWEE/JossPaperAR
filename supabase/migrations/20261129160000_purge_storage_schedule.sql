@@ -22,8 +22,9 @@
 -- since 20261011140000.
 --
 -- ── WHY THE CREDENTIALS LIVE IN VAULT, NOT HERE ────────────────────────────
--- ⚠️ THIS FILE IS COMMITTED. A key written here would sit in git history forever,
--- and rotating it would mean rewriting history instead of rotating a key.
+-- ⚠️ THIS FILE IS COMMITTED — never write a key here. A key written here would sit in git
+-- history forever, and rotating it would mean rewriting history instead of rotating a key.
+-- Read both values from Vault at call time (below).
 --
 -- The job therefore reads TWO vault rows AT CALL TIME:
 --

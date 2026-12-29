@@ -6,20 +6,14 @@
  *   SUPABASE_ANON_KEY="$(npx supabase status -o env | sed -n 's/^ANON_KEY="\(.*\)"/\1/p')" \
  *     node supabase/checks/clan-api-contract.mjs
  *
- * ── WHY THIS EXISTS ─────────────────────────────────────────────────────────
- * `src/lib/clan-api.ts` has NO generated DB types, so nothing statically checks
- * that the argument names it sends (`p_clan_id`, `p_user_id`, `p_role`, …) or
- * the response fields it reads (`clan_id`, `ancestor_count`, `was`, `entries` …)
- * match what the database actually defines. A typo there is invisible to `tsc`
- * and to `check:lib`; it fails only on a device, as an empty screen.
+ * ── WHAT IT ASSERTS ────────────────────────────────────────────────────────
+ * Drives the real RPCs over the real PostgREST with the argument names and response fields
+ * `src/lib/clan-api.ts` uses (`p_clan_id`, `p_user_id`, `p_role`, … → `clan_id`,
+ * `ancestor_count`, `was`, `entries` …), so a rename or typo fails here instead of on a device
+ * (`clan-api.ts` has no generated DB types, so `tsc` is blind to it).
  *
- * So this drives the REAL RPCs over the REAL PostgREST with the REAL argument
- * names, and asserts the REAL response fields — the same ones `clan-api.ts`
- * parses. A wrong name makes PostgREST answer "Could not find the function …",
- * which is exactly the failure this catches.
- *
- * ⚠️ It needs a running local stack (free, no account). It is NOT part of
- * `npm run check` for that reason — it is the `check:db` family.
+ * ⚠️ Needs a running local stack (free, no account). It is part of `check:db`, not
+ * `npm run check`.
  */
 
 import { createClient } from '@supabase/supabase-js';
@@ -534,6 +528,33 @@ section('13 · my_collection · {} · my_collection_totals · {}');
   const anonTotals = await anon.rpc('my_collection_totals');
   check('an UNSIGNED client cannot read the collection totals', !!anonTotals.error,
     'expected a permission error, but the call went through');
+}
+
+// ═══ 14 · the Play cash-rail RPCs are service_role-ONLY (SCRUM-285) ═════════
+// ⚠️ These three are the money path: the verify-play-purchase Edge Function calls
+// them with the service role and the client never reaches them. A signed-in
+// client calling with the real argument names must get 42501 permission denied —
+// NOT PGRST202 (which would mean the name/arguments are wrong) and never a row.
+// So this section pins BOTH the exact signatures and the grant boundary.
+section('14 · begin_play_purchase / grant_play_purchase / ack_play_purchase — service_role only');
+{
+  const calls = [
+    ['begin_play_purchase', { p_actor: A.userId, p_product_id: 'credits_1000' }],
+    ['grant_play_purchase', {
+      p_actor: A.userId,
+      p_product_id: 'credits_1000',
+      p_purchase_token: 'contract-probe-token-0001',
+      p_order_id: null,
+      p_purchase_time: '2026-12-29T12:00:00Z',
+    }],
+    ['ack_play_purchase', { p_actor: A.userId, p_purchase_token: 'contract-probe-token-0001' }],
+  ];
+  for (const [name, args] of calls) {
+    const { data, error } = await A.client.rpc(name, args);
+    check(`⚠️ a signed-in client is REFUSED ${name} with 42501 (the signature exists, the role is refused)`,
+      error !== null && String(error.code) === '42501' && data == null,
+      error ? `${error.code}: ${error.message}` : 'the call went through');
+  }
 }
 
 // ═══ RESULT ════════════════════════════════════════════════════════════════

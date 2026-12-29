@@ -28,14 +28,14 @@
 | RLS on every table · private storage buckets + signed URLs · `grid_cells` stores no user identity | [[07-system-architecture]] §5.3 |
 | Daily caps + **global daily AI-budget stop-rule** (queue, never fail-open) | [[10-economy-spec]] §4 — ✅ **stop-rule enforced 2026-10-04** (SCRUM-59; photo path) |
 | Ancestor names never in analytics/crash reports | 07 §5.3 `ancestors` · SCRUM-19 |
-| No secrets in the repo — **verified by scan today** (no `fal_*`/`sk-*`/JWT/.env anywhere in the vault) | this session |
+| No secrets in the repo — **verified by scan on 2026-09-27** (no `fal_*`/`sk-*`/JWT/.env anywhere in the vault) | this session |
 
 ### A.3 Requirements the *build* must satisfy (the actual scope)
 
 | # | Requirement | Tier | Owner |
 |---|-------------|------|-------|
 | S1 | **Secrets**: fal + Supabase service-role keys in Supabase Edge secret store / EAS secrets only; never in repo, logs, or client bundle; rotate on any doubt | **MVP** | repo + CI milestone |
-| S2 | **RLS deny-by-default audit**: every new table ships with its RLS policy in the same migration; a CI check fails a migration that creates a table without a policy | **MVP** | repo + CI milestone |
+| S2 | **Row-level security (RLS) deny-by-default audit**: every new table ships with its RLS policy in the same migration; a CI check fails a migration that creates a table without a policy | **MVP** | repo + CI milestone |
 | S3 | **Signed URLs**: short TTL, per-user scoping; no public storage paths in client state | **MVP** | app build |
 | S4 | **Input validation on every RPC** (types, ranges, enum membership) — the trust matrix in [[11-integrity-posture]] §1 is the spec | **MVP** | award-service / orchestrator |
 | S5 | **Moderation gate** on captures before stylize (`captures.status: pending → styled\|rejected`) — also the Play AI-policy hook (§B.2); simplest viable: provider moderation flag + reject path | **MVP** | cartoonize-orchestrator |
@@ -49,7 +49,7 @@
 **Explicitly out of scope for MVP** (recorded so nobody re-raises them): pen-testing, WAF, DDoS mitigation (Supabase/fal absorb), SOC2/ISO anything, certificate pinning, on-device encryption beyond platform defaults.
 
 **A.3 note — SecureStore session size and the accepted residual (SCRUM-275, measured 2026-12-27).**
-A real Supabase session is measured at **1,135 B** (hosted, anonymous — stays in the encrypted
+An email-upgraded session is too big for SecureStore (≈2,007 B against the 2,000-byte limit), so its bulk value sits **unencrypted in AsyncStorage** — an accepted residual until SCRUM-283. The measurements behind that: a real Supabase session is measured at **1,135 B** (hosted, anonymous — stays in the encrypted
 SecureStore) and **1,983 B** (local, email-upgraded account: access token 806 B, user object
 1,036 B of which identities 517 B). The hosted JWT is **+24 B** longer than the local one (longer
 `iss`), so a hosted email-upgraded session is expected at **≈2,007 B** — above the 2,000-byte
@@ -164,7 +164,7 @@ Needed at Play submission: **privacy policy URL** (we process photos/location/na
 
 ### B.10 Ad-category exclusions — ADR-008 D ✅ **researched (SCRUM-63)**
 
-*(Numbered B.10 to match the register row below; it sits ahead of the §B.9 summary by design — the register stays last.)*
+*(Numbered B.10 to match the register row below; it sits ahead of the §B.9 register summary by design — the summary stays last.)*
 
 **ADR-008 (accepted 2026-10-05) decided the categories as a strong NO for gambling, loans and alcohol.** The compliance basis was deliberately **not** asserted in the ADR — SCRUM-63 researched it, and it is written up in full in **[[21-ad-category-denylist|doc 21]]**. The finding that changes how the register should read: **only three of the five excluded classes are compelled by Singapore law.**
 
