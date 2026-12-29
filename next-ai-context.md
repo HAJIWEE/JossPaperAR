@@ -115,7 +115,7 @@ awaiting merge.
 
 | gap | ticket |
 |---|---|
-| **Cash rail** (Google Play Billing) — the store names a cash price and cannot take it | `SCRUM-212` |
+| **Cash rail** (Google Play Billing) — the **SERVER half is built** (SCRUM-285: `verify-play-purchase` + `play_products`/`play_purchases` + `grant_play_purchase`, §2 2026-12-29 note); what is still missing is the client purchase flow + cash UI (SCRUM-286 stage 2), the 14 Play Console products (SCRUM-292), the `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` secret, and the kill switch inside the grant (SCRUM-299) | `SCRUM-286` · `SCRUM-292` · `SCRUM-299` |
 | **Ads** — ADR-008 is policy only; no SDK, by design (§1.3) | deferred |
 | iOS | deferred (ADR-001) |
 
@@ -133,6 +133,16 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 **Notice copy:** the EN/ZH first-run notices name the processor and country — `fal.ai (United States)` / `fal.ai（美国）` — plus the request-history storage disablement; the "does not train" claim is removed from `public/privacy.html` §4 and the live EN/ZH strings. The `privacy.html` effective date moves 29 November → 26 December 2026 (the card's condition — the SCRUM-268 storage-queue fix — merged as `f35c5fe`).
 
 **Gates:** check:lib 1111/1111 (§34 consent-presence: `/reward` + `/preparing` route `consent_required` to the reconsent notice; §34b notice-version lockstep), check:site 63/63, `npm run check` 28 steps exit 0, `tsc --noEmit` exit 0. PR #115.
+
+### 2026-12-29 · SCRUM-285: the cash-rail server — Play Developer API verification + idempotent grant (t_a568ad33)
+
+**Built (server half only):** migration `20261229140000_play_purchase_grant.sql` — `play_products` (the 14 product IDs of SCRUM-292 comment 10978 mapped to what each grants), `play_purchases` (one row per granted purchase, `purchase_token_digest` UNIQUE = the idempotency key; raw tokens never stored), and three SECURITY DEFINER, `service_role`-only RPCs: `begin_play_purchase` (server-catalogue check + 6/min rate limit, run BEFORE the provider call), `grant_play_purchase` (replay first → rate limit → product from `play_products` → claim the token → `credit`/`topup` ledger row OR inventory grant), `ack_play_purchase` (records `acknowledged_at`, idempotent). Edge Function `verify-play-purchase` (`verify_jwt = true`, body `{ purchaseToken, productId }`): JWT → pre-flight → `purchases.products.get` (package `app.josspaperar`) → purchased-state + `obfuscatedExternalAccountId` = caller check → grant → `purchases.products.acknowledge` after the grant → receipt; a failed ack returns `acknowledged: false` and a replay re-acks without re-granting. Pure helpers in `_shared/playpurchase.ts` (body/response parsing, verdict, refusal→HTTP map, RS256 service-account JWT). New gate `npm run check:play` (72 checks, in `npm run check` + CI) and SQL suite `supabase/tests/play_purchase_grant.sql` (88 assertions); `clan-api-contract.mjs` §14 asserts a signed-in client gets `42501` on all three RPCs.
+
+**Decisions to know:** credits bundles mint credits via ledger `credit`/`topup` (wallet invariant); an offering/decoration purchase writes **no** ledger row (none of the three currencies moves; `play_purchases` + `inventory` are the record — recorded in doc 19 §12.64, PM may want a non-balance audit row). The provider secret is `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (Edge secrets only; USER handoff — Play Console service account + `supabase secrets set`; doc 19 §12.64 has the exact steps and the live-token verification recipe). The client sibling (SCRUM-286 stage 2) must pass `setObfuscatedAccountId(auth.uid())` at purchase or the server refuses the token as `purchase_account_mismatch`.
+
+**Not done here (follow-up cards to pm-coordinator):** the SCRUM-299 kill switch check inside `grant_play_purchase` (owned by `t_e0fa5f4e`, in flight — its flag must be read in the same transaction as the grant) and the RTDN / `voidedpurchases.list` refund rail. **No Play credential is configured; migrations/functions were NOT deployed or pushed to hosted.**
+
+**Evidence:** `npm run check` exit 0 · `npx tsc --noEmit` exit 0 · `deno check --frozen-lockfile --node-modules-dir=auto */index.ts _shared/*.ts` exit 0 · SQL suite 88/88 and clan-api contract 137/137 on an **isolated** local stack (`JossPaperAR_cashrail`, ports 563xx — the shared stack was in use by a sibling card) · five fault injections red→green.
 
 ### 2026-12-27 · deterministic seq tie-break for consent newest-row ordering (t_e844167c)
 

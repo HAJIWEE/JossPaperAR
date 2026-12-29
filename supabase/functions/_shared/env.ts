@@ -109,3 +109,15 @@ export function falKey(): string {
   }
   return value;
 }
+
+/** The Google Play Developer API service-account credential JSON. */
+export function playServiceAccountJson(): string {
+  const value = Deno.env.get('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON');
+  if (!value) {
+    throw new Error(
+      'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is not set. '
+      + 'Hosted: supabase secrets set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=@service-account.json',
+    );
+  }
+  return value;
+}
