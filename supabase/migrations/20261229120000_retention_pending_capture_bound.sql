@@ -21,14 +21,21 @@
 --   · it has NO LIVE JOB.
 --
 -- A live job is one that can still make progress:
---   · status `queued` (any age) — the stop-rule parks a job `queued` and
---     `request_cartoonize` falls through for a queued row, so the retry path is
---     still open (one job per capture, doc 07 §4.2);
+--   · status `queued` AND created within the 7-day window — the stop-rule parks
+--     a job `queued` and `request_cartoonize` falls through for a queued row, so
+--     the retry path is still open while the request is fresh (one job per
+--     capture, doc 07 §4.2). ⚠️ NOT at any age: nothing advances a `queued` row
+--     server-side — `cartoonize-orchestrator` runs only when the client calls it
+--     — so an exhausted-budget park nobody returned to (or a client that died
+--     between request and orchestrator) would otherwise hold the bytes for ever,
+--     which is exactly the unbounded pending window SCRUM-300 closes. A `queued`
+--     row older than the 7-day window is an abandoned request and NOT live;
 --   · status `running` and created within `public.stale_job_grace()` (15 minutes,
 --     SCRUM-126) — an in-flight generation.
--- A terminal job (`styled`, `rejected`, `failed`) and a stale `running` row
--- (older than the grace) are NOT live. So a fresh `pending` capture is never
--- eligible, and neither is an aged one that still has a queued or in-flight job.
+-- A terminal job (`styled`, `rejected`, `failed`), a stale `running` row (older
+-- than the grace) and a `queued` row older than the 7-day window are NOT live.
+-- So a fresh `pending` capture is never eligible, and neither is an aged one that
+-- still has a fresh queued or an in-flight job.
 --
 -- ── SHAPE ───────────────────────────────────────────────────────────────────
 -- The eligible set is the union of the existing terminal predicate and the new
@@ -46,7 +53,9 @@
 -- `updated_at` (falling back to the capture's `created_at` when no terminal job
 -- row is found). The pending branch anchors on `captures.created_at` — the
 -- upload time is the only timestamp an abandoned capture has, and it is the
--- anchor the photo's age is measured from.
+-- anchor the photo's age is measured from. The queued-liveness grace uses the
+-- same 7-day window, anchored on the queued job's `created_at` (the request
+-- time; a `queued` row is never updated in place).
 --
 -- ── PRIVILEGES ──────────────────────────────────────────────────────────────
 -- `create or replace` keeps the function's existing ACL; the revoke below is
@@ -87,7 +96,10 @@ begin
                          from public.cartoonize_jobs j
                         where j.capture_id = c.id
                           and (
-                                j.status = 'queued'
+                                (
+                                  j.status = 'queued'
+                                  and j.created_at >= now() - interval '7 days'
+                                )
                                 or (
                                   j.status = 'running'
                                   and j.created_at >= now() - public.stale_job_grace()
@@ -125,7 +137,7 @@ revoke execute on function public.purge_raw_captures(integer) from public, anon,
 comment on function public.purge_raw_captures(integer) is
   'Retention purge of raw capture photos: selects captures with a storage_path whose '
   '7-day window has passed — terminal captures (styled/rejected) 7 days after the '
-  'terminal job, and pending captures 7 days after upload when no live job (queued, '
-  'or running within stale_job_grace()) remains; enqueues each path into '
+  'terminal job, and pending captures 7 days after upload when no live job (queued '
+  'within the last 7 days, or running within stale_job_grace()) remains; enqueues each path into '
   'storage_purge_queue before clearing captures.storage_path; returns the number of '
   'captures cleared. SCRUM-250, SCRUM-300.';
