@@ -257,7 +257,7 @@ function readStatement(text, start) {
 }
 
 const VERSION_PREFIX = /^(\d{14})_/;
-const FEATURE_FLAGS_FUNCTION = /\bcreate\s+(?:or\s+replace\s+)?function\s+(?:public\.)?client_feature_flags\s*\(/gi;
+const FEATURE_FLAGS_FUNCTION = /\bcreate\s+(?:or\s+replace\s+)?function\s+(?:"?public"?\s*\.\s*)?"?client_feature_flags"?\s*\(/gi;
 const BOOLEAN_FLAG_KEYS = /'(?:cash_rail_enabled|rewarded_ads_enabled)'/;
 const CLOSED_AT_FLAG_KEYS = /'(?:cash_rail_closed_at|ads_closed_at)'|\brail_closed_at\s*\(/;
 
@@ -283,6 +283,21 @@ as $$
   select public.rail_closed_at('cash_rail_closed_at') is null;
 $$;`;
 
+const HYBRID_DEF_PROBE = `create or replace function public.client_feature_flags()
+returns table (cash_rail_enabled boolean)
+language sql
+as $$
+  select public.rail_closed_at('cash_rail_closed_at') is null
+    and (select value = 'true'::jsonb from public.app_config where key = 'cash_rail_enabled');
+$$;`;
+
+const QUOTED_NAME_DEF_PROBE = `create or replace function "public"."client_feature_flags"()
+returns table (cash_rail_enabled boolean)
+language sql
+as $$
+  select public.rail_closed_at('cash_rail_closed_at') is null;
+$$;`;
+
 /** Which app_config key family a client_feature_flags() statement reads. */
 function classifyDefinition(stmt) {
   const code = stripAllComments(stmt);
@@ -292,7 +307,36 @@ function classifyDefinition(stmt) {
   };
 }
 
-/** Positive controls for both classifiers in rule 6. */
+/** File names whose definitions read each app_config key family, plus the definition count observed. */
+function indexKeyFamilies(entries) {
+  const booleanKeyFiles = [];
+  const closedAtKeyFiles = [];
+  let definitionCount = 0;
+  for (const { file, stmts } of entries) {
+    for (const stmt of stmts) {
+      definitionCount += 1;
+      const kind = classifyDefinition(stmt);
+      if (kind.booleanKeys) booleanKeyFiles.push(file);
+      if (kind.closedAtKeys) closedAtKeyFiles.push(file);
+    }
+  }
+  return { booleanKeyFiles, closedAtKeyFiles, definitionCount };
+}
+
+/** Rule 6 errors: a boolean-key definition sorting at or after a closed-at definition. */
+function rule6Errors(booleanKeyFiles, closedAtKeyFiles) {
+  const errors = [];
+  for (const boolFile of booleanKeyFiles) {
+    for (const closedFile of closedAtKeyFiles) {
+      if (boolFile >= closedFile) {
+        errors.push(`client_feature_flags() reads the boolean app_config keys in ${boolFile}, which sorts at or after the closed-at definition in ${closedFile}`);
+      }
+    }
+  }
+  return errors;
+}
+
+/** Self-tests for the rule 6 classifiers, key-family filing and rule 6 itself. */
 function classifierSelfTest() {
   const errors = [];
   const bool = classifyDefinition(BOOLEAN_DEF_PROBE);
@@ -307,12 +351,38 @@ function classifierSelfTest() {
   if (commented.booleanKeys || !commented.closedAtKeys) {
     errors.push('positive control: an in-body comment quoting a boolean key was not ignored by the classifier');
   }
+  const hybrid = classifyDefinition(HYBRID_DEF_PROBE);
+  if (!hybrid.booleanKeys || !hybrid.closedAtKeys) {
+    errors.push('positive control: the hybrid-key definition probe was not classified as reading both key families');
+  }
+  const quoted = flagDefinitionStatements(QUOTED_NAME_DEF_PROBE).length;
+  if (quoted !== 1) {
+    errors.push(`positive control: the quoted-name definition probe yielded ${quoted} definition(s), expected 1`);
+  }
+  const hybridTree = indexKeyFamilies([
+    { file: '20261229170000_probe_closed.sql', stmts: [CLOSED_AT_DEF_PROBE] },
+    { file: '20261229180000_probe_hybrid.sql', stmts: [HYBRID_DEF_PROBE] },
+  ]);
+  if (!hybridTree.booleanKeyFiles.includes('20261229180000_probe_hybrid.sql')) {
+    errors.push('positive control: a hybrid-key definition was not filed under the boolean-key list');
+  }
+  if (!hybridTree.closedAtKeyFiles.includes('20261229180000_probe_hybrid.sql')) {
+    errors.push('positive control: a hybrid-key definition was not filed under the closed-at list');
+  }
+  if (rule6Errors(hybridTree.booleanKeyFiles, hybridTree.closedAtKeyFiles).length === 0) {
+    errors.push('positive control: a hybrid-key definition after a closed-at definition raised no rule 6 error');
+  }
+  const commentedTree = indexKeyFamilies([
+    { file: '20261229160000_probe_commented.sql', stmts: [COMMENTED_CLOSED_AT_DEF_PROBE] },
+  ]);
+  if (rule6Errors(commentedTree.booleanKeyFiles, commentedTree.closedAtKeyFiles).length !== 0) {
+    errors.push('negative control: the commented closed-at definition probe raised a rule 6 error');
+  }
   return errors;
 }
 
-/** The `client_feature_flags()` definitions in one migration file, as statement text. */
-function featureFlagDefinitions(file) {
-  const text = stripComments(fs.readFileSync(path.join(ROOT, file), 'utf8'));
+/** The `client_feature_flags()` definitions in SQL text, as statement text. */
+function flagDefinitionStatements(text) {
   const defs = [];
   const re = new RegExp(FEATURE_FLAGS_FUNCTION.source, 'gi');
   let match;
@@ -320,6 +390,12 @@ function featureFlagDefinitions(file) {
     defs.push(readStatement(text, match.index));
   }
   return defs;
+}
+
+/** The `client_feature_flags()` definitions in one migration file, as statement text. */
+function featureFlagDefinitions(file) {
+  const text = stripComments(fs.readFileSync(path.join(ROOT, file), 'utf8'));
+  return flagDefinitionStatements(text);
 }
 
 /** Directory-level checks: shared version prefixes, and a superseded client_feature_flags() definition. */
@@ -339,35 +415,22 @@ function checkDirectory(files) {
     }
   }
 
-  const booleanKeyFiles = [];
-  const closedAtKeyFiles = [];
-  for (const f of files) {
-    for (const stmt of featureFlagDefinitions(f)) {
-      const kind = classifyDefinition(stmt);
-      // A definition matching both key families or neither is not counted in either list.
-      if (kind.booleanKeys === kind.closedAtKeys) continue;
-      if (kind.booleanKeys) booleanKeyFiles.push(f);
-      else closedAtKeyFiles.push(f);
-    }
-  }
-  for (const boolFile of booleanKeyFiles) {
-    for (const closedFile of closedAtKeyFiles) {
-      if (boolFile >= closedFile) {
-        errors.push(`client_feature_flags() reads the boolean app_config keys in ${boolFile}, which sorts at or after the closed-at definition in ${closedFile}`);
-      }
-    }
-  }
+  const entries = files.map((file) => ({ file, stmts: featureFlagDefinitions(file) }));
+  const { booleanKeyFiles, closedAtKeyFiles, definitionCount } = indexKeyFamilies(entries);
+  errors.push(...rule6Errors(booleanKeyFiles, closedAtKeyFiles));
 
-  return { errors, booleanKeyFiles, closedAtKeyFiles };
+  return { errors, booleanKeyFiles, closedAtKeyFiles, definitionCount };
 }
 
 /** The rule 6 clause of the directory summary, stating only what the pass observed. */
-function featureFlagsSummary(booleanKeyFiles, closedAtKeyFiles) {
-  if (booleanKeyFiles.length === 0 && closedAtKeyFiles.length === 0) {
+function featureFlagsSummary(booleanKeyFiles, closedAtKeyFiles, definitionCount) {
+  if (definitionCount === 0) {
     return 'no client_feature_flags() definitions in the tree';
   }
   if (closedAtKeyFiles.length === 0) {
-    return 'client_feature_flags() definitions are boolean-key only (no closed-at definition in the tree)';
+    return booleanKeyFiles.length === 0
+      ? 'client_feature_flags() definitions read neither app_config key family'
+      : 'client_feature_flags() definitions are boolean-key only (no closed-at definition in the tree)';
   }
   return 'client_feature_flags() closed-at definition is the last one';
 }
@@ -398,7 +461,7 @@ function main() {
   const dirCheck = checkDirectory(files);
   const dirErrors = dirCheck.errors;
   if (dirErrors.length === 0) {
-    console.log(`  ✓ directory: version prefixes unique · ${featureFlagsSummary(dirCheck.booleanKeyFiles, dirCheck.closedAtKeyFiles)}`);
+    console.log(`  ✓ directory: version prefixes unique · ${featureFlagsSummary(dirCheck.booleanKeyFiles, dirCheck.closedAtKeyFiles, dirCheck.definitionCount)}`);
   } else {
     for (const e of dirErrors) console.log(`  ✗ directory: ${e}`);
   }
