@@ -216,6 +216,9 @@ jobs:
       - name: Seed guard (target classification · allow-list parsing · the hosted refusal)
         run: node supabase/checks/seed-guard.check.ts
 
+      - name: Play cash-rail server gate (product catalogue · verification helpers · grant RPC privileges · Edge Function wiring)
+        run: node supabase/checks/play-rail-check.ts
+
       - name: CI coverage (every check-chain step is named in a workflow run line)
         run: node src/lib/checks/ci-coverage.ts
 

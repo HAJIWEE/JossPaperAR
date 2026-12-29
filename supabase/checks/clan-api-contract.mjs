@@ -530,6 +530,33 @@ section('13 · my_collection · {} · my_collection_totals · {}');
     'expected a permission error, but the call went through');
 }
 
+// ═══ 14 · the Play cash-rail RPCs are service_role-ONLY (SCRUM-285) ═════════
+// ⚠️ These three are the money path: the verify-play-purchase Edge Function calls
+// them with the service role and the client never reaches them. A signed-in
+// client calling with the real argument names must get 42501 permission denied —
+// NOT PGRST202 (which would mean the name/arguments are wrong) and never a row.
+// So this section pins BOTH the exact signatures and the grant boundary.
+section('14 · begin_play_purchase / grant_play_purchase / ack_play_purchase — service_role only');
+{
+  const calls = [
+    ['begin_play_purchase', { p_actor: A.userId, p_product_id: 'credits_1000' }],
+    ['grant_play_purchase', {
+      p_actor: A.userId,
+      p_product_id: 'credits_1000',
+      p_purchase_token: 'contract-probe-token-0001',
+      p_order_id: null,
+      p_purchase_time: '2026-12-29T12:00:00Z',
+    }],
+    ['ack_play_purchase', { p_actor: A.userId, p_purchase_token: 'contract-probe-token-0001' }],
+  ];
+  for (const [name, args] of calls) {
+    const { data, error } = await A.client.rpc(name, args);
+    check(`⚠️ a signed-in client is REFUSED ${name} with 42501 (the signature exists, the role is refused)`,
+      error !== null && String(error.code) === '42501' && data == null,
+      error ? `${error.code}: ${error.message}` : 'the call went through');
+  }
+}
+
 // ═══ RESULT ════════════════════════════════════════════════════════════════
 console.log(`\n${'─'.repeat(64)}`);
 if (failures.length === 0) {

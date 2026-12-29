@@ -65,8 +65,12 @@ Four interface kinds: **2 HTTP Edge Functions + 1 cron**, **Postgres RPCs**, **S
 | F1 | **`cartoonize-orchestrator`** | `POST /functions/v1/cartoonize-orchestrator` | user JWT | `{ capture_id }` | `capture_id` (one job per capture) | `{ job_id, status: 'queued'\|'styled'\|'rejected', styled_path? }` |
 | F2 | **`award-service`** | `POST /functions/v1/award-service` | user JWT | `{ capture_id \| item_code, ancestor_id?, accuracy, cell_hash?, client_time }` + `Idempotency-Key` header | `idempotency_key` (UNIQUE → replay-safe) | the **reward receipt**: `{ band, award, new_ground, streak_day, tribute_balance, idempotent_replay }` |
 | F3 | **`weekly-roll`** | cron (`pg_cron` / scheduled) | service role | — | `week_id` (one roll per week) | writes `weekly_rolls`; no client caller |
+| F4 | **`verify-play-purchase`** | `POST /functions/v1/verify-play-purchase` | user JWT | `{ purchaseToken, productId }` | the Play purchase token (`play_purchases.purchase_token_digest` UNIQUE) | the **grant receipt**: `{ granted, idempotent_replay, product_id, kind, credits_granted, items_granted, order_id, purchase_time, credit_balance, acknowledged }` |
 
-**F2 is the only writer of money.** No other path touches `ledger_events` (doc 07 §2, ADR-005 §8).
+**F2 is the only writer of award money** (tribute). **F4 is the cash-rail writer** (SCRUM-285): it verifies the Play purchase
+with the Google Play Developer API (`androidpublisher` v3 `purchases.products.get`, package `app.josspaperar`) and grants
+through the service_role-only `grant_play_purchase` RPC — a `credit` / `topup` ledger row for a credit bundle, or an
+`inventory` grant for an offering/decoration. No client path writes `ledger_events`, `inventory` or `play_purchases`.
 
 ### 3.2 Postgres RPCs (`supabase.rpc(...)`)
 
@@ -82,6 +86,9 @@ Four interface kinds: **2 HTTP Edge Functions + 1 cron**, **Postgres RPCs**, **S
 | `save_ancestor(...)` | app | add/edit a tablet | `surname` · `given_name` · `relationship` | **clan cap** (`clans.ancestor_cap`) · slot |
 | `purchase_item(item_code, idempotency_key)` | app | spend store points | the **intent** | **price re-read from code constants** (a tampered client cannot set its own price) |
 | `equip_decoration(slot, item_code)` | app | place a decoration | slot + item | ownership · **one-set-per-category** (S14k) · 6-slot grid |
+| `begin_play_purchase(actor, product_id)` | verify-play-purchase (service role) | cash-rail pre-flight | — | **product in `play_products`?** · per-user rate limit 6/min |
+| `grant_play_purchase(actor, product_id, token, order_id, purchase_time)` | verify-play-purchase (service role) | the idempotent entitlement grant | — | **replay?** · product price/kind from `play_products` · rate limit · credits `topup` row or inventory grant |
+| `ack_play_purchase(actor, token)` | verify-play-purchase (service role) | record the acknowledgement timestamp | — | own row only · idempotent |
 | `delete_my_data()` | app | the one-tap delete (ADR-007) | — | cascade + tombstone (`cohort_members.user_id → NULL`) |
 
 ### 3.3 Storage — private buckets, signed URLs only
@@ -198,6 +205,13 @@ npx expo start                 # the app, against the LOCAL backend
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | app bundle | local anon key | **publishable key** (`sb_publishable_…`) | **no — RLS is what protects it** |
 | `EXPO_PUBLIC_API_BASE_URL` | app | optional override | unused | no |
 | `FAL_KEY` | **Edge Fn secrets only** | `supabase/functions/.env` | `supabase secrets set --env-file …` | 🔴 **yes — never in the bundle** |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | **Edge Fn secrets only** | `supabase/functions/.env` *(for `functions serve` — add the single line locally, never commit it)* | `supabase secrets set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=@service-account.json` | 🔴 **yes — never in the bundle, never in git** |
+
+**`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (SCRUM-285)** is the raw service-account JSON for the Google Play Developer API
+(a Play Console → *Users & permissions* service account with app access to `app.josspaperar` and the
+*View financial data* permission — the `androidpublisher` scope). The value is read inside the
+`verify-play-purchase` Edge Function only (`_shared/env.ts: playServiceAccountJson()`) and is never logged or returned.
+**Provisioning the credential and the `supabase secrets set` step is a USER handoff** — see §12.64.
 
 **⚠️ Two corrections (2026-10-03, checked against the official docs):**
 
@@ -532,6 +546,100 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 | **SCRUM-61** | ADR-002 §4's colour-sanity rule | **A — ratify the narrower rule + amend the ADR** | ✅ done in this PR: **ADR-002 gained Amendment 1** (`COLOUR_LEAK_MIN_TOKENS = 3`; the live false positive recorded; `check:pathc` pins both the fingerprint *and* the false-positive case). |
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
+
+### 12.64 · SCRUM-285 — the cash-rail server: Play Developer API verification + idempotent grant (2026-12-29)
+
+#### What landed
+
+| piece | file | what it does |
+|---|---|---|
+| migration | `supabase/migrations/20261229140000_play_purchase_grant.sql` | `play_products` (the 14 product IDs), `play_purchases` (one row per granted token, `purchase_token_digest` UNIQUE), `begin_play_purchase` / `grant_play_purchase` / `ack_play_purchase` (SECURITY DEFINER, `service_role` only) |
+| Edge Function | `supabase/functions/verify-play-purchase/index.ts` | `POST { verify_jwt = true }`, body `{ purchaseToken, productId }` → pre-flight → `purchases.products.get` → validate → grant → acknowledge → return receipt |
+| pure helpers | `supabase/functions/_shared/playpurchase.ts` | body validation, `ProductPurchase` parsing, the purchase verdict, the refusal → HTTP map, the RS256 service-account JWT |
+| gate | `supabase/checks/play-rail-check.ts` (`npm run check:play`, in `npm run check` + CI) | 72 checks: catalogue seed ↔ `catalogue.ts`/`credits-ladder.json`; the verification helpers incl. a real RS256 JWT sign+verify round trip; the Edge Function wiring; the migration's privileges/ledger shape; config.toml |
+| SQL suite | `supabase/tests/play_purchase_grant.sql` | 88 assertions: grant-once, replay, payload mismatch, cross-account reuse, unknown product, bad token, bundles grant components, rate limits (6/min), ack idempotency, privileges/RLS, the UNIQUE digest |
+| contract | `supabase/checks/clan-api-contract.mjs` §14 | a signed-in client calling the three RPCs with their real argument names gets `42501` (fault-tested: granting `execute` to `authenticated` turns 1/137 red) |
+
+#### The product mapping (SCRUM-292 comment 10978; SCRUM-291 shelf)
+
+| product IDs | grant |
+|---|---|
+| `credits_1000` · `credits_3000` · `credits_6000` · `credits_10000` | `credit` ledger row, type `topup`, +1,000 / 3,000 / 6,000 / 10,000 (wallet invariant: money mints credits through `topup`, never `award`) |
+| `offering_<code>` (5: `joss_paper_stack` · `gold_bar` · `smartphone` · `house` · `wealth_bundle`) | `inventory` grant; `wealth_bundle` grants its four components (no `wealth_bundle` row) |
+| `decoration_<code>` (5: `spring_couplets` · `zhong_kui` · `door_gods` · `lanterns` · `festive_set`) | `inventory` grant; `festive_set` grants its four components (no `festive_set` row) |
+
+⚠️ **An offering/decoration purchase writes NO `ledger_events` row.** The ledger is the balance ledger (`SUM(amount)` per
+currency); a permanent item or an offering is an `inventory` entitlement and no currency moves — the append-only
+`play_purchases` row plus `inventory.acquired_via = 'purchase'` are its record. A ledger row cannot be zero-amount
+(`amount <> 0`) and any non-zero row would corrupt a balance. Recorded here because the ticket wording ("ledger row type
+`purchase` / `topup`") fits the credits case only; if the PM wants a non-balance audit row for inventory purchases that is
+a schema decision, not a code tweak.
+
+#### Idempotency and the refusal contract
+
+The SHA-256 digest of the Play purchase token is the idempotency key (`play_purchases.purchase_token_digest` UNIQUE, and
+`ledger_events.idempotency_key = 'play-' || digest`). Replay is checked FIRST — before the rate limit and before the product
+lookup — so a replayed token returns the same receipt (`idempotent_replay: true`) and writes nothing. The same token from
+a different account → `23505` / `purchase_token_reused`; the same token with a different product → `22000` /
+`purchase_payload_mismatch`; an unknown product → `22023` / `unknown_product`; a short token → `22023` /
+`bad_purchase_token`; the rate limit → `P0001` / `rate_limited`. Each refusal carries `detail = {"refusal": "..."}` (the
+`purchase_item` SCRUM-242 shape); the Edge Function maps it to a stable HTTP code and never returns provider text
+(§36 gate). Raw tokens are never stored.
+
+The Edge Function's own refusals (stable codes only): `purchase_cancelled` 409 · `purchase_pending` 409 ·
+`purchase_account_mismatch` 403 (the token's `obfuscatedExternalAccountId` must equal the caller's user id; a present
+`obfuscatedExternalProfileId` must too — the client sibling sets `setObfuscatedAccountId(auth.uid())` at purchase) ·
+`purchase_not_found` 400/404 · `purchase_unverifiable` 502 · `play_unavailable` 502 · `play_not_configured` 503 ·
+`purchase_rate_limited` 429.
+
+#### Acknowledgement
+
+`purchases.products.acknowledge` is called **only after `grant_play_purchase` returned**, and `ack_play_purchase` records
+`acknowledged_at` only after that. If the acknowledge call fails, the response is still the grant receipt with
+`acknowledged: false` — re-sending the same token replays the grant (no second grant) and re-attempts the acknowledge.
+Play auto-refunds a purchase unacknowledged after 3 days.
+
+#### What the USER still has to do (credential + live verification handoff)
+
+The worker has no Play service-account credential — nothing was downloaded, read or committed. To go live:
+
+1. **Play Console → Setup → API access** → create (or link) a Google Cloud service account and grant it the Play Console
+   *View financial data* permission (app access to `app.josspaperar`). Download its JSON key locally — never into the repo.
+2. **Set the Supabase secret** (run from the repo root, never commit the file):
+   ```bash
+   supabase secrets set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=@/path/to/service-account.json --project-ref yercgevebxvtzkgctfai
+   ```
+   (Local `functions serve` reads the same value from the single line `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=<json>` in
+   the gitignored `supabase/functions/.env`.)
+3. **Deploy the function + push the migration** (the PM/merge lane):
+   ```bash
+   supabase db push --linked            # applies 20261229140000_play_purchase_grant.sql
+   supabase functions deploy verify-play-purchase --project-ref yercgevebxvtzkgctfai
+   ```
+4. **Live-token verification** once SCRUM-292 has the 14 in-app products and SCRUM-286 stage 2 sends a real token: a
+   Play internal-testing purchase of `credits_1000` → `POST /functions/v1/verify-play-purchase` with the user JWT →
+   expect `200 { granted: true, credits_granted: 1000, acknowledged: true }`, a second POST of the same token returns
+   `idempotent_replay: true` with the balance unchanged, and `play_purchases` carries one row.
+
+#### Known follow-ups (recorded, not silently fixed)
+
+- **SCRUM-299 kill switch (`t_e0fa5f4e`, in flight)** — the server-side cash-rail gate belongs INSIDE
+  `grant_play_purchase` (SCRUM-299 comment 10936: the flag read and the grant in one transaction). This migration does
+  not read the flag; a follow-up card (`kanban_create` → pm-coordinator) wires the SCRUM-299 knob into the RPC.
+- **Refund / revocation** — RTDN (Cloud Pub/Sub push + OIDC verification) and the `voidedpurchases.list` sweep are not
+  built. A cancelled/pending token is refused and grants nothing; what a refund does to spent credits is a policy
+  question. Follow-up card to pm-coordinator.
+- The `integrity_flags` insert on a token-reuse refusal follows the `submit_burn` idiom and is rolled back with the
+  raising transaction (Postgres has no autonomous transaction) — recorded in the migration header as a residual.
+
+#### Evidence
+
+`npm run check` exit 0 (incl. check:play 72/72, check:lib 1116/1116, ci-coverage 33/33) · `npx tsc --noEmit` exit 0 ·
+`deno check --frozen-lockfile --node-modules-dir=auto */index.ts _shared/*.ts` exit 0 ·
+`supabase/tests/play_purchase_grant.sql` 88/88 on an isolated local stack (`JossPaperAR_cashrail`, ports 563xx) ·
+`clan-api-contract.mjs` 137/137 against that stack · fault-tested red → green: drop the UNIQUE digest (U1 red), tamper
+`play_products.credits` (A1d red), `grant execute … to authenticated` (SQL E1 red + contract §14 red), swap the ledger
+type to `award` (2 check:play checks red), flip `verify_jwt` to false (config check red).
 
 ### 12.63 · SCRUM-275 — the two operator gates: digest compare, failed-attempt throttle, no wildcard CORS; local env-file and harness scratch-dir hygiene (2026-12-27)
 
