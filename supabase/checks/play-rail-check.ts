@@ -11,9 +11,12 @@
  *       purchase-time parsing, request-body validation, refusal mapping,
  *       RS256 service-account JWT signing
  *   3 · the Edge Function wiring — catalogue/rate gate, grant RPC, ack AFTER
- *       the grant, no direct table writes, stable codes only
+ *       the grant, no direct table writes, stable codes only, a thrown
+ *       provider call logs a stable failure label (never the raw error)
  *   4 · the migration — SECURITY DEFINER, service_role-only RPCs, RLS on both
  *       tables, UNIQUE purchase_token_digest, the ledger row is a credit topup
+ *   4b· the follow-up migration — the project-wide daily Play API budget and
+ *       the composed_of empty-array guard (purchase_item parity)
  *   5 · config.toml declares verify-play-purchase with verify_jwt = true
  *   6 · positive controls — the detectors fire on a known-bad input
  */
@@ -68,6 +71,8 @@ function section(title: string): void {
 }
 
 const migration = read('supabase/migrations/20261229140000_play_purchase_grant.sql');
+const hardening = read('supabase/migrations/20261229150000_play_purchase_budget_and_components.sql');
+const hardeningSql = hardening.replace(/--.*$/gm, '');
 const edgeFn = stripComments(read('supabase/functions/verify-play-purchase/index.ts'));
 const config = read('supabase/config.toml');
 const appJson = JSON.parse(read('app.json')) as { expo?: { android?: { package?: string } } };
@@ -318,6 +323,12 @@ check('it writes no table directly — only the RPCs move money',
   !/\.from\(['"](ledger_events|inventory|play_purchases|play_products)['"]\)/.test(edgeFn),
   'a direct table write bypasses the grant transaction');
 check('it logs provider/RPC text server-side through logDetail', edgeFn.includes('logDetail('));
+check('no raw error object reaches logDetail on the two provider calls',
+  !/logDetail\(\s*'verify-play-purchase:(products\.get|acknowledge)',\s*error\s*\)/.test(edgeFn),
+  'a Deno fetch TypeError carries the request URL — the raw purchase token — into the operator log');
+check('a thrown provider call logs a stable failure label only',
+  /logDetail\('verify-play-purchase:products\.get', \{ failure: 'network' \}\)/.test(edgeFn)
+    && /logDetail\('verify-play-purchase:acknowledge', \{ failure: 'network' \}\)/.test(edgeFn));
 check('it never puts error text in a fail() detail',
   !/fail\([^)]*\.message/.test(edgeFn) && !/fail\([^)]*\berror\b\s*[,)]/.test(edgeFn));
 check('it sends the JWT-resolved user id as the grant actor',
@@ -374,6 +385,50 @@ check('the token is stored only as its sha256 digest',
   /encode\(extensions\.digest\(v_token, 'sha256'\), 'hex'\)/.test(migration)
     && !/purchase_token\s+text not null/i.test(migration));
 
+// ═══ 4b · the follow-up migration — global API budget + composed_of guard ════
+section('4b · 20261229150000 — global Play API budget + bundle-components guard');
+
+check('the project-wide daily counter table has RLS on and no client grants',
+  /alter table public\.play_api_quota enable row level security/i.test(hardeningSql)
+    && /revoke all on public\.play_api_quota from public, anon, authenticated/i.test(hardeningSql));
+check('the budget knob is seeded in app_config as daily_play_api_calls',
+  /insert into public\.app_config \(key, value\) values \('daily_play_api_calls', '\d+'::jsonb\)/.test(hardeningSql));
+const budgetFn = /create or replace function public\.play_api_daily_budget\(\)[\s\S]*?\n\$\$;/.exec(hardeningSql)?.[0] ?? '';
+check('the budget knob is read from app_config and fails closed (missing row reads 0)',
+  budgetFn.includes("'daily_play_api_calls'") && /coalesce\([\s\S]*,\s*0\)/.test(budgetFn),
+  'an unset budget must refuse provider calls, never allow them');
+const budgetTakeFn = /create or replace function public\.play_api_quota_take\([\s\S]*?\n\$\$;/.exec(hardeningSql)?.[0] ?? '';
+check('play_api_quota_take increments today\'s counter and compares it with the budget',
+  /on conflict \(day\) do update/.test(budgetTakeFn)
+    && /v_calls <= public\.play_api_daily_budget\(\)/.test(budgetTakeFn));
+check('the budget helpers are revoked from every role (internal, definer-only)',
+  /revoke execute on function public\.play_api_daily_budget\(\) from public, anon, authenticated, service_role/i.test(hardeningSql)
+    && /revoke execute on function public\.play_api_quota_take\(integer\) from public, anon, authenticated, service_role/i.test(hardeningSql));
+const beginFn = /create or replace function public\.begin_play_purchase\([\s\S]*?\n\$\$;/.exec(hardeningSql)?.[0] ?? '';
+check('begin_play_purchase reserves from the global budget before the provider call',
+  beginFn.includes('play_api_quota_take('),
+  'the pre-flight is the only place that runs before products.get');
+check('an exhausted global budget refuses with the rate_limited shape',
+  /if not public\.play_api_quota_take\([\s\S]{0,160}'refusal', 'rate_limited'/.test(beginFn));
+for (const [name, args] of RPC_SIGNATURES.filter(([n]) => n !== 'ack_play_purchase')) {
+  const revoked = new RegExp(
+    `revoke execute on function public\\.${name}\\(${args.replace(/, /g, ',\\s*')}\\)[\\s\\S]*?from public, anon, authenticated`,
+    'i',
+  );
+  const granted = new RegExp(
+    `grant execute on function public\\.${name}\\(${args.replace(/, /g, ',\\s*')}\\)[\\s\\S]*?to service_role`,
+    'i',
+  );
+  check(`the re-created ${name} keeps its service_role-only posture`,
+    new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?security definer`, 'i').test(hardeningSql)
+      && revoked.test(hardeningSql) && granted.test(hardeningSql));
+}
+check('a bundle whose composed_of is the empty array grants the item itself',
+  /select coalesce\(nullif\(c\.composed_of, '\{\}'::text\[\]\), array\[c\.code\]\) into v_items[\s\S]{0,200}from public\.offerings_catalog/.test(hardeningSql)
+    && /select coalesce\(nullif\(c\.composed_of, '\{\}'::text\[\]\), array\[c\.code\]\) into v_items[\s\S]{0,200}from public\.decorations_catalog/.test(hardeningSql)
+    && !/coalesce\(c\.composed_of, array\[c\.code\]\)/.test(hardeningSql),
+  'a NULL-only coalesce grants zero items for an empty composed_of array');
+
 // ═══ 5 · config.toml ════════════════════════════════════════════════════════
 section('5 · config.toml');
 check('verify-play-purchase is declared with verify_jwt = true',
@@ -391,6 +446,13 @@ check('guard: the revoke detector does NOT fire on a function with no revoke',
 const fakeLeakyFail = "if (error) return fail('x', 500, error.message);";
 check('guard: the error-text detector FIRES on fail(..., error.message)',
   /fail\([^)]*\.message/.test(fakeLeakyFail));
+const fakeErrorLog = "} catch (error) { logDetail('verify-play-purchase:products.get', error); }";
+check('guard: the raw-error logDetail detector FIRES on logDetail(..., error)',
+  /logDetail\(\s*'verify-play-purchase:(products\.get|acknowledge)',\s*error\s*\)/.test(fakeErrorLog));
+const fakeEmptyCoalesce =
+  'select coalesce(c.composed_of, array[c.code]) into v_items from public.offerings_catalog c where c.code = x;';
+check('guard: the composed_of detector FIRES on a NULL-only coalesce',
+  /coalesce\(c\.composed_of, array\[c\.code\]\)/.test(fakeEmptyCoalesce));
 
 // ── verdict ─────────────────────────────────────────────────────────────────
 console.log(`\n${'─'.repeat(64)}`);
