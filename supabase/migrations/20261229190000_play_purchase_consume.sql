@@ -35,10 +35,10 @@
 --      (22023 / not_consumable) — consuming a permanent unlock would remove
 --      ownership. service_role only.
 --
---  ── CARRIED FORWARD FROM 20261229150000 ─────────────────────────────────────
+--  ── CARRIED FORWARD FROM 20261229150000 / 20261229160000 / 20261229170000 ───
 --  Both RPCs are re-created here IN FULL, so this file is the latest definition
---  of each (the rule stated in the 20261229150000 header). Everything that file
---  added is preserved here:
+--  of each (the rule stated in the 20261229150000 header). Everything the
+--  earlier revisions added is preserved here:
 --    · begin_play_purchase reserves the project-wide daily Play API budget
 --      (c_provider_calls = 2, public.play_api_quota_take) on a fresh pre-flight,
 --      after the per-user rate limit; a replay answers before it (and spends
@@ -46,6 +46,26 @@
 --    · grant_play_purchase keeps the empty-composed_of guard
 --      (coalesce(nullif(c.composed_of, '{}'::text[]), array[c.code])) so a
 --      bundle row whose composed_of is '{}' grants the item itself.
+--    · grant_play_purchase keeps the purchase_revoked refusal from
+--      20261229160000 (SCRUM-309): an exists(play_revocations) check BEFORE the
+--      replay branch, errcode 23514, detail refusal purchase_revoked — a
+--      refunded token neither grants nor replays.
+--    · grant_play_purchase keeps the cash_rail_closed refusal from
+--      20261229170000 (SCRUM-299 / SCRUM-310): public.rail_closed_at(
+--      'cash_rail_closed_at') is read AFTER the replay branch and before the
+--      advisory lock; p_purchase_time >= closed_at is refused with errcode
+--      P0001, detail refusal cash_rail_closed (equality is closed; zero writes;
+--      a replay of an already-granted token still returns its recorded
+--      receipt). public.rail_closed_at(p_key text), the app_config keys
+--      cash_rail_closed_at / ads_closed_at (seeded JSON null = open, on
+--      conflict do nothing) and the app_config write revoke are re-declared
+--      here so the predicate exists whether or not 20261229170000 is applied.
+--
+--  ── ERROR CONTRACT (grant_play_purchase) ────────────────────────────────────
+--  | errcode | detail.refusal     | when                                             |
+--  | ------- | ------------------ | ------------------------------------------------ |
+--  | 23514   | purchase_revoked   | a play_revocations row exists (before replay)    |
+--  | P0001   | cash_rail_closed   | p_purchase_time >= effective cash_rail_closed_at |
 --
 --  ── CONTRACT (Google Play Developer API v3) ────────────────────────────────
 --    POST /androidpublisher/v3/applications/{packageName}/purchases/products/
@@ -80,6 +100,50 @@ alter table public.play_purchases
 
 comment on column public.play_purchases.consumed_at is
   'Set by consume_play_purchase() after purchases.products.consume succeeded; NULL until consumed (SCRUM-285).';
+
+-- ═══ 2b · cash-rail closed-at knob + predicate ══════════════════════════════
+insert into public.app_config (key, value) values
+  ('cash_rail_closed_at', 'null'::jsonb),
+  ('ads_closed_at', 'null'::jsonb)
+on conflict (key) do nothing;
+
+revoke insert, update, delete, truncate on public.app_config from public, anon, authenticated;
+
+create or replace function public.rail_closed_at(p_key text)
+returns timestamptz
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_value jsonb;
+begin
+  select value into v_value from public.app_config where key = p_key;
+  if not found then
+    return now();
+  end if;
+  if jsonb_typeof(v_value) = 'null' then
+    return null;
+  end if;
+  if jsonb_typeof(v_value) <> 'string' then
+    return now();
+  end if;
+  begin
+    return (v_value #>> '{}')::timestamptz;
+  exception when others then
+    return now();
+  end;
+end;
+$$;
+
+comment on function public.rail_closed_at(text) is
+  'The closed-at instant for an app_config kill switch (SCRUM-310): JSON null returns NULL (open); a valid ISO-8601 JSON string returns that timestamptz; a missing row, a non-string value or an unparseable string returns now() (fail closed). Never raises. Used by client_feature_flags() and grant_play_purchase(). SECURITY DEFINER, service_role only.';
+
+revoke all on function public.rail_closed_at(text) from public;
+revoke all on function public.rail_closed_at(text) from anon;
+revoke all on function public.rail_closed_at(text) from authenticated;
+grant execute on function public.rail_closed_at(text) to service_role;
 
 -- ═══ 3 · begin_play_purchase — replay first, then catalogue + rate limit ════
 drop function public.begin_play_purchase(uuid, text);
@@ -208,6 +272,7 @@ declare
   v_items      text[];
   v_seq        bigint;
   v_balance    bigint;
+  v_closed_at  timestamptz;
 begin
   if v_uid is null then
     raise exception 'not signed in' using errcode = '42501',
@@ -226,6 +291,12 @@ begin
   end if;
 
   v_digest := encode(extensions.digest(v_token, 'sha256'), 'hex');
+
+  -- ── 0 · A REVOKED TOKEN IS REFUSED — before the replay branch ──────────────
+  if exists (select 1 from public.play_revocations where purchase_token_digest = v_digest) then
+    raise exception 'this purchase was refunded or revoked' using errcode = '23514',
+      detail = json_build_object('refusal', 'purchase_revoked')::text;
+  end if;
 
   -- ── 1 · REPLAY FIRST (before the rate limit and before the product lookup) ──
   select * into v_existing from public.play_purchases
@@ -263,6 +334,12 @@ begin
       'consumed',         v_existing.consumed_at is not null,
       'credit_balance',   v_balance
     );
+  end if;
+
+  v_closed_at := public.rail_closed_at('cash_rail_closed_at');
+  if v_closed_at is not null and p_purchase_time >= v_closed_at then
+    raise exception 'the cash rail is closed' using errcode = 'P0001',
+      detail = json_build_object('refusal', 'cash_rail_closed')::text;
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended(v_uid::text, 0));
@@ -380,7 +457,7 @@ end;
 $$;
 
 comment on function public.grant_play_purchase(uuid, text, text, text, timestamptz) is
-  'The ONE transaction that grants a Play cash purchase: idempotent on the SHA-256 digest of the purchase token (replay returns the recorded receipt), priced from play_products only, writes one credit topup ledger row for credits or the inventory grant for offerings/decorations (a bundle grants its composed_of components; an empty composed_of grants the item itself, matching purchase_item). Receipt carries consumable/consumed. SECURITY DEFINER, service_role only — the verify-play-purchase Edge Function is its only caller (SCRUM-285).';
+  'The ONE transaction that grants a Play cash purchase: a token with a play_revocations row is refused first (23514 purchase_revoked); idempotent on the SHA-256 digest of the purchase token (replay returns the recorded receipt); a purchase at or after app_config.cash_rail_closed_at is refused (P0001 cash_rail_closed); priced from play_products only, writes one credit topup ledger row for credits or the inventory grant for offerings/decorations (a bundle grants its composed_of components; an empty composed_of grants the item itself, matching purchase_item). Receipt carries consumable/consumed. SECURITY DEFINER, service_role only — the verify-play-purchase Edge Function is its only caller (SCRUM-285, SCRUM-299, SCRUM-309).';
 
 revoke execute on function public.grant_play_purchase(uuid, text, text, text, timestamptz)
   from public, anon, authenticated;

@@ -1,10 +1,16 @@
 /**
- * Google Play Developer API purchase verification — pure helpers.
+ * Google Play Developer API helpers — purchase verification, the shared OAuth
+ * access token, the RTDN notification classification and the voided-purchases
+ * sweep URL/parsing. Pure functions use only `globalThis.crypto` / `fetch`, so
+ * the same module runs in the Deno Edge runtime and under Node.
  *
- * Shared by `supabase/functions/verify-play-purchase/index.ts` and
- * `supabase/checks/play-rail-check.ts`. Uses only `globalThis.crypto`, so the
- * same module runs in the Deno Edge runtime and under Node.
+ * Shared by `supabase/functions/verify-play-purchase/index.ts`,
+ * `supabase/functions/play-rtdn/index.ts`,
+ * `supabase/functions/play-voided-sweep/index.ts` and
+ * `supabase/checks/play-rail-check.ts`.
  */
+
+import { playServiceAccountJson } from './env.ts';
 
 /** The Android application id the Developer API path is pinned to. */
 export const PLAY_PACKAGE_NAME = 'app.josspaperar';
@@ -432,6 +438,10 @@ export function playRefusalToHttp(details: unknown): HttpMapping | null {
       return { status: 409, code: 'purchase_payload_mismatch' };
     case 'not_consumable':
       return { status: 409, code: 'not_consumable' };
+    case 'purchase_revoked':
+      return { status: 409, code: 'purchase_revoked' };
+    case 'cash_rail_closed':
+      return { status: 409, code: 'cash_rail_closed' };
     case 'rate_limited':
       return { status: 429, code: 'purchase_rate_limited' };
     case 'not_signed_in':
@@ -446,4 +456,392 @@ export function playApiStatusToHttp(status: number): HttpMapping {
   if (status === 404) return { status: 404, code: 'purchase_not_found' };
   if (status === 400) return { status: 400, code: 'purchase_not_found' };
   return { status: 502, code: 'play_unavailable' };
+}
+
+// ═══ THE SHARED OAUTH ACCESS TOKEN — one implementation, one cache ══════════
+
+/** Raised when the Play service-account credential is missing or malformed. */
+export class PlayNotConfiguredError extends Error {}
+
+/** Timeout for a Play endpoint call, in milliseconds. */
+export const PLAY_PROVIDER_TIMEOUT_MS = 15_000;
+
+let cachedAccessToken: { value: string; expiresAtMs: number } | null = null;
+
+/** Drop the cached OAuth access token (test seam). */
+export function resetPlayAccessTokenCache(): void {
+  cachedAccessToken = null;
+}
+
+/** Injectable seams for `fetchAccessToken`. */
+export interface PlayAccessTokenOptions {
+  /** Current time in milliseconds. */
+  readonly nowMs?: () => number;
+  /** Reader for the service-account JSON (defaults to the Edge env). */
+  readonly readCredential?: () => string;
+  /** Fetch implementation (tests). */
+  readonly fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
+}
+
+/**
+ * Fetch (or reuse) the OAuth 2.0 access token for the Play Developer API via
+ * the service-account JWT-bearer grant. The token is cached in-process until
+ * 60 s before its expiry. The credential is never logged or returned.
+ */
+export async function fetchAccessToken(options: PlayAccessTokenOptions = {}): Promise<string> {
+  const nowMs = options.nowMs ?? (() => Date.now());
+  const readCredential = options.readCredential ?? playServiceAccountJson;
+  const fetchImpl = options.fetchImpl ?? ((input: string, init?: RequestInit) => fetch(input, init));
+
+  let raw: string;
+  try {
+    raw = readCredential();
+  } catch {
+    throw new PlayNotConfiguredError('service account credential is not set');
+  }
+  const credential = parseServiceAccountCredential(raw);
+  if (!credential) throw new PlayNotConfiguredError('service account credential is malformed');
+
+  if (cachedAccessToken && cachedAccessToken.expiresAtMs > nowMs() + 60_000) {
+    return cachedAccessToken.value;
+  }
+
+  const assertion = await signServiceAccountJwt(credential, Math.floor(nowMs() / 1000));
+  const response = await fetchImpl(PLAY_TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion,
+    }),
+    signal: AbortSignal.timeout(PLAY_PROVIDER_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(`token endpoint ${response.status}: ${detail.slice(0, 300)}`);
+  }
+  const payload = await response.json() as { access_token?: unknown; expires_in?: unknown };
+  if (typeof payload.access_token !== 'string' || payload.access_token.length === 0) {
+    throw new Error('token response carried no access_token');
+  }
+  const expiresIn = typeof payload.expires_in === 'number' && Number.isFinite(payload.expires_in)
+    ? payload.expires_in
+    : 3600;
+  cachedAccessToken = {
+    value: payload.access_token,
+    expiresAtMs: nowMs() + expiresIn * 1000,
+  };
+  return payload.access_token;
+}
+
+/** The `refusal` code carried in a Postgres `detail` JSON object, or null. */
+export function refusalCode(details: unknown): string | null {
+  if (typeof details !== 'string' || details.trim().length === 0) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(details);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const refusal = (parsed as Record<string, unknown>).refusal;
+  return typeof refusal === 'string' && refusal.length > 0 ? refusal : null;
+}
+
+/** Epoch milliseconds → ISO timestamp, or null when the value is not usable. */
+export function isoFromMillis(millis: number | null): string | null {
+  if (millis === null || !Number.isSafeInteger(millis) || millis <= 0) return null;
+  return new Date(millis).toISOString();
+}
+
+// ═══ RTDN — the Cloud Pub/Sub push envelope + DeveloperNotification ═════════
+
+function optionalString(record: Record<string, unknown>, key: string): string | null {
+  const value = record[key];
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+function integerOrNull(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isInteger(value)) return value;
+  if (typeof value === 'string' && /^-?\d{1,16}$/.test(value.trim())) return Number(value.trim());
+  return null;
+}
+
+/** One Cloud Pub/Sub push message. */
+export interface PubSubPushMessage {
+  readonly data: string;
+  readonly messageId: string | null;
+  readonly publishTime: string | null;
+}
+
+/** Parsed push envelope. */
+export type PubSubPush =
+  | { readonly ok: true; readonly message: PubSubPushMessage }
+  | { readonly ok: false; readonly code: 'bad_envelope' };
+
+/** Read `{ message: { data, messageId, publishTime }, subscription }`. */
+export function parsePubSubPush(raw: unknown): PubSubPush {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, code: 'bad_envelope' };
+  }
+  const message = (raw as Record<string, unknown>).message;
+  if (!message || typeof message !== 'object' || Array.isArray(message)) {
+    return { ok: false, code: 'bad_envelope' };
+  }
+  const record = message as Record<string, unknown>;
+  if (typeof record.data !== 'string' || record.data.length === 0) {
+    return { ok: false, code: 'bad_envelope' };
+  }
+  return {
+    ok: true,
+    message: {
+      data: record.data,
+      messageId: optionalString(record, 'messageId'),
+      publishTime: optionalString(record, 'publishTime'),
+    },
+  };
+}
+
+/** `voidedPurchaseNotification` fields. */
+export interface VoidedPurchaseNotification {
+  readonly purchaseToken: string | null;
+  readonly orderId: string | null;
+  readonly refundType: number | null;
+  readonly productType: number | null;
+}
+
+/** `oneTimeProductNotification` fields. */
+export interface OneTimeProductNotification {
+  readonly notificationType: number | null;
+  readonly purchaseToken: string | null;
+  readonly sku: string | null;
+}
+
+/** A decoded `DeveloperNotification`. */
+export interface DeveloperNotification {
+  readonly packageName: string | null;
+  readonly eventTimeMillis: number | null;
+  readonly voidedPurchase: VoidedPurchaseNotification | null;
+  readonly oneTimeProduct: OneTimeProductNotification | null;
+  readonly hasTestNotification: boolean;
+  readonly hasSubscriptionNotification: boolean;
+  readonly hasPendingRefundReviewNotification: boolean;
+}
+
+/** Decode the base64 `message.data` of a Pub/Sub push into a DeveloperNotification. */
+export function decodeDeveloperNotification(data: string): DeveloperNotification | null {
+  const cleaned = data.trim().replace(/-/g, '+').replace(/_/g, '/');
+  const padded = cleaned + '='.repeat((4 - (cleaned.length % 4)) % 4);
+  let text: string;
+  try {
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    text = new TextDecoder().decode(bytes);
+  } catch {
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const record = parsed as Record<string, unknown>;
+
+  const voidedRaw = record.voidedPurchaseNotification;
+  const voidedPurchase = voidedRaw && typeof voidedRaw === 'object' && !Array.isArray(voidedRaw)
+    ? {
+      purchaseToken: optionalString(voidedRaw as Record<string, unknown>, 'purchaseToken'),
+      orderId: optionalString(voidedRaw as Record<string, unknown>, 'orderId'),
+      refundType: integerOrNull((voidedRaw as Record<string, unknown>).refundType),
+      productType: integerOrNull((voidedRaw as Record<string, unknown>).productType),
+    }
+    : null;
+
+  const oneTimeRaw = record.oneTimeProductNotification;
+  const oneTimeProduct = oneTimeRaw && typeof oneTimeRaw === 'object' && !Array.isArray(oneTimeRaw)
+    ? {
+      notificationType: integerOrNull((oneTimeRaw as Record<string, unknown>).notificationType),
+      purchaseToken: optionalString(oneTimeRaw as Record<string, unknown>, 'purchaseToken'),
+      sku: optionalString(oneTimeRaw as Record<string, unknown>, 'sku'),
+    }
+    : null;
+
+  return {
+    packageName: optionalString(record, 'packageName'),
+    eventTimeMillis: integerOrNull(record.eventTimeMillis),
+    voidedPurchase,
+    oneTimeProduct,
+    hasTestNotification: record.testNotification !== undefined && record.testNotification !== null,
+    hasSubscriptionNotification: record.subscriptionNotification !== undefined
+      && record.subscriptionNotification !== null,
+    hasPendingRefundReviewNotification: record.pendingRefundReviewNotification !== undefined
+      && record.pendingRefundReviewNotification !== null,
+  };
+}
+
+/** `oneTimeProductNotification.notificationType` values. */
+export const ONE_TIME_NOTIFICATION = { purchased: 1, canceled: 2, rewarded: 3 } as const;
+
+/** Why a DeveloperNotification needs no write. */
+export type RtdnIgnoreReason =
+  | 'package_mismatch'
+  | 'one_time_purchased'
+  | 'one_time_rewarded'
+  | 'one_time_unknown_type'
+  | 'subscription_notification'
+  | 'pending_refund_review'
+  | 'no_actionable_notification'
+  | 'missing_purchase_token';
+
+/** What the RTDN receiver should do with one DeveloperNotification. */
+export type RtdnAction =
+  | { readonly kind: 'test' }
+  | {
+    readonly kind: 'revoke';
+    readonly purchaseToken: string;
+    readonly orderId: string | null;
+    readonly refundType: number | null;
+    readonly productType: number | null;
+    readonly voidedTimeMillis: number | null;
+  }
+  | { readonly kind: 'cancel'; readonly purchaseToken: string; readonly voidedTimeMillis: number | null }
+  | { readonly kind: 'ignore'; readonly reason: RtdnIgnoreReason };
+
+/** Classify a DeveloperNotification into the receiver's action. */
+export function classifyDeveloperNotification(notification: DeveloperNotification): RtdnAction {
+  if (notification.hasTestNotification) return { kind: 'test' };
+  if (notification.packageName !== PLAY_PACKAGE_NAME) {
+    return { kind: 'ignore', reason: 'package_mismatch' };
+  }
+  if (notification.voidedPurchase) {
+    const token = notification.voidedPurchase.purchaseToken;
+    if (!token) return { kind: 'ignore', reason: 'missing_purchase_token' };
+    return {
+      kind: 'revoke',
+      purchaseToken: token,
+      orderId: notification.voidedPurchase.orderId,
+      refundType: notification.voidedPurchase.refundType,
+      productType: notification.voidedPurchase.productType,
+      voidedTimeMillis: notification.eventTimeMillis,
+    };
+  }
+  if (notification.oneTimeProduct) {
+    const token = notification.oneTimeProduct.purchaseToken;
+    const type = notification.oneTimeProduct.notificationType;
+    if (type === ONE_TIME_NOTIFICATION.canceled) {
+      if (!token) return { kind: 'ignore', reason: 'missing_purchase_token' };
+      return { kind: 'cancel', purchaseToken: token, voidedTimeMillis: notification.eventTimeMillis };
+    }
+    if (type === ONE_TIME_NOTIFICATION.purchased) {
+      return { kind: 'ignore', reason: 'one_time_purchased' };
+    }
+    if (type === ONE_TIME_NOTIFICATION.rewarded) {
+      return { kind: 'ignore', reason: 'one_time_rewarded' };
+    }
+    return { kind: 'ignore', reason: 'one_time_unknown_type' };
+  }
+  if (notification.hasSubscriptionNotification) {
+    return { kind: 'ignore', reason: 'subscription_notification' };
+  }
+  if (notification.hasPendingRefundReviewNotification) {
+    return { kind: 'ignore', reason: 'pending_refund_review' };
+  }
+  return { kind: 'ignore', reason: 'no_actionable_notification' };
+}
+
+// ═══ voidedpurchases.list — the sweep's URL, window and page parsing ════════
+
+/** Sliding sweep window, in milliseconds (30 days). */
+export const VOIDED_SWEEP_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Inset from the 30-day floor, in milliseconds. */
+export const VOIDED_SWEEP_WINDOW_INSET_MS = 60 * 1000;
+
+/** Page size requested from `voidedpurchases.list`. */
+export const VOIDED_SWEEP_MAX_RESULTS = 1000;
+
+/** `voidedpurchases.list` `type` filter: in-app products only. */
+export const VOIDED_SWEEP_TYPE_IN_APP = 0;
+
+/** The sweep window, in epoch milliseconds. */
+export interface SweepWindow {
+  readonly startTimeMillis: number;
+  readonly endTimeMillis: number;
+}
+
+/** The window a sweep run asks for: the last 30 days, minus a one-minute floor inset. */
+export function sweepWindow(nowMs: number): SweepWindow {
+  const endTimeMillis = Math.floor(nowMs);
+  return {
+    startTimeMillis: endTimeMillis - VOIDED_SWEEP_WINDOW_MS + VOIDED_SWEEP_WINDOW_INSET_MS,
+    endTimeMillis,
+  };
+}
+
+/** The `voidedpurchases.list` URL. Times are epoch MILLISECONDS. */
+export function voidedPurchasesUrl(
+  packageName: string,
+  startTimeMillis: number,
+  endTimeMillis: number,
+  pageToken: string | null = null,
+): string {
+  const base = `${PLAY_API_BASE}/applications/${encodeURIComponent(packageName)}/purchases/voidedpurchases`;
+  const query = [
+    `startTime=${startTimeMillis}`,
+    `endTime=${endTimeMillis}`,
+    `type=${VOIDED_SWEEP_TYPE_IN_APP}`,
+    `maxResults=${VOIDED_SWEEP_MAX_RESULTS}`,
+  ];
+  if (pageToken !== null && pageToken.length > 0) query.push(`token=${encodeURIComponent(pageToken)}`);
+  return `${base}?${query.join('&')}`;
+}
+
+/** One `VoidedPurchase` row. */
+export interface VoidedPurchase {
+  readonly purchaseToken: string | null;
+  readonly orderId: string | null;
+  readonly voidedTimeMillis: number | null;
+  readonly voidedReason: number | null;
+  readonly voidedSource: number | null;
+  readonly refundType: number | null;
+  readonly productType: number | null;
+}
+
+/** One `voidedpurchases.list` page. */
+export interface VoidedPurchasesPage {
+  readonly items: VoidedPurchase[];
+  readonly nextPageToken: string | null;
+}
+
+/** Parse a `voidedpurchases.list` response. Returns null when malformed. */
+export function parseVoidedPurchasesPage(raw: unknown): VoidedPurchasesPage | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  const rawItems = record.voidedPurchases;
+  if (rawItems !== undefined && !Array.isArray(rawItems)) return null;
+
+  const items: VoidedPurchase[] = [];
+  for (const entry of (rawItems ?? []) as unknown[]) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const row = entry as Record<string, unknown>;
+    items.push({
+      purchaseToken: optionalString(row, 'purchaseToken'),
+      orderId: optionalString(row, 'orderId'),
+      voidedTimeMillis: integerOrNull(row.voidedTimeMillis),
+      voidedReason: integerOrNull(row.voidedReason),
+      voidedSource: integerOrNull(row.voidedSource),
+      refundType: integerOrNull(row.refundType),
+      productType: integerOrNull(row.productType),
+    });
+  }
+
+  let nextPageToken: string | null = null;
+  const pagination = record.tokenPagination;
+  if (pagination && typeof pagination === 'object' && !Array.isArray(pagination)) {
+    nextPageToken = optionalString(pagination as Record<string, unknown>, 'nextPageToken');
+  }
+  return { items, nextPageToken };
 }

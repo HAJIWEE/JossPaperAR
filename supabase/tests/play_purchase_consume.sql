@@ -27,6 +27,13 @@
 --        the inventory again (qty 2)
 --    H1  privileges: the four RPCs are service_role only, no PUBLIC EXECUTE;
 --        the old 2-argument begin_play_purchase overload is gone
+--    I1  a revoked token (play_revocations row) is refused 23514
+--        purchase_revoked BEFORE the replay branch
+--    I2  the closed-at gate: p_purchase_time >= app_config.cash_rail_closed_at
+--        is refused P0001 cash_rail_closed (equality is closed, zero writes),
+--        a purchase before the instant still grants, and a replay returns its
+--        recorded receipt while the rail is closed
+--    I3  rail_closed_at(text) exists and is service_role only
 --
 --  HOW TO RUN (local):
 --    docker exec -i supabase_db_JossPaperAR psql -U postgres -d postgres \
@@ -58,6 +65,7 @@ declare
   v_b uuid := 'e2850004-0000-4000-8000-000000000004';
 begin
   delete from public.play_purchases where user_id in (v_a, v_b);
+  delete from public.play_revocations where user_id in (v_a, v_b);
   delete from public.ledger_events  where user_id in (v_a, v_b);
   delete from public.inventory      where user_id in (v_a, v_b);
   delete from public.rate_counters  where user_id in (v_a, v_b);
@@ -408,8 +416,109 @@ begin
   perform pg_temp.assert_true(
     has_table_privilege('authenticated', 'public.play_purchases', 'update') is false,
     'H1 authenticated cannot write consumed_at on play_purchases');
+
+  perform pg_temp.assert_true(
+    to_regprocedure('public.rail_closed_at(text)') is not null,
+    'H1 rail_closed_at(text) exists');
+  perform pg_temp.assert_true(
+    has_function_privilege('service_role', 'public.rail_closed_at(text)', 'execute') is true,
+    'H1 service_role CAN execute public.rail_closed_at(text)');
+  perform pg_temp.assert_true(
+    has_function_privilege('anon', 'public.rail_closed_at(text)', 'execute') is false,
+    'H1 anon CANNOT execute public.rail_closed_at(text)');
+  perform pg_temp.assert_true(
+    has_function_privilege('authenticated', 'public.rail_closed_at(text)', 'execute') is false,
+    'H1 authenticated CANNOT execute public.rail_closed_at(text)');
 end
 $h1$;
+
+-- ═══ I · carried gates — revoked token + closed cash rail ═══════════════════
+do $i1$
+declare
+  v_a      uuid := 'e2850003-0000-4000-8000-000000000003';
+  v_tok    text := 'play-consume-token-0001';
+  v_allow  text := 'play-consume-closed-allow-0001';
+  v_deny   text := 'play-consume-closed-deny-0001';
+  v_late   text := 'play-consume-closed-deny-0002';
+  v_open   jsonb;
+  v_state  text;
+  v_det    text;
+  v_r      jsonb;
+  v_rows   bigint;
+  v_refusal text;
+  v_closed timestamptz := '2026-12-29T18:00:00Z'::timestamptz;
+begin
+  -- I1 · a revoked token is refused BEFORE the replay branch (it already has a grant row)
+  insert into public.play_revocations (user_id, purchase_token_digest, source, outcome)
+  values (v_a, pg_temp.digest_of(v_tok), 'manual', 'flagged');
+  begin
+    perform public.grant_play_purchase(v_a, 'credits_1000', v_tok, 'GPA.2851-0001',
+      '2026-12-29T15:10:00Z'::timestamptz);
+    raise exception '✗ FAIL: I1a a revoked token should have been refused';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_det = pg_exception_detail;
+    v_refusal := case when coalesce(v_det, '') <> '' then (v_det::jsonb)->>'refusal' end;
+    perform pg_temp.assert_true(v_state = '23514', 'I1a a revoked token → 23514');
+    perform pg_temp.assert_true(v_refusal = 'purchase_revoked',
+      'I1b detail names purchase_revoked (the revocation check precedes the replay)');
+  end;
+  delete from public.play_revocations where purchase_token_digest = pg_temp.digest_of(v_tok);
+
+  -- I2 · the closed-at gate
+  select value into v_open from public.app_config where key = 'cash_rail_closed_at';
+  update public.app_config set value = to_jsonb(v_closed), updated_at = now()
+   where key = 'cash_rail_closed_at';
+
+  begin
+    begin
+      perform public.grant_play_purchase(v_a, 'credits_1000', v_deny, 'GPA.2851-0002', v_closed);
+      raise exception '✗ FAIL: I2a a purchase at the closed-at instant should have been refused';
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate, v_det = pg_exception_detail;
+      v_refusal := case when coalesce(v_det, '') <> '' then (v_det::jsonb)->>'refusal' end;
+      perform pg_temp.assert_true(v_state = 'P0001', 'I2a purchase_time = closed_at → P0001');
+      perform pg_temp.assert_true(v_refusal = 'cash_rail_closed',
+        'I2b detail names cash_rail_closed (equality is closed)');
+    end;
+
+    begin
+      perform public.grant_play_purchase(v_a, 'credits_1000', v_late, 'GPA.2851-0003',
+        v_closed + interval '1 minute');
+      raise exception '✗ FAIL: I2c a purchase after the closed-at instant should have been refused';
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate, v_det = pg_exception_detail;
+      v_refusal := case when coalesce(v_det, '') <> '' then (v_det::jsonb)->>'refusal' end;
+      perform pg_temp.assert_true(v_state = 'P0001' and v_refusal = 'cash_rail_closed',
+        'I2c purchase_time after closed_at → P0001 cash_rail_closed');
+    end;
+
+    select count(*) into v_rows from public.play_purchases
+     where purchase_token_digest in (pg_temp.digest_of(v_deny), pg_temp.digest_of(v_late));
+    perform pg_temp.assert_true(v_rows = 0, 'I2d the refused grants wrote no play_purchases row');
+
+    v_r := public.grant_play_purchase(v_a, 'credits_1000', v_allow, 'GPA.2851-0004',
+      v_closed - interval '1 second');
+    perform pg_temp.assert_true((v_r->>'granted')::boolean is true
+      and (v_r->>'idempotent_replay')::boolean is false,
+      'I2e a purchase BEFORE the closed-at instant still grants');
+
+    v_r := public.grant_play_purchase(v_a, 'credits_1000', v_tok, 'GPA.2851-0001',
+      '2026-12-29T15:10:00Z'::timestamptz);
+    perform pg_temp.assert_true((v_r->>'idempotent_replay')::boolean is true,
+      'I2f a replay of an already-granted token returns its receipt while the rail is closed');
+  exception when others then
+    update public.app_config set value = coalesce(v_open, 'null'::jsonb), updated_at = now()
+     where key = 'cash_rail_closed_at';
+    raise;
+  end;
+
+  update public.app_config set value = coalesce(v_open, 'null'::jsonb), updated_at = now()
+   where key = 'cash_rail_closed_at';
+  perform pg_temp.assert_true(
+    (select value from public.app_config where key = 'cash_rail_closed_at') is not distinct from coalesce(v_open, 'null'::jsonb),
+    'I2g the cash_rail_closed_at knob is restored');
+end
+$i1$;
 
 -- ═══ TEARDOWN — no residue ══════════════════════════════════════════════════
 do $teardown$
@@ -419,6 +528,7 @@ declare
   v_left bigint;
 begin
   delete from public.play_purchases where user_id in (v_a, v_b);
+  delete from public.play_revocations where user_id in (v_a, v_b);
   delete from public.ledger_events  where user_id in (v_a, v_b);
   delete from public.inventory      where user_id in (v_a, v_b);
   delete from public.rate_counters  where user_id in (v_a, v_b);

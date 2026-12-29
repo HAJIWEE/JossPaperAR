@@ -25,6 +25,12 @@
  *   · A failed consume/acknowledge still returns the grant receipt with
  *     `acknowledged: false` / `consumed: false`; re-sending the same token
  *     replays the grant without granting again and resumes the pending step.
+ *   · A token that has been refunded or revoked is refused — 409
+ *     `purchase_revoked`, raised by `grant_play_purchase` before its replay
+ *     branch (SCRUM-309).
+ *   · A purchase at or after the closed-at instant is refused — 409
+ *     `cash_rail_closed`, raised by `grant_play_purchase` after its replay
+ *     branch (SCRUM-299).
  *   · Every error response carries a stable `code` only — provider text goes to
  *     the operator log through `logDetail`.
  *   · A provider call that throws logs the stable label `{ failure: 'network' }`
@@ -32,32 +38,24 @@
  */
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { playServiceAccountJson, publishableKey, secretKey, supabaseUrl } from '../_shared/env.ts';
+import { publishableKey, secretKey, supabaseUrl } from '../_shared/env.ts';
 import { bearerToken, fail, json, logDetail, preflight, rpcErrorToHttp } from '../_shared/http.ts';
 import {
   ACK_STATE,
   CONSUMPTION_STATE,
-  PLAY_PACKAGE_NAME,
-  PLAY_TOKEN_URL,
+  PlayNotConfiguredError,
   acknowledgeProductPurchase,
   consumeProductPurchase,
+  fetchAccessToken,
   fetchProductPurchase,
   nextSettlementAction,
   parsePlayPurchase,
-  parseServiceAccountCredential,
   parseVerifyRequestBody,
   playApiStatusToHttp,
   playRefusalToHttp,
-  signServiceAccountJwt,
   verdictForPurchase,
   type PlayApiResult,
 } from '../_shared/playpurchase.ts';
-
-const PROVIDER_TIMEOUT_MS = 15_000;
-
-class PlayNotConfiguredError extends Error {}
-
-let cachedAccessToken: { value: string; expiresAtMs: number } | null = null;
 
 interface BeginGate {
   readonly allowed?: boolean;
@@ -65,48 +63,6 @@ interface BeginGate {
   readonly replay?: boolean;
   readonly consumable?: boolean;
   readonly receipt?: Record<string, unknown>;
-}
-
-async function fetchAccessToken(): Promise<string> {
-  let raw: string;
-  try {
-    raw = playServiceAccountJson();
-  } catch {
-    throw new PlayNotConfiguredError('service account credential is not set');
-  }
-  const credential = parseServiceAccountCredential(raw);
-  if (!credential) throw new PlayNotConfiguredError('service account credential is malformed');
-
-  if (cachedAccessToken && cachedAccessToken.expiresAtMs > Date.now() + 60_000) {
-    return cachedAccessToken.value;
-  }
-
-  const assertion = await signServiceAccountJwt(credential, Math.floor(Date.now() / 1000));
-  const response = await fetch(PLAY_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion,
-    }),
-    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    throw new Error(`token endpoint ${response.status}: ${detail.slice(0, 300)}`);
-  }
-  const payload = await response.json() as { access_token?: unknown; expires_in?: unknown };
-  if (typeof payload.access_token !== 'string' || payload.access_token.length === 0) {
-    throw new Error('token response carried no access_token');
-  }
-  const expiresIn = typeof payload.expires_in === 'number' && Number.isFinite(payload.expires_in)
-    ? payload.expires_in
-    : 3600;
-  cachedAccessToken = {
-    value: payload.access_token,
-    expiresAtMs: Date.now() + expiresIn * 1000,
-  };
-  return payload.access_token;
 }
 
 Deno.serve(async (request: Request): Promise<Response> => {
