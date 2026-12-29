@@ -24,6 +24,12 @@ export const PURCHASE_STATE = { purchased: 0, canceled: 1, pending: 2 } as const
 /** `acknowledgementState` values returned by `purchases.products.get`. */
 export const ACK_STATE = { yetToBeAcknowledged: 0, acknowledged: 1 } as const;
 
+/** `consumptionState` values returned by `purchases.products.get`. */
+export const CONSUMPTION_STATE = { yetToBeConsumed: 0, consumed: 1 } as const;
+
+/** Timeout for one Google Play Developer API request. */
+export const PROVIDER_TIMEOUT_MS = 15_000;
+
 /** Accepted purchase-token length window. */
 export const PURCHASE_TOKEN_MIN_LENGTH = 8;
 export const PURCHASE_TOKEN_MAX_LENGTH = 4096;
@@ -134,11 +140,113 @@ export function acknowledgeProductPurchaseUrl(
   return `${productPurchaseUrl(packageName, productId, token)}:acknowledge`;
 }
 
+/** The `purchases.products.consume` URL for one purchase token. */
+export function consumeProductPurchaseUrl(
+  packageName: string,
+  productId: string,
+  token: string,
+): string {
+  return `${productPurchaseUrl(packageName, productId, token)}:consume`;
+}
+
+/** One Google Play Developer API answer. */
+export interface PlayApiResult {
+  readonly ok: boolean;
+  readonly status: number;
+  readonly body?: unknown;
+  readonly detail?: string;
+}
+
+/** The fetch signature the Developer API calls use (injectable for tests). */
+export type PlayFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+/** Options for one Developer API request. */
+export interface PlayRequestOptions {
+  readonly fetchImpl?: PlayFetch;
+  readonly timeoutMs?: number;
+}
+
+function playFetch(options: PlayRequestOptions): PlayFetch {
+  return options.fetchImpl ?? ((url, init) => fetch(url, init));
+}
+
+/** `purchases.products.get` — the purchase record for one token. */
+export async function fetchProductPurchase(
+  accessToken: string,
+  productId: string,
+  purchaseToken: string,
+  options: PlayRequestOptions = {},
+): Promise<PlayApiResult> {
+  const response = await playFetch(options)(
+    productPurchaseUrl(PLAY_PACKAGE_NAME, productId, purchaseToken),
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(options.timeoutMs ?? PROVIDER_TIMEOUT_MS),
+    },
+  );
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    return { ok: false, status: response.status, detail: detail.slice(0, 300) };
+  }
+  try {
+    return { ok: true, status: response.status, body: await response.json() };
+  } catch {
+    return { ok: false, status: 502, detail: 'purchase response was not JSON' };
+  }
+}
+
+/** `purchases.products.acknowledge` — acknowledges a non-consumable purchase. */
+export async function acknowledgeProductPurchase(
+  accessToken: string,
+  productId: string,
+  purchaseToken: string,
+  options: PlayRequestOptions = {},
+): Promise<PlayApiResult> {
+  const response = await playFetch(options)(
+    acknowledgeProductPurchaseUrl(PLAY_PACKAGE_NAME, productId, purchaseToken),
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: '{}',
+      signal: AbortSignal.timeout(options.timeoutMs ?? PROVIDER_TIMEOUT_MS),
+    },
+  );
+  if (response.ok) return { ok: true, status: response.status };
+  const detail = await response.text().catch(() => '');
+  return { ok: false, status: response.status, detail: detail.slice(0, 300) };
+}
+
+/** `purchases.products.consume` — consumes a consumable purchase (also acknowledges it). */
+export async function consumeProductPurchase(
+  accessToken: string,
+  productId: string,
+  purchaseToken: string,
+  options: PlayRequestOptions = {},
+): Promise<PlayApiResult> {
+  const response = await playFetch(options)(
+    consumeProductPurchaseUrl(PLAY_PACKAGE_NAME, productId, purchaseToken),
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(options.timeoutMs ?? PROVIDER_TIMEOUT_MS),
+    },
+  );
+  if (response.ok) return { ok: true, status: response.status };
+  const detail = await response.text().catch(() => '');
+  return { ok: false, status: response.status, detail: detail.slice(0, 300) };
+}
+
 /** The verified fields read from a Developer API `ProductPurchase` response. */
 export interface PlayPurchase {
   readonly productId: string | null;
   readonly purchaseState: number;
   readonly acknowledgementState: number;
+  readonly consumptionState: number;
   readonly orderId: string | null;
   readonly purchaseTimeMillis: number;
   readonly obfuscatedAccountId: string | null;
@@ -156,6 +264,7 @@ export function parsePlayPurchase(raw: unknown): PlayPurchase | null {
   const record = raw as Record<string, unknown>;
   const purchaseState = record.purchaseState;
   const acknowledgementState = record.acknowledgementState ?? ACK_STATE.yetToBeAcknowledged;
+  const consumptionState = record.consumptionState ?? CONSUMPTION_STATE.yetToBeConsumed;
   const timeRaw = record.purchaseTimeMillis;
   const purchaseTimeMillis = typeof timeRaw === 'number'
     ? timeRaw
@@ -164,6 +273,7 @@ export function parsePlayPurchase(raw: unknown): PlayPurchase | null {
       : null;
   if (typeof purchaseState !== 'number' || !Number.isInteger(purchaseState)) return null;
   if (typeof acknowledgementState !== 'number' || !Number.isInteger(acknowledgementState)) return null;
+  if (typeof consumptionState !== 'number' || !Number.isInteger(consumptionState)) return null;
   if (purchaseTimeMillis === null || !Number.isSafeInteger(purchaseTimeMillis) || purchaseTimeMillis <= 0) {
     return null;
   }
@@ -171,6 +281,7 @@ export function parsePlayPurchase(raw: unknown): PlayPurchase | null {
     productId: nonEmptyString(record, 'productId'),
     purchaseState,
     acknowledgementState,
+    consumptionState,
     orderId: nonEmptyString(record, 'orderId'),
     purchaseTimeMillis,
     obfuscatedAccountId: nonEmptyString(record, 'obfuscatedExternalAccountId'),
@@ -185,6 +296,7 @@ export type PurchaseVerdict =
     readonly orderId: string | null;
     readonly purchaseTimeIso: string;
     readonly acknowledged: boolean;
+    readonly consumed: boolean;
   }
   | { readonly ok: false; readonly code: string; readonly status: number };
 
@@ -224,7 +336,44 @@ export function verdictForPurchase(
     orderId: purchase.orderId,
     purchaseTimeIso: new Date(purchase.purchaseTimeMillis).toISOString(),
     acknowledged: purchase.acknowledgementState === ACK_STATE.acknowledged,
+    consumed: purchase.consumptionState === CONSUMPTION_STATE.consumed,
   };
+}
+
+/** The next post-grant settlement step for one purchase. */
+export type SettlementAction =
+  | 'consume'
+  | 'acknowledge'
+  | 'mark_consumed'
+  | 'mark_acknowledged'
+  | 'none';
+
+/** What is recorded in the database and what the provider reports for one purchase. */
+export interface SettlementState {
+  readonly consumable: boolean;
+  readonly recordedConsumed: boolean;
+  readonly recordedAcknowledged: boolean;
+  readonly observedConsumed: boolean;
+  readonly observedAcknowledged: boolean;
+}
+
+/**
+ * The next settlement step for one purchase.
+ *
+ * A consumable purchase is consumed (consuming also acknowledges it) and then
+ * recorded through `consume_play_purchase`; a non-consumable purchase is
+ * acknowledged and then recorded through `ack_play_purchase`. `none` means the
+ * purchase is settled and recorded.
+ */
+export function nextSettlementAction(state: SettlementState): SettlementAction {
+  if (state.consumable) {
+    if (state.recordedConsumed) return 'none';
+    if (state.observedConsumed) return 'mark_consumed';
+    return 'consume';
+  }
+  if (state.recordedAcknowledged) return 'none';
+  if (state.observedAcknowledged) return 'mark_acknowledged';
+  return 'acknowledge';
 }
 
 /** A validated request body. */
@@ -281,6 +430,8 @@ export function playRefusalToHttp(details: unknown): HttpMapping | null {
       return { status: 409, code: 'purchase_token_reused' };
     case 'purchase_payload_mismatch':
       return { status: 409, code: 'purchase_payload_mismatch' };
+    case 'not_consumable':
+      return { status: 409, code: 'not_consumable' };
     case 'rate_limited':
       return { status: 429, code: 'purchase_rate_limited' };
     case 'not_signed_in':

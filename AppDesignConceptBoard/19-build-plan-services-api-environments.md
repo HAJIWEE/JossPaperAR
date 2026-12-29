@@ -65,7 +65,7 @@ Four interface kinds: **2 HTTP Edge Functions + 1 cron**, **Postgres RPCs**, **S
 | F1 | **`cartoonize-orchestrator`** | `POST /functions/v1/cartoonize-orchestrator` | user JWT | `{ capture_id }` | `capture_id` (one job per capture) | `{ job_id, status: 'queued'\|'styled'\|'rejected', styled_path? }` |
 | F2 | **`award-service`** | `POST /functions/v1/award-service` | user JWT | `{ capture_id \| item_code, ancestor_id?, accuracy, cell_hash?, client_time }` + `Idempotency-Key` header | `idempotency_key` (UNIQUE → replay-safe) | the **reward receipt**: `{ band, award, new_ground, streak_day, tribute_balance, idempotent_replay }` |
 | F3 | **`weekly-roll`** | cron (`pg_cron` / scheduled) | service role | — | `week_id` (one roll per week) | writes `weekly_rolls`; no client caller |
-| F4 | **`verify-play-purchase`** | `POST /functions/v1/verify-play-purchase` | user JWT | `{ purchaseToken, productId }` | the Play purchase token (`play_purchases.purchase_token_digest` UNIQUE) | the **grant receipt**: `{ granted, idempotent_replay, product_id, kind, credits_granted, items_granted, order_id, purchase_time, credit_balance, acknowledged }` |
+| F4 | **`verify-play-purchase`** | `POST /functions/v1/verify-play-purchase` | user JWT | `{ purchaseToken, productId }` | the Play purchase token (`play_purchases.purchase_token_digest` UNIQUE) | the **grant receipt**: `{ granted, idempotent_replay, product_id, kind, consumable, credits_granted, items_granted, order_id, purchase_time, credit_balance, acknowledged, consumed }` |
 
 **F2 is the only writer of award money** (tribute). **F4 is the cash-rail writer** (SCRUM-285): it verifies the Play purchase
 with the Google Play Developer API (`androidpublisher` v3 `purchases.products.get`, package `app.josspaperar`) and grants
@@ -86,9 +86,10 @@ through the service_role-only `grant_play_purchase` RPC — a `credit` / `topup`
 | `save_ancestor(...)` | app | add/edit a tablet | `surname` · `given_name` · `relationship` | **clan cap** (`clans.ancestor_cap`) · slot |
 | `purchase_item(item_code, idempotency_key)` | app | spend store points | the **intent** | **price re-read from code constants** (a tampered client cannot set its own price) |
 | `equip_decoration(slot, item_code)` | app | place a decoration | slot + item | ownership · **one-set-per-category** (S14k) · 6-slot grid |
-| `begin_play_purchase(actor, product_id)` | verify-play-purchase (service role) | cash-rail pre-flight | — | **product in `play_products`?** · per-user rate limit 6/min |
+| `begin_play_purchase(actor, product_id, token?)` | verify-play-purchase (service role) | cash-rail pre-flight + replay lookup | — | **replay?** (same account + product → recorded receipt, no rate limit) · **product in `play_products`?** · per-user rate limit 6/min |
 | `grant_play_purchase(actor, product_id, token, order_id, purchase_time)` | verify-play-purchase (service role) | the idempotent entitlement grant | — | **replay?** · product price/kind from `play_products` · rate limit · credits `topup` row or inventory grant |
-| `ack_play_purchase(actor, token)` | verify-play-purchase (service role) | record the acknowledgement timestamp | — | own row only · idempotent |
+| `consume_play_purchase(actor, token)` | verify-play-purchase (service role) | record the consumption timestamp (and `acknowledged_at`) | — | own row only · idempotent · consumable products only |
+| `ack_play_purchase(actor, token)` | verify-play-purchase (service role) | record the acknowledgement timestamp (permanent unlocks) | — | own row only · idempotent |
 | `delete_my_data()` | app | the one-tap delete (ADR-007) | — | cascade + tombstone (`cohort_members.user_id → NULL`) |
 
 ### 3.3 Storage — private buckets, signed URLs only
@@ -546,6 +547,69 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 | **SCRUM-61** | ADR-002 §4's colour-sanity rule | **A — ratify the narrower rule + amend the ADR** | ✅ done in this PR: **ADR-002 gained Amendment 1** (`COLOUR_LEAK_MIN_TOKENS = 3`; the live false positive recorded; `check:pathc` pins both the fingerprint *and* the false-positive case). |
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
+
+### 12.65 · SCRUM-285 follow-up — consume Play purchases for consumable products (`credits_*` + `offering_*`) (2026-12-29)
+
+#### The symptom this fixes
+
+The merged SCRUM-285 cash rail (§12.64) called `purchases.products.acknowledge` for every purchase and never
+`purchases.products.consume`. Google Play keeps an acknowledged one-time product in the player's product library; only
+`consume` makes it purchasable again — consuming also acknowledges the purchase
+([`purchases.products.consume`](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.products/consume),
+[one-time purchase lifecycle](https://developer.android.com/google/play/billing/lifecycle/one-time)). A player who
+bought `credits_1000` once could never buy it again. This follow-up splits the settlement by product kind
+(SCRUM-292 comment 10978):
+
+| product kind | products | settlement after the grant |
+|---|---|---|
+| `credits` · `offering` (9) | `credits_1000/3000/6000/10000` · `offering_*` (5) | `purchases.products.consume` → `consume_play_purchase` records `consumed_at` + `acknowledged_at` |
+| `decoration` (5) | `decoration_*` | `purchases.products.acknowledge` → `ack_play_purchase` records `acknowledged_at` (unchanged) |
+
+#### What landed
+
+| piece | file | what it does |
+|---|---|---|
+| migration | `supabase/migrations/20261229190000_play_purchase_consume.sql` | `play_products.consumable` generated column (`kind <> 'decoration'`); `play_purchases.consumed_at`; `begin_play_purchase(uuid, text, text)` (replay lookup first); `grant_play_purchase` receipts carry `consumable`/`consumed`; `consume_play_purchase(uuid, text)` |
+| Edge Function | `supabase/functions/verify-play-purchase/index.ts` | replay receipt from `begin_play_purchase` → `purchases.products.get` → validate → grant → **consume** (consumable) or **acknowledge** (decoration) → record timestamp → receipt `{ …, consumable, acknowledged, consumed }` |
+| pure helpers | `supabase/functions/_shared/playpurchase.ts` | `CONSUMPTION_STATE`; `parsePlayPurchase` reads `consumptionState`; `verdictForPurchase` reports `consumed`; `nextSettlementAction` (the 5-step settlement decision); the three Developer API calls (`fetchProductPurchase`, `acknowledgeProductPurchase`, `consumeProductPurchase`) with an injectable fetch |
+| gate | `supabase/checks/play-rail-check.ts` (`npm run check:play`) | 113 checks (+41): `consumptionState` parsing, the settlement decision truth table, a **mocked Google API** consume + acknowledge call (URL, POST, bearer header, empty body / `{}` body, error detail), Edge Function replay/consume/ack wiring, the consume migration's privileges and replay-before-rate-limit order |
+| SQL suite | `supabase/tests/play_purchase_consume.sql` | 84 assertions: classification, begin replay receipt, consume timestamps + idempotency + own-row only, replay served while rate-limited, **fresh token grants again after consume** (balance 2000, two ledger rows), replay of the first token grants nothing, decoration refused by consume (`22023 not_consumable`) and acknowledged by ack, offering repurchase, privileges, the dropped 2-arg overload |
+| contract | `supabase/checks/clan-api-contract.mjs` §14 | `consume_play_purchase` added: a signed-in client gets `42501` (signature exists, role refused) |
+
+#### Call order and idempotency
+
+1. `begin_play_purchase(actor, product_id, token)` — **replay first**: a token already granted to this account for this
+   product returns the recorded receipt (`replay: true`) before the product lookup, the rate limit and any provider call.
+   Otherwise the product catalogue check + the 6/min `verify_play_purchase` rate limit run as before.
+2. Fresh path only: `purchases.products.get` → purchased-state / account-binding verdict → `grant_play_purchase`.
+3. Settlement (`nextSettlementAction`):
+   - consumable: `consume` when `consumptionState` is not consumed → `mark_consumed` through `consume_play_purchase`
+     (which sets `consumed_at` and `acknowledged_at`: consuming acknowledges the purchase);
+   - decoration: `acknowledge` → `mark_acknowledged` through `ack_play_purchase`.
+   A provider call runs only when the purchase is not yet settled. A replay whose receipt says `consumed: true`
+   (or a decoration with `acknowledged: true`) returns immediately — **no provider call, no second grant, no failure**
+   even if Google no longer returns the consumed token. A replay whose receipt is **not** settled reads
+   `purchases.products.get` first, so a provider call that succeeded before the record RPC failed is recorded rather than
+   repeated. `consume_play_purchase` refuses a decoration row (`22023` / `not_consumable`) — consuming a permanent unlock
+   would take ownership away.
+4. A failed consume still returns the 200 grant receipt with `consumed: false` (and `acknowledged` from the provider);
+   re-sending the token resumes the step. Receipts gain `consumable` and `consumed` (additive).
+
+The 2-argument `begin_play_purchase(uuid, text)` is dropped by the new migration (the Edge Function is its only
+caller); `p_purchase_token` defaults to NULL so the SQL pre-flight tests and the contract probe still call it with two
+arguments. Prior `play_purchases` rows keep `consumed_at` NULL: a consumable token acknowledged by the old code is
+consumed on its next presentation (replay resume). No Play credential is configured and the function was not live
+against a purchase, so no production row exists to migrate.
+
+#### Evidence
+
+`npm run check` exit 0 (incl. `check:play` 113/113) · `npx tsc --noEmit` exit 0 · `deno check` (CI job) ·
+`supabase/tests/play_purchase_consume.sql` 84/84 + `play_purchase_grant.sql` 88/88 on the local stack (migration applied
+by hand to the running local Supabase Postgres; `supabase db reset` applies it from the file) · fault-tested red → green:
+flatten the `consumable` column to `default true` (SQL A1a red), `grant execute … consume_play_purchase … to
+authenticated` (SQL H1 red), hard-code `consumable = false` in the Edge Function (`check:play` classification check red),
+point `consumeProductPurchaseUrl` at `:acknowledge` (`check:play` URL + mock-consume checks red). No secrets/credentials
+changed; no real Play API called in tests.
 
 ### 12.64 · SCRUM-285 — the cash-rail server: Play Developer API verification + idempotent grant (2026-12-29)
 
