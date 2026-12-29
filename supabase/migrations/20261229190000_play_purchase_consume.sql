@@ -35,6 +35,18 @@
 --      (22023 / not_consumable) — consuming a permanent unlock would remove
 --      ownership. service_role only.
 --
+--  ── CARRIED FORWARD FROM 20261229150000 ─────────────────────────────────────
+--  Both RPCs are re-created here IN FULL, so this file is the latest definition
+--  of each (the rule stated in the 20261229150000 header). Everything that file
+--  added is preserved here:
+--    · begin_play_purchase reserves the project-wide daily Play API budget
+--      (c_provider_calls = 2, public.play_api_quota_take) on a fresh pre-flight,
+--      after the per-user rate limit; a replay answers before it (and spends
+--      nothing, as it does before the rate limit).
+--    · grant_play_purchase keeps the empty-composed_of guard
+--      (coalesce(nullif(c.composed_of, '{}'::text[]), array[c.code])) so a
+--      bundle row whose composed_of is '{}' grants the item itself.
+--
 --  ── CONTRACT (Google Play Developer API v3) ────────────────────────────────
 --    POST /androidpublisher/v3/applications/{packageName}/purchases/products/
 --         {productId}/tokens/{token}:consume      (request body empty)
@@ -84,6 +96,7 @@ set search_path = public, pg_temp
 as $$
 declare
   c_per_min constant integer := 6;
+  c_provider_calls constant integer := 2;
   v_product public.play_products;
   v_product_id text := btrim(coalesce(p_product_id, ''));
   v_token text := btrim(coalesce(p_purchase_token, ''));
@@ -146,6 +159,10 @@ begin
     return jsonb_build_object('allowed', false, 'refusal', 'rate_limited');
   end if;
 
+  if not public.play_api_quota_take(c_provider_calls) then
+    return jsonb_build_object('allowed', false, 'refusal', 'rate_limited');
+  end if;
+
   return jsonb_build_object(
     'allowed',    true,
     'replay',     false,
@@ -159,7 +176,7 @@ end;
 $$;
 
 comment on function public.begin_play_purchase(uuid, text, text) is
-  'Cash-rail pre-flight: replay lookup first (same account + product → recorded receipt, no rate limit, no provider call), then server product catalogue check + per-user rate limit (6/min, rate_counters endpoint verify_play_purchase). Returns {allowed, replay, consumable, ...} or {allowed:false, refusal}. SECURITY DEFINER, service_role only (SCRUM-285).';
+  'Cash-rail pre-flight: replay lookup first (same account + product → recorded receipt, no rate limit, no provider call), then server product catalogue check, the per-user rate limit (6/min, rate_counters endpoint verify_play_purchase) and the project-wide daily provider-call budget (play_api_quota_take, 2 calls reserved). Returns {allowed, replay, consumable, ...} or {allowed:false, refusal}. SECURITY DEFINER, service_role only (SCRUM-285).';
 
 revoke execute on function public.begin_play_purchase(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.begin_play_purchase(uuid, text, text) to service_role;
@@ -267,14 +284,14 @@ begin
   if v_product.kind = 'credits' then
     v_items := '{}'::text[];
   elsif v_product.kind = 'offering' then
-    select coalesce(c.composed_of, array[c.code]) into v_items
+    select coalesce(nullif(c.composed_of, '{}'::text[]), array[c.code]) into v_items
       from public.offerings_catalog c where c.code = v_product.item_code;
     if v_items is null then
       raise exception 'offering % is not in offerings_catalog', v_product.item_code using errcode = '22023',
         detail = json_build_object('refusal', 'unknown_product', 'product_id', v_product_id)::text;
     end if;
   else
-    select coalesce(c.composed_of, array[c.code]) into v_items
+    select coalesce(nullif(c.composed_of, '{}'::text[]), array[c.code]) into v_items
       from public.decorations_catalog c where c.code = v_product.item_code;
     if v_items is null then
       raise exception 'decoration % is not in decorations_catalog', v_product.item_code using errcode = '22023',
@@ -363,7 +380,7 @@ end;
 $$;
 
 comment on function public.grant_play_purchase(uuid, text, text, text, timestamptz) is
-  'The ONE transaction that grants a Play cash purchase: idempotent on the SHA-256 digest of the purchase token (replay returns the recorded receipt), priced from play_products only, writes one credit topup ledger row for credits or the inventory grant for offerings/decorations. Receipt carries consumable/consumed. SECURITY DEFINER, service_role only — the verify-play-purchase Edge Function is its only caller (SCRUM-285).';
+  'The ONE transaction that grants a Play cash purchase: idempotent on the SHA-256 digest of the purchase token (replay returns the recorded receipt), priced from play_products only, writes one credit topup ledger row for credits or the inventory grant for offerings/decorations (a bundle grants its composed_of components; an empty composed_of grants the item itself, matching purchase_item). Receipt carries consumable/consumed. SECURITY DEFINER, service_role only — the verify-play-purchase Edge Function is its only caller (SCRUM-285).';
 
 revoke execute on function public.grant_play_purchase(uuid, text, text, text, timestamptz)
   from public, anon, authenticated;

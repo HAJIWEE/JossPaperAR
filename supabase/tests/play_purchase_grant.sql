@@ -11,8 +11,9 @@
 --        ONE ledger row, balance unchanged
 --    A3  replay with a different product: 22000 purchase_payload_mismatch, no
 --        new ledger row
---    A4  same token by another account: 23505 purchase_token_reused, an
---        integrity_flags row, nothing written for the second account
+--    A4  same token by another account: 23505 purchase_token_reused, nothing
+--        written for the second account (the integrity_flags insert is rolled
+--        back with the raising transaction — migration header residual)
 --    A5  unknown product: 22023 unknown_product, nothing written
 --    A6  bad token (too short): 22023 bad_purchase_token, nothing written
 --    A7  gateway price: credits come from play_products only (accrual is NOT a
@@ -23,8 +24,13 @@
 --    B3  decoration_festive_set: the four components granted, no festive_set row
 --    B4  decoration_lanterns: lanterns granted
 --    B5  replay of an offering token: qty stays 1
+--    B6  a catalogue row whose composed_of is the EMPTY array grants the item
+--        itself (purchase_item parity) — never zero items
 --    C1  begin_play_purchase: product catalogue + 6/min rate limit
 --    C2  grant_play_purchase: 6/min rate limit (fresh tokens), replay not limited
+--    C3  the project-wide daily Play API budget: the cap bites, the refusal is
+--        rate_limited, and a missing knob fails closed
+--    C4  an unknown product reserves nothing from the global budget
 --    D1  ack_play_purchase marks acknowledged_at once (idempotent), own row only
 --    E1  privileges: the three RPCs are service_role-only (no PUBLIC EXECUTE),
 --        play_products invisible to clients, play_purchases select-own only
@@ -348,6 +354,38 @@ begin
 end
 $b5$;
 
+-- ═══ B6 · an empty composed_of grants the item itself (purchase_item parity) ═
+do $b6$
+declare
+  v_a     uuid := 'e2850001-0000-4000-8000-000000000001';
+  v_r     jsonb;
+  v_items jsonb;
+  v_qty   int;
+begin
+  insert into public.offerings_catalog (code, name_en, name_zh, tier, price, composed_of)
+  values ('play_rail_empty_bundle', 'Play rail empty-array fixture', '空数组夹具', 1, 10, '{}'::text[])
+  on conflict (code) do update set composed_of = '{}'::text[];
+
+  insert into public.play_products (product_id, kind, credits, item_code)
+  values ('offering_play_rail_empty_bundle', 'offering', null, 'play_rail_empty_bundle')
+  on conflict (product_id) do update
+    set kind = excluded.kind, credits = excluded.credits, item_code = excluded.item_code;
+
+  v_r := public.grant_play_purchase(
+    v_a, 'offering_play_rail_empty_bundle', 'play-token-empty-composed-of-0001', 'GPA.2850-0090',
+    '2026-12-29T12:00:00Z'::timestamptz);
+  v_items := v_r->'items_granted';
+  perform pg_temp.assert_true((v_r->>'granted')::boolean is true, 'B6a empty composed_of: the purchase is granted');
+  perform pg_temp.assert_true(v_items = '["play_rail_empty_bundle"]'::jsonb,
+    'B6b an empty composed_of grants the item itself');
+  perform pg_temp.assert_true(jsonb_array_length(v_items) = 1, 'B6c exactly ONE item granted — never zero');
+
+  select qty into v_qty from public.inventory
+   where user_id = v_a and item_code = 'play_rail_empty_bundle';
+  perform pg_temp.assert_true(v_qty = 1, 'B6d the item is in inventory with qty 1');
+end
+$b6$;
+
 -- ═══ C1 · begin_play_purchase — catalogue + 6/min rate limit ════════════════
 do $c1$
 declare
@@ -441,6 +479,68 @@ begin
 end
 $c2$;
 
+-- ═══ C3 · the project-wide daily Play API budget ═════════════════════════════
+do $c3$
+declare
+  v_a     uuid := 'e2850001-0000-4000-8000-000000000001';
+  v_r     jsonb;
+  v_today date := public.burn_day();
+  v_calls integer;
+begin
+  delete from public.play_api_quota where day = v_today;
+  delete from public.rate_counters where user_id = v_a and endpoint = 'verify_play_purchase';
+  update public.app_config set value = '2'::jsonb, updated_at = now()
+   where key = 'daily_play_api_calls';
+
+  v_r := public.begin_play_purchase(v_a, 'credits_1000');
+  perform pg_temp.assert_true((v_r->>'allowed')::boolean is true,
+    'C3a the day''s first pre-flight fits a 2-call budget');
+
+  v_r := public.begin_play_purchase(v_a, 'credits_1000');
+  perform pg_temp.assert_true((v_r->>'allowed')::boolean is false,
+    'C3b the project-wide daily budget refuses the second pre-flight');
+  perform pg_temp.assert_true(v_r->>'refusal' = 'rate_limited',
+    'C3c the global budget refusal uses the rate_limited shape');
+
+  select calls into v_calls from public.play_api_quota where day = v_today;
+  perform pg_temp.assert_true(v_calls = 4, 'C3d both pre-flights recorded 2 reserved calls each');
+
+  delete from public.app_config where key = 'daily_play_api_calls';
+  delete from public.play_api_quota where day = v_today;
+  v_r := public.begin_play_purchase(v_a, 'credits_1000');
+  perform pg_temp.assert_true((v_r->>'allowed')::boolean is false
+    and v_r->>'refusal' = 'rate_limited',
+    'C3e a missing budget knob refuses every pre-flight (fails closed)');
+
+  insert into public.app_config (key, value) values ('daily_play_api_calls', '2000'::jsonb)
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+  delete from public.play_api_quota where day = v_today;
+  delete from public.rate_counters where user_id = v_a and endpoint = 'verify_play_purchase';
+  v_r := public.begin_play_purchase(v_a, 'credits_1000');
+  perform pg_temp.assert_true((v_r->>'allowed')::boolean is true,
+    'C3f with the knob restored the pre-flight is allowed again');
+
+  delete from public.rate_counters where user_id = v_a and endpoint = 'verify_play_purchase';
+  delete from public.play_api_quota where day = v_today;
+end
+$c3$;
+
+-- ═══ C4 · an unknown product reserves nothing from the global budget ════════
+do $c4$
+declare
+  v_a     uuid := 'e2850001-0000-4000-8000-000000000001';
+  v_today date := public.burn_day();
+  v_calls bigint;
+begin
+  delete from public.play_api_quota where day = v_today;
+  delete from public.rate_counters where user_id = v_a and endpoint = 'verify_play_purchase';
+  perform public.begin_play_purchase(v_a, 'not_a_product');
+  select coalesce(sum(calls), 0) into v_calls from public.play_api_quota where day = v_today;
+  perform pg_temp.assert_true(v_calls = 0, 'C4 an unknown product reserves no provider-call budget');
+  delete from public.rate_counters where user_id = v_a and endpoint = 'verify_play_purchase';
+end
+$c4$;
+
 -- ═══ D · ack_play_purchase ══════════════════════════════════════════════════
 do $d1$
 declare
@@ -507,15 +607,39 @@ begin
   ) into v_public;
   perform pg_temp.assert_true(v_public is false, 'E1 no PUBLIC EXECUTE entry on the three RPCs');
 
-  select exists (
-    select 1
-      from pg_class c
-      join pg_namespace n on n.oid = c.relnamespace
-     where n.nspname = 'public'
-       and c.relname in ('play_products', 'play_purchases')
-       and c.relrowsecurity
-  ) into v_public;
-  perform pg_temp.assert_true(v_public is true, 'E1 RLS is enabled on play_products and play_purchases');
+  select count(*) = 3
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public'
+     and c.relname in ('play_products', 'play_purchases', 'play_api_quota')
+     and c.relrowsecurity
+  into v_public;
+  perform pg_temp.assert_true(v_public is true,
+    'E1 RLS is enabled on play_products, play_purchases and play_api_quota');
+
+  for v_fn in
+    select unnest(array[
+      'public.play_api_daily_budget()',
+      'public.play_api_quota_take(integer)'
+    ])
+  loop
+    perform pg_temp.assert_true(
+      has_function_privilege('anon', v_fn, 'execute') is false,
+      'E1 anon CANNOT execute ' || v_fn);
+    perform pg_temp.assert_true(
+      has_function_privilege('authenticated', v_fn, 'execute') is false,
+      'E1 authenticated CANNOT execute ' || v_fn);
+    perform pg_temp.assert_true(
+      has_function_privilege('service_role', v_fn, 'execute') is false,
+      'E1 service_role has no grant on the internal helper ' || v_fn);
+  end loop;
+
+  perform pg_temp.assert_true(
+    has_table_privilege('authenticated', 'public.play_api_quota', 'select') is false,
+    'E1 authenticated cannot SELECT the project-wide budget counter');
+  perform pg_temp.assert_true(
+    has_table_privilege('anon', 'public.play_api_quota', 'select') is false,
+    'E1 anon cannot SELECT the project-wide budget counter');
 
   perform pg_temp.assert_true(
     has_table_privilege('authenticated', 'public.play_products', 'select') is false,
@@ -599,6 +723,9 @@ begin
   delete from public.inventory      where user_id in (v_a, v_b);
   delete from public.rate_counters  where user_id in (v_a, v_b);
   delete from public.integrity_flags where user_id in (v_a, v_b);
+  delete from public.play_api_quota where day = public.burn_day();
+  delete from public.play_products  where product_id = 'offering_play_rail_empty_bundle';
+  delete from public.offerings_catalog where code = 'play_rail_empty_bundle';
   delete from public.profiles       where user_id in (v_a, v_b);
   delete from auth.users            where id in (v_a, v_b);
 
@@ -606,5 +733,15 @@ begin
     from public.play_purchases
    where user_id in (v_a, v_b);
   perform pg_temp.assert_true(v_left = 0, 'teardown: no play_purchases residue');
+
+  select count(*) into v_left
+    from public.play_api_quota
+   where day = public.burn_day();
+  perform pg_temp.assert_true(v_left = 0, 'teardown: no play_api_quota residue');
+
+  select count(*) into v_left
+    from public.offerings_catalog
+   where code = 'play_rail_empty_bundle';
+  perform pg_temp.assert_true(v_left = 0, 'teardown: no empty-bundle catalogue fixture residue');
 end
 $teardown$;

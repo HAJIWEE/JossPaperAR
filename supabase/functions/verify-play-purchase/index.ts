@@ -27,6 +27,8 @@
  *     replays the grant without granting again and resumes the pending step.
  *   · Every error response carries a stable `code` only — provider text goes to
  *     the operator log through `logDetail`.
+ *   · A provider call that throws logs the stable label `{ failure: 'network' }`
+ *     only; the error object is never passed to `logDetail`.
  */
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -194,8 +196,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
     let lookup: PlayApiResult;
     try {
       lookup = await fetchProductPurchase(accessToken, productId, purchaseToken);
-    } catch (error) {
-      logDetail('verify-play-purchase:products.get', error);
+    } catch {
+      logDetail('verify-play-purchase:products.get', { failure: 'network' });
       return fail('play_unavailable', 502);
     }
     if (!lookup.ok) {
@@ -261,8 +263,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
         } else {
           logDetail('verify-play-purchase:products.get', { status: lookup.status, detail: lookup.detail });
         }
-      } catch (error) {
-        logDetail('verify-play-purchase:products.get', error);
+      } catch {
+        logDetail('verify-play-purchase:products.get', { failure: 'network' });
       }
     }
     step = nextSettlementAction(settlementState());
@@ -288,8 +290,12 @@ Deno.serve(async (request: Request): Promise<Response> => {
             logDetail('verify-play-purchase:acknowledge', { status: result.status, detail: result.detail });
           }
         }
-      } catch (error) {
-        logDetail(step === 'consume' ? 'verify-play-purchase:consume' : 'verify-play-purchase:acknowledge', error);
+      } catch {
+        if (step === 'consume') {
+          logDetail('verify-play-purchase:consume', { failure: 'network' });
+        } else {
+          logDetail('verify-play-purchase:acknowledge', { failure: 'network' });
+        }
       }
     }
     step = nextSettlementAction(settlementState());

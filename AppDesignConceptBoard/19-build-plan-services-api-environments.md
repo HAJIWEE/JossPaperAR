@@ -611,7 +611,34 @@ authenticated` (SQL H1 red), hard-code `consumable = false` in the Edge Function
 point `consumeProductPurchaseUrl` at `:acknowledge` (`check:play` URL + mock-consume checks red). No secrets/credentials
 changed; no real Play API called in tests.
 
-### 12.64 · SCRUM-285 — the cash-rail server: Play Developer API verification + idempotent grant (2026-12-29)
+#### Rebased onto `0292535` (PR #154) — card `t_333617cf` (2026-12-30)
+
+PR #154 (`t_f5ee8cc7`, merged 14:20Z 2026-12-29) landed after the three sign-offs at `be28b8c` and touched the same two
+files, so the branch was replayed onto `origin/main`. Both sides' behaviour is kept:
+
+- `supabase/checks/play-rail-check.ts` — the four textual conflict regions unioned: the section 2/3/4 header, the
+  migration reads, the `4b` budget/composed_of section next to the consume-migration section, and both
+  positive-control blocks. **Two checks added for the overlap:** the re-created 3-argument `begin_play_purchase` must
+  carry `play_api_quota_take` (refusing with `rate_limited`), and the re-created `grant_play_purchase` must carry the
+  `coalesce(nullif(c.composed_of, '{}'::text[]), array[c.code])` guard. Both are false against the pre-rebase
+  migration (`git show be28b8c:…`) and true against the resolved one.
+- `supabase/functions/verify-play-purchase/index.ts` — PR #154's token-safe provider log applied to all three provider
+  catch sites: the initial `products.get`, the replay-refresh `products.get`, and the consume/acknowledge settlement
+  catch (which now branches so the `acknowledge` label stays a literal). Each logs `{ failure: 'network' }`, never the
+  raw `error` (a Deno `fetch` `TypeError` carries the request URL — and the purchase token — into the operator log).
+- `supabase/migrations/20261229190000_play_purchase_consume.sql` — no textual conflict, but it re-creates both RPCs in
+  full, so it **carries forward** everything `20261229150000` added: `c_provider_calls = 2` and
+  `public.play_api_quota_take(c_provider_calls)` in the 3-argument `begin_play_purchase` (after the per-user rate
+  limit), and the empty-`composed_of` guard in `grant_play_purchase`. **This file is now the latest definition of both
+  RPCs — the SCRUM-299 kill switch (`t_8b66edca`) must re-derive from it, not from `20261229150000`.** The replay
+  branch still answers before the rate limit and before the budget take (PR #156's "a retry never fails the receipt"
+  rule), so a replay-resume provider call is not charged to the daily budget — raised for the security/compliance
+  reviewers.
+
+**Evidence at the rebased head:** `npm run check` exit 0 (incl. `check:play` 129/129) · `npx tsc --noEmit` exit 0 ·
+`deno check --frozen-lockfile --node-modules-dir=auto */index.ts _shared/*.ts` exit 0 · SQL suite 37/37 files passed
+(`play_purchase_consume.sql` 84 assertions, `play_purchase_grant.sql` 109) on an isolated local stack
+(`JossPaperAR_333617cf`, ports 613xx) · `check:clanapi` 138/138.
 
 #### What landed
 
@@ -620,8 +647,9 @@ changed; no real Play API called in tests.
 | migration | `supabase/migrations/20261229140000_play_purchase_grant.sql` | `play_products` (the 14 product IDs), `play_purchases` (one row per granted token, `purchase_token_digest` UNIQUE), `begin_play_purchase` / `grant_play_purchase` / `ack_play_purchase` (SECURITY DEFINER, `service_role` only) |
 | Edge Function | `supabase/functions/verify-play-purchase/index.ts` | `POST { verify_jwt = true }`, body `{ purchaseToken, productId }` → pre-flight → `purchases.products.get` → validate → grant → acknowledge → return receipt |
 | pure helpers | `supabase/functions/_shared/playpurchase.ts` | body validation, `ProductPurchase` parsing, the purchase verdict, the refusal → HTTP map, the RS256 service-account JWT |
-| gate | `supabase/checks/play-rail-check.ts` (`npm run check:play`, in `npm run check` + CI) | 72 checks: catalogue seed ↔ `catalogue.ts`/`credits-ladder.json`; the verification helpers incl. a real RS256 JWT sign+verify round trip; the Edge Function wiring; the migration's privileges/ledger shape; config.toml |
-| SQL suite | `supabase/tests/play_purchase_grant.sql` | 88 assertions: grant-once, replay, payload mismatch, cross-account reuse, unknown product, bad token, bundles grant components, rate limits (6/min), ack idempotency, privileges/RLS, the UNIQUE digest |
+| gate | `supabase/checks/play-rail-check.ts` (`npm run check:play`, in `npm run check` + CI) | 86 checks: catalogue seed ↔ `catalogue.ts`/`credits-ladder.json`; the verification helpers incl. a real RS256 JWT sign+verify round trip; the Edge Function wiring; the migration's privileges/ledger shape; the follow-up migration's budget/component guard; config.toml |
+| SQL suite | `supabase/tests/play_purchase_grant.sql` | 109 assertions: grant-once, replay, payload mismatch, cross-account reuse, unknown product, bad token, bundles grant components, an empty `composed_of` grants the item itself, rate limits (6/min), the project-wide daily budget, ack idempotency, privileges/RLS, the UNIQUE digest |
+| follow-up migration | `supabase/migrations/20261229150000_play_purchase_budget_and_components.sql` | the project-wide daily Play API budget (`app_config.daily_play_api_calls` → `play_api_quota` → `play_api_quota_take`, reserved in `begin_play_purchase`) and the `composed_of` empty-array guard in `grant_play_purchase`; re-creates both RPCs in full |
 | contract | `supabase/checks/clan-api-contract.mjs` §14 | a signed-in client calling the three RPCs with their real argument names gets `42501` (fault-tested: granting `execute` to `authenticated` turns 1/137 red) |
 
 #### The product mapping (SCRUM-292 comment 10978; SCRUM-291 shelf)
@@ -696,14 +724,47 @@ The worker has no Play service-account credential — nothing was downloaded, re
 - The `integrity_flags` insert on a token-reuse refusal follows the `submit_burn` idiom and is rolled back with the
   raising transaction (Postgres has no autonomous transaction) — recorded in the migration header as a residual.
 
+#### Review-gate follow-ups: the global API budget, the `composed_of` guard, and the token-safe log line (2026-12-29, kanban `t_f5ee8cc7`)
+
+Three non-blocking findings from the SCRUM-285 review gate, fixed in
+`20261229150000_play_purchase_budget_and_components.sql` + the Edge Function:
+
+- **Project-wide daily Play API budget (P3).** The per-user 6/min counter alone lets every authenticated
+  account spend 6 provider lookups/min; accounts sign in anonymously, so ~23 accounts in a day can exhaust
+  the default per-project Play Developer API quota (~200k/day) and turn the rail into a 502 for everyone.
+  `begin_play_purchase` now reserves **2 provider calls per allowed pre-flight** (`purchases.products.get`
+  and the later `:acknowledge`) from `public.play_api_quota` (one row per UTC day, RLS on, no client
+  grants) through `play_api_quota_take()`, comparing today's count with
+  `app_config.daily_play_api_calls` (seeded at **2000** ≈ 1,000 verified purchases/day, ~1% of the
+  project quota). Exhausting it returns the existing `{allowed:false, refusal:'rate_limited'}` shape
+  (HTTP `429 purchase_rate_limited`). A missing or non-numeric knob reads as **0 and fails closed**, the
+  reading `ai_budget_micros()` gives. An unknown product and a per-user rate-limit refusal reserve nothing.
+- **Empty `composed_of` array (P4).** `grant_play_purchase` resolved bundle components with
+  `coalesce(c.composed_of, array[c.code])`, so a catalogue row whose `composed_of` is `'{}'` (not NULL)
+  would grant `items_granted: []` and insert zero inventory rows. It now mirrors `purchase_item`:
+  `coalesce(nullif(c.composed_of, '{}'::text[]), array[c.code])` — an empty array grants the item itself.
+- **A thrown provider call no longer logs the error object (P3).** Deno's `fetch` throws a `TypeError`
+  whose `message` carries the request URL, and the URL path embeds the purchase token — so the old
+  `logDetail('verify-play-purchase:products.get', error)` (and the acknowledge twin) put the raw token in
+  the operator log on a DNS/TLS/connection failure. Both catch blocks now log the stable label
+  `{ failure: 'network' }`. `check:play` guards the class and fault-tests the detector.
+
+`begin_play_purchase` and `grant_play_purchase` are re-created in full in the follow-up migration, so a
+later migration that replaces either — the SCRUM-299 kill switch (`t_8b66edca`) in particular — must
+re-derive from that body.
+
 #### Evidence
 
-`npm run check` exit 0 (incl. check:play 72/72, check:lib 1116/1116, ci-coverage 33/33) · `npx tsc --noEmit` exit 0 ·
-`deno check --frozen-lockfile --node-modules-dir=auto */index.ts _shared/*.ts` exit 0 ·
-`supabase/tests/play_purchase_grant.sql` 88/88 on an isolated local stack (`JossPaperAR_cashrail`, ports 563xx) ·
-`clan-api-contract.mjs` 137/137 against that stack · fault-tested red → green: drop the UNIQUE digest (U1 red), tamper
-`play_products.credits` (A1d red), `grant execute … to authenticated` (SQL E1 red + contract §14 red), swap the ledger
-type to `award` (2 check:play checks red), flip `verify_jwt` to false (config check red).
+`npm run check` exit 0 (incl. check:play 86/86, check:lib 1128/1128, ci-coverage 33/33) · `npx tsc --noEmit` exit 0 ·
+`deno check --frozen-lockfile --node-modules-dir=auto */index.ts _shared/*.ts` exit 0 (PR #152 head) ·
+`supabase/tests/play_purchase_grant.sql` 109/109 against the local stack (`docker exec -i supabase_db_JossPaperAR psql
+-U postgres -d postgres -v ON_ERROR_STOP=1 -f - < supabase/tests/play_purchase_grant.sql`, after `npx supabase db reset`
+applied both play migrations and the seed) · `clan-api-contract.mjs` 137/137 (PR #152, isolated stack
+`JossPaperAR_cashrail`) · fault-tested red → green: drop the UNIQUE digest (U1 red), tamper `play_products.credits`
+(A1d red), `grant execute … to authenticated` (SQL E1 red + contract §14 red), swap the ledger type to `award`
+(2 check:play checks red), flip `verify_jwt` to false (config check red), restore the NULL-only `coalesce` (B6b red),
+drop the budget gate from `begin_play_purchase` (C3b red), pass the raw error object back to `logDetail`
+(2 check:play checks red).
 
 ### 12.63 · SCRUM-275 — the two operator gates: digest compare, failed-attempt throttle, no wildcard CORS; local env-file and harness scratch-dir hygiene (2026-12-27)
 
