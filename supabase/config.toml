@@ -460,6 +460,13 @@ verify_jwt = true
 [functions.moderate-couplet-text]
 verify_jwt = true
 
+# SCRUM-285 — client-facing: the app invokes it with the signed-in user's access
+# token and sends only { purchaseToken, productId }. The grant RPCs it calls
+# (begin_play_purchase · grant_play_purchase · ack_play_purchase) are
+# service_role-only in Postgres.
+[functions.verify-play-purchase]
+verify_jwt = true
+
 # ⚠️ `weekly-roll` is the exception, for a concrete reason: it is a CRON entry
 # point, and it gates itself by requiring the project's SECRET key in the
 # Authorization header. A modern `sb_secret_…` key is NOT a JWT, so the gateway

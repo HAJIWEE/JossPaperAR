@@ -45,6 +45,8 @@
 
 | Date | Item | Purpose | Original | Rate | **SGD** | Status |
 |---|---|---|---|---|---|---|
+| 2026-12-29 | **`SCRUM-285` P3/P4 findings batch (`t_f5ee8cc7`)** — global Play API budget migration, `composed_of` guard, token-safe provider log | Fix the four review-gate findings on PR #152 in one change set: new migration `20261229150000_play_purchase_budget_and_components.sql`, Edge Function catch-block labels, check:play guards, SQL assertions, docs | **US$0.00** — nothing paid was called: one migration, TypeScript/SQL edits, local gates, the local Docker stack (`supabase db reset` + SQL suite), docs. **No fal.ai call, no Play API call (no Play credential), no EAS build, nothing pushed to hosted** | — (no conversion) | **S$0.00** | ✅ **no spend** — logged so the zero is on the record rather than absent. fal.ai total unchanged (≈ **US$5.98 / S$7.66** of the approved US$10–20). |
+| 2026-12-25 | **Google Play Console — developer registration fee (`SCRUM-76`)** | Open the Google Play Console **organization** developer account for JOSSPAPERAR (D-U-N-S 599753293) — enables the Play Console track, Play Billing and publishing | **US$25.00** | **statement actual: SGD 33.04** (effective 1.3216; Google Play charged the card SGD 33.04) | **S$33.04** | ✅ **incurred 2026-12-25** — Google Payments receipt 25 Dec 2026 09:28 UTC, order `PDS.7774-2766-9002-10507`, payments profile ID 2627-1102-6936, Visa ••••9160. Account created as **Organisation**, developer account ID 7858631140802994447, identity verification successful 25 Dec 2026. One-off; no recurring charge. |
 | 2026-12-27 | **`SCRUM-271`/`152` — consent/notice work (PR #115)** | n4 notice: fal.ai + country disclosure, training-clause removal, per-kind consent freshness, notice-version lockstep migration, privacy effective date 26 Dec 2026 | US$0.00 | — | **S$0.00** | No external spend — local gates only (check:lib 1111, check:site 63, tsc, `npm run check`) |
 | 2026-12-27 | **Compliance sign-off round 202 (t_hostrefusal_ip)** — PR #110 host-refusal guards + IP disclosure + credential scrub | Prove the privacy disclosure, guard assertions, host-refusal guards, retention list/docs, ordering (disclosure before collection), credential scrub | **US$0.00** — no fal.ai call, no migration, no device run, no EAS build — the work was GitHub MCP review, Jira writes, docs and local gates | — | **S$0.00** | ✅ **no spend** — logged so the zero is on the record rather than absent. fal.ai total unchanged at ≈ **US$5.98 / S$7.66** of the approved US$10–20. |
 | 2026-11-21 | **`SCRUM-241` — the decorations' buy path and the confirm's cash price** | Wire every decoration card to the shared buy confirm (each was `onPress={() => undefined}`), give decorations their own body/title, and name the cash price wherever a card draws one | **US$0.00** — nothing paid was called: the fix is TypeScript + i18n + gates, verified with `npm run check` **EXIT 0** and `tsc` **0**; ⚠️ **no Path C run** | — (no conversion) | **S$0.00** | ✅ **no spend** — logged so the zero is on the record rather than absent. fal.ai total unchanged (**≈ S$6.61 / US$5.16**). ⚠️ It did consume **1 Android build** from the EAS free-tier allowance (15 / month, so no money moved): EAS `preview` APK **`8de806f2`** (commit `19d99fc`) installed on `HN…5386`, and the fix **verified on glass** — Store → Decorations → Zhong Kui Print opens the confirm with both prices. |
@@ -131,7 +133,8 @@
 | Style-D spike — **actual** (2026-09-26, **@1.2808 Mastercard, reconciled 2026-10-05**) | **S$5.75** (US$4.49 / 133 runs — under the US$20 cap ✅) |
 | fal.ai credit — **spent to date** (spike **S$5.75** + PR-3 verification **≈S$0.51** + SCRUM-59 verification **≈S$0.12** + the two 2026-10-07 E2E runs **≈S$0.12** each + `SCRUM-124` **≈S$0.12** + S60b **≈S$0.12** + S61 **≈S$0.12** + S62 **≈S$0.35** + the later rows S64 → S84, including the estimated 2026-11-21 acceptance run) | **≈ S$7.66** (≈ **US$5.98** of the approved US$10–20 — **30% used**) — *the running total the session rows quote from 2026-10-24 onward, re-derived from the rows at 1.2808. The 2026-10-18 figure was US$5.71 / S$7.31 and covered rows up to S62 only.* |
 | **Floor device — one-off hardware** (POCO C81 Pro · `SCRUM-52` · bought 2026-10-10) | **S$157.73** (SGD, no FX) |
-| **Total known outlay to date** (ClinePass **S$2.71** + fal **≈S$7.66** + floor device **S$157.73**) | **≈ S$168.10** — ⚠️ *replaces the stale "first month" figure of ≈S$8.47, which omitted four fal rows and all hardware.* Hardware is now the largest single line by far. |
+| **Google Play Console developer registration — one-off** (`SCRUM-76` · 2026-12-25 · statement actual) | **S$33.04** (US$25.00; Google Play charged SGD 33.04) |
+| **Total known outlay to date** (ClinePass **S$2.71** + fal **≈S$7.66** + floor device **S$157.73** + Play Console **S$33.04**) | **≈ S$201.14** — ⚠️ *replaces the stale "first month" figure of ≈S$8.47, which omitted four fal rows and all hardware.* Hardware is now the largest single line by far. |
 | Actual spend to date (ClinePass, this month) | S$2.71 (US$2.12) |
 | Paid services running | ClinePass (S$12.76/month); all other services on free tiers |
 
@@ -493,14 +496,14 @@
 
 ---
 
-## 2026-12-29 · SCRUM-299 — server kill switches for the cash rail + rewarded ads — **US$0.00**
+## 2026-12-29 · SCRUM-299 — client feature-flag read for the cash rail + rewarded ads — **US$0.00**
 
 | what | cost |
 |---|---|
-| migration `20261229120000_feature_flags_kill_switch.sql` (2 `app_config` keys + `client_feature_flags()` RPC + app_config write revoke) + SQL test `feature_flags_kill_switch.sql` (28 assertions) | **US$0.00** — local Docker stack only |
-| client: `feature-flags.ts` / `-api.ts` / `-hook.ts`, `rewarded-ad-gate.tsx`, Store + Reward + launch wiring; `check:lib` §44 (1123 → 1151); `check:clanapi` §14 (134 → 141) | **US$0.00** — local node, no provider |
-| fault tests (SQL missing-row default ON → exit 3, restored → 0; client parse missing-row ON → 1 of 1151 red, restored → 0) | **US$0.00** |
-| docs: doc 19 §12.64, doc 23 §E, `follow-up-items.md` #18, `next-ai-context.md` | **US$0.00** |
+| client: `feature-flags.ts` / `-api.ts` / `-hook.ts`, `rewarded-ad-gate.tsx`, Store + Reward + launch wiring; `check:lib` §44 (18 client checks; 1128 → 1146) | **US$0.00** — local node, no provider |
+| rework (card `t_3261e648`, finding `t_5a1d00ab` option (b)): the boolean `app_config` knobs, the boolean-knob migration, its SQL test and `check:clanapi` §14 were dropped — **no migration and no SQL test ship in this PR**; the server knob is PR #155's `20261229170000_cash_rail_closed_at.sql` | **US$0.00** |
+| fault test (client `flagOn` missing value ON → 2 of 1146 red, restored → 0) | **US$0.00** |
+| docs: doc 19 §12.66, doc 23 §E, `next-ai-context.md` | **US$0.00** |
 
 **Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
 ⚠️ **Cumulative is unchanged** — still **US$5.43 ≈ S$6.96**, re-derived from the rows above.

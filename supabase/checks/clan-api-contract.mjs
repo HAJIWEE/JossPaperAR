@@ -530,37 +530,31 @@ section('13 · my_collection · {} · my_collection_totals · {}');
     'expected a permission error, but the call went through');
 }
 
-// ═══ 14 · client_feature_flags — the server kill switches (SCRUM-299) ═══════
-// ⚠️ `feature-flags-api.ts` reads `cash_rail_enabled` / `rewarded_ads_enabled`
-// from this RPC. The client has no generated DB types, so a renamed column or
-// changed return SHAPE would be invisible to `tsc` and fail only on a device —
-// where it would read OFF and hide the Store's cash rail silently.
-section('14 · client_feature_flags · {}');
+// ═══ 14 · the Play cash-rail RPCs are service_role-ONLY (SCRUM-285) ═════════
+// ⚠️ These three are the money path: the verify-play-purchase Edge Function calls
+// them with the service role and the client never reaches them. A signed-in
+// client calling with the real argument names must get 42501 permission denied —
+// NOT PGRST202 (which would mean the name/arguments are wrong) and never a row.
+// So this section pins BOTH the exact signatures and the grant boundary.
+section('14 · begin_play_purchase / grant_play_purchase / ack_play_purchase — service_role only');
 {
-  const { data, error } = await A.client.rpc('client_feature_flags');
-  check('client_feature_flags accepts no arguments', error === null, error?.message);
-  check('⚠️ client_feature_flags returns a LIST (a `returns table` fn is an array)',
-    Array.isArray(data), typeof data);
-  const row = Array.isArray(data) ? data[0] : null;
-  check('…with exactly one row', row !== null && typeof row === 'object');
-  for (const key of ['cash_rail_enabled', 'rewarded_ads_enabled']) {
-    check(`  … has the "${key}" field, as a boolean`,
-      row !== null && typeof row[key] === 'boolean');
+  const calls = [
+    ['begin_play_purchase', { p_actor: A.userId, p_product_id: 'credits_1000' }],
+    ['grant_play_purchase', {
+      p_actor: A.userId,
+      p_product_id: 'credits_1000',
+      p_purchase_token: 'contract-probe-token-0001',
+      p_order_id: null,
+      p_purchase_time: '2026-12-29T12:00:00Z',
+    }],
+    ['ack_play_purchase', { p_actor: A.userId, p_purchase_token: 'contract-probe-token-0001' }],
+  ];
+  for (const [name, args] of calls) {
+    const { data, error } = await A.client.rpc(name, args);
+    check(`⚠️ a signed-in client is REFUSED ${name} with 42501 (the signature exists, the role is refused)`,
+      error !== null && String(error.code) === '42501' && data == null,
+      error ? `${error.code}: ${error.message}` : 'the call went through');
   }
-
-  // ⚠️ POSITIVE CONTROL — a WRONG argument name must be rejected, or a shape change
-  // could not be seen.
-  const wrongArg = await A.client.rpc('client_feature_flags', { p_wrong: 1 });
-  check('⚠️ a WRONG argument is rejected (so a rename cannot pass silently)',
-    !!wrongArg.error, 'expected PostgREST to reject an unknown argument');
-
-  // ⚠️ An UNSIGNED client is refused: EXECUTE was revoked from anon.
-  const anon = createClient(URL, ANON, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-  const anonFlags = await anon.rpc('client_feature_flags');
-  check('an UNSIGNED client cannot read the feature flags', !!anonFlags.error,
-    'expected a permission error, but the call went through');
 }
 
 // ═══ RESULT ════════════════════════════════════════════════════════════════

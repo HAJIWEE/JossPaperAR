@@ -3408,7 +3408,7 @@ function accountChecks(): void {
 }
 
 function featureFlagChecks(): void {
-  section('44 · Server kill switches — cash rail + rewarded ads (SCRUM-299)');
+  section('44 · Client feature-flag read — cash rail + rewarded ads (SCRUM-299)');
   const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
   const strip = (src: string): string =>
     src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -3458,27 +3458,14 @@ function featureFlagChecks(): void {
       && cashRailVisible({ cashRail: true, rewardedAds: false }) === true
       && rewardedAdsVisible({ cashRail: false, rewardedAds: true }) === true);
 
-  // ── the server contract ────────────────────────────────────────────────────
-  const MIGRATION = readFileSync(join(PROJECT_ROOT, 'supabase', 'migrations', '20261229120000_feature_flags_kill_switch.sql'), 'utf8');
+  // ── the RPC call and the response field names ──────────────────────────────
   const API = strip(readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'feature-flags-api.ts'), 'utf8'));
   const HOOK = strip(readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'feature-flags-hook.ts'), 'utf8'));
-  check('the client calls the SQL function by its exact name',
+  check('the client calls the SQL function by its exact name and declares its two fields',
     API.includes("rpc('client_feature_flags')")
-      && /create or replace function public\.client_feature_flags\(\)/.test(MIGRATION));
-  check('the SQL body reads the same two app_config keys the client declares',
-    FLAG_KEYS.length === 2
-      && [...FLAG_KEYS].every((k) => MIGRATION.includes(`where key = '${k}'`)));
-  check('the function is authenticated-only (PUBLIC + anon revoked)',
-    MIGRATION.includes('revoke all on function public.client_feature_flags() from public;')
-      && MIGRATION.includes('revoke all on function public.client_feature_flags() from anon;')
-      && MIGRATION.includes('grant execute on function public.client_feature_flags() to authenticated;'));
-  check('app_config writes are revoked from client roles',
-    MIGRATION.includes('revoke insert, update, delete, truncate on public.app_config from public, anon, authenticated;'));
-  check('the flags are seeded as JSON booleans (not strings)',
-    MIGRATION.includes("('cash_rail_enabled', 'true'::jsonb)")
-      && MIGRATION.includes("('rewarded_ads_enabled', 'true'::jsonb)"));
-  check('the SQL reader uses the fail-closed jsonb comparison',
-    (MIGRATION.match(/value = 'true'::jsonb/g) ?? []).length >= 2);
+      && FLAG_KEYS.length === 2
+      && FLAG_KEYS.includes('cash_rail_enabled')
+      && FLAG_KEYS.includes('rewarded_ads_enabled'));
 
   // ── the device wiring ──────────────────────────────────────────────────────
   check('a failed read publishes the disabled state and a foreground resume refreshes',

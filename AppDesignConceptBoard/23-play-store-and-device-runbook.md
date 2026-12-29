@@ -49,6 +49,8 @@ Fetched from **Google Play Console Help** on **2026-10-12**, verbatim:
 
 ✅ **This decision is already owned** — the account itself is **`SCRUM-76`** and the reasoning is [[20-business-registration-and-compliance]] §8.1/§8.5. **This document does not re-open it**; it only states the cost of each branch so the choice can be made with the timeline visible. ⚠️ If you want it restated as a standalone decision ticket, say the word.
 
+✅ **Done 2026-12-25** — the Play Console **organization** account is created and verified: D-U-N-S `599753293`, developer account ID `7858631140802994447`, developer name `superAdminJossPaperAR`, organisation **JOSSPAPERAR** (511 West Coast Drive #12-321 West Coast Vista, 120511, Singapore — matches the ACRA Business Profile), identity verification successful 25 Dec 2026, package name `app.josspaperar` registered 25 Dec 2026, fee US$25.00 charged **S$33.04** (logged in `project-costs.md`). Play-signed internal-testing build verified on glass 2026-12-27 (SCRUM-110). Remaining Play work: declarations + publish listing (SCRUM-290) and Play Billing products (SCRUM-292).
+
 ### A.2 The listing, step by step
 
 **Step 1 — the account.** Play Console → *Create account* → choose *Personal* or *Organization* (§A.1) → pay **US$25** → complete **identity verification** (Google reviews this; expect a wait).
@@ -417,46 +419,53 @@ TRACK 1 — Play (Part A)                        TRACK 2 — the phone (Part B)
 
 ---
 
-## E · The server kill switches — flipping the cash rail or rewarded ads OFF without an app update
+## E · The kill switches — closing the cash rail or rewarded ads without an app update
 
-**What they are.** Two `app_config` keys (`SCRUM-299`, migration
-`20261229120000_feature_flags_kill_switch.sql`), read by the app through the authenticated
-`client_feature_flags()` RPC:
+**What they are.** Two `app_config` timestamp keys (`SCRUM-299`). The server half is PR #155's
+migration `20261229170000_cash_rail_closed_at.sql` (design record doc 19 §12.65); this release ships
+the client read only (doc 19 §12.66):
 
-| key | what it hides when `false` | seeded |
+| key | what it closes | open state |
 |---|---|---|
-| `cash_rail_enabled` | the Store's **cash chip**, the cash price pills beside the points prices, the cash line in the buy-confirm body, and the confirm's **Buy for cash** action | `true` |
-| `rewarded_ads_enabled` | the post-ritual **rewarded-ad entry** on the reward screen (`SCRUM-141/142`) | `true` |
+| `cash_rail_closed_at` | the Store's **cash chip**, the cash price pills beside the points prices, the cash line in the buy-confirm body, and the confirm's **Buy for cash** action — and the server refuses any purchase bought at or after the instant (`409 cash_rail_closed`) | JSON `null` |
+| `ads_closed_at` | the post-ritual **rewarded-ad entry** on the reward screen (`SCRUM-141/142`) | JSON `null` |
 
-**Flip it OFF (Dashboard SQL editor or any `service_role` connection):**
+The app reads both through the authenticated `client_feature_flags()` RPC, which returns two
+booleans derived server-side from these timestamps with DB `now()` (closed when `now()` is at or past
+the instant).
+
+**Close the cash rail (Dashboard SQL editor or any `service_role` connection):**
 
 ```sql
--- cash rail off
-update public.app_config set value = 'false'::jsonb, updated_at = now()
- where key = 'cash_rail_enabled';
-
--- rewarded ads off
-update public.app_config set value = 'false'::jsonb, updated_at = now()
- where key = 'rewarded_ads_enabled';
+update public.app_config set value = to_jsonb(now()), updated_at = now()
+ where key = 'cash_rail_closed_at';
 ```
 
-**Flip it back ON:**
+**Close the rewarded-ad entry:**
 
 ```sql
-update public.app_config set value = 'true'::jsonb, updated_at = now()
- where key = 'cash_rail_enabled';      -- or 'rewarded_ads_enabled'
+update public.app_config set value = to_jsonb(now()), updated_at = now()
+ where key = 'ads_closed_at';
+```
+
+**Reopen either one:**
+
+```sql
+update public.app_config set value = 'null'::jsonb, updated_at = now()
+ where key = 'cash_rail_closed_at';     -- or 'ads_closed_at'
 ```
 
 **Verify the server state:**
 
 ```sql
 select key, value, updated_at from public.app_config
- where key in ('cash_rail_enabled', 'rewarded_ads_enabled');
+ where key in ('cash_rail_closed_at', 'ads_closed_at');
 ```
 
-⚠️ **Set the row to `false` — do not delete it.** A missing row fails closed at runtime (reads
-`false`), but it is a non-durable kill: a fresh apply / `supabase db reset` / new environment
-re-seeds `true` from the migration. The durable off-state is `value = 'false'::jsonb`.
+⚠️ **Write the value — do not delete the row.** JSON `null` means open; an absent or malformed value
+fails closed (`rail_closed_at` resolves it to `now()`), but a deleted row is a non-durable kill: a
+fresh apply / `supabase db reset` re-seeds `null` from the migration. The timestamp is the instant
+of the flip, so a purchase bought before it is still verified and granted.
 
 **When the app sees the flip.** The client reads the flags on app launch, on mount of the Store
 screen / the rewarded-ad gate, and whenever the app returns to the foreground. A flip-off takes
@@ -464,11 +473,14 @@ effect on the next launch, screen mount or foreground resume — **no app update
 Fail-closed: an absent or unreadable row, or an RPC error, resolves to the disabled state (the
 same hidden control), never to a showing control and never to an error screen.
 
-**What the switch is, and is not.** It is an **advisory UI gate**, the same posture as
-`credits_visible` (doc 19 §12.64): it hides our shipped entry points. A modified client
-could call the RPC (or ignore it) itself; this is not a server-side payment boundary. Writes to
-`app_config` are `service_role`-only (`authenticated` holds no INSERT/UPDATE/DELETE/TRUNCATE and
-`app_config` has RLS on with no policies); `client_feature_flags()` is authenticated-only.
+**What the switch is, and is not.** The client read is an **advisory UI gate**, the same posture as
+`credits_visible` (doc 19 §12.66): it hides our shipped entry points. The authoritative boundary for
+the cash rail is the server gate inside `grant_play_purchase` (doc 19 §12.65): a token bought at or
+after `cash_rail_closed_at` is refused `cash_rail_closed` before any write. Rewarded ads have **no
+server grant path yet** — when one lands it must call `rail_closed_at('ads_closed_at')` first
+(PR #155's follow-up note). Writes to `app_config` are `service_role`-only
+(`authenticated` holds no INSERT/UPDATE/DELETE/TRUNCATE and `app_config` has RLS on with no
+policies); `client_feature_flags()` is authenticated-only.
 
 ---
 
