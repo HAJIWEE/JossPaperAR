@@ -289,6 +289,8 @@ export function playRefusalToHttp(details: unknown): HttpMapping | null {
       return { status: 409, code: 'purchase_payload_mismatch' };
     case 'purchase_revoked':
       return { status: 409, code: 'purchase_revoked' };
+    case 'cash_rail_closed':
+      return { status: 409, code: 'cash_rail_closed' };
     case 'rate_limited':
       return { status: 429, code: 'purchase_rate_limited' };
     case 'not_signed_in':

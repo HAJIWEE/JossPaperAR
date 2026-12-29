@@ -28,6 +28,12 @@
 --        EXECUTE; authenticated cannot UPDATE clans.ancestor_cap
 --    S10 a credits purchase keeps the old receipt shape (slots_granted 0,
 --        clan_id null, ancestor_cap null)
+--    S11 the pre-flight accepts the slots product
+--    S12 the carried cash_rail_closed gate: refused P0001 at the closed
+--        instant with zero writes, a pre-closed purchase grants, and a replay
+--        still returns its recorded receipt while closed
+--    S13 the carried consumable classification: slot_1 is consumable, receipts
+--        carry consumable / consumed, consumed_at stays null on the row
 --
 --  HOW TO RUN (local):
 --    docker exec -i supabase_db_JossPaperAR_slots psql -U postgres -d postgres \
@@ -540,6 +546,85 @@ begin
     and v_r->>'refusal' = 'unknown_product', 'S11d an unknown product is still refused');
 end
 $s11$;
+
+-- ═══ S12 · the carried cash_rail_closed gate ═════════════════════════════════
+do $s12$
+declare
+  v_head    uuid := 'e2470001-0000-4000-8000-000000000001';
+  v_a       uuid := 'e24700a0-0000-4000-8000-0000000000a0';
+  v_state   text;
+  v_det     text;
+  v_cap     smallint;
+  v_n       bigint;
+  v_pre     jsonb;
+  v_replay  jsonb;
+begin
+  delete from public.rate_counters where user_id = v_head and endpoint = 'grant_play_purchase';
+  update public.app_config set value = to_jsonb('2026-12-30T00:00:00Z'::timestamptz)
+   where key = 'cash_rail_closed_at';
+  if not found then
+    insert into public.app_config (key, value) values
+      ('cash_rail_closed_at', to_jsonb('2026-12-30T00:00:00Z'::timestamptz));
+  end if;
+
+  begin
+    perform public.grant_play_purchase(v_head, 'slot_1', 'slot-token-head-0012', 'GPA.2470-0012',
+      '2026-12-30T00:00:00Z'::timestamptz);
+    v_state := null;
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_det = pg_exception_detail;
+  end;
+
+  v_pre := public.grant_play_purchase(v_head, 'slot_1', 'slot-token-head-0013', 'GPA.2470-0013',
+    '2026-12-29T23:59:59Z'::timestamptz);
+
+  v_replay := public.grant_play_purchase(v_head, 'slot_1', 'slot-token-head-0001', 'GPA.2470-0001',
+    '2026-12-30T00:00:00Z'::timestamptz);
+
+  update public.app_config set value = 'null'::jsonb where key = 'cash_rail_closed_at';
+
+  perform pg_temp.assert_true(v_state = 'P0001', 'S12a a purchase at cash_rail_closed_at → P0001');
+  perform pg_temp.assert_true(v_det::jsonb->>'refusal' = 'cash_rail_closed',
+    'S12b detail names cash_rail_closed');
+
+  select ancestor_cap into v_cap from public.clans where id = v_a;
+  perform pg_temp.assert_true(v_cap = 11, 'S12c the closed refusal left the cap at 10 and the pre-closed grant raised it to 11');
+  select count(*) into v_n from public.play_purchases
+   where purchase_token_digest = pg_temp.digest_of('slot-token-head-0012');
+  perform pg_temp.assert_true(v_n = 0, 'S12d a closed-rail refusal writes NO play_purchases row');
+
+  perform pg_temp.assert_true((v_pre->>'granted')::boolean is true, 'S12e a purchase before the closed instant grants');
+  perform pg_temp.assert_true((v_pre->>'consumable')::boolean is true, 'S12f the fresh slots receipt carries consumable true');
+  perform pg_temp.assert_true((v_pre->>'consumed')::boolean is false, 'S12g the fresh slots receipt carries consumed false');
+  perform pg_temp.assert_true((v_replay->>'idempotent_replay')::boolean is true,
+    'S12h a replay still answers while the rail is closed');
+  perform pg_temp.assert_true((v_replay->>'granted')::boolean is true, 'S12i the closed-rail replay is granted:true');
+end
+$s12$;
+
+-- ═══ S13 · the carried consumable classification ════════════════════════════
+do $s13$
+declare
+  v_head uuid := 'e2470001-0000-4000-8000-000000000001';
+  v_prod public.play_products;
+  v_row  public.play_purchases;
+  v_r    jsonb;
+begin
+  select * into v_prod from public.play_products where product_id = 'slot_1';
+  perform pg_temp.assert_true(v_prod.consumable is true,
+    'S13a slot_1 is classified consumable (kind <> decoration)');
+
+  v_r := public.grant_play_purchase(v_head, 'slot_1', 'slot-token-head-0013', 'GPA.2470-0013',
+    '2026-12-29T23:59:59Z'::timestamptz);
+  perform pg_temp.assert_true((v_r->>'idempotent_replay')::boolean is true, 'S13b replay of the pre-closed token');
+  perform pg_temp.assert_true((v_r->>'consumable')::boolean is true, 'S13c the replay receipt carries consumable true');
+  perform pg_temp.assert_true((v_r->>'consumed')::boolean is false, 'S13d the replay receipt carries consumed false');
+
+  select * into v_row from public.play_purchases
+   where purchase_token_digest = pg_temp.digest_of('slot-token-head-0013');
+  perform pg_temp.assert_true(v_row.consumed_at is null, 'S13e the slots purchase row has consumed_at null');
+end
+$s13$;
 
 -- ═══ TEARDOWN — no residue ══════════════════════════════════════════════════
 do $teardown$

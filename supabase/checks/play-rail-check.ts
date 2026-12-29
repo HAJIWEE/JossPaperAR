@@ -519,6 +519,33 @@ check('guard: the purchase_revoked detector misses a body that only mentions the
       && fake.indexOf('play_revocations') >= 0
       && fake.indexOf('play_revocations') < fake.indexOf('select * into v_existing'));
   })());
+check('the consolidated grant keeps PR #155\'s cash_rail_closed gate AFTER the replay branch and BEFORE the advisory lock',
+  grantFn.includes("v_closed_at := public.rail_closed_at('cash_rail_closed_at')")
+    && grantFn.includes("'refusal', 'cash_rail_closed'")
+    && grantFn.indexOf('select * into v_existing') < grantFn.indexOf("rail_closed_at('cash_rail_closed_at')")
+    && grantFn.indexOf("rail_closed_at('cash_rail_closed_at')") < grantFn.indexOf('pg_advisory_xact_lock'));
+check('the consolidated grant keeps PR #156\'s consumable / consumed receipt keys on every path',
+  (grantFn.match(/'consumable'/g) ?? []).length >= 3
+    && (grantFn.match(/'consumed'/g) ?? []).length >= 3
+    && grantFn.includes("'consumable',       v_existing.kind <> 'decoration'")
+    && grantFn.includes("'consumed',         false"));
+check('the consolidated file re-declares the schema pieces the carried branches read, idempotently',
+  /create or replace function public\.rail_closed_at\(p_key text\)/.test(slotsSql)
+    && /insert into public\.app_config \(key, value\) values\s*\n\s*\('cash_rail_closed_at', 'null'::jsonb\),\s*\n\s*\('ads_closed_at', 'null'::jsonb\)\s*\non conflict \(key\) do nothing;/.test(slotsSql)
+    && /add column if not exists consumable boolean not null generated always as \(kind <> 'decoration'\) stored/.test(slotsSql)
+    && /add column if not exists consumed_at timestamptz/.test(slotsSql)
+    && /grant execute on function public\.rail_closed_at\(text\) to service_role/.test(slotsSql)
+    && /revoke all on function public\.rail_closed_at\(text\) from authenticated/.test(slotsSql));
+check('guard: the cash_rail_closed detector misses a gate placed before the replay branch',
+  (() => {
+    const fake = "v_closed_at := public.rail_closed_at('cash_rail_closed_at'); if v_closed_at is not null then raise exception 'c' using errcode = 'P0001', detail = json_build_object('refusal', 'cash_rail_closed')::text; end if; select * into v_existing from public.play_purchases; perform pg_advisory_xact_lock(1);";
+    return !(fake.includes("v_closed_at := public.rail_closed_at('cash_rail_closed_at')")
+      && fake.includes("'refusal', 'cash_rail_closed'")
+      && fake.indexOf('select * into v_existing') < fake.indexOf("rail_closed_at('cash_rail_closed_at')")
+      && fake.indexOf("rail_closed_at('cash_rail_closed_at')") < fake.indexOf('pg_advisory_xact_lock'));
+  })());
+check('guard: the consumable-receipt detector misses a body without the consumable key',
+  !((("select 1;").match(/'consumable'/g) ?? []).length >= 3));
 
 // ═══ 5 · config.toml ════════════════════════════════════════════════════════
 section('5 · config.toml');
@@ -1072,6 +1099,9 @@ check('refusalCode reads the refusal code out of a Postgres detail JSON',
 check('playRefusalToHttp maps purchase_revoked → 409',
   playRefusalToHttp('{"refusal":"purchase_revoked"}')?.status === 409
     && playRefusalToHttp('{"refusal":"purchase_revoked"}')?.code === 'purchase_revoked');
+check('playRefusalToHttp maps cash_rail_closed → 409',
+  playRefusalToHttp('{"refusal":"cash_rail_closed"}')?.status === 409
+    && playRefusalToHttp('{"refusal":"cash_rail_closed"}')?.code === 'cash_rail_closed');
 
 // ═══ 13 · positive controls for the new detectors ═══════════════════════════
 section('13 · positive controls (SCRUM-309 detectors)');

@@ -23,14 +23,25 @@
 --     column (+ CHECK slots > 0); `play_products_grant_shape` extended so a
 --     slots row carries `slots`, no `credits` and no `item_code`.
 --     One product seeded: `slot_1` → kind 'slots', slots 1.
+--   · public.play_products.consumable and public.play_purchases.consumed_at —
+--     the 20261229190000 consumable classification, carried here idempotently
+--     (`add column if not exists`) so the consolidated grant can read
+--     `v_product.consumable` and `v_existing.consumed_at` with or without
+--     20261229190000 applied.
+--   · public.rail_closed_at(text), app_config.cash_rail_closed_at /
+--     ads_closed_at and the app_config write revoke — the 20261229170000 /
+--     20261229190000 kill-switch predicate and its keys, carried here
+--     idempotently for the cash_rail_closed gate.
 --   · public.play_purchases — `kind` CHECK gains 'slots'; a new
 --     `slots_granted integer not null default 0` column and a `clan_id uuid`
 --     FK (`on delete set null`) recording WHICH clan the slots were bought for.
 --     The entitlement is PER CLAN: the purchase row keeps the target clan even
 --     if the buyer later leaves it, so a revocation lowers the right clan's cap.
---   · public.grant_play_purchase — re-declared IN FULL, consolidated onto the
---     20261229160000 body (SCRUM-309's `purchase_revoked` refusal before the
---     replay branch) plus the `slots` branch: the buyer's clan (see BUYER RULE)
+--   · public.grant_play_purchase — re-declared IN FULL as the COMPLETE latest
+--     definition: the 20261229190000 body (SCRUM-309's `purchase_revoked`
+--     refusal before the replay branch, the 20261229170000 `cash_rail_closed`
+--     gate after the replay branch, the 20261229190000 `consumable` / `consumed`
+--     receipt keys) plus the `slots` branch: the buyer's clan (see BUYER RULE)
 --     has `ancestor_cap` raised by `play_products.slots`, the purchase row
 --     records `slots_granted` + `clan_id`, and the receipt gains
 --     `slots_granted`, `clan_id`, `ancestor_cap`.
@@ -45,7 +56,11 @@
 --  0 · a token with a `play_revocations` row is refused `23514 purchase_revoked`
 --     BEFORE the replay branch (SCRUM-309's check, carried here because this
 --     file is the LATEST definition of the function — see WHEN).
---  1 · REPLAY FIRST (unchanged) — the replay receipt carries the same new keys.
+--  1 · REPLAY FIRST (unchanged) — the replay receipt carries the same keys
+--     (`consumable`, `consumed` and the slots keys).
+--  1b· a purchase at or after `app_config.cash_rail_closed_at` is refused
+--     `P0001 cash_rail_closed` (20261229170000's gate; equality is closed, a
+--     replay of a granted token still returns its recorded receipt).
 --  2 · the product is read from `play_products` (unchanged).
 --  3 · kind = 'slots': resolve THE CLAN — the buyer's first head-power clan by
 --     `(created_by = actor) DESC, created_at ASC, id ASC` among the ACTIVE
@@ -68,32 +83,91 @@
 --
 --  ── REFUSAL CONTRACT (SCRUM-242 shape: SQLSTATE + detail.refusal) ───────────
 --    purchase_revoked 23514 a token with a play_revocations row (SCRUM-309)  → 409
---    not_clan_head   42501  the buyer holds head power in no active clan  → 403
+--    cash_rail_closed P0001 p_purchase_time >= cash_rail_closed_at (20261229170000) → 409
+--    not_clan_head    42501 the buyer holds head power in no active clan  → 403
 --    slot_cap_reached P0001 the raise would exceed the 100 cap ceiling    → 409
 --  ⚠️ All map in `playRefusalToHttp` (_shared/playpurchase.ts); never provider
 --  text (SCRUM-245).
 --
 --  ── PRIVILEGES ──────────────────────────────────────────────────────────────
---  No new table, no new grant: `grant_play_purchase` stays SECURITY DEFINER,
---  service_role ONLY (the verify-play-purchase Edge Function is its only caller);
---  clients still cannot UPDATE `clans.ancestor_cap` (SCRUM-265 column grants).
+--  No new table, no new grant: `grant_play_purchase` and `rail_closed_at` stay
+--  SECURITY DEFINER, service_role ONLY (the verify-play-purchase Edge Function
+--  is their only caller); clients still cannot UPDATE `clans.ancestor_cap`
+--  (SCRUM-265 column grants) nor write `app_config`.
 --
 --  ── WHEN (and the RPC collision it carries) ─────────────────────────────────
 --  A NEW version number: 20261229140000_play_purchase_grant.sql,
---  20261229150000_play_purchase_budget_and_components.sql and
---  20261229160000_play_revocation.sql are applied on the merge lane and an
---  applied migration is never edited. This file is now the LATEST definition of
---  grant_play_purchase and save_ancestor, and it carries SCRUM-309's
---  `purchase_revoked` refusal (step 0) — NOT only the slots branch, because
---  LAST APPLIED WINS and this file sorts above 20261229160000.
---  ⚠️ HOTSPOT: two further in-flight migrations re-declare grant_play_purchase
---  from earlier bodies (20261229170000_cash_rail_closed_at.sql —
---  cash_rail_closed; 20261229190000_play_purchase_consume.sql — consumable).
---  If EITHER lands on main before this file's merge, its branch must be
---  consolidated into THIS body before review (and if either lands after this
---  file, that PR must carry the slots branch). Raised to pm-coordinator on the
---  card (t_9a01e1a7).
+--  20261229150000_play_purchase_budget_and_components.sql,
+--  20261229160000_play_revocation.sql, 20261229170000_cash_rail_closed_at.sql
+--  and 20261229190000_play_purchase_consume.sql are applied or in flight, and
+--  an applied migration is never edited. This file is the LATEST definition of
+--  grant_play_purchase and save_ancestor and it carries EVERY branch those
+--  files added — purchase_revoked (160000), cash_rail_closed (170000),
+--  consumable / consumed (190000) and slots (this card) — because LAST APPLIED
+--  WINS and this file sorts above all of them. The schema pieces the body
+--  reads (rail_closed_at, the two app_config keys, play_products.consumable,
+--  play_purchases.consumed_at) are re-declared here idempotently, so this file
+--  applies whether or not 170000 or 190000 is on main.
+--  ⚠️ A later migration that re-declares grant_play_purchase must carry the
+--  slots branch too. Hotspot recorded on card t_9a01e1a7 and in
+--  follow-up-items.md.
 -- ═══════════════════════════════════════════════════════════════════════════
+
+-- ═══ 0 · carried forward — the kill switch + consumable classification ═══════
+insert into public.app_config (key, value) values
+  ('cash_rail_closed_at', 'null'::jsonb),
+  ('ads_closed_at', 'null'::jsonb)
+on conflict (key) do nothing;
+
+revoke insert, update, delete, truncate on public.app_config from public, anon, authenticated;
+
+create or replace function public.rail_closed_at(p_key text)
+returns timestamptz
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_value jsonb;
+begin
+  select value into v_value from public.app_config where key = p_key;
+  if not found then
+    return now();
+  end if;
+  if jsonb_typeof(v_value) = 'null' then
+    return null;
+  end if;
+  if jsonb_typeof(v_value) <> 'string' then
+    return now();
+  end if;
+  begin
+    return (v_value #>> '{}')::timestamptz;
+  exception when others then
+    return now();
+  end;
+end;
+$$;
+
+comment on function public.rail_closed_at(text) is
+  'The closed-at instant for an app_config kill switch (SCRUM-310): JSON null returns NULL (open); a valid ISO-8601 JSON string returns that timestamptz; a missing row, a non-string value or an unparseable string returns now() (fail closed). Never raises. Used by client_feature_flags() and grant_play_purchase(). SECURITY DEFINER, service_role only.';
+
+revoke all on function public.rail_closed_at(text) from public;
+revoke all on function public.rail_closed_at(text) from anon;
+revoke all on function public.rail_closed_at(text) from authenticated;
+grant execute on function public.rail_closed_at(text) to service_role;
+
+alter table public.play_products
+  add column if not exists consumable boolean not null generated always as (kind <> 'decoration') stored;
+
+comment on column public.play_products.consumable is
+  'true for repeatable products (credits / offering / slots): purchases.products.consume after the grant; false for permanent unlocks (decoration): purchases.products.acknowledge only (SCRUM-285).';
+
+alter table public.play_purchases
+  add column if not exists consumed_at timestamptz;
+
+comment on column public.play_purchases.consumed_at is
+  'Set by consume_play_purchase() after purchases.products.consume succeeded; NULL until consumed (SCRUM-285).';
 
 -- ═══ 1 · play_products — the `slots` kind ═══════════════════════════════════
 alter table public.play_products drop constraint play_products_grant_shape;
@@ -267,6 +341,7 @@ declare
   v_items        text[];
   v_seq          bigint;
   v_balance      bigint;
+  v_closed_at    timestamptz;
   v_clan_id      uuid;
   v_clan_cap     smallint;
   v_new_cap      smallint;
@@ -322,6 +397,7 @@ begin
       'purchase_id',      v_existing.id,
       'product_id',       v_existing.product_id,
       'kind',             v_existing.kind,
+      'consumable',       v_existing.kind <> 'decoration',
       'credits_granted',  v_existing.credits_granted,
       'items_granted',    to_jsonb(v_existing.items_granted),
       'slots_granted',    v_existing.slots_granted,
@@ -330,8 +406,15 @@ begin
       'order_id',         v_existing.order_id,
       'purchase_time',    v_existing.purchase_time,
       'acknowledged',     v_existing.acknowledged_at is not null,
+      'consumed',         v_existing.consumed_at is not null,
       'credit_balance',   v_balance
     );
+  end if;
+
+  v_closed_at := public.rail_closed_at('cash_rail_closed_at');
+  if v_closed_at is not null and p_purchase_time >= v_closed_at then
+    raise exception 'the cash rail is closed' using errcode = 'P0001',
+      detail = json_build_object('refusal', 'cash_rail_closed')::text;
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended(v_uid::text, 0));
@@ -421,6 +504,7 @@ begin
       'purchase_id',      v_existing.id,
       'product_id',       v_existing.product_id,
       'kind',             v_existing.kind,
+      'consumable',       v_product.consumable,
       'credits_granted',  v_existing.credits_granted,
       'items_granted',    to_jsonb(v_existing.items_granted),
       'slots_granted',    v_existing.slots_granted,
@@ -429,6 +513,7 @@ begin
       'order_id',         v_existing.order_id,
       'purchase_time',    v_existing.purchase_time,
       'acknowledged',     v_existing.acknowledged_at is not null,
+      'consumed',         v_existing.consumed_at is not null,
       'credit_balance',   v_balance
     );
   end;
@@ -461,6 +546,7 @@ begin
     'purchase_id',      v_purchase_id,
     'product_id',       v_product.product_id,
     'kind',             v_product.kind,
+    'consumable',       v_product.consumable,
     'credits_granted',  coalesce(v_product.credits, 0),
     'items_granted',    to_jsonb(coalesce(v_items, '{}'::text[])),
     'slots_granted',    coalesce(v_product.slots, 0),
@@ -469,13 +555,14 @@ begin
     'order_id',         v_order_id,
     'purchase_time',    p_purchase_time,
     'acknowledged',     false,
+    'consumed',         false,
     'credit_balance',   v_balance
   );
 end;
 $$;
 
 comment on function public.grant_play_purchase(uuid, text, text, text, timestamptz) is
-  'The ONE transaction that grants a Play cash purchase: a token with a play_revocations row is refused (23514 purchase_revoked) BEFORE the replay branch; otherwise idempotent on the SHA-256 digest of the purchase token (replay returns the recorded receipt), priced from play_products only, writes one credit topup ledger row for credits, the inventory grant for offerings/decorations (a bundle grants its composed_of components; an empty composed_of grants the item itself, matching purchase_item), or raises the buyer clan ancestor_cap by play_products.slots for kind=slots (refusals not_clan_head 42501, slot_cap_reached P0001). SECURITY DEFINER, service_role only — the verify-play-purchase Edge Function is its only caller (SCRUM-285, SCRUM-309, SCRUM-47).';
+  'The ONE transaction that grants a Play cash purchase: a token with a play_revocations row is refused first (23514 purchase_revoked); idempotent on the SHA-256 digest of the purchase token (replay returns the recorded receipt); a purchase at or after app_config.cash_rail_closed_at is refused (P0001 cash_rail_closed); priced from play_products only; writes one credit topup ledger row for credits, the inventory grant for offerings/decorations (a bundle grants its composed_of components; an empty composed_of grants the item itself, matching purchase_item), or raises the buyer clan ancestor_cap by play_products.slots for kind=slots (refusals not_clan_head 42501, slot_cap_reached P0001). Receipt carries consumable/consumed plus slots_granted/clan_id/ancestor_cap. SECURITY DEFINER, service_role only — the verify-play-purchase Edge Function is its only caller (SCRUM-285, SCRUM-299, SCRUM-309, SCRUM-47).';
 
 revoke execute on function public.grant_play_purchase(uuid, text, text, text, timestamptz)
   from public, anon, authenticated;
