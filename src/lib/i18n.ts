@@ -38,15 +38,15 @@ export const MESSAGES = {
     // `ritual.cannotPrepare`, so a photo that never left the phone was told its offering
     // "cannot be prepared"; and the title was permanently "being prepared…". The mapping
     // that pairs these keys with a phase is `PREPARING_COPY` in `domain/slice.ts`.
-    'ritual.spentBody': 'This photo cannot be used for an offering — a new one is the only way on.',
+    'ritual.spentBody': 'This photo cannot be used for an offering. Please take a new photo.',
     'ritual.offlineTitle': 'The offering could not reach the shrine.',
     'ritual.offlineBody': 'Nothing has been used — your offering is safe.',
     // ⚠️ Two DIFFERENT retries, deliberately. `common.retry` is for a request
     // that did not cost anything (parked by the budget, or never sent);
     // `common.recapture` is for a capture that IS spent and needs a new photo.
     // One shared "try again" would imply a re-offer is free when it is not.
-    'common.retry': 'Check again',
-    'common.recapture': 'Offer a new photo',
+    'common.retry': 'Try again',
+    'common.recapture': 'Take a new photo',
     'common.done': 'Return to the shrine',
     'quota_spent': QUOTA_SPENT_COPY.en,
 
@@ -104,10 +104,13 @@ export const MESSAGES = {
      * a follow-up. ⚠️ The copy says what decline DOES, not a threat: the app keeps
      * working; the record simply says the user declined this wording.
      */
-    'consent.decline': 'Not now',
+    'consent.decline': 'Decline — continue without sharing',
     'consent.on': 'On',
     'consent.off': 'Off',
     'capture.photoHint': 'Photograph the offering',
+    'capture.shutterA11y': 'Take a photo of the offering',
+    'capture.readyA11y': 'Ready to photograph',
+    'capture.capturedA11y': 'Offering captured',
     'capture.failed': 'The photo was not taken — nothing has been used.',
     'capture.tryAgain': 'Try again',
     // ── SCRUM-131: the zoom stops and the crop/lasso step ───────────────────
@@ -137,15 +140,16 @@ export const MESSAGES = {
     'crop.failed': 'That frame could not be applied — the whole photo will be used.',
     'crop.loading': 'Loading your photo…',
     'crop.photoFailed': 'Your photo could not be loaded.',
-    'crop.badParams': 'That photo is missing something — please take it again.',
+    'crop.badParams': 'We could not use that photo — please take it again.',
     'burn.aimHint': 'Swipe up and aim for the heart',
     'burn.dragHint': 'Drag up from here, and release over the fire.',
-    'burn.lostPlace': 'This offering lost its place — begin again.',
+    'burn.lostPlace': 'Something went wrong with this offering — please start again.',
     'burn.returns': 'Missed the heart — the offering returns to you. Nothing is lost, nothing is earned.',
     'burn.capped': 'A rethrow reaches at most Devout — never Bullseye.',
     'burn.exhausted': 'The offering rests.',
     'burn.rethrow': 'Throw again',
     'reward.safe': 'Your offering is safe — nothing has been recorded.',
+    'reward.retryTitle': 'Your offering was not recorded',
     'reward.tributeUnit': 'tribute',
     'reward.alreadyRecorded': 'Already recorded',
     'reward.capped': 'Capped',
@@ -244,7 +248,7 @@ export const MESSAGES = {
     'settings.notifications': 'Daily remembrance reminder',
     'settings.notificationsSub': 'One nudge each evening · 8:00 PM',
     'settings.retention': 'Original photos',
-    'settings.retentionSub': 'Auto-deleted 7 days after the offering is ready',
+    'settings.retentionSub': 'Deleted automatically 7 days after your offering is made',
     'settings.analytics': 'Share usage analytics',
     // ⚠️ AMENDED 2026-11-30 (SCRUM-251): the row is LIVE now — it records the answer
     // through `record_consent()`, and switching it OFF records a WITHDRAWAL. The sub used
@@ -254,7 +258,7 @@ export const MESSAGES = {
     'settings.export': 'View or export my data',
     'settings.exportSub': 'A summary of everything we hold',
     'settings.deleteAll': 'Delete everything',
-    'settings.deleteAllSub': 'Erases offerings, collection & points — receipt issued',
+    'settings.deleteAllSub': 'Erases offerings, collection & points — you get a list of what was deleted',
     'settings.policies': 'Privacy policy · Terms of Service',
     'settings.policiesSub': 'Published at josspaperar.app',
     'settings.signOut': 'Sign out',
@@ -274,13 +278,13 @@ export const MESSAGES = {
     // ⚠️ The confirm's body names the CONSEQUENCES, which is what SCRUM-151 asks for — a card that
     // says only "are you sure?" is the thing ADR-007's one-tap delete is not allowed to be.
     'settings.deleteTitle': 'Delete everything?',
-    'settings.deleteBody': 'This erases your offerings, your collection and your tribute points. It cannot be undone, and you will start again from first run.',
+    'settings.deleteBody': 'This erases your offerings, your collection and your tribute points. It cannot be undone, and you will start again from the beginning.',
     'settings.deleteConfirm': 'Delete everything',
     'settings.deleting': 'Deleting…',
     'settings.deleteFailed': 'The delete did not go through — nothing has been erased. Try again.',
     // ⚠️ Shown on a row whose screen or server read does not exist yet. ⚠️ NOT a placeholder for a
     // dead link: the row renders DISABLED with this as its sub-label (the tab-bar pattern).
-    'settings.notBuilt': 'Not built yet',
+    'settings.notBuilt': 'Coming soon',
     // ── History (SCRUM-151) ─────────────────────────────────────────────────
     // ⚠️ Board copy: `EN · 8c History`, read 2026-11-01. ⚠️ The board's own footnote —
     // *"Only your offerings — nothing about others."* — is the promise the SECURITY DEFINER read
@@ -288,7 +292,7 @@ export const MESSAGES = {
     'hist.title': 'History',
     'hist.weekHead': 'This week',
     'hist.weekBurned': '%{count} burned',
-    'hist.weekTribute': '+%{points} tribute',
+    'hist.weekTribute': '+%{points} Tribute points',
     'hist.weekStreak': '🔥 %{days} days',
     'hist.weekStreakOne': '🔥 1 day',
     'hist.allHead': 'All offerings',
@@ -317,51 +321,51 @@ export const MESSAGES = {
     'picker.unreachable': 'Your offerings could not be loaded just now.',
     'store.title': 'Store',
     'store.intro': 'Standard offerings.',
-    'store.pointsChip': 'Store Points %{points}',
+    'store.pointsChip': 'Tribute points %{points}',
     // ⚠️ The CASH rail's copy (owner, 2026-11-08: build the layout, not the payment). ⚠️ `%{cash}` is
     // formatted in cents->dollars at the call site, so no float ever reaches the string.
     'store.cashChip': 'Cash $%{cash}',
     'store.cashPrice': '$%{cash}',
     'store.buyCash': 'Buy for cash',
     // ⚠️ A control that exists must SAY what it does — this is not a greyed-out promise, it is the truth.
-    'store.cashNotOpen': 'Cash purchases open when Google Play billing goes live — use Store Points for now.',
+    'store.cashNotOpen': 'Cash purchases are not available yet — please use Tribute points for now.',
     'store.tabOfferings': 'Offerings',
     'store.tabDecorations': 'Decorations',
     'store.featured': 'FEATURED',
     'store.featuredValue': 'base value %{value}',
-    'store.more': 'More bundles',
+    'store.more': 'More offerings',
     // ── DECORATIONS (`EN · 7b Store · Decorations`) — the board's own copy, not a paraphrase. ────
-    'store.decorIntro': 'Decorations stay on your altar. Pay with cash or Store Points.',
+    'store.decorIntro': 'Decorations stay on your altar. Buy them with Tribute points.',
     'store.decorFeaturedValue': 'four pieces · permanent',
     'store.decorPermanent': 'Decoration · permanent',
     'store.moreDecorations': 'More decorations',
     'store.base': 'base %{value}',
-    'store.price': '%{points} pts',
-    'store.note': 'Pay with Store Points — every burn earns Points at 20% of its tribute.',
+    'store.price': '%{points} points',
+    'store.note': 'Pay with Tribute points. Every offering you burn earns back 20% of its value in points.',
     // ── Buying (SCRUM-150) ────────────────────────────────────────
     'store.buyTitle': 'Buy this offering?',
-    'store.buyBody': '%{name} — %{points} Store Points. It lands in your offerings, ready to burn.',
-    'store.buyBodyBundle': '%{name} — %{points} Store Points. It lands as one of each standard offering, ready to burn.',
+    'store.buyBody': '%{name} — %{points} Tribute points. It lands in your offerings, ready to burn.',
+    'store.buyBodyBundle': '%{name} — %{points} Tribute points. It lands as one of each standard offering, ready to burn.',
     // ── SCRUM-241 — the decorations tab buys too, so the modal needs a DECORATION promise ──────────
     // ⚠️ The offering body's *"lands in your offerings, ready to burn"* is a FALSE statement about a permanent
     // decoration: it is never burned and it is not an offering. Its own title too — "Buy this offering?" asks the
     // wrong question on that tab.
     'store.buyTitleDecoration': 'Buy this decoration?',
-    'store.buyBodyDecoration': '%{name} — %{points} Store Points. It becomes yours to place on the shrine.',
+    'store.buyBodyDecoration': '%{name} — %{points} Tribute points. It becomes yours to place on the shrine.',
     // ── …and a CASH variant for every class whose card draws a cash pill (SCRUM-241) ───────────────
     // ⚠️ The owner's review: *"the confirmation dialog only mentions the points costs not the cash cost."* The
     // dialog was contradicting the card behind it, which shows both. ⚠️ The cash rail is still unbuilt (SCRUM-212),
     // so the modal's own `store.cashNotOpen` note is what tells the player cash is not open yet — these strings
     // only stop the dialog HIDING a price the card already displayed.
-    'store.buyBodyCash': '%{name} — %{points} Store Points or $%{cash}. It lands in your offerings, ready to burn.',
-    'store.buyBodyBundleCash': '%{name} — %{points} Store Points or $%{cash}. It lands as one of each standard offering, ready to burn.',
-    'store.buyBodyDecorationCash': '%{name} — %{points} Store Points or $%{cash}. It becomes yours to place on the shrine.',
+    'store.buyBodyCash': '%{name} — %{points} Tribute points or $%{cash}. It lands in your offerings, ready to burn.',
+    'store.buyBodyBundleCash': '%{name} — %{points} Tribute points or $%{cash}. It lands as one of each standard offering, ready to burn.',
+    'store.buyBodyDecorationCash': '%{name} — %{points} Tribute points or $%{cash}. It becomes yours to place on the shrine.',
     // ── REFUSALS (SCRUM-242) — the server types the reason; these are the words ────────────────
     // ⚠️ Every one of these REPLACES a raw Postgres message that used to reach the screen. `refused` is
     // the fallback for an error with no typed reason — an unexplained failure gets an honest line, never
     // a database sentence.
     'store.refused': 'That purchase could not be completed just now — please try again.',
-    'store.refusedFunds': 'You need %{short} more Store Points — this costs %{needed}, and your wallet has %{available}.',
+    'store.refusedFunds': 'You need %{short} more Tribute Points — this costs %{needed}, and your wallet has %{available}.',
     'store.refusedBusy': 'The shrine is busy — try again in a moment.',
     'store.refusedUnknown': 'That item is not in the store.',
     'store.refusedUnpriced': 'That item has no price yet.',
@@ -404,7 +408,7 @@ export const MESSAGES = {
     'profile.nameSave': 'Save name',
     'profile.nameSaving': 'Saving…',
     'profile.nameEmpty': 'Enter a name first.',
-    'profile.nameTooLong': 'That name is too long.',
+    'profile.nameTooLong': 'That name is too long — the limit is %{max} characters.',
     'profile.nameFailed': 'The name was not saved — try again.',
     // ⚠️ The once-a-week limit (SCRUM-223). ⚠️ `{days}` is the DATABASE's interval and `{remaining}` is this
     // user's wait — two different numbers. Reusing one placeholder for both would print "once every 2 days" to
@@ -459,7 +463,7 @@ export const MESSAGES = {
     'clan.forkJoin': 'Join a Clan',
     'clan.forkJoinHint': 'A family member sent you a link? Enter the code.',
     'clan.forkCreate': 'Create a Clan',
-    'clan.forkCreateHint': "Start your family's altar.",
+    'clan.forkCreateHint': "Start your clan's altar.",
     'clan_name': 'Clan name',
     'clan.youWillBeHead': 'You will be the Clan Head.',
     'clan_code': 'Enter clan code',
@@ -501,7 +505,7 @@ export const MESSAGES = {
     // C17 delete) plus the statements §4 names. The screen keys the pure
     // `clan-flow.ts` returns — `ROLE_LABEL_KEY`, `promoteLabelKey`,
     // `leaveHintKey` — must exist here, and `check:lib` asserts exactly that.
-    'clan.forkTitle': "Your family's altar",
+    'clan.forkTitle': "Your clan's altar",
     'clan.nameHint': 'e.g. 陈氏 · Tan Family',
     'clan.create': 'Create',
     'clan.join': 'Join',
@@ -551,11 +555,11 @@ export const MESSAGES = {
       'This first offering is a demonstration — you offer a %{item}. Nothing is recorded and no points are earned.',
     'tutorial.demoStart': 'Offer it',
     'tutorial.receiptNote': 'Demo only — no points were earned and no clan was touched.',
-    'tutorial.finish': "Build your family's altar",
-    'tutorial.noClanNote': 'The demo needs no clan — you will create or join one next.',
+    'tutorial.finish': "Build your clan's altar",
+    'tutorial.noClanNote': 'The demo needs no clan — you will set up your account next.',
     // the ACCOUNT (SCRUM-215 · ADR-004) — the boards `EN · 0d6` / `0d7` / `0c`, both locales
     'account.signupTitle': 'Create your account',
-    'account.signupSub': 'Then straight to building your family altar.',
+    'account.signupSub': 'Then straight to building your clan altar.',
     'account.signinTitle': 'Sign in or register new account',
     'account.signinSub': 'Sign in to return to your shrine.',
     'account.emailLabel': 'EMAIL',
@@ -582,8 +586,8 @@ export const MESSAGES = {
     'account.haveAccount': 'Already have an account? Sign in',
     'account.newHere': 'New here? Create an account',
     'account.emailInvalid': 'Check the email address and try again.',
-    'account.codeWrong': 'That code didn’t match. Have another go.',
-    'account.genericIssue': 'Something went wrong. Please try again.',
+    'account.codeWrong': 'That code did not match. Please try again.',
+    'account.genericIssue': 'That did not go through — nothing has changed. Please try again.',
     'clan.deleteClan': 'Delete this clan',
     'clan.deleteConfirm':
       'Delete this clan? Every member loses the altar and the Book of Tributes. This cannot be undone.',
@@ -633,19 +637,19 @@ export const MESSAGES = {
 
     // ── privacy (doc 13 §5/§8, ADR-007) ───────────────────────────────────
     'privacy.firstRun':
-      "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — your photo is sent to our AI stylization provider fal.ai (United States) to render it. Our calls to fal.ai disable its request-history storage. Never sold, never in ads.",
+      "Your photos, your ancestors' names and your approximate location stay in your account. We use them only to make your offering. Your photo is sent to our AI partner fal.ai (in the United States) to turn it into joss style. fal.ai does not keep a history of our requests. We never sell your data or use it in ads.",
     'privacy.rawPhotoNote':
-      'Your original photo is deleted automatically a week after the offering is ready.',
+      'We delete your original photo automatically 7 days after your offering is made.',
     // ⚠️ NEW 2026-11-30 (SCRUM-251) — doc 13 §5's N3 and N4, verbatim, beside N1/N2 so the
     // four notices have ONE home. The first-run screen renders all four and records each answer.
-    'privacy.ritualConsent': 'This app records your ancestral tributes. Continue?',
+    'privacy.ritualConsent': 'This app saves a record of your offerings. Continue?',
     'privacy.analyticsOptIn':
       'Help us improve — share anonymous usage. Never your photos, names, or location.',
   },
   zh: {
 
     'ritual_preparing': '供品制作中…',
-    'ritual_busy': '神龛正繁忙，您的供品稍后即成。',
+    'ritual_busy': '神龛正繁忙，你的供品稍后即成。',
     'ritual.cannotPrepare': '此供品无法制作。',
     // ── SCRUM-127 — the `/preparing` screen's copy, per phase (option B) ───────
     // ⚠️ DRAFTED, awaiting the owner's edit. 词汇沿用既有文案（制作 · 神龛 · 安然无恙）。
@@ -653,7 +657,7 @@ export const MESSAGES = {
     'ritual.offlineTitle': '供品未能送达神龛。',
     'ritual.offlineBody': '未消耗任何内容——供品安然无恙。',
     'common.retry': '再试一次',
-    'common.recapture': '重新供相',
+    'common.recapture': '重新拍一张',
     'common.done': '回到神龛',
     'quota_spent': QUOTA_SPENT_COPY.zh,
 
@@ -665,10 +669,10 @@ export const MESSAGES = {
     'common.confirm': '确认',
     'common.cancel': '取消',
     'capture.cameraNeeded': '需要使用相机',
-    'capture.cameraWhy': '供品就是您想焚烧的物品。未获得您的拍照许可，任何内容都不会离开这台手机。',
+    'capture.cameraWhy': '供品就是你想焚烧的物品。未获得你的拍照许可，任何内容都不会离开这台手机。',
     // ⚠️ SCRUM-170 — 永久拒绝状态：`canAskAgain === false` 时系统不会再弹窗，所以按钮改为打开设置，
     // 并且把原因说出来。一个写着「允许使用相机」却毫无反应的按钮，正是本工单要消除的死路。
-    'capture.cameraBlockedWhy': '本应用的相机权限已被关闭，系统无法再次询问。请在「设置」中开启相机，以便拍摄您的供品。',
+    'capture.cameraBlockedWhy': '本应用的相机权限已被关闭，系统无法再次询问。请在「设置」中开启相机，以便拍摄你的供品。',
     'capture.cameraBlockedCta': '打开设置',
     // ── SCRUM-171 · 三屏新手引导（`ZH · 0b 新手引导` ×3） ───────────────────────
     // ⚠️ 逐字取自设计稿（2026-11-15），请勿改写。
@@ -692,12 +696,15 @@ export const MESSAGES = {
     // ⚠️ N1 与 N2 已在下方 `privacy.firstRun` / `privacy.rawPhotoNote` 中存在，直接复用；
     // N3／N4 也加在那里。此处只放提示自身的标题、按钮与开关标签，避免同一段法律文案出现两份。
     'consent.title': '开始之前',
-    'consent.analyticsNote': '可选 — 只有您开启后才会启用。',
+    'consent.analyticsNote': '可选 — 只有你开启后才会启用。',
     'consent.agree': '我明白了 — 继续',
-    'consent.decline': '暂不',
+    'consent.decline': '拒绝并继续',
     'consent.on': '已开启',
     'consent.off': '已关闭',
     'capture.photoHint': '拍摄供品',
+    'capture.shutterA11y': '拍摄供品照片',
+    'capture.readyA11y': '可以拍照了',
+    'capture.capturedA11y': '已拍下供品',
     'capture.failed': '未能拍下照片——未消耗任何内容。',
     'capture.tryAgain': '再试一次',
     // ── SCRUM-131：变焦档位与裁切／套索 ─────────────────────────────────────
@@ -705,7 +712,7 @@ export const MESSAGES = {
     'zoom.stopA11y': '变焦 %{label}',
     // 模拟滑杆的标签。⚠️ 它播报的数值是倍率，由 `zoom.ts` 生成。
     'zoom.sliderA11y': '变焦',
-    'crop.title': '框出您的供品',
+    'crop.title': '框出你的供品',
     'crop.hintRect': '在供品上拖动框选。',
     'crop.hintLasso': '沿供品画一圈并合上首尾。',
     'crop.modeRect': '方框',
@@ -722,17 +729,18 @@ export const MESSAGES = {
     'crop.confirm': '使用此框',
     'crop.working': '正在框取供品…',
     'crop.failed': '无法套用此框——将使用整张照片。',
-    'crop.loading': '正在载入您的照片…',
-    'crop.photoFailed': '无法载入您的照片。',
-    'crop.badParams': '这张照片缺少必要信息——请重新拍摄。',
+    'crop.loading': '正在载入你的照片…',
+    'crop.photoFailed': '无法载入你的照片。',
+    'crop.badParams': '我们无法使用这张照片——请重新拍摄。',
     'burn.aimHint': '上滑对准火心抛入',
     'burn.dragHint': '从这里上滑，在火上松开。',
     'burn.lostPlace': '供品已失去记录，请重新开始。',
-    'burn.returns': '未中火心 · 供品回到您手中——未失未得。',
+    'burn.returns': '未中火心 · 供品回到你手中——未失未得。',
     'burn.capped': '重投最高至虔诚 ×1.5 —— 永不为正中 ×2.0。',
     'burn.exhausted': '三次已尽。',
     'burn.rethrow': '再次投掷',
     'reward.safe': '供品安然无恙——未记录任何内容。',
+    'reward.retryTitle': '供品尚未记录',
     'reward.tributeUnit': '功德点',
     'reward.alreadyRecorded': '已记录',
     'reward.capped': '已达上限',
@@ -745,7 +753,7 @@ export const MESSAGES = {
     'reward.oneMoreWatch': '▶ 观看',
     'reward.oneMoreDecline': '不用了',
     'store.buyConfirmTitle': '确认 — %{item}',
-    'store.buyConfirmBody': '%{item} · %{price}。Google Play 将请求您验证。',
+    'store.buyConfirmBody': '%{item} · %{price}。Google Play 将请求你验证。',
     'store.buyWithPlay': '通过 Google Play 购买',
     'store.buyCancel': '取消',
     'home.begin': '开始供奉',
@@ -786,7 +794,7 @@ export const MESSAGES = {
     'inscribe.save': '保存文字',
     'inscribe.required': '每一联都需要文字，请把三处填写完整后再试。',
     'inscribe.rejected': '神龛无法展示这些词语，请更换后再试。',
-    'inscribe.tooLong': '有一联太长了，请缩短后再试。',
+    'inscribe.tooLong': '有一行太长了，请缩短后再试。',
     'inscribe.unsupported': '这些字符无法展示，请使用汉字、字母或数字。',
     'inscribe.failed': '文字未能保存，请检查网络连接。',
     'nav.shrine': '神龛',
@@ -803,14 +811,14 @@ export const MESSAGES = {
     'settings.notifications': '每日追思提醒',
     'settings.notificationsSub': '每晚提醒一次 · 20:00',
     'settings.retention': '原始照片',
-    'settings.retentionSub': '供奉完成后 7 天自动删除',
+    'settings.retentionSub': '供品完成 7 天后自动删除',
     'settings.analytics': '分享使用数据',
     'settings.analyticsSub': '绝不含照片、姓名或位置',
     'settings.analyticsFailed': '这次更改未能完成 — 没有记录任何内容。请重试。',
     'settings.export': '查看或导出我的数据',
     'settings.exportSub': '我们保存的全部内容摘要',
     'settings.deleteAll': '删除全部',
-    'settings.deleteAllSub': '清空供品、收藏与功德点 — 并出具回执',
+    'settings.deleteAllSub': '清空供品、收藏与功德点 — 并提供删除清单',
     'settings.policies': '隐私政策 · 服务条款',
     'settings.policiesSub': '发布于 josspaperar.app',
     'settings.signOut': '退出登录',
@@ -821,18 +829,18 @@ export const MESSAGES = {
     'settings.signingOut': '正在退出…',
     'settings.signOutFailed': '退出未成功 — 仍处于登录状态。请重试。',
     'settings.deleteTitle': '删除全部？',
-    'settings.deleteBody': '此操作将清空你的供品、收藏与功德点，无法撤销，并将回到首次使用状态。',
+    'settings.deleteBody': '此操作将清空你的供品、收藏与功德点，无法撤销，并将从头开始。',
     'settings.deleteConfirm': '删除全部',
     'settings.deleting': '正在删除…',
     'settings.deleteFailed': '删除未成功 — 未清除任何数据。请重试。',
-    'settings.notBuilt': '尚未实现',
+    'settings.notBuilt': '即将推出',
     // ── 历史（SCRUM-151）────────────────────────────────────────────────────
     'hist.title': '历史',
     'hist.weekHead': '本周',
     'hist.weekBurned': '焚烧 %{count} 次',
-    'hist.weekTribute': '+%{points} 功德',
-    'hist.weekStreak': '🔥 连续 %{days} 天',
-    'hist.weekStreakOne': '🔥 连续 1 天',
+    'hist.weekTribute': '+%{points} 功德点',
+    'hist.weekStreak': '🔥 连续供奉 %{days} 天',
+    'hist.weekStreakOne': '🔥 连续供奉 1 天',
     'hist.allHead': '全部供品',
     'hist.band': '%{band} ×%{mult}',
     'hist.photoOffering': '照片供品',
@@ -856,35 +864,35 @@ export const MESSAGES = {
     'store.cashChip': '现金 $%{cash}',
     'store.cashPrice': '$%{cash}',
     'store.buyCash': '现金购买',
-    'store.cashNotOpen': '现金购买将于 Google Play 结算上线后开放 — 目前请使用功德点。',
+    'store.cashNotOpen': '现金购买暂未开放——目前请使用功德点。',
     'store.tabOfferings': '供品',
     'store.tabDecorations': '装饰',
     'store.featured': '精选',
     'store.featuredValue': '基础 %{value}',
-    'store.more': '更多套装',
-    'store.decorIntro': '装饰会留在你的神台上，可用现金或功德点购买。',
+    'store.more': '更多供品',
+    'store.decorIntro': '装饰会留在你的神龛上，用功德点购买。',
     'store.decorFeaturedValue': '四件 · 永久',
     'store.decorPermanent': '装饰 · 永久',
     'store.moreDecorations': '更多装饰',
 
     'store.base': '基础 %{value}',
     'store.price': '%{points} 点',
-    'store.note': '使用功德点购买 — 每次焚烧可获得其功德 20% 的点数。',
+    'store.note': '使用功德点购买。每焚烧一份供品，可赚回其价值 20% 的功德点。',
     // ── 购买（SCRUM-150）───────────────────────────────────────────
     'store.buyTitle': '购买这份供品？',
     'store.buyBody': '%{name} —— %{points} 功德点。它会进入你的供品，随时可以焚烧。',
     'store.buyBodyBundle': '%{name} —— %{points} 功德点。它会变成每件标准供品各一份，随时可以焚烧。',
     // ── SCRUM-241 — 装饰同样可以购买，所以确认框需要「装饰」的说法 ──────────────────────
     'store.buyTitleDecoration': '购买这个装饰？',
-    'store.buyBodyDecoration': '%{name} —— %{points} 功德点。它会成为你的装饰，可以放在神台上。',
+    'store.buyBodyDecoration': '%{name} —— %{points} 功德点。它会成为你的装饰，可以放在神龛上。',
     // ── 卡片画了现金价，确认框也必须说出来 ─────────────────────────────────────────
     'store.buyBodyCash': '%{name} —— %{points} 功德点或 $%{cash}。它会进入你的供品，随时可以焚烧。',
     'store.buyBodyBundleCash': '%{name} —— %{points} 功德点或 $%{cash}。它会变成每件标准供品各一份，随时可以焚烧。',
-    'store.buyBodyDecorationCash': '%{name} —— %{points} 功德点或 $%{cash}。它会成为你的装饰，可以放在神台上。',
+    'store.buyBodyDecorationCash': '%{name} —— %{points} 功德点或 $%{cash}。它会成为你的装饰，可以放在神龛上。',
     // ── 拒绝提示（SCRUM-242）—— 原因由服务器给出，这些是给玩家看的文字 ──────────────────
     'store.refused': '这笔购买暂时无法完成 —— 请再试一次。',
     'store.refusedFunds': '你还需要 %{short} 功德点 —— 这件需要 %{needed}，你的钱包有 %{available}。',
-    'store.refusedBusy': '神台正忙 —— 请稍后再试。',
+    'store.refusedBusy': '神龛正忙 —— 请稍后再试。',
     'store.refusedUnknown': '商店里没有这件物品。',
     'store.refusedUnpriced': '这件物品还没有定价。',
     'store.refusedReplayed': '这笔购买已经完成了。',
@@ -919,7 +927,7 @@ export const MESSAGES = {
     'profile.nameSave': '保存名字',
     'profile.nameSaving': '保存中…',
     'profile.nameEmpty': '请先输入名字。',
-    'profile.nameTooLong': '名字太长了。',
+    'profile.nameTooLong': '名字太长——最多 %{max} 个字符。',
     'profile.nameFailed': '名字未能保存 — 请重试。',
     // ⚠️ 每 7 天只能修改一次（SCRUM-223）。`{days}` 是数据库的间隔，`{remaining}` 是这位用户还需等待的天数 —
     // 两个不同的数字，混用会让只剩 2 天的人看到「每 2 天可修改一次」。
@@ -959,13 +967,13 @@ export const MESSAGES = {
     'clan.forkJoin': '加入宗族',
     'clan.forkJoinHint': '家人发来了链接？输入邀请码。',
     'clan.forkCreate': '创建宗族',
-    'clan.forkCreateHint': '建立您家族的祭坛。',
+    'clan.forkCreateHint': '建立你宗族的神龛。',
     'clan_name': '宗族名称',
-    'clan.youWillBeHead': '您将成为族长。',
+    'clan.youWillBeHead': '你将成为族长。',
     'clan_code': '输入邀请码',
     'clan_preview': '%{name} · 先人 %{ancestors} 位 · 成员 %{members} 位',
     'clan_welcome': '欢迎加入%{name}。',
-    'clan.alreadyMember': '您已是此宗族的成员。',
+    'clan.alreadyMember': '你已是此宗族的成员。',
     'clan.invalidCode': '邀请码无效。',
     'clan.unreachableCode': '无法连上神龛。邀请码没有错——请再试一次。',
     'clan.inviteFamily': '邀请家人加入',
@@ -979,9 +987,9 @@ export const MESSAGES = {
     'invite.scanNeedsCameraBody': '允许使用相机以读取家人的邀请，或改为输入邀请码。',
     'invite.grantCamera': '允许使用相机',
     'invite.unreadableLink': '此链接没有邀请码。',
-    'invite.waiting': '您有一个待加入的邀请',
+    'invite.waiting': '你有一个待加入的邀请',
     'invite.waitingHint': '轻点即可加入。',
-    'invite.heldNoIdentity': '邀请码 %{code} 已储存。账号就绪后将带您加入宗族。',
+    'invite.heldNoIdentity': '邀请码 %{code} 已储存。账号就绪后将带你加入宗族。',
     'invite.heldOffline': '邀请码 %{code} 已储存。目前无法连上神龛——请于连线后再试。',
     'invite.qrFailed': '无法绘制二维码——请改为分享邀请码。',
     'invite.qrUnavailable': '二维码暂不可用——请改为分享邀请码。',
@@ -998,7 +1006,7 @@ export const MESSAGES = {
     // ⚠️ Character conversion is not WORD conversion: 連結 → 链接 and 身分 → 身份 were
     // fixed by hand against doc 15 §8 (C2/C10) and the `ZH · 0e9` board, because a
     // char-level pass yields 连结/身分 — both wrong for a simplified-mainland reader.
-    'clan.forkTitle': '您家族的祭坛',
+    'clan.forkTitle': '你宗族的神龛',
     'clan.nameHint': '例：陈氏 · Tan Family',
     'clan.create': '创建',
     'clan.join': '加入',
@@ -1009,11 +1017,11 @@ export const MESSAGES = {
     'clan.placeFirstTablet': '安放第一块神主牌',
     'clan.offerTo': '向%{name}的先人供奉',
     'clan.manage': '成员',
-    'clan.yourRole': '您的身份',
+    'clan.yourRole': '你的身份',
     /* SCRUM-92 — the Home pill's accessibility label. ✅ Simplified, like the rest of
        this table since SCRUM-95, so the pill and its board now agree on BOTH the
        character set and the wording (`role_head` → 族长, matching the board's chip). */
-    'clan.pillA11y': '开启您的宗族：%{name}',
+    'clan.pillA11y': '开启你的宗族：%{name}',
     'clan.makeElder': '设为长老',
     'clan.makeCoHead': '设为副族长',
     'clan.rename': '重新命名',
@@ -1025,9 +1033,9 @@ export const MESSAGES = {
     // the SCRUM-84 head-exit ramp — the successor prompt and its refusals
     'clan.leaveHint': '系统将询问由谁接任带领宗族。',
     'clan.nameSuccessor': '指定继任者',
-    'clan.successorHint': '选择在您离开后带领宗族的人，或交由加入最久的长老接任。',
+    'clan.successorHint': '选择在你离开后带领宗族的人，或交由加入最久的长老接任。',
     'clan.leaveWithoutSuccessor': '不指定直接离开',
-    'clan.leaveNotMember': '您不是此宗族的成员。',
+    'clan.leaveNotMember': '你不是此宗族的成员。',
     'clan.leaveSelfSuccessor': '不能指定自己为继任者。',
     'clan.leaveStrangerSuccessor': '此人不是此宗族的成员。',
     'clan.leaveNoSuccessor': '目前没有可接任的人。请先设副族长，或删除宗族。',
@@ -1036,16 +1044,16 @@ export const MESSAGES = {
 
     // the FIRST-RUN TUTORIAL (SCRUM-85) — parity is enforced, so BOTH locales
     'tutorial.badge': '示范',
-    'tutorial.intro': '首次供奉为示范——您将供奉一份%{item}。不会留下纪录，也不会获得点数。',
+    'tutorial.intro': '首次供奉为示范——你将供奉一份%{item}。不会留下纪录，也不会获得点数。',
     'tutorial.demoStart': '供奉',
     'tutorial.receiptNote': '仅为示范——未获得点数，也未涉及任何宗族。',
-    'tutorial.finish': '建立您家族的祭坛',
-    'tutorial.noClanNote': '示范不需要宗族——接下来您将建立或加入一个。',
+    'tutorial.finish': '建立你宗族的神龛',
+    'tutorial.noClanNote': '示范不需要宗族——接下来你将创建账号。',
     // the ACCOUNT (SCRUM-215 · ADR-004) — the boards `ZH · 0d6` / `0d7` / `0c`, both locales
     'account.signupTitle': '创建账号',
-    'account.signupSub': '随后即可安奉您的家族神台。',
+    'account.signupSub': '随后即可安奉你的宗族神龛。',
     'account.signinTitle': '登录或注册新账号',
-    'account.signinSub': '登录，回到您的神台。',
+    'account.signinSub': '登录，回到你的神龛。',
     'account.emailLabel': '邮箱',
     'account.emailPlaceholder': '请输入邮箱',
     'account.languageCaption': '语言',
@@ -1066,7 +1074,7 @@ export const MESSAGES = {
     'account.codeWrong': '验证码不正确，请再试一次。',
     'account.genericIssue': '出了点问题，请再试一次。',
     'clan.deleteClan': '删除宗族',
-    'clan.deleteConfirm': '删除宗族？所有成员将失去祭坛与供奉簿，无法复原。',
+    'clan.deleteConfirm': '删除宗族？所有成员将失去神龛与供奉簿，无法复原。',
 
     'book_header': '供奉簿',
     'book_outside': '由宗族成员供奉。',
@@ -1082,7 +1090,7 @@ export const MESSAGES = {
     'league.rankN': '第 %{rank} 名',
     'league.points': '%{points}',
     'league.you': '你',
-    'league.families': '%{count} 个家族',
+    'league.families': '%{count} 个宗族',
     'league.zones': '前三名晋升 · 后三名下降',
     'league.live': '实时',
     'league.unreachable': '暂时无法取得榜单。',
@@ -1099,10 +1107,10 @@ export const MESSAGES = {
     'league.momentHeldBody': '功德点每周重置。',
 
     'privacy.firstRun':
-      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品——您的照片将交由 AI 风格化服务商 fal.ai（美国）处理以完成制作。我们对其的每次调用都会禁用其请求历史记录存储。我们绝不出售这些资料，绝不用于广告。',
-    'privacy.rawPhotoNote': '供品完成后，您的原始照片将于一周内自动删除。',
+      '你的照片、先人姓名和大致位置只保存在你的账号中，仅用于制作供品。你的照片会发送给我们的 AI 合作伙伴 fal.ai（美国）来生成水墨供品。fal.ai 不会保存我们的请求记录。我们绝不会出售你的资料，也不会用于广告。',
+    'privacy.rawPhotoNote': '供品完成 7 天后，我们会自动删除你的原始照片。',
     // ⚠️ 2026-11-30 新增（SCRUM-251）— doc 13 §5 的 N3 与 N4，与 N1／N2 放在一起。
-    'privacy.ritualConsent': '此应用将记录您的祭拜供品。是否继续？',
+    'privacy.ritualConsent': '此应用会记录你的供奉。是否继续？',
     'privacy.analyticsOptIn': '分享匿名使用情况以帮助改进 — 绝不包含照片、姓名或位置。',
   },
 } as const;

@@ -55,7 +55,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Joss Paper AR to photograph the offering you would like to burn.",
+          "cameraPermission": "Allow Joss Paper AR to take a photo of what you would like to offer.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
@@ -64,7 +64,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow Joss Paper AR to use your approximate location, so a burn on new ground earns its bonus.",
+          "locationWhenInUsePermission": "Allow Joss Paper AR to use your approximate location. The first time you make an offering in a new area you get a bonus. Your location is never shown to anyone.",
           "isAndroidBackgroundLocationEnabled": false,
           "isIosBackgroundLocationEnabled": false
         }
