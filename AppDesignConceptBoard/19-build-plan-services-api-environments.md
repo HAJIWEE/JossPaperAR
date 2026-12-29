@@ -66,11 +66,20 @@ Four interface kinds: **2 HTTP Edge Functions + 1 cron**, **Postgres RPCs**, **S
 | F2 | **`award-service`** | `POST /functions/v1/award-service` | user JWT | `{ capture_id \| item_code, ancestor_id?, accuracy, cell_hash?, client_time }` + `Idempotency-Key` header | `idempotency_key` (UNIQUE → replay-safe) | the **reward receipt**: `{ band, award, new_ground, streak_day, tribute_balance, idempotent_replay }` |
 | F3 | **`weekly-roll`** | cron (`pg_cron` / scheduled) | service role | — | `week_id` (one roll per week) | writes `weekly_rolls`; no client caller |
 | F4 | **`verify-play-purchase`** | `POST /functions/v1/verify-play-purchase` | user JWT | `{ purchaseToken, productId }` | the Play purchase token (`play_purchases.purchase_token_digest` UNIQUE) | the **grant receipt**: `{ granted, idempotent_replay, product_id, kind, credits_granted, items_granted, order_id, purchase_time, credit_balance, acknowledged }` |
+| F5 | **`play-rtdn`** | `POST /functions/v1/play-rtdn` | Google OIDC bearer (`verify_jwt = false`; `aud` = `PLAY_RTDN_AUDIENCE`, `email` = `PLAY_RTDN_SERVICE_ACCOUNT_EMAIL`, RS256 against Google's JWKS) | the Pub/Sub push envelope `{ message: { data, messageId, publishTime }, subscription }` → base64 `DeveloperNotification` | the Play purchase token (`play_revocations.purchase_token_digest` UNIQUE) | `{ recorded, outcome }` · `{ ignored }` · `{ test: true }` — 200; a DB failure 500 |
+| F6 | **`play-voided-sweep`** | `POST /functions/v1/play-voided-sweep` (cron `play-voided-sweep`, `30 3 * * *` UTC) | a Supabase secret key OR the Vault token `play_voided_sweep_token` (`verify_jwt = false`) | `{}` | the Play purchase token (`play_revocations.purchase_token_digest` UNIQUE) | the run counts `{ examined, recorded, duplicate, clawed_back, no_grant_found, refused, skipped, failed, pages }` |
 
 **F2 is the only writer of award money** (tribute). **F4 is the cash-rail writer** (SCRUM-285): it verifies the Play purchase
 with the Google Play Developer API (`androidpublisher` v3 `purchases.products.get`, package `app.josspaperar`) and grants
 through the service_role-only `grant_play_purchase` RPC — a `credit` / `topup` ledger row for a credit bundle, or an
 `inventory` grant for an offering/decoration. No client path writes `ledger_events`, `inventory` or `play_purchases`.
+
+**F5 / F6 are the refund rail** (SCRUM-309, decision SCRUM-311): **neither has a client caller**. `play-rtdn` is the Google
+Cloud Pub/Sub push receiver (OIDC-verified in `_shared/googleoidc.ts` — RS256 via WebCrypto, Google JWKS cached ≤ 1 h with a
+refetch on an unknown `kid`, `iss`, `aud`, `email`, `email_verified` and `exp` with ≤ 5 min skew; missing env → 503
+`rtdn_not_configured`, bad token → 401 `rtdn_unauthorized`) and `play-voided-sweep` is the `voidedpurchases.list` floor that
+catches a refund whose RTDN was missed. Both record through the one service_role RPC `record_play_revocation`, keyed on the
+same SHA-256 purchase-token digest. No client path writes `play_revocations`; a user may SELECT their own rows only (RLS).
 
 ### 3.2 Postgres RPCs (`supabase.rpc(...)`)
 
@@ -89,6 +98,8 @@ through the service_role-only `grant_play_purchase` RPC — a `credit` / `topup`
 | `begin_play_purchase(actor, product_id)` | verify-play-purchase (service role) | cash-rail pre-flight | — | **product in `play_products`?** · per-user rate limit 6/min |
 | `grant_play_purchase(actor, product_id, token, order_id, purchase_time)` | verify-play-purchase (service role) | the idempotent entitlement grant | — | **replay?** · product price/kind from `play_products` · rate limit · credits `topup` row or inventory grant |
 | `ack_play_purchase(actor, token)` | verify-play-purchase (service role) | record the acknowledgement timestamp | — | own row only · idempotent |
+| `record_play_revocation(token, source, event_id, order_id, voided_time, voided_reason, voided_source, refund_type, product_type)` | play-rtdn · play-voided-sweep (service role) | record one refund/revocation and apply the SCRUM-311 claw-back | — | **already revoked?** (no-op) · **grant found?** (`no_grant_found` otherwise) · credits clawed back to the unspent balance (floor 0, no ledger row when 0) · purchased item copies removed (floor 0) |
+| `play_voided_sweep_token_ok(token)` | play-voided-sweep (service role) | the sweep's Vault token gate | — | SHA-256 digest match against Vault `play_voided_sweep_token` · fails closed |
 | `delete_my_data()` | app | the one-tap delete (ADR-007) | — | cascade + tombstone (`cohort_members.user_id → NULL`) |
 
 ### 3.3 Storage — private buckets, signed URLs only
@@ -206,6 +217,15 @@ npx expo start                 # the app, against the LOCAL backend
 | `EXPO_PUBLIC_API_BASE_URL` | app | optional override | unused | no |
 | `FAL_KEY` | **Edge Fn secrets only** | `supabase/functions/.env` | `supabase secrets set --env-file …` | 🔴 **yes — never in the bundle** |
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | **Edge Fn secrets only** | `supabase/functions/.env` *(for `functions serve` — add the single line locally, never commit it)* | `supabase secrets set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=@service-account.json` | 🔴 **yes — never in the bundle, never in git** |
+| `PLAY_RTDN_AUDIENCE` | **Edge Fn secrets only** | `supabase/functions/.env` *(single line, never commit)* | `supabase secrets set PLAY_RTDN_AUDIENCE=…` | no (an audience string) — paired with the email it is the OIDC gate |
+| `PLAY_RTDN_SERVICE_ACCOUNT_EMAIL` | **Edge Fn secrets only** | `supabase/functions/.env` | `supabase secrets set PLAY_RTDN_SERVICE_ACCOUNT_EMAIL=…` | no — the service-account address the Pub/Sub push subscription signs its OIDC token with |
+
+**`PLAY_RTDN_AUDIENCE` + `PLAY_RTDN_SERVICE_ACCOUNT_EMAIL` (SCRUM-309)** are the two expectations `play-rtdn` verifies the Google
+OIDC bearer token against (`_shared/env.ts: playRtdnConfig()`); either missing → **503 `rtdn_not_configured`**, a token that
+fails any check → **401 `rtdn_unauthorized`**. **The sweep's credentials are NOT env vars** — they live in Vault and are read by
+the pg_cron job at call time: `play_voided_sweep_url` (the function's full URL) and `play_voided_sweep_token` (a random
+token compared inside Postgres by `play_voided_sweep_token_ok()`). Seeded once per environment out of band; deleting either row
+disables the sweep without touching the schedule.
 
 **`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (SCRUM-285)** is the raw service-account JSON for the Google Play Developer API
 (a Play Console → *Users & permissions* service account with app access to `app.josspaperar` and the
@@ -490,7 +510,7 @@ All four saved to the **fal library** (provenance kept) so the URLs do not expir
 
 ---
 
-## 12 · Build log — what each PR and ticket found (newest first, 2026-10-04 → 2026-12-28)
+## 12 · Build log — what each PR and ticket found (newest first, 2026-10-04 → 2026-12-29)
 
 PR-3 was built against the live project, and **the live project disagreed with the notes in five places.** Each was verified with a query or a real call before anything changed, and each is fixed in a migration rather than remembered.
 
@@ -546,6 +566,116 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 | **SCRUM-61** | ADR-002 §4's colour-sanity rule | **A — ratify the narrower rule + amend the ADR** | ✅ done in this PR: **ADR-002 gained Amendment 1** (`COLOUR_LEAK_MIN_TOKENS = 3`; the live false positive recorded; `check:pathc` pins both the fingerprint *and* the false-positive case). |
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
+
+### 12.65 · SCRUM-309 — the Play refund / revocation rail: RTDN receiver + `voidedpurchases.list` sweep (2026-12-29)
+
+#### What landed
+
+| piece | file | what it does |
+|---|---|---|
+| migration | `supabase/migrations/20261229160000_play_revocation.sql` | `play_revocations` (ONE row per refunded token), `record_play_revocation(...)` (SECURITY DEFINER, `service_role` only), `grant_play_purchase` re-declared with the `purchase_revoked` refusal BEFORE the replay branch, `play_voided_sweep_token_ok(text)` (Vault token gate) and the pg_cron job `play-voided-sweep` (`30 3 * * *` UTC) |
+| OIDC verifier | `supabase/functions/_shared/googleoidc.ts` | Google ID-token verification — RS256 over WebCrypto, Google JWKS cached ≤ 1 h (refetch on unknown `kid`), `iss` ∈ {`https://accounts.google.com`, `accounts.google.com`}, `aud`, `email`, `email_verified`, `exp` with ≤ 5 min skew |
+| RTDN receiver | `supabase/functions/play-rtdn/index.ts` | `POST { verify_jwt = false }`; Pub/Sub push envelope → `DeveloperNotification` → `record_play_revocation(source='rtdn')` |
+| sweep floor | `supabase/functions/play-voided-sweep/index.ts` | `POST { verify_jwt = false }`; secret key OR the Vault token + throttle → `voidedpurchases.list` (last 30 days, ms times, `type=0`, `maxResults=1000`, paged) → `record_play_revocation(source='sweep')` |
+| shared helpers | `supabase/functions/_shared/playpurchase.ts` | + `fetchAccessToken` (moved here — ONE implementation and cache for all three functions), the Pub/Sub envelope + `DeveloperNotification` parse/classify, the sweep window/URL/page parse, `refusalCode`, `purchase_revoked → 409` in `playRefusalToHttp` |
+| gate | `supabase/checks/play-rail-check.ts` (`npm run check:play`) | **181 checks** (was 86) — §7 the revocation migration contract, §8 `config.toml`, §9 RS256 sign+verify round trips (wrong aud / email / iss, expired, skew, unknown kid, alg none, tampered, JWKS cache), §10 the notification table, §11 the sweep URL/window/pagination, §12 the Edge Function wiring + the `fetchAccessToken` cache, §13 positive controls |
+| SQL suite | `supabase/tests/play_revocation.sql` | **139 assertions**: revoke-once, duplicate no-op, `purchase_revoked` incl. replay, the Option A branch, the floor at zero, zero claw-back ⇒ no ledger row, `no_grant_found`, items / bundles / equipped decoration, privileges, RLS, the Vault gate fail-closed, the cron job row, the UNIQUE digest |
+| contract | `supabase/checks/clan-api-contract.mjs` §14 | + `record_play_revocation` and `play_voided_sweep_token_ok` → `42501` for a signed-in client (139 checks, was 137) |
+
+#### The decision it applies — SCRUM-311 (Done, owner Gwee Jia Han)
+
+| entitlement | on revocation |
+|---|---|
+| **credits** (Option A) | claw back the **UNSPENT** credits, floored at zero: `credits_reversed = least(credits_granted, credit balance)`; ONE ledger row — `currency 'credit'`, `type 'refund'`, `amount −credits_reversed`, `ref_type 'play_revocation'`, `ref_id <revocation id>`, `actor 'play-revocation'`, `reason 'play_refund:<product_id>'`, `idempotency_key 'playrefund-'||digest`. The spent remainder is written off; the balance never goes below 0. **`credits_reversed = 0` ⇒ NO ledger row** (a 0 row would corrupt the balance). |
+| **items** (offerings / decorations) | **remove the purchased copies**: `inventory.qty` decremented by 1 per granted code (floor 0); an emptied decoration's `equipped_decorations` slot is deleted; `play_revocations.items_reversed` lists the codes that were decremented |
+| `play_revocations.outcome` | `clawed_back` for a granted purchase (never `flagged`), `no_grant_found` when the token was never granted |
+
+#### The claw-back transaction (`record_play_revocation`)
+
+`SECURITY DEFINER`, `search_path = public, pg_temp`, `service_role` only. Refusals: `bad_purchase_token` / `bad_source` both
+`22023` with `detail = {"refusal": "..."}` (the SCRUM-242 shape; never provider text, SCRUM-245).
+
+1. digest the token (SHA-256 hex — the same digest `grant_play_purchase` keys on); 8..4096 chars else `bad_purchase_token`;
+2. the digest is already in `play_revocations` → `{recorded:false, already_revoked:true, outcome:<existing>}`, **no write** —
+   a duplicate RTDN delivery and a later sweep are both no-ops;
+3. no `play_purchases` row → insert with `outcome = 'no_grant_found'`, `play_purchase_id` / `user_id` NULL;
+4. a granted row → `pg_advisory_xact_lock(hashtextextended(uid, 0))` (**the same per-user lock the grant RPC takes**), re-check
+   the revocation row, then in ONE transaction: compute `credits_reversed` + `items_reversed`, insert the revocation row
+   (`on conflict (purchase_token_digest) do nothing` — a concurrent duplicate answers `already_revoked` with no other change),
+   decrement the inventory, delete the emptied equipped slots, and write the ledger row **only when `credits_reversed > 0`**
+   (`seq = max(seq)+1` per user).
+
+#### RTDN — the notification table (`play-rtdn`)
+
+| notification | action |
+|---|---|
+| `voidedPurchaseNotification` | `record_play_revocation(source='rtdn', event_id = the Pub/Sub messageId, order_id, refund_type, product_type, voided_time = eventTimeMillis)` |
+| `oneTimeProductNotification` `notificationType = 2` (CANCELED) | the same (`order_id`, `refund_type`, `product_type` NULL) |
+| `oneTimeProductNotification` 1 (PURCHASED) / 3 (REWARDED) / any other | 200 ignored — RTDN: 1=PURCHASED, 2=CANCELED, 3=REWARDED |
+| `testNotification` | 200 `{ test: true }`, no write |
+| another `packageName` | 200 ignored (`package_mismatch`) |
+| `subscriptionNotification` · `pendingRefundReviewNotification` | 200 ignored (out of scope) |
+| a refusal from the RPC (payload-level) | 200 `{ recorded:false, refused:<code> }` — Pub/Sub retries every non-2xx for days and a retry cannot fix a payload |
+| a DB failure | **500** (so the delivery is retried) |
+
+Gate: the Google OIDC bearer token — **missing env → 503 `rtdn_not_configured`**, a token that fails any check → **401
+`rtdn_unauthorized`**; the token is never logged or returned. No CORS headers (the operator response helpers only).
+
+#### Sweep — the `voidedpurchases.list` floor (`play-voided-sweep`)
+
+Gate: a Supabase secret key **or** the Vault token `play_voided_sweep_token` verified inside Postgres by
+`play_voided_sweep_token_ok()` (digest compare, fails closed), with `createOperatorGateThrottle()`. The pg_cron job
+`play-voided-sweep` (`30 3 * * *` UTC) calls it through `net.http_post` reading `play_voided_sweep_url` +
+`play_voided_sweep_token` from Vault at call time and raising a warning when either is missing (the purge-storage schedule
+template).
+
+`GET /androidpublisher/v3/applications/app.josspaperar/purchases/voidedpurchases?startTime=<ms>&endTime=<ms>&type=0&maxResults=1000[&token=…]`
+— times are epoch **MILLISECONDS**; `startTime` may be no older than 30 days and is ignored when a pagination token is sent, so
+the window is **the last 30 days with a 60-second floor inset**, and it overlaps day to day (a missed RTDN is picked up by the
+next run). Pages via `tokenPagination.nextPageToken` (page cap 50). Each row →
+`record_play_revocation(source='sweep', event_id='sweep:'||voidedTimeMillis, …)`. No Play credential → 503
+`play_not_configured`, a Play API failure → 502 `play_unavailable`, any DB failure → 500 with the counts, otherwise 200.
+The sweep does **not** consume the project-wide `play_api_quota` budget (that budget protects the client-driven
+`verify-play-purchase` path; a refund sweep must never be refused because users bought a lot that day).
+
+#### A revoked token is refused on replay — 409 `purchase_revoked`
+
+`grant_play_purchase` is re-declared in `20261229160000_play_revocation.sql` with ONE added check, **before the replay
+branch**: a token with a `play_revocations` row raises `23514` / `refusal 'purchase_revoked'`; `playRefusalToHttp` maps it to
+**409 `purchase_revoked`**. Without the ordering the refunded token would have replayed `granted:true` from the receipt path.
+
+#### What the USER still has to do (deploy handoff — nothing was deployed)
+
+1. **GCP — Pub/Sub + RTDN**: in Play Console → *Monetisation setup* enable *Real-time developer notifications* and point it at a
+   Cloud Pub/Sub topic in the Play service-account's project; create a **push** subscription on that topic with OIDC
+   authentication (a service account, audience = the function URL).
+   ```bash
+   supabase secrets set PLAY_RTDN_AUDIENCE=https://<ref>.supabase.co/functions/v1/play-rtdn \
+     PLAY_RTDN_SERVICE_ACCOUNT_EMAIL=<the-push-subscription-service-account>@<project>.iam.gserviceaccount.com \
+     --project-ref yercgevebxvtzkgctfai
+   ```
+2. **Vault — the sweep's two rows** (out of band, once per environment; never in a migration or git):
+   ```sql
+   select vault.create_secret('https://<ref>.supabase.co/functions/v1/play-voided-sweep', 'play_voided_sweep_url');
+   select vault.create_secret(encode(gen_random_bytes(32), 'hex'), 'play_voided_sweep_token');
+   ```
+3. **Deploy**: `supabase db push --linked` then
+   `supabase functions deploy play-rtdn play-voided-sweep --project-ref yercgevebxvtzkgctfai`.
+4. **Live proof** (after `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` exists, §12.64 step 2): an internal-testing purchase → refund it
+   in Play Console → expect one `play_revocations` row (`source rtdn`, outcome `clawed_back`), the credits clawed back to the
+   unspent balance as one `credit`/`refund` ledger row, and a replay of the token answered **409 `purchase_revoked`**. Then
+   `select net.http_post(…)` the sweep URL (or wait for 03:30 UTC) and confirm the same token is a no-op.
+
+#### Residuals and out of scope (recorded, not silently missing)
+
+- **A revocation that lands before its grant row commits** records `no_grant_found` and is never revisited (the revocation row
+  already exists). The window is the commit-to-commit gap; recorded in the migration header.
+- **No Play credential is configured** — the sweep's Developer API call is covered by URL/call tests against a mocked API, not
+  against Google. Nothing was deployed or pushed to hosted.
+- **SCRUM-312 (slot products) is NOT in this card** — `t_9a01e1a7` extends `record_play_revocation` in a new migration for the
+  `slots` play_products kind and the clan-cap floor.
+- The SCRUM-299 kill switch (`t_8b66edca`) must now re-derive `grant_play_purchase` from THIS migration's body (the 150000 body
+  plus the `purchase_revoked` check).
 
 ### 12.64 · SCRUM-285 — the cash-rail server: Play Developer API verification + idempotent grant (2026-12-29)
 

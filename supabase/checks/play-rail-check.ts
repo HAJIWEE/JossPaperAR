@@ -28,23 +28,47 @@ import { fileURLToPath } from 'node:url';
 import { OFFERINGS, DECORATIONS } from '../../src/domain/catalogue.ts';
 import {
   ACK_STATE,
+  ONE_TIME_NOTIFICATION,
   PLAY_API_BASE,
   PLAY_API_SCOPE,
   PLAY_PACKAGE_NAME,
   PLAY_TOKEN_URL,
   PRODUCT_ID_PATTERN,
   PURCHASE_STATE,
+  PlayNotConfiguredError,
+  VOIDED_SWEEP_MAX_RESULTS,
+  VOIDED_SWEEP_WINDOW_MS,
   acknowledgeProductPurchaseUrl,
+  classifyDeveloperNotification,
+  decodeDeveloperNotification,
+  fetchAccessToken,
+  isoFromMillis,
   parsePlayPurchase,
+  parsePubSubPush,
   parseServiceAccountCredential,
   parseVerifyRequestBody,
+  parseVoidedPurchasesPage,
   playApiStatusToHttp,
   playRefusalToHttp,
   productPurchaseUrl,
+  refusalCode,
+  resetPlayAccessTokenCache,
   signServiceAccountJwt,
+  sweepWindow,
   verdictForPurchase,
+  voidedPurchasesUrl,
   type PlayPurchase,
 } from '../functions/_shared/playpurchase.ts';
+import {
+  GOOGLE_JWKS_MAX_AGE_MS,
+  GOOGLE_JWKS_URL,
+  GOOGLE_OIDC_ISSUERS,
+  GOOGLE_OIDC_MAX_SKEW_SECONDS,
+  createGoogleKeyResolver,
+  parseGoogleJwks,
+  verifyGoogleIdToken,
+  type GoogleSigningKey,
+} from '../functions/_shared/googleoidc.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
@@ -337,8 +361,10 @@ check('it sends the server-verified purchaseTime to the grant RPC',
   edgeFn.includes('p_purchase_time: verdict.purchaseTimeIso'));
 check('acknowledged:false is returned with the grant receipt on an ack failure',
   /acknowledged = true/.test(edgeFn) && /return json\(\{ \.\.\.base, acknowledged \}\)/.test(edgeFn));
-check('it reads the service-account credential through env.ts',
-  edgeFn.includes('playServiceAccountJson()')
+check('it reads the service-account credential through env.ts (the shared playpurchase helper)',
+  read('supabase/functions/_shared/playpurchase.ts').includes("import { playServiceAccountJson } from './env.ts'")
+    && read('supabase/functions/_shared/playpurchase.ts').includes('playServiceAccountJson;')
+    && edgeFn.includes('fetchAccessToken')
     && read('supabase/functions/_shared/env.ts').includes("Deno.env.get('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON')"));
 
 // ═══ 4 · the migration ══════════════════════════════════════════════════════
@@ -453,6 +479,533 @@ const fakeEmptyCoalesce =
   'select coalesce(c.composed_of, array[c.code]) into v_items from public.offerings_catalog c where c.code = x;';
 check('guard: the composed_of detector FIRES on a NULL-only coalesce',
   /coalesce\(c\.composed_of, array\[c\.code\]\)/.test(fakeEmptyCoalesce));
+
+// ═══ 7 · the revocation migration (SCRUM-309) ═══════════════════════════════
+section('7 · 20261229160000 — the revocation record, the claw-back RPC, the sweep gate');
+
+const revocation = read('supabase/migrations/20261229160000_play_revocation.sql');
+const revocationSql = revocation.replace(/--.*$/gm, '');
+const rtdnFn = stripComments(read('supabase/functions/play-rtdn/index.ts'));
+const sweepFn = stripComments(read('supabase/functions/play-voided-sweep/index.ts'));
+const sharedPlay = read('supabase/functions/_shared/playpurchase.ts');
+
+check('play_revocations enables row level security',
+  /alter table public\.play_revocations enable row level security/i.test(revocationSql));
+check('play_revocations keys on a UNIQUE purchase_token_digest',
+  /purchase_token_digest text not null unique/i.test(revocationSql)
+    && /char_length\(purchase_token_digest\) = 64/i.test(revocationSql));
+check('play_revocations checks source in (rtdn, sweep, manual)',
+  /source\s+text not null check \(source in \('rtdn', 'sweep', 'manual'\)\)/i.test(revocationSql));
+check('play_revocations checks outcome in (clawed_back, flagged, no_grant_found)',
+  /outcome\s+text not null check \(outcome in \('clawed_back', 'flagged', 'no_grant_found'\)\)/i.test(revocationSql));
+check('play_revocations stores credits_reversed (default 0, >= 0) and items_reversed (default {})',
+  /credits_reversed\s+integer not null default 0 check \(credits_reversed >= 0\)/i.test(revocationSql)
+    && /items_reversed\s+text\[\] not null default '\{\}'/i.test(revocationSql));
+check('play_revocations FKs are ON DELETE SET NULL (purchase + profile)',
+  /play_purchase_id\s+uuid references public\.play_purchases \(id\) on delete set null/i.test(revocationSql)
+    && /user_id\s+uuid references public\.profiles \(user_id\) on delete set null/i.test(revocationSql));
+check('client writes to play_revocations are revoked; authenticated selects own rows',
+  /revoke insert, update, delete, truncate on public\.play_revocations from public, anon, authenticated/i.test(revocationSql)
+    && /revoke all on public\.play_revocations from anon/i.test(revocationSql)
+    && /grant select on public\.play_revocations to authenticated/i.test(revocationSql)
+    && /create policy play_revocations_select_own[\s\S]*?using \(user_id = auth\.uid\(\)\)/i.test(revocationSql));
+
+const recordRevokeFn = /create or replace function public\.record_play_revocation\([\s\S]*?\n\$\$;/.exec(revocationSql)?.[0] ?? '';
+const grantRedeclaredFn = /create or replace function public\.grant_play_purchase\([\s\S]*?\n\$\$;/.exec(revocationSql)?.[0] ?? '';
+const sweepTokenFn = /create or replace function public\.play_voided_sweep_token_ok\([\s\S]*?\n\$\$;/.exec(revocationSql)?.[0] ?? '';
+
+check('record_play_revocation is SECURITY DEFINER, service_role only',
+  /create or replace function public\.record_play_revocation\([\s\S]*?security definer/i.test(revocationSql)
+    && /revoke execute on function public\.record_play_revocation\([^)]*\)\s*from public, anon, authenticated/i.test(revocationSql)
+    && /grant execute on function public\.record_play_revocation\([^)]*\)\s*to service_role/i.test(revocationSql));
+check('record_play_revocation digests the token and never stores it raw',
+  recordRevokeFn.includes("encode(extensions.digest(v_token, 'sha256'), 'hex')")
+    && !/^\s*purchase_token\s+text/im.test(revocationSql));
+check('record_play_revocation refuses a short token with 22023 bad_purchase_token',
+  /char_length\(v_token\) < 8 or char_length\(v_token\) > 4096/.test(recordRevokeFn)
+    && /errcode = '22023'/.test(recordRevokeFn)
+    && /'refusal', 'bad_purchase_token'/.test(recordRevokeFn));
+check('record_play_revocation refuses an unknown source (bad_source)',
+  /v_source not in \('rtdn', 'sweep', 'manual'\)/.test(recordRevokeFn)
+    && /'refusal', 'bad_source'/.test(recordRevokeFn));
+check('a token already in play_revocations is a no-op (already_revoked, no write)',
+  /select \* into v_existing from public\.play_revocations[\s\S]{0,400}'already_revoked', true/.test(recordRevokeFn));
+check('no grant on record → outcome no_grant_found',
+  /'no_grant_found'/.test(recordRevokeFn)
+    && /'outcome',\s*'no_grant_found'/.test(recordRevokeFn));
+check('the granted path takes the grant RPC\'s own per-user advisory lock',
+  /perform pg_advisory_xact_lock\(hashtextextended\(v_uid::text, 0\)\)/.test(recordRevokeFn));
+check('Option A — credits clawed back to the UNSPENT balance, floored at zero',
+  /least\(v_purchase\.credits_granted::bigint, greatest\(v_balance, 0\)\)/.test(recordRevokeFn));
+check('the credit claw-back writes ONE ledger row: credit / refund / −credits_reversed',
+  /insert into public\.ledger_events[\s\S]{0,400}'credit', 'refund', -v_credits_reversed, 'play_revocation', v_revocation_id/.test(recordRevokeFn));
+check('the ledger row carries actor play-revocation, reason play_refund:<product>, key playrefund-<digest>',
+  recordRevokeFn.includes("'play-revocation', 'play_refund:' || v_purchase.product_id, c_credit_key || v_digest")
+    && recordRevokeFn.includes("c_credit_key        constant text := 'playrefund-'"));
+check('credits_reversed = 0 writes NO ledger row (guarded by > 0)',
+  /if v_credits_reversed > 0 then[\s\S]{0,500}insert into public\.ledger_events/.test(recordRevokeFn));
+check('the refund ledger seq is max(seq)+1 per user',
+  /select coalesce\(max\(seq\), 0\) \+ 1 into v_seq[\s\S]{0,120}from public\.ledger_events where user_id = v_uid/.test(recordRevokeFn));
+check('the claw-back row outcome is clawed_back (never flagged)',
+  /'clawed_back', v_credits_reversed, v_items_reversed/.test(recordRevokeFn)
+    && !recordRevokeFn.includes("'flagged'"));
+check('items — inventory.qty decremented with floor 0, an emptied decoration unequipped',
+  /set qty = greatest\(qty - 1, 0\)/.test(recordRevokeFn)
+    && /if v_qty = 0 then[\s\S]{0,200}delete from public\.equipped_decorations/.test(recordRevokeFn));
+
+check('grant_play_purchase is re-declared in the same migration (privileges kept)',
+  /create or replace function public\.grant_play_purchase\([\s\S]*?security definer/i.test(revocationSql)
+    && /revoke execute on function public\.grant_play_purchase\([^)]*\)\s*from public, anon, authenticated/i.test(revocationSql)
+    && /grant execute on function public\.grant_play_purchase\([^)]*\)\s*to service_role/i.test(revocationSql));
+check('grant_play_purchase refuses a revoked token: 23514 purchase_revoked BEFORE the replay branch',
+  /errcode = '23514'/.test(grantRedeclaredFn)
+    && /'refusal', 'purchase_revoked'/.test(grantRedeclaredFn)
+    && grantRedeclaredFn.indexOf("if exists (select 1 from public.play_revocations")
+      < grantRedeclaredFn.indexOf("'idempotent_replay', true"),
+  'a refunded token must not replay granted:true');
+check('the re-declared grant_play_purchase still carries the composed_of guard + budget-free shape',
+  /coalesce\(nullif\(c\.composed_of, '\{\}'::text\[\]\), array\[c\.code\]\)/.test(grantRedeclaredFn)
+    && /v_product\.credits, 'play_purchase'/.test(grantRedeclaredFn));
+
+check('play_voided_sweep_token_ok is SECURITY DEFINER, Vault-backed, digest-compared, fail closed',
+  sweepTokenFn.includes('security definer')
+    && sweepTokenFn.includes("where name = 'play_voided_sweep_token'")
+    && sweepTokenFn.includes('if v_expected is null or p_token is null or p_token = \'\' then')
+    && sweepTokenFn.includes("extensions.digest(p_token, 'sha256') = extensions.digest(v_expected, 'sha256')")
+    && /revoke all on function public\.play_voided_sweep_token_ok\(text\) from public, anon, authenticated/i.test(revocationSql)
+    && /grant execute on function public\.play_voided_sweep_token_ok\(text\) to service_role/i.test(revocationSql));
+
+check('the pg_cron job play-voided-sweep runs at 30 3 * * * via net.http_post',
+  /cron\.schedule\(\s*'play-voided-sweep',\s*'30 3 \* \* \*'/.test(revocationSql)
+    && /net\.http_post/.test(revocationSql));
+check('the sweep job reads play_voided_sweep_url + play_voided_sweep_token from Vault and warns when unset',
+  /where name = 'play_voided_sweep_url'/.test(revocationSql)
+    && /where name = 'play_voided_sweep_token'/.test(revocationSql)
+    && /raise warning 'play-voided-sweep is DISABLED/.test(revocationSql));
+check('the pg_cron extension comment names nine jobs including play-voided-sweep',
+  /comment on extension pg_cron[\s\S]{0,900}Nine jobs[\s\S]{0,900}play-voided-sweep/.test(revocationSql));
+
+// ═══ 8 · config.toml — the two new entry points ═════════════════════════════
+section('8 · config.toml — play-rtdn + play-voided-sweep');
+
+check('play-rtdn is declared with verify_jwt = false (Google OIDC is the gate)',
+  /\[functions\.play-rtdn\]\s*\nverify_jwt\s*=\s*false/.test(config));
+check('play-voided-sweep is declared with verify_jwt = false (Vault token is the gate)',
+  /\[functions\.play-voided-sweep\]\s*\nverify_jwt\s*=\s*false/.test(config));
+
+// ═══ 9 · the Google OIDC verifier — RS256 sign + verify round trips ═════════
+section('9 · googleoidc — RS256 verification');
+
+function b64urlFromBytes(bytes: Uint8Array): string {
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlText(text: string): string {
+  return b64urlFromBytes(new TextEncoder().encode(text));
+}
+async function signIdToken(
+  claims: Record<string, unknown>,
+  options: { kid?: string | null; alg?: string } = {},
+): Promise<string> {
+  const header: Record<string, unknown> = { alg: options.alg ?? 'RS256', typ: 'JWT' };
+  if (options.kid !== null) header.kid = options.kid ?? 'rail-test-kid-1';
+  const input = `${b64urlText(JSON.stringify(header))}.${b64urlText(JSON.stringify(claims))}`;
+  const signature = await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5',
+    keyPair.privateKey,
+    new TextEncoder().encode(input),
+  );
+  return `${input}.${b64urlFromBytes(new Uint8Array(signature))}`;
+}
+
+const publicJwk = await crypto.subtle.exportKey('jwk', keyPair.publicKey) as Record<string, unknown>;
+const testSigningKey: GoogleSigningKey = {
+  kid: 'rail-test-kid-1',
+  kty: 'RSA',
+  n: String(publicJwk.n),
+  e: String(publicJwk.e),
+};
+const jwksDoc = {
+  keys: [{ ...testSigningKey, alg: 'RS256', use: 'sig' }],
+};
+
+check('GOOGLE_JWKS_URL is the Google certs endpoint; both issuer spellings accepted',
+  GOOGLE_JWKS_URL === 'https://www.googleapis.com/oauth2/v3/certs'
+    && GOOGLE_OIDC_ISSUERS.includes('https://accounts.google.com')
+    && GOOGLE_OIDC_ISSUERS.includes('accounts.google.com'));
+check('the skew is <= 5 minutes and the JWKS cache lifetime <= 1 hour',
+  GOOGLE_OIDC_MAX_SKEW_SECONDS <= 300 && GOOGLE_JWKS_MAX_AGE_MS <= 3_600_000);
+check('parseGoogleJwks reads an RSA signing key and refuses junk/non-RSA keys',
+  parseGoogleJwks(jwksDoc)?.get('rail-test-kid-1')?.kid === 'rail-test-kid-1'
+    && parseGoogleJwks(null) === null
+    && parseGoogleJwks({ keys: 'x' }) === null
+    && parseGoogleJwks({ keys: [{ kid: 'k', kty: 'EC', n: 'x', e: 'AQAB' }] })?.size === 0);
+
+let oidcClock = 1_700_000_000_000;
+let jwksFetches = 0;
+const resolver = createGoogleKeyResolver({
+  fetchJwks: async () => { jwksFetches += 1; return jwksDoc; },
+  nowMs: () => oidcClock,
+});
+
+const OIDC_NOW = 1_798_600_000;
+const oidcExpectation = {
+  audience: 'test-audience.apps.googleusercontent.com',
+  serviceAccountEmail: 'play-rtdn@example.iam.gserviceaccount.com',
+  nowSeconds: OIDC_NOW,
+};
+const baseIdClaims: Record<string, unknown> = {
+  iss: 'https://accounts.google.com',
+  aud: oidcExpectation.audience,
+  email: oidcExpectation.serviceAccountEmail,
+  email_verified: true,
+  exp: OIDC_NOW + 600,
+  iat: OIDC_NOW,
+  sub: '109876543210',
+};
+
+const oidcOk = await verifyGoogleIdToken(await signIdToken(baseIdClaims), oidcExpectation, resolver);
+check('a Google-signed RS256 token with the right aud/email/iss verifies',
+  oidcOk.ok === true && oidcOk.email === oidcExpectation.serviceAccountEmail, JSON.stringify(oidcOk));
+check('the bare issuer spelling accounts.google.com is accepted too',
+  (await verifyGoogleIdToken(
+    await signIdToken({ ...baseIdClaims, iss: 'accounts.google.com' }), oidcExpectation, resolver)).ok === true);
+
+const wrongIss = await verifyGoogleIdToken(
+  await signIdToken({ ...baseIdClaims, iss: 'https://evil.example' }), oidcExpectation, resolver);
+check('a wrong issuer is refused (bad_issuer)', !wrongIss.ok && wrongIss.code === 'bad_issuer');
+const wrongAud = await verifyGoogleIdToken(
+  await signIdToken({ ...baseIdClaims, aud: 'someone-else.apps.googleusercontent.com' }), oidcExpectation, resolver);
+check('a wrong audience is refused (bad_audience)', !wrongAud.ok && wrongAud.code === 'bad_audience');
+const wrongEmail = await verifyGoogleIdToken(
+  await signIdToken({ ...baseIdClaims, email: 'attacker@example.iam.gserviceaccount.com' }), oidcExpectation, resolver);
+check('a wrong service-account email is refused (bad_email)', !wrongEmail.ok && wrongEmail.code === 'bad_email');
+const unverified = await verifyGoogleIdToken(
+  await signIdToken({ ...baseIdClaims, email_verified: false }), oidcExpectation, resolver);
+check('email_verified false is refused (email_unverified)',
+  !unverified.ok && unverified.code === 'email_unverified');
+const expired = await verifyGoogleIdToken(
+  await signIdToken({ ...baseIdClaims, exp: OIDC_NOW - GOOGLE_OIDC_MAX_SKEW_SECONDS - 1 }), oidcExpectation, resolver);
+check('an expired token is refused (expired)', !expired.ok && expired.code === 'expired');
+const skewed = await verifyGoogleIdToken(
+  await signIdToken({ ...baseIdClaims, exp: OIDC_NOW - 120 }), oidcExpectation, resolver);
+check('a token within the 5-minute skew is still accepted', skewed.ok === true);
+const unknownKid = await verifyGoogleIdToken(
+  await signIdToken(baseIdClaims, { kid: 'some-other-kid' }), oidcExpectation, resolver);
+check('an unknown kid is refused (unknown_key) — after one JWKS refetch',
+  !unknownKid.ok && unknownKid.code === 'unknown_key' && jwksFetches >= 2);
+const algNone = await verifyGoogleIdToken(
+  await signIdToken(baseIdClaims, { alg: 'none' }), oidcExpectation, resolver);
+check('alg none is refused (unsupported_alg)', !algNone.ok && algNone.code === 'unsupported_alg');
+const goodToken = await signIdToken(baseIdClaims);
+const tampered = `${goodToken.slice(0, -4)}AAAA`;
+const tamperedVerdict = await verifyGoogleIdToken(tampered, oidcExpectation, resolver);
+check('a tampered signature is refused (bad_signature)',
+  !tamperedVerdict.ok && tamperedVerdict.code === 'bad_signature');
+check('a malformed token is refused (malformed_token)',
+  (await verifyGoogleIdToken('not-a-jwt', oidcExpectation, resolver)).ok === false
+    && ((await verifyGoogleIdToken('not-a-jwt', oidcExpectation, resolver)) as { code?: string }).code === 'malformed_token');
+
+let cacheClock = 1_700_000_000_000;
+let cacheFetches = 0;
+const cacheResolver = createGoogleKeyResolver({
+  fetchJwks: async () => { cacheFetches += 1; return jwksDoc; },
+  nowMs: () => cacheClock,
+});
+await cacheResolver('rail-test-kid-1');
+await cacheResolver('rail-test-kid-1');
+check('the JWKS is cached (one fetch for repeated lookups)', cacheFetches === 1, `fetches ${cacheFetches}`);
+cacheClock += GOOGLE_JWKS_MAX_AGE_MS + 1;
+await cacheResolver('rail-test-kid-1');
+check('the JWKS cache expires after at most one hour (refetch)', cacheFetches === 2, `fetches ${cacheFetches}`);
+
+// ═══ 10 · the RTDN notification table ════════════════════════════════════════
+section('10 · RTDN — envelope, decode, notification classification');
+
+function b64Text(text: string): string {
+  return Buffer.from(text, 'utf8').toString('base64');
+}
+function notificationOf(record: Record<string, unknown>): ReturnType<typeof decodeDeveloperNotification> {
+  return decodeDeveloperNotification(b64Text(JSON.stringify(record)));
+}
+const ENVELOPE = {
+  message: { data: b64Text('{}'), messageId: 'msg-0001', publishTime: '2026-12-29T13:00:00Z' },
+  subscription: 'projects/x/subscriptions/y',
+};
+const pushOk = parsePubSubPush(ENVELOPE);
+check('parsePubSubPush reads message.data / messageId / publishTime',
+  pushOk.ok && pushOk.message.messageId === 'msg-0001' && pushOk.message.publishTime === '2026-12-29T13:00:00Z');
+check('parsePubSubPush refuses a missing message or data',
+  parsePubSubPush({}).ok === false && parsePubSubPush({ message: {} }).ok === false
+    && parsePubSubPush(null).ok === false && parsePubSubPush({ message: [] }).ok === false);
+check('decodeDeveloperNotification refuses non-base64 or non-JSON data',
+  decodeDeveloperNotification('!!!not-base64!!!') === null
+    && decodeDeveloperNotification(b64Text('not json')) === null
+    && decodeDeveloperNotification(b64Text('[1,2]')) === null);
+
+check('ONE_TIME_NOTIFICATION is PURCHASED=1, CANCELED=2, REWARDED=3',
+  ONE_TIME_NOTIFICATION.purchased === 1 && ONE_TIME_NOTIFICATION.canceled === 2
+    && ONE_TIME_NOTIFICATION.rewarded === 3);
+
+const voided = notificationOf({
+  version: '1.0',
+  packageName: PLAY_PACKAGE_NAME,
+  eventTimeMillis: '1798600000000',
+  voidedPurchaseNotification: {
+    purchaseToken: 'tok-voided-0001',
+    orderId: 'GPA.309-0001',
+    refundType: 1,
+    productType: 2,
+  },
+});
+const voidedAction = voided ? classifyDeveloperNotification(voided) : null;
+check('voidedPurchaseNotification → revoke, carrying token/order/refundType/productType/eventTime',
+  voidedAction?.kind === 'revoke'
+    && voidedAction.purchaseToken === 'tok-voided-0001'
+    && voidedAction.orderId === 'GPA.309-0001'
+    && voidedAction.refundType === 1
+    && voidedAction.productType === 2
+    && voidedAction.voidedTimeMillis === 1798600000000,
+  JSON.stringify(voidedAction));
+
+const oneTimeCancel = notificationOf({
+  packageName: PLAY_PACKAGE_NAME,
+  eventTimeMillis: '1798600000000',
+  oneTimeProductNotification: { notificationType: 2, purchaseToken: 'tok-cancel-0002', sku: 'credits_1000' },
+});
+check('oneTimeProductNotification type 2 (CANCELED) → cancel',
+  oneTimeCancel !== null && classifyDeveloperNotification(oneTimeCancel).kind === 'cancel');
+
+for (const [type, reason] of [[1, 'one_time_purchased'], [3, 'one_time_rewarded'], [9, 'one_time_unknown_type']] as [number, string][]) {
+  const n = notificationOf({
+    packageName: PLAY_PACKAGE_NAME,
+    oneTimeProductNotification: { notificationType: type, purchaseToken: 'tok-x-0003', sku: 'credits_1000' },
+  });
+  const action = n ? classifyDeveloperNotification(n) : null;
+  check(`oneTimeProductNotification type ${type} → ignored (${reason})`,
+    action?.kind === 'ignore' && action.reason === reason, JSON.stringify(action));
+}
+
+const subscriptionNotif = notificationOf({
+  packageName: PLAY_PACKAGE_NAME,
+  subscriptionNotification: { notificationType: 2, purchaseToken: 'tok-sub-0004', subscriptionId: 's' },
+});
+check('subscriptionNotification → ignored (out of scope)',
+  subscriptionNotif !== null && classifyDeveloperNotification(subscriptionNotif).kind === 'ignore'
+    && (classifyDeveloperNotification(subscriptionNotif) as { reason?: string }).reason === 'subscription_notification');
+
+const pendingRefund = notificationOf({
+  packageName: PLAY_PACKAGE_NAME,
+  pendingRefundReviewNotification: { purchaseToken: 'tok-prr-0005' },
+});
+check('pendingRefundReviewNotification → ignored (out of scope)',
+  pendingRefund !== null && classifyDeveloperNotification(pendingRefund).kind === 'ignore'
+    && (classifyDeveloperNotification(pendingRefund) as { reason?: string }).reason === 'pending_refund_review');
+
+const testNotif = notificationOf({ testNotification: { version: '1.0' } });
+check('testNotification → test (no write)',
+  testNotif !== null && classifyDeveloperNotification(testNotif).kind === 'test');
+
+const otherPackage = notificationOf({
+  packageName: 'com.example.other',
+  voidedPurchaseNotification: { purchaseToken: 'tok-other-0006', orderId: 'GPA-6' },
+});
+check('another packageName → ignored (package_mismatch)',
+  otherPackage !== null && (classifyDeveloperNotification(otherPackage) as { reason?: string }).reason === 'package_mismatch');
+
+const emptyNotif = notificationOf({ packageName: PLAY_PACKAGE_NAME });
+check('a DeveloperNotification with no known notification → ignored (no_actionable_notification)',
+  emptyNotif !== null && (classifyDeveloperNotification(emptyNotif) as { reason?: string }).reason === 'no_actionable_notification');
+
+const noTokenVoided = notificationOf({
+  packageName: PLAY_PACKAGE_NAME,
+  voidedPurchaseNotification: { orderId: 'GPA-7' },
+});
+check('a voided notification without a purchaseToken → ignored (missing_purchase_token)',
+  noTokenVoided !== null && (classifyDeveloperNotification(noTokenVoided) as { reason?: string }).reason === 'missing_purchase_token');
+
+// ═══ 11 · voidedpurchases.list — window, URL, page parsing ══════════════════
+section('11 · voidedpurchases.list — milliseconds, type=0, pagination');
+
+const sweepNow = 1_798_600_000_000;
+const sweepWin = sweepWindow(sweepNow);
+check('sweepWindow ends at now and starts 30 days earlier (minus the 60 s floor inset), in MILLISECONDS',
+  sweepWin.endTimeMillis === sweepNow
+    && sweepWin.startTimeMillis === sweepNow - VOIDED_SWEEP_WINDOW_MS + 60_000
+    && sweepWin.startTimeMillis > 1_000_000_000_000);
+const sweepUrl = voidedPurchasesUrl(PLAY_PACKAGE_NAME, sweepWin.startTimeMillis, sweepWin.endTimeMillis);
+check('voidedPurchasesUrl names the app, ms startTime/endTime, type=0 and maxResults=1000',
+  sweepUrl
+    === `${PLAY_API_BASE}/applications/app.josspaperar/purchases/voidedpurchases`
+      + `?startTime=${sweepWin.startTimeMillis}&endTime=${sweepWin.endTimeMillis}&type=0&maxResults=${VOIDED_SWEEP_MAX_RESULTS}`,
+  sweepUrl);
+check('voidedPurchasesUrl carries the page token when paging',
+  voidedPurchasesUrl(PLAY_PACKAGE_NAME, 1, 2, 'page/2').endsWith('&token=page%2F2'));
+check('VOIDED_SWEEP_MAX_RESULTS is 1000', VOIDED_SWEEP_MAX_RESULTS === 1000);
+
+const pageParsed = parseVoidedPurchasesPage({
+  tokenPagination: { nextPageToken: 'next-1' },
+  voidedPurchases: [{
+    purchaseToken: 'tok-sweep-0001',
+    orderId: 'GPA.309-0002',
+    voidedTimeMillis: '1798600000000',
+    voidedReason: 1,
+    voidedSource: 2,
+    refundType: 1,
+    productType: 2,
+  }],
+});
+check('parseVoidedPurchasesPage reads the row fields (string millis → number) and nextPageToken',
+  pageParsed !== null && pageParsed.items.length === 1
+    && pageParsed.items[0].purchaseToken === 'tok-sweep-0001'
+    && pageParsed.items[0].voidedTimeMillis === 1798600000000
+    && pageParsed.items[0].voidedReason === 1
+    && pageParsed.items[0].voidedSource === 2
+    && pageParsed.items[0].refundType === 1
+    && pageParsed.items[0].productType === 2
+    && pageParsed.nextPageToken === 'next-1',
+  JSON.stringify(pageParsed));
+const emptyPage = parseVoidedPurchasesPage({});
+check('an empty page is items [] and nextPageToken null',
+  emptyPage !== null && emptyPage.items.length === 0 && emptyPage.nextPageToken === null);
+check('parseVoidedPurchasesPage refuses a malformed body',
+  parseVoidedPurchasesPage(null) === null
+    && parseVoidedPurchasesPage([]) === null
+    && parseVoidedPurchasesPage({ voidedPurchases: 'x' }) === null);
+check('isoFromMillis converts ms to ISO and refuses unusable values',
+  isoFromMillis(1798600000000) === new Date(1798600000000).toISOString()
+    && isoFromMillis(0) === null && isoFromMillis(null) === null && isoFromMillis(1.5) === null);
+
+// ═══ 12 · the Edge Functions — play-rtdn, play-voided-sweep, the shared token ═
+section('12 · play-rtdn + play-voided-sweep wiring');
+
+check('play-rtdn verifies the Google OIDC token with the env expectation',
+  rtdnFn.includes('playRtdnConfig()') && rtdnFn.includes('verifyGoogleIdToken('));
+check('play-rtdn answers 503 rtdn_not_configured when the env is missing, 401 rtdn_unauthorized on a bad token',
+  /if \(!config\) return operatorFail\('rtdn_not_configured', 503\)/.test(rtdnFn)
+    && /operatorFail\('rtdn_unauthorized', 401\)/.test(rtdnFn));
+check('play-rtdn records the revocation through the RPC with p_source rtdn',
+  rtdnFn.includes("rpc('record_play_revocation'") && rtdnFn.includes("p_source: 'rtdn'"));
+check('play-rtdn returns 500 on a DB failure and 200 on a refusal (Pub/Sub retries non-2xx)',
+  /operatorFail\('recording_failed', 500\)/.test(rtdnFn)
+    && /operatorJson\(\{ recorded: false, refused: refusal \}\)/.test(rtdnFn));
+check('play-rtdn answers { test: true } for a test notification and ignores the rest with 200',
+  /action\.kind === 'test'\) return operatorJson\(\{ test: true \}\)/.test(rtdnFn)
+    && /action\.kind === 'ignore'\) return operatorJson\(\{ ignored: action\.reason \}\)/.test(rtdnFn));
+check('play-rtdn writes no table directly and uses no CORS helper',
+  !/\.from\(['"](ledger_events|inventory|play_revocations|play_purchases|play_products)['"]\)/.test(rtdnFn)
+    && !rtdnFn.includes('preflight(') && !rtdnFn.includes('corsHeaders'));
+check('play-rtdn never logs the bearer token or the OIDC payload',
+  !/logDetail\([^)]*\btoken\b[^)]*\)/.test(rtdnFn)
+    && /logDetail\('play-rtdn:oidc', \{ failure: verdict\.code \}\)/.test(rtdnFn));
+
+check('play-voided-sweep gates on the secret key OR the Vault token + a per-address throttle',
+  sweepFn.includes("rpc('play_voided_sweep_token_ok'")
+    && sweepFn.includes('acceptsSecretKey(')
+    && sweepFn.includes('looksLikeVaultToken(')
+    && sweepFn.includes('createOperatorGateThrottle()')
+    && sweepFn.includes('platformClientAddress('));
+check('play-voided-sweep uses the shared access token and the ms/type=0/paginated list',
+  sweepFn.includes('fetchAccessToken()')
+    && sweepFn.includes('voidedPurchasesUrl(')
+    && sweepFn.includes('parseVoidedPurchasesPage(')
+    && sweepFn.includes('sweepWindow('));
+check('play-voided-sweep records each item through the RPC with source sweep + event id sweep:<ms>',
+  sweepFn.includes("rpc('record_play_revocation'") && sweepFn.includes("p_source: 'sweep'")
+    && sweepFn.includes('`sweep:${'));
+check('play-voided-sweep pages on nextPageToken with a page cap',
+  sweepFn.includes('page.nextPageToken') && sweepFn.includes('MAX_PAGES'));
+check('play-voided-sweep writes no table directly and uses no CORS helper',
+  !/\.from\(['"](ledger_events|inventory|play_revocations|play_purchases|play_products)['"]\)/.test(sweepFn)
+    && !sweepFn.includes('preflight(') && !sweepFn.includes('corsHeaders'));
+check('play-voided-sweep never logs the token',
+  !/logDetail\([^)]*\btoken\b[^)]*\)/.test(sweepFn));
+
+check('fetchAccessToken lives ONCE — in _shared/playpurchase.ts, not in a function',
+  /export async function fetchAccessToken/.test(sharedPlay)
+    && !/function fetchAccessToken/.test(edgeFn)
+    && !/function fetchAccessToken/.test(sweepFn));
+
+resetPlayAccessTokenCache();
+let tokenFetches = 0;
+let tokenClock = 1_700_000_000_000;
+const fakeCredential = JSON.stringify({
+  type: 'service_account',
+  client_email: 'play-rail-test@example.iam.gserviceaccount.com',
+  private_key: derToPem(pkcs8),
+});
+const fakeTokenFetch = async (): Promise<Response> => {
+  tokenFetches += 1;
+  return new Response(JSON.stringify({ access_token: `tok-${tokenFetches}`, expires_in: 3600 }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+};
+const firstToken = await fetchAccessToken({
+  nowMs: () => tokenClock,
+  readCredential: () => fakeCredential,
+  fetchImpl: fakeTokenFetch,
+});
+const secondToken = await fetchAccessToken({
+  nowMs: () => tokenClock,
+  readCredential: () => fakeCredential,
+  fetchImpl: fakeTokenFetch,
+});
+check('fetchAccessToken caches the token (one token-endpoint call for two lookups)',
+  firstToken === 'tok-1' && secondToken === 'tok-1' && tokenFetches === 1, `fetches ${tokenFetches}`);
+tokenClock += 3_600_000;
+const thirdToken = await fetchAccessToken({
+  nowMs: () => tokenClock,
+  readCredential: () => fakeCredential,
+  fetchImpl: fakeTokenFetch,
+});
+check('fetchAccessToken refetches once the cached token is inside its 60 s expiry margin',
+  thirdToken === 'tok-2' && tokenFetches === 2, `fetches ${tokenFetches}`);
+
+let notConfigured = false;
+try {
+  await fetchAccessToken({ readCredential: () => { throw new Error('unset'); } });
+} catch (error) {
+  notConfigured = error instanceof PlayNotConfiguredError;
+}
+check('fetchAccessToken raises PlayNotConfiguredError when the credential is unset', notConfigured);
+let malformedCredential = false;
+try {
+  await fetchAccessToken({ readCredential: () => 'not json' });
+} catch (error) {
+  malformedCredential = error instanceof PlayNotConfiguredError;
+}
+check('fetchAccessToken raises PlayNotConfiguredError on a malformed credential', malformedCredential);
+
+check('refusalCode reads the refusal code out of a Postgres detail JSON',
+  refusalCode('{"refusal":"purchase_revoked"}') === 'purchase_revoked'
+    && refusalCode('{"refusal":"bad_purchase_token"}') === 'bad_purchase_token'
+    && refusalCode('not json') === null && refusalCode(null) === null && refusalCode('{}') === null);
+check('playRefusalToHttp maps purchase_revoked → 409',
+  playRefusalToHttp('{"refusal":"purchase_revoked"}')?.status === 409
+    && playRefusalToHttp('{"refusal":"purchase_revoked"}')?.code === 'purchase_revoked');
+
+// ═══ 13 · positive controls for the new detectors ═══════════════════════════
+section('13 · positive controls (SCRUM-309 detectors)');
+
+const fakeLateRevokeCheck = 'create or replace function public.grant_play_purchase(\n'
+  + "returns jsonb language plpgsql security definer as $$ begin return jsonb_build_object('idempotent_replay', true); if exists (select 1 from public.play_revocations where true) then raise exception 'x' using errcode = '23514', detail = json_build_object('refusal', 'purchase_revoked')::text; end if; end; $$;";
+check('guard: the revoked-before-replay detector FIRES when the check sits after the replay',
+  !(fakeLateRevokeCheck.indexOf("if exists (select 1 from public.play_revocations")
+    < fakeLateRevokeCheck.indexOf("'idempotent_replay', true")));
+const fakeUnconditionalRefund = "insert into public.ledger_events (user_id) values (v_uid);";
+check('guard: the zero-credit guard detector misses an unguarded refund insert',
+  !/if v_credits_reversed > 0 then[\s\S]{0,500}insert into public\.ledger_events/.test(fakeUnconditionalRefund));
+const fakeBadSchedule = "select cron.schedule('play-voided-sweep', '0 3 * * *', $j$ select 1 $j$);";
+check('guard: the cron schedule detector FIRES on the wrong minute',
+  !/cron\.schedule\(\s*'play-voided-sweep',\s*'30 3 \* \* \*'/.test(fakeBadSchedule));
+const fakeTokenLog = "logDetail('play-rtdn:bad', { token });";
+check('guard: the token-log detector FIRES when a function logs the bearer token',
+  /logDetail\([^)]*\btoken\b[^)]*\)/.test(fakeTokenLog));
+const fakeLocalToken = 'async function fetchAccessToken() { return "x"; }';
+check('guard: the duplicated-fetchAccessToken detector FIRES on a local copy',
+  /function fetchAccessToken/.test(fakeLocalToken));
 
 // ── verdict ─────────────────────────────────────────────────────────────────
 console.log(`\n${'─'.repeat(64)}`);
