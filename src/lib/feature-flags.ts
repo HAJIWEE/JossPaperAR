@@ -1,10 +1,10 @@
 /**
  * feature-flags.ts — the server-read kill-switch flags, as pure data and parsers.
  *
- * The authoritative values live in `app_config` (`cash_rail_enabled`,
- * `rewarded_ads_enabled`) and reach the client only through the
- * `client_feature_flags()` RPC. `parseFeatureFlags` maps that row to the two
- * gates; every absent, malformed or non-boolean value reads `false` (off).
+ * The authoritative values live in `app_config` and reach the client only
+ * through the two fields `client_feature_flags()` returns (`cash_rail_enabled`,
+ * `rewarded_ads_enabled`). `parseFeatureFlags` maps that row to the two gates;
+ * every absent, malformed or non-boolean value reads `false` (off).
  */
 
 export interface FeatureFlags {
@@ -17,7 +17,7 @@ export interface FeatureFlags {
 /** The disabled state — also the state before the first read resolves. */
 export const FLAGS_OFF: FeatureFlags = { cashRail: false, rewardedAds: false };
 
-/** The `app_config` keys `client_feature_flags()` reads. */
+/** The `client_feature_flags()` field names the flag row carries. */
 export const FLAG_KEYS = ['cash_rail_enabled', 'rewarded_ads_enabled'] as const;
 
 export type FlagsResult =
