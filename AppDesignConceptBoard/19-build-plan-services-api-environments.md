@@ -615,11 +615,12 @@ the app release that relies on it; a client ahead of the migration calls a missi
 closed (cash rail + rewarded-ad entry hidden), never open. Operator flip + verify: doc 23 §E.
 
 **Evidence.** `npx tsc --noEmit` 0 · `npm run check` 0 (30 steps; `check:lib` 1128 → **1146**; §44
-holds 18 client-only assertions; `check:sql` **72** migrations structurally sound) · the client gate
+holds 18 client-only assertions; `check:sql` **74** migrations structurally sound) · the client gate
 is fault-tested red→green (`flagOn` treating a missing value as ON → 2 of 1146 fail, restored → 0) ·
-`npm run check:clanapi` **140/140** (main's contract including the §14 Play cash-rail RPCs; verified on
-a local stack reset to this head's 72 migrations). No SQL test here — PR #155's §15 drives
-`client_feature_flags` over real PostgREST. **US$0.00** — local node only; nothing deployed.
+`npm run check:clanapi` **148/148** (main's contract including the §14 Play cash-rail and §15
+ancestor-slots RPCs; verified on a local stack reset to this head's 74 migrations). No SQL test
+here — PR #155's §15 drives `client_feature_flags` over real PostgREST. **US$0.00** — local node
+only; nothing deployed.
 
 ### 12.66 · SCRUM-285 follow-up — consume Play purchases for consumable products (`credits_*` + `offering_*`) (2026-12-29)
 
