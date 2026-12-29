@@ -7,12 +7,8 @@
  *
  * Contract:
  *   · The caller is verified with their own JWT; the actor is the JWT's user id.
- *   · `begin_play_purchase` checks the `cash_rail_enabled` kill switch, then
- *     the product against the server catalogue (`play_products`) and the
- *     per-user rate limit, before any provider call; a closed rail answers
- *     `503 cash_rail_disabled`.
- *   · `grant_play_purchase` reads `cash_rail_enabled` again inside the grant
- *     transaction and refuses closed (`503 cash_rail_disabled`).
+ *   · `begin_play_purchase` checks the product against the server catalogue
+ *     (`play_products`) and the per-user rate limit before any provider call.
  *   · `purchases.products.get` (package `app.josspaperar`) must report the
  *     token in the purchased state, carrying the caller's own user id in
  *     `obfuscatedExternalAccountId` (and in `obfuscatedExternalProfileId` when
@@ -26,6 +22,8 @@
  *     acknowledgement without granting again.
  *   · Every error response carries a stable `code` only — provider text goes to
  *     the operator log through `logDetail`.
+ *   · A provider call that throws logs the stable label `{ failure: 'network' }`
+ *     only; the error object is never passed to `logDetail`.
  */
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -191,7 +189,6 @@ Deno.serve(async (request: Request): Promise<Response> => {
   const gate = begin as { allowed?: boolean; refusal?: string } | null;
   if (!gate?.allowed) {
     if (gate?.refusal === 'rate_limited') return fail('purchase_rate_limited', 429);
-    if (gate?.refusal === 'cash_rail_disabled') return fail('cash_rail_disabled', 503);
     return fail('unknown_product', 400);
   }
 
@@ -211,8 +208,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
   let lookup: PlayApiResult;
   try {
     lookup = await fetchProductPurchase(accessToken, productId, purchaseToken);
-  } catch (error) {
-    logDetail('verify-play-purchase:products.get', error);
+  } catch {
+    logDetail('verify-play-purchase:products.get', { failure: 'network' });
     return fail('play_unavailable', 502);
   }
   if (!lookup.ok) {
@@ -251,8 +248,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
       } else {
         logDetail('verify-play-purchase:acknowledge', { status: ack.status, detail: ack.detail });
       }
-    } catch (error) {
-      logDetail('verify-play-purchase:acknowledge', error);
+    } catch {
+      logDetail('verify-play-purchase:acknowledge', { failure: 'network' });
     }
   }
   if (acknowledged) {

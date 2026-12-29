@@ -536,7 +536,7 @@ section('13 · my_collection · {} · my_collection_totals · {}');
 // client calling with the real argument names must get 42501 permission denied —
 // NOT PGRST202 (which would mean the name/arguments are wrong) and never a row.
 // So this section pins BOTH the exact signatures and the grant boundary.
-section('14 · begin_play_purchase / grant_play_purchase / ack_play_purchase / server_flag_enabled — service_role only');
+section('14 · begin_play_purchase / grant_play_purchase / ack_play_purchase / rail_closed_at — service_role only');
 {
   const calls = [
     ['begin_play_purchase', { p_actor: A.userId, p_product_id: 'credits_1000' }],
@@ -548,7 +548,7 @@ section('14 · begin_play_purchase / grant_play_purchase / ack_play_purchase / s
       p_purchase_time: '2026-12-29T12:00:00Z',
     }],
     ['ack_play_purchase', { p_actor: A.userId, p_purchase_token: 'contract-probe-token-0001' }],
-    ['server_flag_enabled', { p_key: 'cash_rail_enabled' }],
+    ['rail_closed_at', { p_key: 'cash_rail_closed_at' }],
   ];
   for (const [name, args] of calls) {
     const { data, error } = await A.client.rpc(name, args);
@@ -556,6 +556,27 @@ section('14 · begin_play_purchase / grant_play_purchase / ack_play_purchase / s
       error !== null && String(error.code) === '42501' && data == null,
       error ? `${error.code}: ${error.message}` : 'the call went through');
   }
+}
+
+// ═══ 15 · client_feature_flags — the closed-at kill switches, client-readable ═
+// The approved client reads one row { cash_rail_enabled, rewarded_ads_enabled }
+// from a SECURITY DEFINER function; app_config itself is never readable.
+section('15 · client_feature_flags — one row, boolean fields, authenticated-only');
+{
+  const { data, error } = await A.client.rpc('client_feature_flags');
+  check('a signed-in client CAN read client_feature_flags', error === null, error?.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  check('client_feature_flags returns cash_rail_enabled as a boolean',
+    typeof row?.cash_rail_enabled === 'boolean', JSON.stringify(row));
+  check('client_feature_flags returns rewarded_ads_enabled as a boolean',
+    typeof row?.rewarded_ads_enabled === 'boolean', JSON.stringify(row));
+
+  const anon = createClient(URL, ANON, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const anonFlags = await anon.rpc('client_feature_flags');
+  check('an UNSIGNED client cannot read client_feature_flags', !!anonFlags.error,
+    'expected a permission error, but the call went through');
 }
 
 // ═══ RESULT ════════════════════════════════════════════════════════════════

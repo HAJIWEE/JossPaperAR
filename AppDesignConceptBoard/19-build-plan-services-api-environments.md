@@ -547,46 +547,70 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
-### 12.65 · SCRUM-299 — the kill switches are read on the server too: `cash_rail_enabled` gates the grant (2026-12-29)
+### 12.65 · SCRUM-299 — the cash-rail kill switch is read on the server: the closed-at timestamp gates the grant (2026-12-29)
 
 **The finding** (P3, security-engineer on PR #150, card `t_6c15e6d4`, roll-up `t_542fef79`): the
 `client_feature_flags()` kill switches were an advisory UI gate only. That was accurate when raised (no
 server cash-verification or rewarded-ad credit path existed), but SCRUM-285 landed the cash-rail server
 the same day and `grant_play_purchase` read no flag (recorded as a follow-up in that migration's header
-and follow-up row 19). Flipping `cash_rail_enabled` off would have been cosmetic for a modified or stale
-client.
+and follow-up row 19). Flipping the switch off would have been cosmetic for a modified or stale client.
 
-**The fix** (migration `20261229160000_cash_rail_flag_server_gate.sql`):
+**The authoritative knob shape** (PM decision on SCRUM-299 Jira comments 10936 / 10940 / 11000, recorded
+in SCRUM-310): a timestamp, not the booleans PR #150's unmerged migration defined. A boolean cannot
+express the SCRUM-299 comment 10930 acceptance criterion — a token issued BEFORE the flip is still
+verified and granted, a token bought AT OR AFTER the flip is refused with a stable code. `purchase_time
+>= closed_at` can. The boolean keys `cash_rail_enabled` / `rewarded_ads_enabled` are retired here.
 
-- `public.server_flag_enabled(p_key text)` — the ONE server-side flag reader: SECURITY DEFINER,
-  `service_role` only, fail-closed `value = 'true'::jsonb` compare with `coalesce(..., false)`. The JSON
-  boolean `true` is the only ON value; a missing row, `false`, `null`, the JSON string `"true"`, numbers,
-  objects and arrays all read false, and jsonb comparison has no exception path.
-- Both knobs (`cash_rail_enabled`, `rewarded_ads_enabled`) are seeded `true` (`on conflict do nothing`)
-  and client writes on `app_config` are revoked again, so this file is self-contained in either merge
-  order with the in-flight PR #150 migration `20261229120000_feature_flags_kill_switch.sql`.
-- `grant_play_purchase` is **re-declared with the flag gate first** — before the idempotent-replay
-  lookup, the rate limit and the product lookup — raising `P0001` with
-  `detail = {"refusal": "cash_rail_disabled"}`. The flag read and the entitlement write share one
-  transaction (SCRUM-299 comment 10936); a replay of an already-granted token is refused too while off.
-- `begin_play_purchase` (pre-flight) returns `{allowed:false, refusal:'cash_rail_disabled'}` before the
-  catalogue lookup and the rate limit, so the Edge Function answers `503 cash_rail_disabled` without
-  calling the Google Developer API. `verify-play-purchase` and `playRefusalToHttp` map the refusal to
-  `503 cash_rail_disabled`.
-- `ack_play_purchase` is **deliberately NOT gated**: acknowledging an already-granted purchase prevents
-  Play's 3-day auto-refund of an unacknowledged payment, so the flag stops new grants without unmaking
-  old ones.
-- **Rewarded ads:** no server path grants points for a rewarded ad yet (SCRUM-141/142;
-  `REWARDED_AD_ENTRY` is null). `server_flag_enabled` is key-generic so that path calls
-  `server_flag_enabled('rewarded_ads_enabled')` with the same fail-closed semantics — recorded as
-  follow-up row 21.
+**The fix** (migration `20261229170000_cash_rail_closed_at.sql` — the version collides with neither
+`20261229120000` (PR #150) nor `20261229160000` (reserved on the SCRUM-310 card), and sorts after both):
 
-**Evidence:** `supabase/tests/cash_rail_flag_gate.sql` 40/40 (F1–F7: seeded ON; flag ON grants; flag OFF
-refuses pre-flight + grant + replay with nothing written and no rate limit consumed; malformed values and
-a missing row fail closed; `ack_play_purchase` still acknowledges; `rewarded_ads_enabled` fail-closed
-truth table; privileges) · `supabase/tests/play_purchase_grant.sql` 88/88 unchanged · `npm run check:play`
-83/83 (72 + 11 gate checks) · fault-tested red→green: with the gate removed from the migration 4
-`check:play` checks fail and the SQL test fails at F3a; restoring it turns both green.
+- **The knobs** — `app_config.cash_rail_closed_at` and `app_config.ads_closed_at`: JSON `null` = open,
+  JSON ISO-8601 string = closed from that instant. Both seeded `'null'::jsonb` (`on conflict (key) do
+  nothing`); client writes on `app_config` revoked again. The boolean keys are deleted — when a boolean
+  row is present and is NOT the JSON boolean `true`, the matching `*_closed_at` is first seeded with
+  `to_jsonb(now())`, so a closed state survives the cutover (a `db reset` replay runs PR #150's file
+  first, then this one).
+- **The predicate** — `public.rail_closed_at(p_key text) returns timestamptz`: SECURITY DEFINER,
+  `service_role` only, never client-callable, **never raises** (plpgsql `exception when others then
+  now()`). JSON `null` → `NULL` (open); valid ISO-8601 string → that timestamptz; missing row,
+  non-string value or unparseable string → `now()` (fail closed). Used by both
+  `client_feature_flags()` and `grant_play_purchase()`.
+- **The client read** — `public.client_feature_flags()` re-declared with the SAME signature and field
+  names (`cash_rail_enabled boolean`, `rewarded_ads_enabled boolean`), derived with DB `now()`:
+  `closed_at is null or now() < closed_at`. PR #150's approved client is unchanged. Grants unchanged
+  (revoked from public / anon, granted to authenticated).
+- **The grant gate** — `grant_play_purchase` is re-declared from the `20261229150000` body (keeping the
+  `coalesce(nullif(c.composed_of, '{}'::text[]), array[c.code])` bundle guard): the **replay block stays
+  FIRST** (a replayed token returns its recorded receipt even on a closed rail, `idempotent_replay:
+  true`, no second ledger row), then the gate immediately after it and before the advisory lock / rate
+  limit: `v_closed_at := public.rail_closed_at('cash_rail_closed_at')`; when `p_purchase_time >=
+  v_closed_at` (equality = closed) raise `P0001` with `detail = {"refusal": "cash_rail_closed"}` — before
+  any write, so zero ledger rows, no `play_purchases` row and no `inventory` row.
+- **No pre-flight short-circuit** — `begin_play_purchase` is NOT re-declared and reads no knob: it
+  cannot know `purchaseTime` before the Play API call, and a pre-flip purchase must still be verified and
+  granted (SCRUM-299 comment 10936). The `verify-play-purchase` Edge Function is unchanged except
+  `playRefusalToHttp` mapping `cash_rail_closed` → `409 cash_rail_closed`; the grant transaction is the
+  only authority.
+- **`ack_play_purchase` is NOT gated** (an un-gated ack prevents Play's 3-day auto-refund of an
+  already-granted purchase; the flag stops NEW grants and does not unmake old ones).
+- **Rewarded ads** — no server path grants points for a rewarded ad yet (SCRUM-141/142;
+  `REWARDED_AD_ENTRY` is null). When it lands it calls `rail_closed_at('ads_closed_at')` and refuses
+  closed — follow-up row 22.
+
+**Truth table** (asserted in SQL): open → grant; `purchase_time < closed_at` → grant; `= closed_at` and
+`> closed_at` → `P0001 cash_rail_closed`, zero writes; absent/malformed → `rail_closed_at` = `now()`,
+flag false, past `purchase_time` still grants, no exception; replay on a closed rail → recorded receipt;
+`ads_closed_at` null/future/past/absent/malformed → `rewarded_ads_enabled` true/true/false/false/false.
+
+**Operator flip** (Dashboard SQL editor / any service-role connection): close the cash rail with
+`update public.app_config set value = to_jsonb(now()), updated_at = now() where key =
+'cash_rail_closed_at';` and reopen with `set value = 'null'::jsonb`. `ads_closed_at` likewise.
+
+**Evidence:** `supabase/tests/cash_rail_closed_at.sql` 66 assertions (T1–T10) · `supabase/tests/
+play_purchase_grant.sql` 109/109 on the re-declared grant · `npm run check:play` 103/103 ·
+`npm run check:clanapi` 142/142 on an isolated local stack (`play-rail-stack-02`, project
+`JossPaperAR_cashrail`, ports 563xx — the shared stack is used by sibling cards) · fault-tested
+red→green (see PR #155 body).
 
 ### 12.64 · SCRUM-285 — the cash-rail server: Play Developer API verification + idempotent grant (2026-12-29)
 
@@ -597,8 +621,9 @@ truth table; privileges) · `supabase/tests/play_purchase_grant.sql` 88/88 uncha
 | migration | `supabase/migrations/20261229140000_play_purchase_grant.sql` | `play_products` (the 14 product IDs), `play_purchases` (one row per granted token, `purchase_token_digest` UNIQUE), `begin_play_purchase` / `grant_play_purchase` / `ack_play_purchase` (SECURITY DEFINER, `service_role` only) |
 | Edge Function | `supabase/functions/verify-play-purchase/index.ts` | `POST { verify_jwt = true }`, body `{ purchaseToken, productId }` → pre-flight → `purchases.products.get` → validate → grant → acknowledge → return receipt |
 | pure helpers | `supabase/functions/_shared/playpurchase.ts` | body validation, `ProductPurchase` parsing, the purchase verdict, the refusal → HTTP map, the RS256 service-account JWT |
-| gate | `supabase/checks/play-rail-check.ts` (`npm run check:play`, in `npm run check` + CI) | 72 checks: catalogue seed ↔ `catalogue.ts`/`credits-ladder.json`; the verification helpers incl. a real RS256 JWT sign+verify round trip; the Edge Function wiring; the migration's privileges/ledger shape; config.toml |
-| SQL suite | `supabase/tests/play_purchase_grant.sql` | 88 assertions: grant-once, replay, payload mismatch, cross-account reuse, unknown product, bad token, bundles grant components, rate limits (6/min), ack idempotency, privileges/RLS, the UNIQUE digest |
+| gate | `supabase/checks/play-rail-check.ts` (`npm run check:play`, in `npm run check` + CI) | 86 checks: catalogue seed ↔ `catalogue.ts`/`credits-ladder.json`; the verification helpers incl. a real RS256 JWT sign+verify round trip; the Edge Function wiring; the migration's privileges/ledger shape; the follow-up migration's budget/component guard; config.toml |
+| SQL suite | `supabase/tests/play_purchase_grant.sql` | 109 assertions: grant-once, replay, payload mismatch, cross-account reuse, unknown product, bad token, bundles grant components, an empty `composed_of` grants the item itself, rate limits (6/min), the project-wide daily budget, ack idempotency, privileges/RLS, the UNIQUE digest |
+| follow-up migration | `supabase/migrations/20261229150000_play_purchase_budget_and_components.sql` | the project-wide daily Play API budget (`app_config.daily_play_api_calls` → `play_api_quota` → `play_api_quota_take`, reserved in `begin_play_purchase`) and the `composed_of` empty-array guard in `grant_play_purchase`; re-creates both RPCs in full |
 | contract | `supabase/checks/clan-api-contract.mjs` §14 | a signed-in client calling the three RPCs with their real argument names gets `42501` (fault-tested: granting `execute` to `authenticated` turns 1/137 red) |
 
 #### The product mapping (SCRUM-292 comment 10978; SCRUM-291 shelf)
@@ -664,24 +689,59 @@ The worker has no Play service-account credential — nothing was downloaded, re
 
 #### Known follow-ups (recorded, not silently fixed)
 
-- **SCRUM-299 kill switch** — ✅ **wired into the RPC (2026-12-29, `t_542fef79`)** by migration
-  `20261229160000_cash_rail_flag_server_gate.sql`: `cash_rail_enabled` is read via `server_flag_enabled`
-  inside `grant_play_purchase` (same transaction as the grant) and the `begin_play_purchase` pre-flight
-  (§12.65). The client read path `client_feature_flags()` lands with SCRUM-299 (`t_e0fa5f4e`, PR #150).
+- **SCRUM-299 kill switch** — ✅ **enforced on the server (2026-12-29, `t_542fef79`)** by migration
+  `20261229170000_cash_rail_closed_at.sql`: `grant_play_purchase` reads
+  `rail_closed_at('cash_rail_closed_at')` inside the grant transaction, AFTER the replay block, and
+  refuses `P0001 cash_rail_closed` when `purchase_time >= closed_at` (§12.65). The SCRUM-310 closed-at
+  shape supersedes the boolean `cash_rail_enabled` / `rewarded_ads_enabled` keys, which this migration
+  retires; `client_feature_flags()` keeps its signature and derives both booleans from the timestamps.
 - **Refund / revocation** — RTDN (Cloud Pub/Sub push + OIDC verification) and the `voidedpurchases.list` sweep are not
   built. A cancelled/pending token is refused and grants nothing; what a refund does to spent credits is a policy
   question. Follow-up card to pm-coordinator.
 - The `integrity_flags` insert on a token-reuse refusal follows the `submit_burn` idiom and is rolled back with the
   raising transaction (Postgres has no autonomous transaction) — recorded in the migration header as a residual.
 
+#### Review-gate follow-ups: the global API budget, the `composed_of` guard, and the token-safe log line (2026-12-29, kanban `t_f5ee8cc7`)
+
+Three non-blocking findings from the SCRUM-285 review gate, fixed in
+`20261229150000_play_purchase_budget_and_components.sql` + the Edge Function:
+
+- **Project-wide daily Play API budget (P3).** The per-user 6/min counter alone lets every authenticated
+  account spend 6 provider lookups/min; accounts sign in anonymously, so ~23 accounts in a day can exhaust
+  the default per-project Play Developer API quota (~200k/day) and turn the rail into a 502 for everyone.
+  `begin_play_purchase` now reserves **2 provider calls per allowed pre-flight** (`purchases.products.get`
+  and the later `:acknowledge`) from `public.play_api_quota` (one row per UTC day, RLS on, no client
+  grants) through `play_api_quota_take()`, comparing today's count with
+  `app_config.daily_play_api_calls` (seeded at **2000** ≈ 1,000 verified purchases/day, ~1% of the
+  project quota). Exhausting it returns the existing `{allowed:false, refusal:'rate_limited'}` shape
+  (HTTP `429 purchase_rate_limited`). A missing or non-numeric knob reads as **0 and fails closed**, the
+  reading `ai_budget_micros()` gives. An unknown product and a per-user rate-limit refusal reserve nothing.
+- **Empty `composed_of` array (P4).** `grant_play_purchase` resolved bundle components with
+  `coalesce(c.composed_of, array[c.code])`, so a catalogue row whose `composed_of` is `'{}'` (not NULL)
+  would grant `items_granted: []` and insert zero inventory rows. It now mirrors `purchase_item`:
+  `coalesce(nullif(c.composed_of, '{}'::text[]), array[c.code])` — an empty array grants the item itself.
+- **A thrown provider call no longer logs the error object (P3).** Deno's `fetch` throws a `TypeError`
+  whose `message` carries the request URL, and the URL path embeds the purchase token — so the old
+  `logDetail('verify-play-purchase:products.get', error)` (and the acknowledge twin) put the raw token in
+  the operator log on a DNS/TLS/connection failure. Both catch blocks now log the stable label
+  `{ failure: 'network' }`. `check:play` guards the class and fault-tests the detector.
+
+`begin_play_purchase` and `grant_play_purchase` are re-created in full in the follow-up migration, so a
+later migration that replaces either — the SCRUM-299 kill switch (`t_8b66edca`) in particular — must
+re-derive from that body.
+
 #### Evidence
 
-`npm run check` exit 0 (incl. check:play 72/72, check:lib 1116/1116, ci-coverage 33/33) · `npx tsc --noEmit` exit 0 ·
-`deno check --frozen-lockfile --node-modules-dir=auto */index.ts _shared/*.ts` exit 0 ·
-`supabase/tests/play_purchase_grant.sql` 88/88 on an isolated local stack (`JossPaperAR_cashrail`, ports 563xx) ·
-`clan-api-contract.mjs` 137/137 against that stack · fault-tested red → green: drop the UNIQUE digest (U1 red), tamper
-`play_products.credits` (A1d red), `grant execute … to authenticated` (SQL E1 red + contract §14 red), swap the ledger
-type to `award` (2 check:play checks red), flip `verify_jwt` to false (config check red).
+`npm run check` exit 0 (incl. check:play 86/86, check:lib 1128/1128, ci-coverage 33/33) · `npx tsc --noEmit` exit 0 ·
+`deno check --frozen-lockfile --node-modules-dir=auto */index.ts _shared/*.ts` exit 0 (PR #152 head) ·
+`supabase/tests/play_purchase_grant.sql` 109/109 against the local stack (`docker exec -i supabase_db_JossPaperAR psql
+-U postgres -d postgres -v ON_ERROR_STOP=1 -f - < supabase/tests/play_purchase_grant.sql`, after `npx supabase db reset`
+applied both play migrations and the seed) · `clan-api-contract.mjs` 137/137 (PR #152, isolated stack
+`JossPaperAR_cashrail`) · fault-tested red → green: drop the UNIQUE digest (U1 red), tamper `play_products.credits`
+(A1d red), `grant execute … to authenticated` (SQL E1 red + contract §14 red), swap the ledger type to `award`
+(2 check:play checks red), flip `verify_jwt` to false (config check red), restore the NULL-only `coalesce` (B6b red),
+drop the budget gate from `begin_play_purchase` (C3b red), pass the raw error object back to `logDetail`
+(2 check:play checks red).
 
 ### 12.63 · SCRUM-275 — the two operator gates: digest compare, failed-attempt throttle, no wildcard CORS; local env-file and harness scratch-dir hygiene (2026-12-27)
 
