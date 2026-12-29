@@ -52,7 +52,7 @@ import { signOutAccount } from '@/lib/account';
 import { ACCOUNT_ROUTE } from '@/lib/account-flow';
 import { clearCell } from '@/lib/cell';
 import { NOTICE_VERSION, readConsent, recordConsent } from '@/lib/consent';
-import { syncTelemetryConsent } from '@/lib/telemetry';
+import { resetTelemetryConsent, syncTelemetryConsent } from '@/lib/telemetry';
 import { clearFirstRun } from '@/lib/first-run';
 import { clearOnboarded } from '@/lib/onboarded';
 import { ScreenHud } from '@/components/screen-hud';
@@ -205,6 +205,9 @@ export default function SettingsScreen() {
         return;
       }
 
+      // The account's consent rows are removed with the identity — re-evaluate the telemetry gate.
+      await resetTelemetryConsent().catch(() => {});
+
       await clearFirstRun();
       // ⚠️ BEFORE `resetIdentity()`: this is what reopens the anonymous window it mints into.
       await clearOnboarded();
@@ -249,6 +252,8 @@ export default function SettingsScreen() {
         setSignOutProblem(t('settings.signOutFailed'));
         return;
       }
+      // Signed out: close the Sentry client and re-read consent for the next identity.
+      await resetTelemetryConsent().catch(() => {});
       /**
        * ⚠️ SCRUM-12: a different account may sign in on this device next, and a cached cell would
        * let that account claim new-ground ×2.0 for ground this one already burned. ⚠️ This is NOT

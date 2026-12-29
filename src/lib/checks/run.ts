@@ -5931,11 +5931,31 @@ function telemetryChecks(): void {
     layout.includes('syncTelemetryConsent') && layout.includes("AppState.addEventListener('change'")
       && layout.includes('export default Sentry.wrap(RootLayout)'),
   );
+  const settingsSrc = read('src/app/settings.tsx');
+  const accountSrc = read('src/lib/account.ts');
+  const sliceBetween = (src: string, startMark: string, endMark: string): string => {
+    const start = src.indexOf(startMark);
+    if (start === -1) return '';
+    const end = src.indexOf(endMark, start + startMark.length);
+    return end === -1 ? '' : src.slice(start, end);
+  };
   check(
     '…Settings and onboarding re-apply consent after an answer change',
-    read('src/app/settings.tsx').includes('syncTelemetryConsent')
+    settingsSrc.includes('syncTelemetryConsent')
       && read('src/app/onboarding.tsx').includes('syncTelemetryConsent'),
   );
+  const resetAt = clean.indexOf('export async function resetTelemetryConsent');
+  const resetBody = resetAt > -1 ? clean.slice(resetAt) : '';
+  check(
+    '⚠️ identity-change reset closes the client before re-reading consent (fail-closed)',
+    resetBody.includes('await stopTelemetry()') && resetBody.includes('syncTelemetryConsent()'),
+  );
+  const signOutSlice = sliceBetween(settingsSrc, 'const runSignOut = useCallback', '}, []);');
+  const deleteSlice = sliceBetween(settingsSrc, 'const runDelete = useCallback', '}, []);');
+  const confirmSlice = sliceBetween(accountSrc, 'export async function confirmAccountCode', 'export async function signOutAccount');
+  check('⚠️ sign-out re-evaluates the telemetry gate', signOutSlice.includes('resetTelemetryConsent'));
+  check('⚠️ delete-everything re-evaluates the telemetry gate', deleteSlice.includes('resetTelemetryConsent'));
+  check('⚠️ sign-in (OTP confirm) re-evaluates the telemetry gate', confirmSlice.includes('resetTelemetryConsent'));
 
   check('consent gate: fresh analytics grant → allowed', telemetryAllowed({ answers: { analytics: true }, versions: { analytics: 'n5-2026-12' } }, 'n5-2026-12'));
   check('consent gate: analytics off → not allowed', telemetryAllowed({ answers: { analytics: false }, versions: { analytics: 'n5-2026-12' } }, 'n5-2026-12') === false);
@@ -6005,6 +6025,13 @@ function telemetryChecks(): void {
     !txDump.includes(CAPTURE_ID) && !txDump.includes('grandson@example.com') && !txDump.includes('Grandpa Tan'));
   check('positive control: span timing and trace linkage survive scrubbing',
     txDump.includes('"span_id":"b1"') && txDump.includes('"trace_id":"t1"') && txDump.includes('/capture'));
+  const legacyFields = scrubCrashEvent({
+    logentry: { message: `crash ${CAPTURE_ID} Grandpa Tan`, formatted: `crash ${CAPTURE_ID} grandpa@example.com` },
+    fingerprint: [`message: ${CAPTURE_ID}`, 'Grandpa Tan'],
+  });
+  const legacyDump = JSON.stringify(legacyFields);
+  check('⚠️ NEGATIVE: logentry and fingerprint free-text fields are scrubbed',
+    !legacyDump.includes(CAPTURE_ID) && !legacyDump.includes('Grandpa Tan') && !legacyDump.includes('grandpa@example.com'));
 
   const consentSrc = read('src/lib/consent.ts');
   check('NOTICE_VERSION bumped for the Sentry disclosure', consentSrc.includes("NOTICE_VERSION = 'n5-2026-12'"));

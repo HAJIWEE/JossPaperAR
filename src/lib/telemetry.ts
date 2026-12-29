@@ -46,17 +46,17 @@ export function initTelemetry(): boolean {
   return true;
 }
 
-/** Close the Sentry client so no future event is sent. */
-export function stopTelemetry(): void {
-  if (!active) return;
+/** Close the Sentry client so no future event is sent. Resolves once the client has closed. */
+export function stopTelemetry(): Promise<void> {
+  if (!active) return Promise.resolve();
   active = false;
-  void Sentry.close().catch(() => {});
+  return Sentry.close().catch(() => {});
 }
 
 /** Apply one consent snapshot: init on a fresh analytics grant, close on withdrawal. */
 export function applyTelemetryConsent(snapshot: TelemetryConsentSnapshot): boolean {
   if (telemetryAllowed(snapshot, NOTICE_VERSION)) return initTelemetry();
-  stopTelemetry();
+  void stopTelemetry();
   return false;
 }
 
@@ -64,4 +64,13 @@ export function applyTelemetryConsent(snapshot: TelemetryConsentSnapshot): boole
 export async function syncTelemetryConsent(): Promise<boolean> {
   const records = await readConsentRecords();
   return applyTelemetryConsent(records);
+}
+
+/**
+ * Re-evaluate the consent gate after an identity change: the client is closed and awaited
+ * before the consent rows are re-read, so an empty or failed read leaves the client stopped.
+ */
+export async function resetTelemetryConsent(): Promise<boolean> {
+  await stopTelemetry();
+  return syncTelemetryConsent();
 }

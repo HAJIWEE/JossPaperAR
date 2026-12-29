@@ -103,6 +103,8 @@ export function scrubCrashEvent<T extends Record<string, unknown>>(event: T): T 
   if (copy.breadcrumbs !== undefined) copy.breadcrumbs = scrubNode(copy.breadcrumbs, 0);
   if (copy.exception !== undefined) copy.exception = scrubException(copy.exception);
   if (copy.spans !== undefined) copy.spans = Array.isArray(copy.spans) ? copy.spans.map(scrubSpan) : scrubNode(copy.spans, 0);
+  if (copy.logentry !== undefined) copy.logentry = scrubNode(copy.logentry, 0);
+  if (copy.fingerprint !== undefined) copy.fingerprint = scrubNode(copy.fingerprint, 0);
   if (typeof copy.message === 'string') copy.message = redactCrashText(copy.message);
   if (typeof copy.transaction === 'string') copy.transaction = redactCrashText(copy.transaction);
   return copy as T;
