@@ -19,7 +19,6 @@ import { InviteCard } from '@/components/invite-qr';
 import {
   type ClanMember,
   type ClanSummary,
-  clanAncestors,
   clanMembers,
   deleteClan,
   fetchClanCode,
@@ -86,8 +85,6 @@ export default function ClanManageScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   /** SCRUM-50 — the invite capability, fetched explicitly and never from a list read. */
   const [inviteCode, setInviteCode] = useState<string | null>(null);
-  /** Live tablets in the active clan — the numerator of the slots readout (SCRUM-47). */
-  const [liveCount, setLiveCount] = useState(0);
   /** Why the add-slot action cannot start — Play billing is not wired in this build. */
   const [slotIssue, setSlotIssue] = useState<string | null>(null);
 
@@ -113,6 +110,7 @@ export default function ClanManageScreen() {
   const load = useCallback(async () => {
     setBusy(true);
     setProblem(null);
+    setSlotIssue(null);
     const { data: userData } = await supabase().auth.getUser();
     setMe(userData?.user?.id ?? null);
 
@@ -127,11 +125,8 @@ export default function ClanManageScreen() {
     if (first) {
       const roster = await clanMembers(first.clanId);
       setMembers(roster.ok ? roster.data : []);
-      const tablets = await clanAncestors(first.clanId);
-      setLiveCount(tablets.ok ? tablets.data.length : 0);
     } else {
       setMembers([]);
-      setLiveCount(0);
     }
     setBusy(false);
   }, []);
@@ -143,8 +138,6 @@ export default function ClanManageScreen() {
   const reloadRoster = useCallback(async (clanId: string) => {
     const roster = await clanMembers(clanId);
     setMembers(roster.ok ? roster.data : []);
-    const tablets = await clanAncestors(clanId);
-    setLiveCount(tablets.ok ? tablets.data.length : 0);
   }, []);
 
   const onPromote = useCallback(
@@ -327,6 +320,7 @@ export default function ClanManageScreen() {
               testID={`clan-switch-${i}`}
               onPress={() => {
                 setIndex(i);
+                setSlotIssue(null);
                 void reloadRoster(c.clanId);
               }}
               left={<Text style={styles.rowTitle}>{i === index ? `· ${c.name}` : c.name}</Text>}
@@ -339,12 +333,12 @@ export default function ClanManageScreen() {
         <>
           <SectionTitle>{t('clan.slotsTitle')}</SectionTitle>
           <Hint>
-            {t('clan.slotsCount', { live: String(liveCount), cap: String(clan.ancestorCap) })}
+            {t('clan.slotsCount', { live: String(clan.ancestorCount), cap: String(clan.ancestorCap) })}
           </Hint>
           {slotBuyRefusal(clan.role, clan.ancestorCap) === 'slot_cap_reached' ? (
             <Hint>{t('clan.slotsMaxed', { cap: String(SLOT_CAP_MAX) })}</Hint>
           ) : (
-            <PrimaryButton
+            <GhostButton
               testID="clan-add-slot"
               label={t('clan.slotsAdd')}
               onPress={() => {
@@ -353,7 +347,7 @@ export default function ClanManageScreen() {
               }}
             />
           )}
-          {slotIssue ? <Text style={styles.problem}>{slotIssue}</Text> : null}
+          {slotIssue ? <Text style={styles.note}>{slotIssue}</Text> : null}
         </>
       ) : null}
 
@@ -525,4 +519,5 @@ const styles = StyleSheet.create({
   /** who leads now — a success line, so malachite (contrast-checked) not cinnabar */
   notice: { color: text.malachite, fontSize: 14, marginTop: 8 },
   problem: { color: text.cinnabar, fontSize: 14, marginTop: 8 },
+  note: { color: text.inkSoft, fontSize: 14, marginTop: 8 },
 });

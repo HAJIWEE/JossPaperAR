@@ -200,7 +200,7 @@ One active `code` per clan (Head can re-roll it): **link · QR · copyable code*
 | C20 | Clan settings · slots readout | *{live} of {cap} tablets in use* | *已奉 {live} / {cap} 座牌位* |
 | C21 | Clan settings · add a slot action | *Add a slot* | *添加牌位* |
 | C22 | Clan settings · at the 100 slot ceiling | *This clan holds the maximum of {cap} tablets.* | *本宗族已达上限 {cap} 座牌位。* |
-| C23 | Clan settings · add-slot unavailable note (Play billing not wired) | *Buying extra slots opens with Google Play billing.* | *额外牌位购买将于 Google Play 结算上线后开放。* |
+| C23 | Clan settings · add-slot unavailable note (Play billing not wired) | *Buying extra slots opens when Google Play billing goes live.* | *额外牌位购买将于 Google Play 结算上线后开放。* |
 
 **Terminology (ZH lock — confirm against the design row):** 宗族 clan · 族长 head · 长老 elder · 副族长 co-head · 成员 member · 供奉簿 Book of Tributes · 邀请码 invite code. *(供奉 already means "offering" in the shipped copy — [[10-economy-spec]] §4.)*
 

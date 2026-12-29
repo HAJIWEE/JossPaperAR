@@ -4625,6 +4625,24 @@ function ancestorSheetChecks(): void {
   check('…a clan at 100 (or 99 with a 1-slot product) is refused slot_cap_reached',
     slotBuyRefusal('head', 100) === 'slot_cap_reached' && slotBuyRefusal('head', 99) === null);
   check('…and a purchase raises the cap by the product slots', capAfterSlotPurchase(10) === 11 && capAfterSlotPurchase(98, 2) === 100);
+  check('the free cap has ONE mirror constant — FREE_ANCESTOR_CAP aliases ANCESTOR_CAP', FREE_ANCESTOR_CAP === ANCESTOR_CAP && ANCESTOR_CAP === 10);
+
+  // ── the slots readout reads the count that arrives WITH the cap — never a local 0 ──
+  const manageSrc = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'app', 'clan', 'manage.tsx'),
+    'utf8',
+  );
+  const slotsReadoutAt = manageSrc.indexOf("'clan.slotsCount'");
+  const slotsReadoutBlock = slotsReadoutAt < 0 ? '' : manageSrc.slice(slotsReadoutAt, slotsReadoutAt + 200);
+  check('the slots readout uses clan.ancestorCount (same read as ancestorCap) — no local 0 state',
+    slotsReadoutBlock.includes('clan.ancestorCount') && slotsReadoutBlock.includes('clan.ancestorCap')
+      && !slotsReadoutBlock.includes('??'));
+  check('⚠️ the settings screen keeps no zero-initialised liveCount and does not fold a failed tablet read into 0',
+    !manageSrc.includes('setLiveCount') && !manageSrc.includes('liveCount') && !manageSrc.includes('tablets.ok ?'));
+  check('the add-slot seam is a GhostButton and its notice uses the neutral note style, not the failure tone',
+    /<GhostButton\s+testID="clan-add-slot"/.test(manageSrc)
+      && manageSrc.includes('<Text style={styles.note}>{slotIssue}</Text>')
+      && manageSrc.includes('note: { color: text.inkSoft'));
 
   // ⚠️ THE DOC IS THE TABLE OF RECORD — the new slot copy must agree with doc 15 §8, both locales.
   const doc15 = readFileSync(
