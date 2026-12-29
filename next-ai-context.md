@@ -311,6 +311,7 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - 📋 **privacy.html effective date — decide.** `SCRUM-273` set the *Device records* row to **"Not collected"** (the table has no writer). The page still reads *"Effective 29 November 2026"*; its own §7 wants a **new effective date + an in-app note** for a material change. Compliance/PM to re-date + notify before this ships.
 - **Dependency audit (SCRUM-249)** — triaged 2026-12-27: 10/20 cleared by lockfile refresh, 10/20 accepted with revisit triggers; no CI red left.
 - ✅ **SCRUM-291 compliance sign-off — completed 2026-12-28.** Kanban gate `t_55fde5f3` (run 582) APPROVED at PR #142 head `20cd3e2a07694fd81c44108aa858bd566bd7e504`. Diff (7 files, +41 −33) is pricing config + economy docs only: no PII, no auth/RLS/policy/edge-function/secret path, no third-party processor change, doc 12 edits confined to §B.7 + register row B.7 + footer (B.5/B.8 untouched), no client-trust surface. CI 5/5 success (Workers Builds, Edge Functions, Design system checks, SQL suite, App checks); GitHub review submitted as COMMENTED (APPROVE rejected on owner-authored PR). Last required reviewer — implementation card `t_9fffd019` ready for PM to close.
+- 🔀 **PR #158 (SCRUM-298) — renumber its migration to a FREE version above `20261229240000` before merging** (finding `t_e71a07ed` · roll-up card `t_65ba902b`, 2026-12-30). `supabase/migrations/20261229160000_notice_version_n5.sql` shares its 14-digit prefix with main's `20261229160000_play_revocation.sql` (PR #159, `fd67dbd`), and `schema_migrations.version` is the PRIMARY KEY — one of the two silently never applies. Recommended `20261229250000` (free across main `c7770f8` and every open PR on 2026-12-30: #155 holds `20261229170000`, #157 `20261229210000`, #161 `20261229230000`). `npm run check:sql` rule 5 refuses a shared prefix, so #158's first rebase goes red until it is renumbered. The bump only sets `app_config.current_notice_version` to `n5-2026-12`, no migration after `20261227170000` sets that key, so any 2026-12-29+ prefix keeps gate 34b (`NOTICE_VERSION` ↔ newest version-setting migration) green → `follow-up-items.md` #24.
 - 🔀 **Deploy ordering — `db push` BEFORE the next app release (`t_e844167c`).** The consent records read now orders by the new `seq` column (`src/lib/consent.ts` + migration `20261227180000`); an app release shipped before the column exists errors the read → empty consent state → lockout. The migration is safe to push any time (older clients ignore the column). Sequence the three consent-area merges: this PR, `t_9578f3e3` (clock_timestamp cherry-pick), `t_d352dff9` (teardown — same test file).
 
 ---
@@ -360,6 +361,14 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
   root `package.json` (dependencies AND devDependencies): change either and regenerate the lock
   (`deno check` WITHOUT `--frozen-lockfile`), or the edge-functions job reads a stale lock.
 - **Docs are part of "done"**: this file, `follow-up-items.md`, `project-costs.md`, and a Jira comment.
+- **A new migration's 14-digit prefix must be free on `main` AND on every open PR.** `schema_migrations.version`
+  is the primary key, so a shared prefix makes one of the two files silently never apply. `check:sql` rule 5
+  catches a duplicate only after you rebase, so sweep first: `git ls-tree --name-only origin/main
+  supabase/migrations/` for main's prefixes, then `gh api repos/HAJIWEE/JossPaperAR/pulls?state=open --jq
+  '.[].number'` → `pulls/<n>/files` → `supabase/migrations/*.sql` for the in-flight ones (2026-12-30: #155
+  `20261229170000`, #157 `20261229210000`, #161 `20261229230000`, and #158 to be renumbered to
+  `20261229250000`). Take the lowest free slot above main's latest; when the migration supersedes a pending
+  one, see §4 for the ordering constraint.
 - ⚠️ **Read `AGENTS.md` before touching a device or the hosted project** — the worktree/`.env`/8081-port
   traps there each cost a session once already.
 
