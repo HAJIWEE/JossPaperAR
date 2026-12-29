@@ -121,3 +121,20 @@ export function playServiceAccountJson(): string {
   }
   return value;
 }
+
+/** The OIDC audience + service-account email the RTDN push receiver expects. */
+export interface PlayRtdnConfig {
+  readonly audience: string;
+  readonly serviceAccountEmail: string;
+}
+
+/**
+ * The `play-rtdn` OIDC expectation from `PLAY_RTDN_AUDIENCE` and
+ * `PLAY_RTDN_SERVICE_ACCOUNT_EMAIL`. Returns null when either is unset.
+ */
+export function playRtdnConfig(): PlayRtdnConfig | null {
+  const audience = Deno.env.get('PLAY_RTDN_AUDIENCE')?.trim() ?? '';
+  const serviceAccountEmail = Deno.env.get('PLAY_RTDN_SERVICE_ACCOUNT_EMAIL')?.trim() ?? '';
+  if (audience.length === 0 || serviceAccountEmail.length === 0) return null;
+  return { audience, serviceAccountEmail };
+}
