@@ -547,6 +547,47 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.65 · SCRUM-299 — the kill switches are read on the server too: `cash_rail_enabled` gates the grant (2026-12-29)
+
+**The finding** (P3, security-engineer on PR #150, card `t_6c15e6d4`, roll-up `t_542fef79`): the
+`client_feature_flags()` kill switches were an advisory UI gate only. That was accurate when raised (no
+server cash-verification or rewarded-ad credit path existed), but SCRUM-285 landed the cash-rail server
+the same day and `grant_play_purchase` read no flag (recorded as a follow-up in that migration's header
+and follow-up row 19). Flipping `cash_rail_enabled` off would have been cosmetic for a modified or stale
+client.
+
+**The fix** (migration `20261229160000_cash_rail_flag_server_gate.sql`):
+
+- `public.server_flag_enabled(p_key text)` — the ONE server-side flag reader: SECURITY DEFINER,
+  `service_role` only, fail-closed `value = 'true'::jsonb` compare with `coalesce(..., false)`. The JSON
+  boolean `true` is the only ON value; a missing row, `false`, `null`, the JSON string `"true"`, numbers,
+  objects and arrays all read false, and jsonb comparison has no exception path.
+- Both knobs (`cash_rail_enabled`, `rewarded_ads_enabled`) are seeded `true` (`on conflict do nothing`)
+  and client writes on `app_config` are revoked again, so this file is self-contained in either merge
+  order with the in-flight PR #150 migration `20261229120000_feature_flags_kill_switch.sql`.
+- `grant_play_purchase` is **re-declared with the flag gate first** — before the idempotent-replay
+  lookup, the rate limit and the product lookup — raising `P0001` with
+  `detail = {"refusal": "cash_rail_disabled"}`. The flag read and the entitlement write share one
+  transaction (SCRUM-299 comment 10936); a replay of an already-granted token is refused too while off.
+- `begin_play_purchase` (pre-flight) returns `{allowed:false, refusal:'cash_rail_disabled'}` before the
+  catalogue lookup and the rate limit, so the Edge Function answers `503 cash_rail_disabled` without
+  calling the Google Developer API. `verify-play-purchase` and `playRefusalToHttp` map the refusal to
+  `503 cash_rail_disabled`.
+- `ack_play_purchase` is **deliberately NOT gated**: acknowledging an already-granted purchase prevents
+  Play's 3-day auto-refund of an unacknowledged payment, so the flag stops new grants without unmaking
+  old ones.
+- **Rewarded ads:** no server path grants points for a rewarded ad yet (SCRUM-141/142;
+  `REWARDED_AD_ENTRY` is null). `server_flag_enabled` is key-generic so that path calls
+  `server_flag_enabled('rewarded_ads_enabled')` with the same fail-closed semantics — recorded as
+  follow-up row 21.
+
+**Evidence:** `supabase/tests/cash_rail_flag_gate.sql` 40/40 (F1–F7: seeded ON; flag ON grants; flag OFF
+refuses pre-flight + grant + replay with nothing written and no rate limit consumed; malformed values and
+a missing row fail closed; `ack_play_purchase` still acknowledges; `rewarded_ads_enabled` fail-closed
+truth table; privileges) · `supabase/tests/play_purchase_grant.sql` 88/88 unchanged · `npm run check:play`
+83/83 (72 + 11 gate checks) · fault-tested red→green: with the gate removed from the migration 4
+`check:play` checks fail and the SQL test fails at F3a; restoring it turns both green.
+
 ### 12.64 · SCRUM-285 — the cash-rail server: Play Developer API verification + idempotent grant (2026-12-29)
 
 #### What landed
@@ -623,9 +664,10 @@ The worker has no Play service-account credential — nothing was downloaded, re
 
 #### Known follow-ups (recorded, not silently fixed)
 
-- **SCRUM-299 kill switch (`t_e0fa5f4e`, in flight)** — the server-side cash-rail gate belongs INSIDE
-  `grant_play_purchase` (SCRUM-299 comment 10936: the flag read and the grant in one transaction). This migration does
-  not read the flag; a follow-up card (`kanban_create` → pm-coordinator) wires the SCRUM-299 knob into the RPC.
+- **SCRUM-299 kill switch** — ✅ **wired into the RPC (2026-12-29, `t_542fef79`)** by migration
+  `20261229160000_cash_rail_flag_server_gate.sql`: `cash_rail_enabled` is read via `server_flag_enabled`
+  inside `grant_play_purchase` (same transaction as the grant) and the `begin_play_purchase` pre-flight
+  (§12.65). The client read path `client_feature_flags()` lands with SCRUM-299 (`t_e0fa5f4e`, PR #150).
 - **Refund / revocation** — RTDN (Cloud Pub/Sub push + OIDC verification) and the `voidedpurchases.list` sweep are not
   built. A cancelled/pending token is refused and grants nothing; what a refund does to spent credits is a policy
   question. Follow-up card to pm-coordinator.

@@ -115,7 +115,7 @@ awaiting merge.
 
 | gap | ticket |
 |---|---|
-| **Cash rail** (Google Play Billing) — the **SERVER half is built** (SCRUM-285: `verify-play-purchase` + `play_products`/`play_purchases` + `grant_play_purchase`, §2 2026-12-29 note); what is still missing is the client purchase flow + cash UI (SCRUM-286 stage 2), the 14 Play Console products (SCRUM-292), the `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` secret, and the kill switch inside the grant (SCRUM-299) | `SCRUM-286` · `SCRUM-292` · `SCRUM-299` |
+| **Cash rail** (Google Play Billing) — the **SERVER half is built** (SCRUM-285: `verify-play-purchase` + `play_products`/`play_purchases` + `grant_play_purchase`, §2 2026-12-29 note) and the `cash_rail_enabled` kill switch is read inside the grant (SCRUM-299 finding, `20261229160000_cash_rail_flag_server_gate.sql`, §2 2026-12-29 note); what is still missing is the client purchase flow + cash UI (SCRUM-286 stage 2), the 14 Play Console products (SCRUM-292), the `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` secret, and the client flag read `client_feature_flags()` (SCRUM-299 PR #150 in flight) | `SCRUM-286` · `SCRUM-292` · `SCRUM-299` |
 | **Ads** — ADR-008 is policy only; no SDK, by design (§1.3) | deferred |
 | iOS | deferred (ADR-001) |
 
@@ -140,9 +140,13 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
 **Decisions to know:** credits bundles mint credits via ledger `credit`/`topup` (wallet invariant); an offering/decoration purchase writes **no** ledger row (none of the three currencies moves; `play_purchases` + `inventory` are the record — recorded in doc 19 §12.64, PM may want a non-balance audit row). The provider secret is `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (Edge secrets only; USER handoff — Play Console service account + `supabase secrets set`; doc 19 §12.64 has the exact steps and the live-token verification recipe). The client sibling (SCRUM-286 stage 2) must pass `setObfuscatedAccountId(auth.uid())` at purchase or the server refuses the token as `purchase_account_mismatch`.
 
-**Not done here (follow-up cards to pm-coordinator):** the SCRUM-299 kill switch check inside `grant_play_purchase` (owned by `t_e0fa5f4e`, in flight — its flag must be read in the same transaction as the grant) and the RTDN / `voidedpurchases.list` refund rail. **No Play credential is configured; migrations/functions were NOT deployed or pushed to hosted.**
+**Not done here (follow-up cards to pm-coordinator):** the RTDN / `voidedpurchases.list` refund rail. The SCRUM-299 kill-switch read inside `grant_play_purchase` — a follow-up when SCRUM-285 merged — landed separately as `t_542fef79` (next note). **No Play credential is configured; migrations/functions were NOT deployed or pushed to hosted.**
 
 **Evidence:** `npm run check` exit 0 · `npx tsc --noEmit` exit 0 · `deno check --frozen-lockfile --node-modules-dir=auto */index.ts _shared/*.ts` exit 0 · SQL suite 88/88 and clan-api contract 137/137 on an **isolated** local stack (`JossPaperAR_cashrail`, ports 563xx — the shared stack was in use by a sibling card) · five fault injections red→green.
+
+### 2026-12-29 · SCRUM-299 P3 finding (t_542fef79) — the cash-rail kill switch is read on the server
+
+**Finding** (security-engineer on PR #150, card `t_6c15e6d4`): the `client_feature_flags()` kill switches were an advisory UI gate only, and the server verification path that landed with SCRUM-285 (`grant_play_purchase`) read no flag — so flipping `cash_rail_enabled` off was cosmetic for a modified or stale client. **Fixed** in migration `20261229160000_cash_rail_flag_server_gate.sql`: `public.server_flag_enabled(p_key text)` (SECURITY DEFINER, `service_role`-only, fail-closed `value = 'true'::jsonb` compare — missing/false/malformed reads false); `grant_play_purchase` re-declared with the gate FIRST (P0001 refusal `cash_rail_disabled`, same transaction as the grant, replay refused too); `begin_play_purchase` pre-flight returns `{allowed:false, refusal:'cash_rail_disabled'}` before the catalogue lookup and rate limit; `verify-play-purchase` + `playRefusalToHttp` answer `503 cash_rail_disabled`. `ack_play_purchase` is deliberately NOT gated (an un-gated ack prevents Play's 3-day auto-refund of an already-granted purchase). Both knobs are seeded `true` here too, so the migration composes with PR #150 (`20261229120000`) in either merge order. Rewarded ads have no server grant path yet (SCRUM-141/142) — that path must call `server_flag_enabled('rewarded_ads_enabled')` before granting (follow-up row 21). **Evidence:** `cash_rail_flag_gate.sql` 40/40, `play_purchase_grant.sql` 88/88, `check:play` 83/83, fault-tested red→green. Rationale: doc 19 §12.65.
 
 ### 2026-12-27 · deterministic seq tie-break for consent newest-row ordering (t_e844167c)
 

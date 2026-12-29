@@ -285,6 +285,8 @@ export function playRefusalToHttp(details: unknown): HttpMapping | null {
       return { status: 429, code: 'purchase_rate_limited' };
     case 'not_signed_in':
       return { status: 403, code: 'forbidden' };
+    case 'cash_rail_disabled':
+      return { status: 503, code: 'cash_rail_disabled' };
     default:
       return null;
   }

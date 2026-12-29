@@ -7,8 +7,12 @@
  *
  * Contract:
  *   · The caller is verified with their own JWT; the actor is the JWT's user id.
- *   · `begin_play_purchase` checks the product against the server catalogue
- *     (`play_products`) and the per-user rate limit before any provider call.
+ *   · `begin_play_purchase` checks the `cash_rail_enabled` kill switch, then
+ *     the product against the server catalogue (`play_products`) and the
+ *     per-user rate limit, before any provider call; a closed rail answers
+ *     `503 cash_rail_disabled`.
+ *   · `grant_play_purchase` reads `cash_rail_enabled` again inside the grant
+ *     transaction and refuses closed (`503 cash_rail_disabled`).
  *   · `purchases.products.get` (package `app.josspaperar`) must report the
  *     token in the purchased state, carrying the caller's own user id in
  *     `obfuscatedExternalAccountId` (and in `obfuscatedExternalProfileId` when
@@ -187,6 +191,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
   const gate = begin as { allowed?: boolean; refusal?: string } | null;
   if (!gate?.allowed) {
     if (gate?.refusal === 'rate_limited') return fail('purchase_rate_limited', 429);
+    if (gate?.refusal === 'cash_rail_disabled') return fail('cash_rail_disabled', 503);
     return fail('unknown_product', 400);
   }
 

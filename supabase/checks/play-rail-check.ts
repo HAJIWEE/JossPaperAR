@@ -47,6 +47,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
 const stripComments = (src: string): string =>
   src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
+const stripSqlComments = (src: string): string => src.replace(/(^|\s)--.*$/gm, '');
+const sqlFunctionBody = (name: string, src: string): string =>
+  new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\$\\$;`, 'i').exec(src)?.[0] ?? '';
 
 let passed = 0;
 let failed = 0;
@@ -374,6 +377,56 @@ check('the token is stored only as its sha256 digest',
   /encode\(extensions\.digest\(v_token, 'sha256'\), 'hex'\)/.test(migration)
     && !/purchase_token\s+text not null/i.test(migration));
 
+// ═══ 4b · the kill switch is enforced on the server (SCRUM-299, t_542fef79) ══
+section('4b · cash-rail kill switch enforced server-side');
+
+const gateMigration = read('supabase/migrations/20261229160000_cash_rail_flag_server_gate.sql');
+const gateSql = stripSqlComments(gateMigration);
+const flagBody = sqlFunctionBody('server_flag_enabled', gateSql);
+const gateGrantBody = sqlFunctionBody('grant_play_purchase', gateSql);
+const gateBeginBody = sqlFunctionBody('begin_play_purchase', gateSql);
+const grantGateIdx = gateGrantBody.indexOf("server_flag_enabled('cash_rail_enabled')");
+const beginGateIdx = gateBeginBody.indexOf("server_flag_enabled('cash_rail_enabled')");
+
+check('server_flag_enabled reads app_config with the fail-closed jsonb compare',
+  flagBody.length > 0 && flagBody.includes("value = 'true'::jsonb")
+    && flagBody.includes('from public.app_config') && flagBody.includes('where key = p_key')
+    && flagBody.includes('coalesce(') && !flagBody.includes('::boolean'),
+  'the flag read must compare jsonb to the boolean true and coalesce to false');
+check('server_flag_enabled is SECURITY DEFINER and service_role-only',
+  gateSql.includes('security definer')
+    && /revoke all on function public\.server_flag_enabled\(text\) from public/i.test(gateSql)
+    && /revoke all on function public\.server_flag_enabled\(text\) from anon/i.test(gateSql)
+    && /revoke all on function public\.server_flag_enabled\(text\) from authenticated/i.test(gateSql)
+    && /grant execute on function public\.server_flag_enabled\(text\) to service_role/i.test(gateSql));
+check('both knobs are seeded as JSON booleans true (on conflict do nothing)',
+  /'cash_rail_enabled',\s*'true'::jsonb/.test(gateSql)
+    && /'rewarded_ads_enabled',\s*'true'::jsonb/.test(gateSql)
+    && /on conflict \(key\) do nothing/i.test(gateSql));
+check('client roles cannot write app_config', 
+  /revoke insert, update, delete, truncate on public\.app_config from public, anon, authenticated/i.test(gateSql));
+check('grant_play_purchase reads cash_rail_enabled inside the grant transaction',
+  grantGateIdx > 0);
+check('the grant flag gate runs BEFORE the idempotent-replay lookup',
+  grantGateIdx > 0 && grantGateIdx < gateGrantBody.indexOf('purchase_token_digest = v_digest'),
+  'the flag gate must precede the replay lookup');
+check('the grant flag gate raises P0001 with refusal cash_rail_disabled',
+  grantGateIdx > 0
+    && gateGrantBody.slice(grantGateIdx, grantGateIdx + 260).includes("errcode = 'P0001'")
+    && gateGrantBody.slice(grantGateIdx, grantGateIdx + 260).includes("'cash_rail_disabled'"));
+check('begin_play_purchase refuses cash_rail_disabled before the catalogue and rate limit',
+  beginGateIdx > 0
+    && gateBeginBody.slice(beginGateIdx, beginGateIdx + 140).includes("'cash_rail_disabled'")
+    && beginGateIdx < gateBeginBody.indexOf('from public.play_products')
+    && beginGateIdx < gateBeginBody.indexOf('rate_limit_allow'));
+check('ack_play_purchase is NOT gated (un-gated ack prevents Play auto-refund of a grant)',
+  !gateSql.includes('function public.ack_play_purchase')
+    && !sqlFunctionBody('ack_play_purchase', stripSqlComments(migration)).includes('server_flag_enabled'));
+check('the Edge Function answers 503 cash_rail_disabled on the pre-flight refusal',
+  /gate\?\.refusal === 'cash_rail_disabled'\)\s*return fail\('cash_rail_disabled', 503\)/.test(edgeFn)
+    && playRefusalToHttp('{"refusal":"cash_rail_disabled"}')?.status === 503
+    && playRefusalToHttp('{"refusal":"cash_rail_disabled"}')?.code === 'cash_rail_disabled');
+
 // ═══ 5 · config.toml ════════════════════════════════════════════════════════
 section('5 · config.toml');
 check('verify-play-purchase is declared with verify_jwt = true',
@@ -391,6 +444,10 @@ check('guard: the revoke detector does NOT fire on a function with no revoke',
 const fakeLeakyFail = "if (error) return fail('x', 500, error.message);";
 check('guard: the error-text detector FIRES on fail(..., error.message)',
   /fail\([^)]*\.message/.test(fakeLeakyFail));
+const fakeUngatedGrant =
+  'create or replace function public.grant_play_purchase(uuid, text, text, text, timestamptz)\nreturns jsonb language plpgsql security definer as $$ begin return null; end; $$;';
+check('guard: the flag-gate detector does NOT fire on a grant body with no flag read',
+  !sqlFunctionBody('grant_play_purchase', fakeUngatedGrant).includes("server_flag_enabled('cash_rail_enabled')"));
 
 // ── verdict ─────────────────────────────────────────────────────────────────
 console.log(`\n${'─'.repeat(64)}`);
