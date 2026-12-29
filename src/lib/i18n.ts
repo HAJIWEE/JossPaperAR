@@ -4,15 +4,14 @@
  * A small runtime: i18n-js plus one flat message table. The copy
  * is the locked product copy from the specs — where a string is
  * already owned by another module, this file imports it rather than
- * restating it, so the two cannot drift.
+ * restating it.
  *
- * Pure by design: i18n-js is plain JavaScript, so this module loads
- * under plain Node and the parity check can assert the EN and 中文
- * tables have exactly the same keys.
+ * i18n-js is plain JavaScript, so this module loads under plain Node
+ * and the parity check can assert the EN and 中文 tables have exactly
+ * the same keys.
  *
  * ⚠️ expo-localization is not imported here. The device tag list is
- * passed in — that keeps the module Node-loadable and keeps the
- * native dependency in the device-only layer.
+ * passed in.
  */
 
 import { I18n } from 'i18n-js';
@@ -37,10 +36,6 @@ export const MESSAGES = {
     'ritual.spentBody': 'This photo cannot be used for an offering. Please take a new photo.',
     'ritual.offlineTitle': 'The offering could not reach the shrine.',
     'ritual.offlineBody': 'Nothing has been used — your offering is safe.',
-    // ⚠️ Two DIFFERENT retries, deliberately. `common.retry` is for a request
-    // that did not cost anything (parked by the budget, or never sent);
-    // `common.recapture` is for a capture that IS spent and needs a new photo.
-    // One shared "try again" would imply a re-offer is free when it is not.
     'common.retry': 'Try again',
     'common.recapture': 'Take a new photo',
     'common.done': 'Return to the shrine',
@@ -80,8 +75,7 @@ export const MESSAGES = {
     // ── first-run consent notice ──────────────────────────────────────────
     // ⚠️ The notice copy is not restated here. N1 and N2 already live as
     // privacy.firstRun / privacy.rawPhotoNote in the privacy block below,
-    // and N3/N4 are added there beside them. A second copy is how legal
-    // copy drifts — the rule this file's header states. These keys are the
+    // and N3/N4 are added there beside them. These keys are the
     // notice's own chrome only: its title, its acknowledge CTA and its toggle labels.
     'consent.title': 'Before you begin',
     'consent.analyticsNote': 'Optional — it stays off unless you switch it on.',
@@ -112,7 +106,6 @@ export const MESSAGES = {
     // ── free-form outline ─────────────────────────────────────────────────
     'crop.lassoNote': 'Freehand — everything outside your outline is removed.',
     // ── the outline's four refusals ───────────────────────────────────────
-    // ⚠️ Four sentences for four faults, because they need four different actions.
     'crop.lassoTooShort': 'Draw a bigger loop around your offering.',
     'crop.lassoDegenerate': 'That loop encloses nothing — draw around your offering.',
     'crop.lassoOpen': 'Join the two ends — the outline must be a closed loop.',
@@ -145,8 +138,7 @@ export const MESSAGES = {
     'reward.oneMoreWatch': '▶ Watch',
     'reward.oneMoreDecline': 'No thanks',
     // ⚠️ `%{item}` is `OFFERINGS[].name` via `localized()`; `%{price}` is the cash price
-    // the board shows. ⚠️ The board's own body is a WIRE ANNOTATION ("IAP sheet =
-    // placeholder in this wire.") and is deliberately NOT what ships here.
+    // the board shows.
     'store.buyConfirmTitle': 'Confirm — %{item}',
     'store.buyConfirmBody': '%{item} · %{price}. Google Play will ask you to verify.',
     'store.buyWithPlay': 'Buy with Google Play',
@@ -172,12 +164,6 @@ export const MESSAGES = {
     'decor.slotHint': 'Tap a slot to place a decoration',
     'decor.emptyHint': 'No decorations yet — every slot is empty.',
     'decor.sheetTitleSide': 'Side decorations',
-    // ⚠️ decor.sheetSubSide is not the board's 1f2 line. That one reads
-    // "Both sets are yours — the altar shows one set per category." — true
-    // when 1f2 was drawn (two side items) and false now the catalogue holds
-    // three (couplets · door gods · festive set): the sheet renders three
-    // rows under it. New copy, flagged for review — count-neutral, so adding
-    // a fourth side item cannot make it lie again.
     'decor.sheetSubSide': 'Each category shows one set at a time.',
     'decor.sheetTitleTop': 'Top decorations',
     'decor.sheetSubTop': 'Lanterns and the wide centre slot — one set per slot.',
@@ -213,13 +199,6 @@ export const MESSAGES = {
     'settings.general': 'General',
     'settings.privacy': 'Privacy',
     'settings.language': 'Language',
-    /**
-     * ⚠️ Not settings.notBuilt — this row is live (proven on glass: EN → 中文
-     * switched every string, and a force-stop + relaunch came back Chinese at
-     * first paint). The shared notBuilt label told the user the opposite of
-     * the truth on a working control. Same convention as the delete row: the
-     * sub names the consequence.
-     */
     'settings.languageSub': 'EN · 中文 — switches every screen and remembers the choice',
     'settings.notifications': 'Daily remembrance reminder',
     'settings.notificationsSub': 'One nudge each evening · 8:00 PM',
@@ -235,7 +214,6 @@ export const MESSAGES = {
     'settings.policies': 'Privacy policy · Terms of Service',
     'settings.policiesSub': 'Published at josspaperar.app',
     'settings.signOut': 'Sign out',
-    // ⚠️ This row carried settings.notBuilt until the sign-out was built.
     'settings.signOutSub': 'You will need to sign in again',
     'settings.signOutTitle': 'Sign out?',
     // ⚠️ The body names the consequence.
@@ -243,8 +221,6 @@ export const MESSAGES = {
     'settings.signOutConfirm': 'Sign out',
     'settings.signingOut': 'Signing out…',
     'settings.signOutFailed': 'The sign out did not go through — you are still signed in. Try again.',
-    // ⚠️ The confirm's body names the consequences, which is what the one-tap
-    // delete is not allowed to be.
     'settings.deleteTitle': 'Delete everything?',
     'settings.deleteBody': 'This erases your offerings, your collection and your tribute points. It cannot be undone, and you will start again from the beginning.',
     'settings.deleteConfirm': 'Delete everything',
@@ -285,7 +261,6 @@ export const MESSAGES = {
     'store.cashChip': 'Cash $%{cash}',
     'store.cashPrice': '$%{cash}',
     'store.buyCash': 'Buy for cash',
-    // ⚠️ A control that exists must say what it does.
     'store.cashNotOpen': 'Cash purchases are not available yet — please use Tribute points for now.',
     'store.tabOfferings': 'Offerings',
     'store.tabDecorations': 'Decorations',
@@ -386,7 +361,6 @@ export const MESSAGES = {
     'home.altarFilled': '%{count} ancestors enshrined — swipe or tap a tablet to edit.',
     /** Spoken names for the carousel arrows. */
 
-    // ── the throw (doc 05 §2 — the four bands) ────────────────────────────
     'band_bullseye': 'Bullseye',
     'band_devout': 'Devout',
     'band_graze': 'Graze',
@@ -404,9 +378,6 @@ export const MESSAGES = {
     'clan_welcome': 'Welcome to %{name}.',
     'clan.alreadyMember': 'You are already a member of this clan.',
     'clan.invalidCode': 'That invite code is not valid.',
-    // ⚠️ A SECOND message for a SECOND fact: an unreachable shrine is not a bad
-    // code, and telling a user their family's code is wrong when it is fine is
-    // how an invite never gets retried.
     'clan.unreachableCode': 'We could not reach the shrine. Your code is fine — try again.',
     'clan.inviteFamily': 'Invite your family',
     'clan.shareCode': 'Share code · Show QR · Copy link',
