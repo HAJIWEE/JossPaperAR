@@ -92,17 +92,18 @@ export function normaliseAncestorForm(form: AncestorForm): {
 }
 
 /**
- * Whether the clan has room for one more tablet.
- * ⚠️ `>=` not `>`: at exactly 10 live tablets the altar is full, and the 11th insert is what
- * `ancestors_enforce_cap` refuses.
+ * Whether the clan has room for one more tablet. `cap` is the clan's server-side
+ * `clans.ancestor_cap` when the caller has it; the default is the free cap of 10.
+ * ⚠️ `>=` not `>`: at exactly `cap` live tablets the altar is full, and the next
+ * insert is what `ancestors_enforce_cap` refuses.
  */
-export function capReached(liveCount: number): boolean {
-  return liveCount >= ANCESTOR_CAP;
+export function capReached(liveCount: number, cap: number = ANCESTOR_CAP): boolean {
+  return liveCount >= cap;
 }
 
-/** How many more this clan may add. Never negative — a legacy clan over cap must not underflow. */
-export function slotsRemaining(liveCount: number): number {
-  return Math.max(0, ANCESTOR_CAP - liveCount);
+/** How many more this clan may add at `cap` (default the free cap of 10). Never negative — a legacy clan over cap must not underflow. */
+export function slotsRemaining(liveCount: number, cap: number = ANCESTOR_CAP): number {
+  return Math.max(0, cap - liveCount);
 }
 
 /**

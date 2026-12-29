@@ -587,6 +587,12 @@ export const MESSAGES = {
     'clan.deleteClan': 'Delete this clan',
     'clan.deleteConfirm':
       'Delete this clan? Every member loses the altar and the Book of Tributes. This cannot be undone.',
+    // ── the purchased ancestor slots (SCRUM-47 · doc 15 §8 C19–C22) ───────
+    'clan.slotsTitle': 'Altar slots',
+    'clan.slotsCount': '%{live} of %{cap} tablets in use',
+    'clan.slotsAdd': 'Add a slot',
+    'clan.slotsNotOpen': 'Buying extra slots opens with Google Play billing.',
+    'clan.slotsMaxed': 'This clan holds the maximum of %{cap} tablets.',
 
     // ── the Book of Tributes (doc 15 §7) ──────────────────────────────────
     'book_header': 'Book of Tributes',
@@ -1067,6 +1073,12 @@ export const MESSAGES = {
     'account.genericIssue': '出了点问题，请再试一次。',
     'clan.deleteClan': '删除宗族',
     'clan.deleteConfirm': '删除宗族？所有成员将失去祭坛与供奉簿，无法复原。',
+    // ── 可购买的牌位名额（SCRUM-47 · doc 15 §8 C19–C22）─────────────────
+    'clan.slotsTitle': '祭坛牌位',
+    'clan.slotsCount': '已奉 %{live} / %{cap} 座牌位',
+    'clan.slotsAdd': '添加牌位',
+    'clan.slotsNotOpen': '额外牌位购买将于 Google Play 结算上线后开放。',
+    'clan.slotsMaxed': '本宗族已达上限 %{cap} 座牌位。',
 
     'book_header': '供奉簿',
     'book_outside': '由宗族成员供奉。',

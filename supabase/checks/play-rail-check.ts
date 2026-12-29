@@ -17,6 +17,8 @@
  *       tables, UNIQUE purchase_token_digest, the ledger row is a credit topup
  *   4b· the follow-up migration — the project-wide daily Play API budget and
  *       the composed_of empty-array guard (purchase_item parity)
+ *   4c· the slots product (SCRUM-47) — kind `slots`, the cap-raise grant branch,
+ *       the 100 ceiling, the buyer rule and the widened altar slot range
  *   5 · config.toml declares verify-play-purchase with verify_jwt = true
  *   6 · positive controls — the detectors fire on a known-bad input
  */
@@ -236,6 +238,11 @@ check('playRefusalToHttp maps every refusal code',
     && playRefusalToHttp('{"refusal":"bad_purchase_token"}')?.status === 400);
 check('playRefusalToHttp returns null for junk/unknown refusals',
   playRefusalToHttp('not json') === null && playRefusalToHttp('{"refusal":"other"}') === null && playRefusalToHttp(null) === null);
+check('playRefusalToHttp maps the SCRUM-47 slot refusals (not_clan_head 403 · slot_cap_reached 409)',
+  playRefusalToHttp('{"refusal":"not_clan_head"}')?.code === 'not_clan_head'
+    && playRefusalToHttp('{"refusal":"not_clan_head"}')?.status === 403
+    && playRefusalToHttp('{"refusal":"slot_cap_reached"}')?.code === 'slot_cap_reached'
+    && playRefusalToHttp('{"refusal":"slot_cap_reached"}')?.status === 409);
 check('playApiStatusToHttp maps 404/400 → purchase_not_found, else play_unavailable',
   playApiStatusToHttp(404).code === 'purchase_not_found' && playApiStatusToHttp(400).status === 400
     && playApiStatusToHttp(500).code === 'play_unavailable' && playApiStatusToHttp(503).status === 502);
@@ -429,6 +436,52 @@ check('a bundle whose composed_of is the empty array grants the item itself',
     && !/coalesce\(c\.composed_of, array\[c\.code\]\)/.test(hardeningSql),
   'a NULL-only coalesce grants zero items for an empty composed_of array');
 
+// ═══ 4c · the slots product — SCRUM-47 · 20261229220000_play_slots.sql ═══════
+section('4c · 20261229220000 — the slots product kind + cap raise');
+
+const slotsMig = read('supabase/migrations/20261229220000_play_slots.sql');
+const slotsSql = slotsMig.replace(/--.*$/gm, '');
+const grantFn = /create or replace function public\.grant_play_purchase\([\s\S]*?\n\$\$;/.exec(slotsSql)?.[0] ?? '';
+const saveAncestorFn = /create or replace function public\.save_ancestor\([\s\S]*?\n\$\$;/.exec(slotsSql)?.[0] ?? '';
+
+check('the slot product is seeded — slot_1 = one ancestor slot',
+  /insert into public\.play_products \(product_id, kind, credits, item_code, slots\)[\s\S]{0,160}'slot_1', 'slots', null, null, 1/.test(slotsSql));
+check('play_products.kind gains slots and the grant_shape CHECK pins the slots shape',
+  /kind in \('credits', 'offering', 'decoration', 'slots'\)/.test(slotsSql)
+    && /kind = 'slots' and credits is null and item_code is null and slots is not null/.test(slotsSql));
+check('play_purchases records the slot entitlement — slots_granted and clan_id, kind gains slots',
+  /add column slots_granted integer not null default 0 check \(slots_granted >= 0\)/.test(slotsSql)
+    && /add column clan_id uuid references public\.clans \(id\) on delete set null/.test(slotsSql)
+    && /play_purchases_kind_check[\s\S]{0,120}'slots'/.test(slotsSql));
+check('⚠️ ancestors.slot widens past 9 — an 11th tablet could not be placed otherwise',
+  /add constraint ancestors_slot_check check \(slot between 0 and 99\)/.test(slotsSql)
+    && saveAncestorFn.includes('generate_series(0, 99)'));
+check('⚠️ save_ancestor still refuses at the clan cap with P0001 no altar slot is free',
+  saveAncestorFn.includes('no altar slot is free in this clan')
+    && saveAncestorFn.includes('v_slot >= v_cap'));
+check('grant_play_purchase is re-declared IN FULL with the slots branch',
+  grantFn.length > 0 && grantFn.includes("v_product.kind = 'slots'")
+    && grantFn.includes('update public.clans set ancestor_cap = v_new_cap'));
+check('the slots branch resolves the buyer clan as head/co_head, founder-first, and locks the row',
+  /m\.role in \('head', 'co_head'\)/.test(grantFn)
+    && /order by \(c\.created_by = v_uid\) desc, c\.created_at asc, c\.id asc/.test(grantFn)
+    && /for update of c/.test(grantFn));
+check('the 100 cap ceiling is refused with the named slot_cap_reached refusal',
+  /c_slot_cap_max constant integer := 100/.test(grantFn)
+    && /'refusal', 'slot_cap_reached'/.test(grantFn));
+check('a buyer without head power is refused not_clan_head 42501',
+  /errcode = '42501',\s*\n\s*detail = json_build_object\('refusal', 'not_clan_head'\)/.test(grantFn));
+check('replay is still checked before the rate limit, and the receipt is idempotent',
+  grantFn.indexOf('purchase_token_digest = v_digest') < grantFn.indexOf("rate_limit_allow(v_uid, 'grant_play_purchase'")
+    && (grantFn.match(/'idempotent_replay'/g) ?? []).length >= 3);
+check('the slots receipt carries slots_granted, clan_id and ancestor_cap (fresh + both replay paths)',
+  (grantFn.match(/'slots_granted'/g) ?? []).length >= 3
+    && (grantFn.match(/'clan_id'/g) ?? []).length >= 3
+    && (grantFn.match(/'ancestor_cap'/g) ?? []).length >= 3);
+check('the re-created grant keeps its service_role-only posture',
+  /revoke execute on function public\.grant_play_purchase\(uuid, text, text, text, timestamptz\)[\s\S]*?from public, anon, authenticated/i.test(slotsSql)
+    && /grant execute on function public\.grant_play_purchase\(uuid, text, text, text, timestamptz\)[\s\S]*?to service_role/i.test(slotsSql));
+
 // ═══ 5 · config.toml ════════════════════════════════════════════════════════
 section('5 · config.toml');
 check('verify-play-purchase is declared with verify_jwt = true',
@@ -453,6 +506,13 @@ const fakeEmptyCoalesce =
   'select coalesce(c.composed_of, array[c.code]) into v_items from public.offerings_catalog c where c.code = x;';
 check('guard: the composed_of detector FIRES on a NULL-only coalesce',
   /coalesce\(c\.composed_of, array\[c\.code\]\)/.test(fakeEmptyCoalesce));
+const fakeSlotsOrder =
+  "m.role in ('head', 'co_head') order by (c.created_by = v_uid) desc, c.created_at asc, c.id asc for update of c";
+check('guard: the founder-first detector FIRES on the ordering and misses a flipped one',
+  /order by \(c\.created_by = v_uid\) desc/.test(fakeSlotsOrder)
+    && !/order by \(c\.created_by = v_uid\) desc/.test(fakeSlotsOrder.replace('desc', 'asc')));
+check('guard: the slot_cap_reached detector is blind to an error without the refusal detail',
+  !/'refusal', 'slot_cap_reached'/.test("raise exception 'x' using errcode = 'P0001';"));
 
 // ── verdict ─────────────────────────────────────────────────────────────────
 console.log(`\n${'─'.repeat(64)}`);

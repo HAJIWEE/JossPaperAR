@@ -285,6 +285,10 @@ export function playRefusalToHttp(details: unknown): HttpMapping | null {
       return { status: 429, code: 'purchase_rate_limited' };
     case 'not_signed_in':
       return { status: 403, code: 'forbidden' };
+    case 'not_clan_head':
+      return { status: 403, code: 'not_clan_head' };
+    case 'slot_cap_reached':
+      return { status: 409, code: 'slot_cap_reached' };
     default:
       return null;
   }

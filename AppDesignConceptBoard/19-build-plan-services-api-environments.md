@@ -547,6 +547,48 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.66 · SCRUM-47 — ancestor slots as a Play one-time product: the `slots` kind, the cap-raise grant branch, the altar slot range above 10 (2026-12-29)
+
+**The decision (SCRUM-312, Done — owner Gwee Jia Han, 2026-12-29, comment 11021).** Q1 = A: an ancestor slot is sold as a **Google Play one-time product** — a `play_products.kind = 'slots'` row (`slot_1` = +1 slot) granted by `grant_play_purchase()`. Q2 = A: a refunded / revoked slot purchase **lowers the clan's cap back, floored at `max(10, live ancestor count)`** — a clan never loses ancestors it already holds — and records `play_revocations.slots_reversed`.
+
+#### What landed
+
+| piece | file | what it does |
+|---|---|---|
+| migration | `supabase/migrations/20261229220000_play_slots.sql` | `play_products.kind` CHECK gains `slots`; a `slots integer` column; `play_products_grant_shape` pins the slots shape; **`slot_1` (slots 1) seeded**; `play_purchases` gains `slots_granted` + `clan_id` (`on delete set null`) and its `kind` CHECK gains `slots`; **`ancestors.slot` CHECK 0..9 → 0..99**; `save_ancestor` searches 0..99 and refuses `P0001 no altar slot is free in this clan` at the cap; **`grant_play_purchase` re-declared IN FULL** with the slots branch |
+| migration | `supabase/migrations/20261229230000_play_revocation_slots.sql` | `play_revocations.slots_reversed integer not null default 0 check (>= 0)`; **`record_play_revocation` re-declared IN FULL** with the slots branch (extends `20261229160000_play_revocation.sql`, SCRUM-309) |
+| refusal mapping | `supabase/functions/_shared/playpurchase.ts` | `playRefusalToHttp`: `not_clan_head` → **403**, `slot_cap_reached` → **409** |
+| client rules | `src/lib/clan-slots.ts` (new) + `src/lib/ancestor-sheet.ts` | mirrors of `slot_1` / 1 slot / cap max 100; `capReached(live, cap)` and `slotsRemaining(live, cap)` now take the clan's `ancestor_cap` |
+| client data | `src/lib/clan-api.ts` | `ClanSummary.ancestorCap` from the `create_clan` / `join_clan` payload and `myClans()`'s `clans` select (`id, name, ancestor_cap`) |
+| UI | `src/app/clan/manage.tsx` · `src/app/index.tsx` | clan settings (head/co-head only): **`live / ancestor_cap` readout** + **`Add a slot`** action (`clan.slotsMaxed` at the 100 ceiling); Home's add-tablet control and the sheet's cap note follow the clan's cap instead of the constant 10; copy doc 15 §8 **C19–C23** |
+| tests | `supabase/tests/play_slots.sql` (**89 assertions**), `supabase/tests/play_revocation_slots.sql` (**47 assertions**) | catalogue shape · head/co-head buy · idempotent replay · `not_clan_head` (elder/member/clanless) · token reuse · founder-first across clans · the 100 ceiling · `save_ancestor` slot 10, cap refusal, freed index · privileges · revocation floor (live ancestors, cap below floor, 2-slot product, deleted clan, credits branch intact) |
+| gates | `supabase/checks/play-rail-check.ts` §4c (+2 §2 refusal mappings, +13 checks, **101 total**), `supabase/checks/clan-api-contract.mjs` §15 (ancestor_cap head-readable / client-unwritable, play_products unreadable), `check:lib` §23 (+ cap-aware, clan-slots mirrors, doc 15 §8 C19–C23 ↔ i18n tie) | fault-tested red → green (below) |
+
+#### The rules this migration settles
+
+- **Buyer rule** — the buyer must be `head` or `co_head` of an active clan at purchase time (the head-power set, not `role === 'head'`). A buyer holding head power in several clans always upgrades the **founder-first** clan (`created_by = actor`, then earliest `created_at`, then `id`) — deterministic, no clan picker in the RPC signature. No such clan → `42501 not_clan_head`, nothing written.
+- **Ceiling** — the raise is refused with `P0001 slot_cap_reached` when `ancestor_cap + slots > 100` (`ancestors_cap` CHECK stays the backstop). A refusal happens **before any write**, so the token is not consumed and no `play_purchases` row exists.
+- **Per-clan entitlement** — the purchase row records `clan_id`; the cap belongs to the clan, not the buyer (a buyer who later leaves keeps the clan's cap raised).
+- **Revocation floor** — `new_cap = greatest(cap - slots_granted, least(cap, greatest(10, live_ancestors)))`; `slots_reversed = cap - new_cap` (0 when the floor holds, 0 for a deleted clan whose `clan_id` is NULL). The outer `least(cap, …)` stops a revocation **raising** a cap that sits below the floor.
+- **`ancestors.slot` 0..99** — `slot between 0 and 9` had exactly ten values; without widening it an 11th tablet could not be placed and the paid cap would have been inert.
+- **Receipt** — a slots grant returns the uniform receipt plus `slots_granted`, `clan_id`, `ancestor_cap` (fresh + both replay paths); a slots revocation returns `slots_reversed`.
+
+#### ⚠️ Hotspot — `grant_play_purchase` is re-declared by four in-flight migrations
+
+`20261229160000_play_revocation.sql` (SCRUM-309 — `purchase_revoked`), `20261229170000_cash_rail_closed_at.sql` (SCRUM-299 — `cash_rail_closed`), `20261229190000_play_purchase_consume.sql` (SCRUM-285 follow-up — `consumable`) and this card's `20261229220000_play_slots.sql` (slots branch) **each re-declare `grant_play_purchase` IN FULL from the same `20261229150000` body**. Last-applied wins, so a merge order that applies an earlier-based body after a later one silently drops the other's branch — **measured**: with `20261229160000` + `20261229220000` applied in version order and the pre-consolidation `220000` body, SCRUM-309's own `play_revocation.sql` **R3g fails** (`purchase_revoked` gone). This card's `220000` is therefore rebased onto SCRUM-309's body (keeping its `purchase_revoked` check) once SCRUM-309 is merged, and the merge lane must apply `220000` **last** (or re-derive the other branches into it). Raised to `pm-coordinator` on card `t_9a01e1a7` (hotspot comment) + follow-up row.
+
+#### What is NOT done here (user handoff / follow-up)
+
+- **Play Console product `slot_1`** (SCRUM-292) — the server catalogue row exists; the Console in-app product does not. `add-slot` in clan settings currently answers honestly with `clan.slotsNotOpen` (doc 15 §8 C23) because the client Play Billing flow is **SCRUM-286** (not in this build); the action is the wired seam for it. No Play API was called; nothing deployed.
+- **Deploy** — both migrations are pending `supabase db push --linked` under the PM's merge lane.
+
+#### Evidence (card worktree, isolated stack `JossPaperAR_slots`, ports 623xx)
+
+- `npm run check` exit 0 (check:lib **1153/1153**, check:play **101/101**, check:copy 23/23) · `npx tsc --noEmit` exit 0.
+- SQL suite on the isolated stack: `play_slots.sql` **89/89**, `play_purchase_grant.sql` **109/109**, `play_revocation_slots.sql` **47/47** (with `20261229160000_play_revocation.sql` applied in version order).
+- `clan-api-contract.mjs` **145/145** on the isolated stack (new §15).
+- Fault-tested red → green (each restored, re-run green): ceiling guard removed → SQL **S7a** red; founder-first ordering flipped → SQL **S2e** red + check:play §4c red; revocation floor removed → SQL **V3e** red; `least(cap, …)` clamp removed → SQL **V5** red; doc 15 §8 C21 copy mutated → check:lib doc-tie red; `grant update (ancestor_cap)` restored in the DB → contract §15 three checks red.
+
 ### 12.64 · SCRUM-285 — the cash-rail server: Play Developer API verification + idempotent grant (2026-12-29)
 
 #### What landed

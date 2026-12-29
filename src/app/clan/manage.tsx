@@ -19,6 +19,7 @@ import { InviteCard } from '@/components/invite-qr';
 import {
   type ClanMember,
   type ClanSummary,
+  clanAncestors,
   clanMembers,
   deleteClan,
   fetchClanCode,
@@ -37,7 +38,8 @@ import {
   leaveHintKey,
   promoteLabelKey,
 } from '@/lib/clan-flow';
-import { type ClanRole, type LeaveMember, canInvite, planLeave } from '@/lib/clan-roles';
+import { type ClanRole, type LeaveMember, canInvite, hasHeadPower, planLeave } from '@/lib/clan-roles';
+import { SLOT_CAP_MAX, slotBuyRefusal } from '@/lib/clan-slots';
 import { t } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 import { text } from '@/theme/tokens';
@@ -84,6 +86,10 @@ export default function ClanManageScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   /** SCRUM-50 — the invite capability, fetched explicitly and never from a list read. */
   const [inviteCode, setInviteCode] = useState<string | null>(null);
+  /** Live tablets in the active clan — the numerator of the slots readout (SCRUM-47). */
+  const [liveCount, setLiveCount] = useState(0);
+  /** Why the add-slot action cannot start — Play billing is not wired in this build. */
+  const [slotIssue, setSlotIssue] = useState<string | null>(null);
 
   /**
    * THE CONFIRM (SCRUM-123, option A) — the ONE pending confirmation, if any.
@@ -121,8 +127,11 @@ export default function ClanManageScreen() {
     if (first) {
       const roster = await clanMembers(first.clanId);
       setMembers(roster.ok ? roster.data : []);
+      const tablets = await clanAncestors(first.clanId);
+      setLiveCount(tablets.ok ? tablets.data.length : 0);
     } else {
       setMembers([]);
+      setLiveCount(0);
     }
     setBusy(false);
   }, []);
@@ -134,6 +143,8 @@ export default function ClanManageScreen() {
   const reloadRoster = useCallback(async (clanId: string) => {
     const roster = await clanMembers(clanId);
     setMembers(roster.ok ? roster.data : []);
+    const tablets = await clanAncestors(clanId);
+    setLiveCount(tablets.ok ? tablets.data.length : 0);
   }, []);
 
   const onPromote = useCallback(
@@ -323,6 +334,28 @@ export default function ClanManageScreen() {
             />
           ))
         : null}
+
+      {clan && hasHeadPower(clan.role) ? (
+        <>
+          <SectionTitle>{t('clan.slotsTitle')}</SectionTitle>
+          <Hint>
+            {t('clan.slotsCount', { live: String(liveCount), cap: String(clan.ancestorCap) })}
+          </Hint>
+          {slotBuyRefusal(clan.role, clan.ancestorCap) === 'slot_cap_reached' ? (
+            <Hint>{t('clan.slotsMaxed', { cap: String(SLOT_CAP_MAX) })}</Hint>
+          ) : (
+            <PrimaryButton
+              testID="clan-add-slot"
+              label={t('clan.slotsAdd')}
+              onPress={() => {
+                setProblem(null);
+                setSlotIssue(t('clan.slotsNotOpen'));
+              }}
+            />
+          )}
+          {slotIssue ? <Text style={styles.problem}>{slotIssue}</Text> : null}
+        </>
+      ) : null}
 
       {actions.includes('invite') ? (
         <>
