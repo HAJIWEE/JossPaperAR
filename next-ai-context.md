@@ -325,7 +325,11 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
   '.[].number'` → `pulls/<n>/files` → `supabase/migrations/*.sql` for the in-flight ones (2026-12-30: #155
   `20261229170000`, #157 `20261229210000`, #161 `20261229230000`, and #158 to be renumbered to
   `20261229250000`). Take the lowest free slot above main's latest; when the migration supersedes a pending
-  one, see §4 for the ordering constraint.
+  one, see §4 for the ordering constraint. `check:sql` **rule 6** also fails a `client_feature_flags()`
+  definition that reads the boolean `app_config` keys and sorts at or after the closed-at definition — the
+  closed-at body must be the last one applied. When you renumber a migration carried on a stale branch, pick
+  a version BELOW the one that supersedes it: a renumbered file still executes when `db push` applies it, so
+  merge order matters as well as the number.
 - ⚠️ **Read `AGENTS.md` before touching a device or the hosted project** — the worktree/`.env`/8081-port
   traps there each cost a session once already.
 
