@@ -178,9 +178,9 @@ One active `code` per clan (Head can re-roll it): **link · QR · copyable code*
 
 | # | Moment | EN | 中文 |
 |---|--------|----|------|
-| C1 | Fork screen title | *Your family's altar* | *您家族的祭坛* |
+| C1 | Fork screen title | *Your family's altar* | *您家族的神龛* |
 | C2 | Join card | *Join a Clan — a family member sent you a link? Enter the code.* | *加入宗族 — 家人发来了链接？输入邀请码。* |
-| C3 | Create card | *Create a Clan — start your family's altar.* | *创建宗族 — 建立您家族的祭坛。* |
+| C3 | Create card | *Create a Clan — start your family's altar.* | *创建宗族 — 建立您家族的神龛。* |
 | C4 | Create · name field | *Clan name* · hint 陈氏 · Tan Family | *宗族名称* · 例：陈氏 · 林氏 |
 | C5 | Create · confirm | *You will be the Clan Head.* | *您将成为族长。* |
 | C6 | Create · invite card | *Invite your family* | *邀请家人加入* |
@@ -194,9 +194,9 @@ One active `code` per clan (Head can re-roll it): **link · QR · copyable code*
 | C14 | Book · header | *Book of Tributes* | *供奉簿* |
 | C15 | Book · outside view | *A member made this offering.* | *由宗族成员供奉。* |
 | C16 | Book · window note | *Showing the last month.* | *仅显示最近一个月。* |
-| C17 | Delete clan (head) | *Delete this clan? Every member loses the altar and the Book of Tributes. This cannot be undone.* | *删除宗族？所有成员将失去祭坛与供奉簿，无法复原。* |
+| C17 | Delete clan (head) | *Delete this clan? Every member loses the altar and the Book of Tributes. This cannot be undone.* | *删除宗族？所有成员将失去神龛与供奉簿，无法复原。* |
 | C18 | Book · **empty** state | *No offerings yet. The first one will appear here.* | *尚无供奉。第一笔将显示在这里。* |
-| C19 | Clan settings · ancestor slots section title (SCRUM-47) | *Altar slots* | *祭坛牌位* |
+| C19 | Clan settings · ancestor slots section title (SCRUM-47) | *Altar slots* | *神龛牌位* |
 | C20 | Clan settings · slots readout | *{live} of {cap} tablets in use* | *已奉 {live} / {cap} 座牌位* |
 | C21 | Clan settings · add a slot action | *Add a slot* | *添加牌位* |
 | C22 | Clan settings · at the 100 slot ceiling | *This clan holds the maximum of {cap} tablets.* | *本宗族已达上限 {cap} 座牌位。* |
