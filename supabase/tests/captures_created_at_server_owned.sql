@@ -4,7 +4,7 @@
 --  Precondition: 20261229210000_captures_created_at_server_owned.sql applied.
 --
 --  WHAT THIS SUITE ASSERTS:
---    · C1–C7 (catalog, as postgres): authenticated cannot INSERT captures.created_at
+--    · C1–C4 (catalog, as postgres): authenticated cannot INSERT captures.created_at
 --      or captures.moderation; it keeps INSERT on the four client-written columns
 --      (id, user_id, storage_path, status) and SELECT; public/anon hold no INSERT
 --      on captures; the created_at column default is still now().
