@@ -21,7 +21,7 @@ th{background:var(--paper-deep)}
 a{color:var(--azurite-text)}
 footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--paper-edge);font-size:.85rem;color:var(--muted-text)}
 .lang-switch{display:flex;gap:.75rem;margin:1.25rem 0;font-size:.9rem}
-.lang-switch a{color:var(--azurite-text);text-decoration:none;border-bottom:1px solid transparent}
+.lang-switch a{display:inline-flex;align-items:center;min-height:44px;color:var(--azurite-text);text-decoration:none;border-bottom:1px solid transparent}
 html:has(#en:target) .lang-switch a[href="#en"],html:has(#zh:target) .lang-switch a[href="#zh"]{border-bottom-color:var(--cinnabar-text);font-weight:600}
 .lang-switch a:hover{border-bottom-color:var(--cinnabar-text)}
 section[lang]{margin-top:2.5rem;padding-top:2rem;border-top:2px solid var(--paper-edge)}
@@ -41,8 +41,8 @@ h1{font-size:1.4rem}
 <p class="updated">Effective 29 December 2026. Provider: <strong>JOSSPAPERAR</strong>, Singapore sole proprietorship (UEN 53533816C). Contact: <a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a>, <a href="tel:+6597830688">+65 9783 0688</a></p>
 <div class="card"><strong>In one line:</strong> minimum collection, bounded retention, never sold - one request deletes everything.</div>
 <nav class="lang-switch" aria-label="Language switch">
-<a href="#en">English</a>
-<a href="#zh">中文</a>
+<a href="#en" lang="en" hreflang="en">English</a>
+<a href="#zh" lang="zh-Hans" hreflang="zh-Hans">中文</a>
 </nav>
 <section lang="en" id="en">
 <h2>1. What we collect</h2>
@@ -77,7 +77,7 @@ h1{font-size:1.4rem}
 <h2>4. Sharing</h2>
 <p>Only infrastructure needed to run the app: secure cloud hosting in Singapore (Supabase, ap-southeast-1), and the AI stylization provider (fal.ai, United States), which receives your photo to render the offering. <strong>Your photo is therefore transferred outside Singapore for that purpose, and only for it.</strong> Our fal.ai calls disable its request-history storage: your photo reference and the render result are not kept in fal's request history; files fal hosts transiently during rendering, including its copy of the finished offering, follow fal's media-expiration policy. No ad SDKs receive personal data. Lawful requests handled under Singapore law.</p>
 <h2>5. Your rights and deletion</h2>
-<p>Access, correction, or deletion any time. <strong>To delete everything:</strong> email <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a> with subject "Delete my data", or use the in-app Delete everything control. When you delete everything, we erase your server copies and tell you how many items were deleted. This cannot be undone.</p>
+<p>Access, correction, or deletion any time. <strong>To delete everything:</strong> email <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a> with subject "Delete my data", or use the in-app Delete everything control. When you delete everything, we erase your server copies. This cannot be undone.</p>
 <h2>6. Children</h2>
 <p>General-audience family remembrance app, not directed at children under 13. We do not knowingly collect under-13 data; contact us and we will delete it promptly.</p>
 <h2>7. Changes</h2>
@@ -86,6 +86,10 @@ h1{font-size:1.4rem}
 <p>JOSSPAPERAR — <a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a> — <a href="tel:+6597830688">+65 9783 0688</a> — <a href="https://josspaperar.app/">https://josspaperar.app/</a></p>
 </section>
 <section lang="zh-Hans" id="zh">
+<h2>隐私政策 - Joss Paper AR</h2>
+<p class="updated">生效日期：2026 年 12 月 29 日。提供方：<strong>JOSSPAPERAR</strong>，新加坡独资经营者（统一企业编号 UEN 53533816C）。联系：<a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a>，<a href="tel:+6597830688">+65 9783 0688</a></p>
+<div class="card"><strong>一句话概括：</strong>采集最少、保留有限、绝不出售——一次请求即可删除全部。</div>
+
 <h2>1. 我们收集什么</h2>
 <ul>
 <li><strong>供品照片</strong>——你拍下的照片，只有你能看到。</li>
@@ -118,7 +122,7 @@ h1{font-size:1.4rem}
 <h2>4. 共享</h2>
 <p>运行应用所需的基础设施：新加坡的安全云托管（Supabase，ap-southeast-1），以及 AI 风格化服务商（fal.ai，美国）负责接收你的照片以生成供品。<strong>因此你的照片会为此目的而离开新加坡，且仅为此目的。</strong>我们要求 fal.ai 不保存请求及结果；渲染期间短暂保存的文件（包括完成的供品副本）按其媒体到期政策删除。广告 SDK 不会接收个人资料。新加坡法律要求时依法处理。</p>
 <h2>5. 你的权利与删除</h2>
-<p>随时访问、更正或删除。<strong>删除全部数据：</strong>电邮 <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a>，主题为"Delete my data"；或使用应用内的「删除全部」控件。删除后，我们会清除服务器上的副本，并告知删除了多少项内容；此操作无法撤销。</p>
+<p>随时访问、更正或删除。<strong>删除全部数据：</strong>电邮 <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a>，主题为"Delete my data"；或使用应用内的「删除全部」控件。删除后，我们会清除服务器上的副本；此操作无法撤销。</p>
 <h2>6. 儿童</h2>
 <p>面向大众的家庭纪念应用，不针对 13 岁以下儿童。我们不会故意收集 13 岁以下儿童的数据；如联系我们，我们会尽快删除。</p>
 <h2>7. 变更</h2>

@@ -180,7 +180,7 @@ export const MESSAGES = {
     'settings.export': 'View or export my data',
     'settings.exportSub': 'A summary of everything we hold',
     'settings.deleteAll': 'Delete everything',
-    'settings.deleteAllSub': 'Erases offerings, collection & points — you get a list of what was deleted',
+    'settings.deleteAllSub': 'Erases offerings, collection & points',
     'settings.policies': 'Privacy policy · Terms of Service',
     'settings.policiesSub': 'Published at josspaperar.app',
     'settings.signOut': 'Sign out',
@@ -254,7 +254,7 @@ export const MESSAGES = {
     'store.buyBodyDecorationCash': '%{name} — %{points} Tribute points or $%{cash}. It becomes yours to place on the shrine.',
     // ── purchase refusals ────────────────────────────────────────────────
     'store.refused': 'That purchase could not be completed just now — please try again.',
-    'store.refusedFunds': 'You need %{short} more Tribute Points — this costs %{needed}, and your wallet has %{available}.',
+    'store.refusedFunds': 'You need %{short} more Tribute points — this costs %{needed}, and your wallet has %{available}.',
     'store.refusedBusy': 'The shrine is busy — try again in a moment.',
     'store.refusedUnknown': 'That item is not in the store.',
     'store.refusedUnpriced': 'That item has no price yet.',
@@ -280,7 +280,7 @@ export const MESSAGES = {
     'profile.rowCollectionSub': 'Items you kept',
     'profile.rowSettings': 'Settings',
     'profile.rowSettingsSub': 'Language · notifications · privacy',
-    'profile.tributeLabel': 'Tribute Points',
+    'profile.tributeLabel': 'Tribute points',
     // ── profile name ─────────────────────────────────────────────────────
     'profile.namePrompt': 'Add your name',
     'profile.nameRow': 'Your name',
@@ -635,7 +635,7 @@ export const MESSAGES = {
     'settings.export': '查看或导出我的数据',
     'settings.exportSub': '我们保存的全部内容摘要',
     'settings.deleteAll': '删除全部',
-    'settings.deleteAllSub': '清空供品、收藏与功德点 — 并提供删除清单',
+    'settings.deleteAllSub': '清空供品、收藏与功德点',
     'settings.policies': '隐私政策 · 服务条款',
     'settings.policiesSub': '发布于 josspaperar.app',
     'settings.signOut': '退出登录',
@@ -841,7 +841,7 @@ export const MESSAGES = {
     'clan.removeConfirm': '将 %{name} 移出宗族？先前的供奉纪录将保留。',
     'clan.leave': '离开此宗族',
     'clan.leaveConfirm': '离开此宗族？先前的供奉纪录将保留。',
-    // the head-exit ramp — the successor prompt and its refusals
+    // ── the head-exit ramp — the successor prompt and its refusals ──
     'clan.leaveHint': '系统将询问由谁接任带领宗族。',
     'clan.nameSuccessor': '指定继任者',
     'clan.successorHint': '选择在你离开后带领宗族的人，或交由加入最久的长老接任。',

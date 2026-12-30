@@ -101,14 +101,23 @@ Domain modules (`domain/aim.ts`, `domain/catalogue.ts`, `domain/throw.ts`, leagu
 
 - **Decision:** every user-facing string in `src/lib/i18n.ts` and the public web pages (`public/index.html`, `public/privacy.html`, `public/terms.html`) is rewritten or confirmed against the **ISO 24495-1:2023 plain-language principles** already adopted in `CONTRIBUTING.md` ("Documentation standards — ISO 24495-1:2023 plain language"): **relevant**, **findable**, **understandable**, **usable**.
 - **Applied to the copy:**
-  - one term per concept across EN and 中文 (e.g. "Tribute points" / 功德点; clan, not clan/宗亲 mixed);
+  - one term per concept where the copy has been normalised (e.g. "Tribute points" / 功德点, 积分 → 功德点 on the terms page, one term per ZH section heading). Known pre-existing variants not yet normalised — the EN art-style phrase (ink-wash / joss-style / joss-paper), the altar/shrine pair (神龛 / 祭坛牌位 / 神主牌; altar / shrine) — are listed for a follow-up copy pass;
   - short sentences in the active voice; one topic per paragraph;
   - warnings and consequences stated before the action they protect;
   - plain words in place of internal jargon (e.g. "Check again" → "Try again"; "Offer a new photo" → "Take a new photo"; "Not now" → "Decline — continue without sharing");
   - the ZH pages use the same terms as the ZH app table (e.g. 功德点, 宗族, 水墨风格).
 - **Scope of the change:** 391 keys per locale (782 entries), same key set as `origin/main` (0 added, 0 removed); **4 dead keys removed** in commit `eff5791` because nothing referenced them — `capture.shutterA11y`, `capture.readyA11y`, `capture.capturedA11y`, `reward.retryTitle`. They must stay deleted and unreferenced.
-- **Code-comment sweep (this card):** `src/lib/i18n.ts` comments are what-only. No string value, key name, or table order changed in this pass; the copy tables are byte-identical to the previous head, and key parity with `origin/main` is 391 / 391 in both locales.
+- **Code-comment sweep (this card):** `src/lib/i18n.ts` comments are what-only. The comment sweep itself changed no string value, key name or table order; key parity with `origin/main` is 391 / 391 in both locales.
 - **Public pages scope:** the copy standard covers the hosted policy pages too; `public/privacy.html` keeps `<html lang="en">` with an embedded `<section lang="zh-Hans" id="zh">`, the same pattern as `terms.html`.
+
+### 6.1 Rework round 2 — uiux-reviewer findings on PR #175
+
+- **Delete-everything wording (finding 4):** `settings.deleteAllSub` (EN + 中文), `privacy.html` §5 (EN + 中文) and `terms.html` §3 (EN + 中文) no longer promise a delivery after deletion. `runDelete` in `src/app/settings.tsx` calls `deleteMyData()` and routes home; nothing renders the returned receipt, so "you get a list of what was deleted" and "you receive a confirmation count" were both false, and the three surfaces disagreed. They now state only what happens (erased) and that it cannot be undone. A receipt UI (`DeleteReceipt` in `src/lib/account-api.ts`) is its own ticket, not a copy change.
+- **`profile.nameTooLong` placeholder (finding 1):** the message declares `%{max}`, and its only call site — the `too_long` branch in `save` (`src/app/profile.tsx`) — now supplies `CHOSEN_NAME_MAX` through `setProblemVars({ max: … })`, mirroring the `too_soon` branch. `check:copy` rule 3 cannot see this contract because the call passes a variable key whose values come from state.
+- **`Tribute points` capitalisation (P3, folded in):** `store.refusedFunds` and `profile.tributeLabel` now use "Tribute points", matching the other EN keys and the public pages.
+- **`public/terms.html` ZH §7 heading (finding 2):** `积分` → `功德点`, so the heading matches its own body and the ZH app table.
+- **`public/privacy.html` ZH section header (finding 3):** the Chinese section opens with its own `<h2>隐私政策 - Joss Paper AR</h2>`, a `生效日期` paragraph and a one-line card, mirroring the `terms.html` ZH section, so the heading outline carries a Chinese title and effective date.
+- **Language-switch accessibility (finding 5):** both `privacy.html` and `terms.html` give the switch anchors `lang` + `hreflang` (`中文` carries `lang="zh-Hans"` so it is not read with English phonetics) and `.lang-switch a` a `min-height:44px` inline-flex box.
 
 ## 7 · What the gates assert about this module
 

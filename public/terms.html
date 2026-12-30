@@ -20,7 +20,7 @@ li{margin:.3rem 0}
 a{color:var(--azurite-text)}
 footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--paper-edge);font-size:.85rem;color:var(--muted-text)}
 .lang-switch{display:flex;gap:.75rem;margin:1.25rem 0;font-size:.9rem}
-.lang-switch a{color:var(--azurite-text);text-decoration:none;border-bottom:1px solid transparent}
+.lang-switch a{display:inline-flex;align-items:center;min-height:44px;color:var(--azurite-text);text-decoration:none;border-bottom:1px solid transparent}
 html:has(#en:target) .lang-switch a[href="#en"],html:has(#zh:target) .lang-switch a[href="#zh"]{border-bottom-color:var(--cinnabar-text);font-weight:600}
 .lang-switch a:hover{border-bottom-color:var(--cinnabar-text)}
 section[lang]{margin-top:2.5rem;padding-top:2rem;border-top:2px solid var(--paper-edge)}
@@ -41,8 +41,8 @@ h1{font-size:1.4rem}
 <div class="card"><strong>In one line:</strong> a quiet family ritual companion - your photos stay yours, offerings are AI-stylised as-is, and there is no claim of spiritual efficacy.</div>
 
 <nav class="lang-switch" aria-label="Language switch">
-<a href="#en">English</a>
-<a href="#zh">中文</a>
+<a href="#en" lang="en" hreflang="en">English</a>
+<a href="#zh" lang="zh-Hans" hreflang="zh-Hans">中文</a>
 </nav>
 
 <section lang="en" id="en">
@@ -56,7 +56,7 @@ h1{font-size:1.4rem}
 <ul>
 <li>You can use part of the App before signing in. Creating or joining a clan requires an account with an email address; we sign you in with a one-time code sent to that email.</li>
 <li>You are responsible for your email account and for activity under your account. Contact us if you believe someone else has accessed it.</li>
-<li><strong>Deleting your account:</strong> use the in-app Delete everything control (Settings), or email <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a> with the subject &ldquo;Delete my data&rdquo;. Deletion erases your account, your content and your consent records; you receive a confirmation count. It cannot be undone.</li>
+<li><strong>Deleting your account:</strong> use the in-app Delete everything control (Settings), or email <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a> with the subject &ldquo;Delete my data&rdquo;. Deletion erases your account, your content and your consent records. It cannot be undone.</li>
 <li>We may suspend or close accounts that break these Terms.</li>
 </ul>
 
@@ -126,7 +126,7 @@ h1{font-size:1.4rem}
 <ul>
 <li>登录前可使用本应用的部分功能。创建或加入宗族需要绑定电子邮件地址的账户；我们会向该邮箱发送一次性验证码供你登录。</li>
 <li>你须对自己的邮箱及账户下的行为负责。若认为账户被他人访问，请立即联系我们。</li>
-<li><strong>删除账户：</strong>在应用内&ldquo;设置&rdquo;中使用&ldquo;删除全部&rdquo;控件，或发送邮件至 <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a>（主题&ldquo;Delete my data&rdquo;）。删除会清除你的账户、内容与同意记录，并向你返回确认数量；删除后无法恢复。</li>
+<li><strong>删除账户：</strong>在应用内&ldquo;设置&rdquo;中使用&ldquo;删除全部&rdquo;控件，或发送邮件至 <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a>（主题&ldquo;Delete my data&rdquo;）。删除会清除你的账户、内容与同意记录；删除后无法恢复。</li>
 <li>对于违反本条款的账户，我们可予暂停或关闭。</li>
 </ul>
 
@@ -150,7 +150,7 @@ h1{font-size:1.4rem}
 <li>我们可移除违反本条款或法律的内容。</li>
 </ul>
 
-<h2>7. 虚拟物品、积分与商店</h2>
+<h2>7. 虚拟物品、功德点与商店</h2>
 <ul>
 <li>功德点与商店物品仅为应用内功能，不具货币价值，不可兑换现金，亦不可在账户间转让。</li>
 <li>功德点通过使用本应用获得。商店购买仅代表获得在应用内使用某数字物品的有限许可。</li>
