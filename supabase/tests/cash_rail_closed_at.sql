@@ -5,7 +5,7 @@
 --  Proves the closed-at kill switch against a real database: the timestamp knob is
 --  enforced inside the grant transaction (grant gate + rail_closed_at + knob seeds
 --  carried by `supabase/migrations/20261229220000_play_slots.sql`, the latest
---  definition) and `supabase/migrations/20261229260000_cash_rail_client_feature_flags.sql`
+--  definition) and `supabase/migrations/20261229170000_cash_rail_closed_at.sql`
 --  supplies the client read `client_feature_flags()` this test calls.
 --
 --    T1  the knobs are seeded as JSON null (open); the boolean keys
