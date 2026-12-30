@@ -498,6 +498,22 @@
 
 ---
 
+## 2026-12-29 · SCRUM-299 — client feature-flag read for the cash rail + rewarded ads — **US$0.00**
+
+| what | cost |
+|---|---|
+| client: `feature-flags.ts` / `-api.ts` / `-hook.ts`, `rewarded-ad-gate.tsx`, Store + Reward + launch wiring; `check:lib` §44 (18 client checks; 1128 → 1146) | **US$0.00** — local node, no provider |
+| rework (card `t_3261e648`, finding `t_5a1d00ab` option (b)): the boolean `app_config` knobs, the boolean-knob migration, its SQL test and `check:clanapi` §14 were dropped — **no migration and no SQL test ship in this PR**; the server knob is PR #155's `20261229170000_cash_rail_closed_at.sql` | **US$0.00** |
+| fault test (client `flagOn` missing value ON → 2 of 1146 red, restored → 0) | **US$0.00** |
+| docs: doc 19 §12.67, doc 23 §E, `next-ai-context.md` | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — still **US$5.43 ≈ S$6.96**, re-derived from the rows above.
+⚠️ No EAS build, no `db push` to hosted (nothing deployed), no fal.ai call.
+
+
+---
+
 ## Change log — dated updates (newest first)
 
 *Updated 2026-10-17 (S59c) — **`SCRUM-124`'s fix paid for ONE real generation: ≈ US$0.09 / ≈ S$0.12, and the fal.ai total moves ≈ S$6.73 → ≈ S$6.85 / US$5.25 → US$5.34** (≈27% of the approved US$20). ⚠️ **Exactly ONE paid call, and it bought the thing the whole session was chasing: the slice's full ritual completing on glass — `capture → cartoonize → burn → award → persist`.** The hosted job row is the receipt: **`cost_micros = 90000`** (the documented ≈US$0.09) · **`latency_ms = 13065`** (the documented p50) · `retries = 0` · the sprite at **44,680 bytes** `image/webp`. ✅ **Everything either side of it was free:** the local-stack run (which found the `upsert` defect and **measured** the anti-hang at 20 probes × 3.08 s), the 413 diagnosis, three `curl` calls, the DB reads, and the burn itself (no AI). ⚠️ **One run WAS spent proving the local stack cannot finish Path C** — its `createSignedUrl` returns Docker-internal `http://kong:8000`, unreachable by fal.ai, so the job failed with **`cost_micros` NULL — that one cost nothing**, which is the one consolation of the trap. ⚠️ **The next charge is 2026-10-22 (ClinePass) → `SCRUM-39`/`SCRUM-117`; `SCRUM-39` reconciles the rate. ✅ **Merged 2026-10-17 — PRs #55 · #56 · #57 (`main` = `b8ecaa1`).***

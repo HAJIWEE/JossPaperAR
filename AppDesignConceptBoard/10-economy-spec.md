@@ -24,6 +24,7 @@
 | Ads | **post-ritual only** (home/league/result screens; never inside the ritual) — banner + interstitial + rewarded (gated photo) |
 | Stop rule | **global daily AI budget** exhausted → queue new burns, never silently fail — ✅ **ENFORCED 2026-10-04** (`app_config.daily_ai_budget_micros`, alpha $5/day; SCRUM-59 option B) |
 | Wallets | `photo_credits` ≠ `tribute` ≠ `store` — **invariant: burn awards never produce photo credits** |
+| Ancestor slots | **free cap 10** per clan · extra slot = the `slot_1` **Google Play one-time product** (+1 slot, raised via `grant_play_purchase`; **price is set in the Play Console — SCRUM-292, not yet configured**) · ceiling **100** · a refund lowers the cap back, **floored at `max(10, live ancestor count)`** (SCRUM-47 · SCRUM-312, 2026-12-29) |
 
 ---
 

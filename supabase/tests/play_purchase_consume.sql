@@ -5,8 +5,9 @@
 --  against a real database. Precondition: the seed applied (offerings_catalog
 --  and decorations_catalog populated — `supabase db reset` runs seed.sql).
 --
---    A1  the consumable classification: credits_* and offering_* are consumable,
---        decoration_* are not (the generated column matches the product kind)
+--    A1  the consumable classification: credits_*, offering_* and slot_* are
+--        consumable, decoration_* are not (the generated column matches the
+--        product kind)
 --    B1  begin_play_purchase returns consumable:true for credits/offering and
 --        consumable:false for a decoration; a fresh token is replay:false
 --    C1  a fresh credits grant + consume_play_purchase records consumed_at and
@@ -96,6 +97,7 @@ declare
   v_credits boolean;
   v_offering boolean;
   v_decoration boolean;
+  v_slot boolean;
 begin
   select count(*) into v_bad from public.play_products
    where consumable <> (kind <> 'decoration');
@@ -103,15 +105,17 @@ begin
 
   select count(*) into v_consumable from public.play_products where consumable;
   select count(*) into v_permanent from public.play_products where not consumable;
-  perform pg_temp.assert_true(v_consumable = 9, 'A1b nine consumable products (4 credits + 5 offerings)');
+  perform pg_temp.assert_true(v_consumable = 10, 'A1b ten consumable products (4 credits + 5 offerings + 1 slots)');
   perform pg_temp.assert_true(v_permanent = 5, 'A1c five non-consumable products (decorations)');
 
   select consumable into v_credits from public.play_products where product_id = 'credits_1000';
   select consumable into v_offering from public.play_products where product_id = 'offering_gold_bar';
   select consumable into v_decoration from public.play_products where product_id = 'decoration_lanterns';
+  select consumable into v_slot from public.play_products where product_id = 'slot_1';
   perform pg_temp.assert_true(v_credits is true, 'A1d credits_1000 is consumable');
   perform pg_temp.assert_true(v_offering is true, 'A1e offering_gold_bar is consumable');
   perform pg_temp.assert_true(v_decoration is false, 'A1f decoration_lanterns is not consumable');
+  perform pg_temp.assert_true(v_slot is true, 'A1g slot_1 is consumable');
 end
 $a1$;
 

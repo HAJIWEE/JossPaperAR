@@ -14,6 +14,7 @@
  *
  * Two cross-file checks on the directory:
  *   5. no two migration files share a 14-digit version prefix
+ *      (`supabase_migrations.schema_migrations.version` is the primary key)
  *   6. every `client_feature_flags()` definition that reads the boolean
  *      app_config keys (`cash_rail_enabled` / `rewarded_ads_enabled`) sorts
  *      BEFORE one that reads the closed-at keys (`cash_rail_closed_at` /
@@ -451,7 +452,7 @@ function checkDirectory(files) {
   const { booleanKeyFiles, closedAtKeyFiles, definitionCount } = indexKeyFamilies(entries);
   errors.push(...rule6Errors(booleanKeyFiles, closedAtKeyFiles));
 
-  return { errors, booleanKeyFiles, closedAtKeyFiles, definitionCount };
+  return { errors, booleanKeyFiles, closedAtKeyFiles, definitionCount, versionCount: byVersion.size };
 }
 
 /** The rule 6 clause of the directory summary, stating only what the pass observed. */
@@ -500,7 +501,7 @@ function main() {
 
   console.log(`\n${'─'.repeat(64)}`);
   if (failed === 0 && dirErrors.length === 0) {
-    console.log(`✓ all ${files.length} migration(s) structurally sound`);
+    console.log(`✓ all ${files.length} migration(s) structurally sound, ${dirCheck.versionCount} distinct version(s)`);
     process.exit(0);
   }
   const parts = [];

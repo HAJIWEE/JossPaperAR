@@ -25,6 +25,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { RewardedAdGate } from '@/components/rewarded-ad-gate';
 import { myClans } from '@/lib/clan-api';
 import { markTutorialDone } from '@/lib/first-run';
 import { t } from '@/lib/i18n';
@@ -60,6 +61,9 @@ const KNOWN_BANDS = ['bullseye', 'devout', 'graze', 'miss'] as const;
 function bandLabel(band: string): string {
   return (KNOWN_BANDS as readonly string[]).includes(band) ? t(`band_${band}`) : band;
 }
+
+/** The post-ritual rewarded-ad entry component slot; null when no entry component is wired. */
+const REWARDED_AD_ENTRY: React.ComponentType | null = null;
 
 export default function Reward(): React.JSX.Element {
   const router = useRouter();
@@ -251,6 +255,10 @@ export default function Reward(): React.JSX.Element {
       {receipt.clamped ? <Text style={styles.tag}>{t('reward.capped')}</Text> : null}
 
       <Text style={styles.body}>{t('reward.balance', { points: receipt.tribute_balance })}</Text>
+
+      <RewardedAdGate>
+        {REWARDED_AD_ENTRY === null ? null : <REWARDED_AD_ENTRY />}
+      </RewardedAdGate>
 
       <Pressable
         style={styles.button}
