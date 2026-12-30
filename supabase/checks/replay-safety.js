@@ -19,11 +19,12 @@
  *
  * Not flagged: `create or replace function/view/trigger/policy`, `create type` (PostgreSQL has
  * no CREATE TYPE IF NOT EXISTS), `create schema`, `create extension`, `add constraint`,
- * `drop column`.
+ * `drop column`, `drop owned` (PostgreSQL has no DROP OWNED IF EXISTS).
  *
- * Text check: comments (line, block, dollar-quoted bodies) and single-quoted strings are
- * blanked with their newlines preserved before statements are split on `;`, so only
- * top-level SQL is examined and every reported line is the file's own line number.
+ * Text check: TOP-LEVEL statements only. Comments (line, block), single-quoted strings
+ * (including `E'...'` and `U&'...'` literals with backslash escapes) and dollar-quoted bodies
+ * are blanked with their newlines preserved before statements are split on `;`, so a `do $$ … $$`
+ * block's dynamic SQL is not examined. Every reported line is the file's own line number.
  */
 
 const fs = require('node:fs');
@@ -45,6 +46,12 @@ const CONSTRAINT_ADD_KEYWORDS = new Set([
 
 const DROP_OBJECTS = [
   'materialized\\s+view',
+  'text\\s+search\\s+(?:configuration|dictionary|parser|template)',
+  'foreign\\s+data\\s+wrapper',
+  'user\\s+mapping',
+  'event\\s+trigger',
+  'access\\s+method',
+  'operator\\s+(?:class|family)',
   'table',
   'index',
   'view',
@@ -54,6 +61,17 @@ const DROP_OBJECTS = [
   'trigger',
   'function',
   'procedure',
+  'routine',
+  'aggregate',
+  'operator',
+  'cast',
+  'collation',
+  'conversion',
+  'language',
+  'server',
+  'statistics',
+  'tablespace',
+  'role',
   'policy',
   'type',
   'domain',
@@ -68,8 +86,23 @@ const CREATE_INDEX = /^create\s+(?:unique\s+)?index\s+(?:concurrently\s+)?/;
 const DROP_OBJECT = new RegExp(`^drop\\s+(${DROP_OBJECTS})\\s+(?:concurrently\\s+)?`);
 const ALTER_TABLE = /^alter\s+table\s+/;
 const ALTER_TYPE = /^alter\s+type\s+/;
-const INSERT_APP_CONFIG = /^insert\s+into\s+(?:public\.)?app_config\b/;
+const INSERT_APP_CONFIG =
+  /\binsert\s+into\s+(?:"?public"?\s*\.\s*)?(?:"app_config"|app_config\b)/;
 const ON_CONFLICT = /\bon\s+conflict\b/;
+
+/** True when the quote at index `i` opens an `E'...'` or `U&'...'` escape-string literal. */
+function opensEscapeString(sql, i) {
+  const prev = sql[i - 1];
+  if ((prev === 'E' || prev === 'e') && !/[A-Za-z0-9_$]/.test(sql[i - 2] || '')) return true;
+  if (
+    prev === '&' &&
+    (sql[i - 2] === 'U' || sql[i - 2] === 'u') &&
+    !/[A-Za-z0-9_$]/.test(sql[i - 3] || '')
+  ) {
+    return true;
+  }
+  return false;
+}
 
 /**
  * Blank comments, single-quoted strings and dollar-quoted bodies. Output has the same length
@@ -81,6 +114,7 @@ function sanitize(sql) {
   let inLineComment = false;
   let blockDepth = 0;
   let inString = false;
+  let inEscapeString = false;
   let inDollar = null;
 
   while (i < sql.length) {
@@ -103,8 +137,13 @@ function sanitize(sql) {
     }
 
     if (inString) {
+      if (inEscapeString && ch === '\\' && i + 1 < sql.length) {
+        out += blank + (sql[i + 1] === '\n' ? '\n' : ' ');
+        i += 2;
+        continue;
+      }
       if (ch === "'" && sql[i + 1] === "'") { out += '  '; i += 2; continue; }
-      if (ch === "'") inString = false;
+      if (ch === "'") { inString = false; inEscapeString = false; }
       out += blank;
       i += 1;
       continue;
@@ -122,7 +161,13 @@ function sanitize(sql) {
     const dollar = rest.match(/^\$[A-Za-z_0-9]*\$/);
     if (dollar) { inDollar = dollar[0]; out += dollar[0]; i += dollar[0].length; continue; }
 
-    if (ch === "'") { inString = true; out += ' '; i += 1; continue; }
+    if (ch === "'") {
+      inString = true;
+      inEscapeString = opensEscapeString(sql, i);
+      out += ' ';
+      i += 1;
+      continue;
+    }
 
     out += ch;
     i += 1;
@@ -323,6 +368,17 @@ const SELF_TEST_PROBES = [
     sql: '-- header\n\nselect 1;\ncreate table public.b (id int);',
     expect: 1,
     line: 4,
+  },
+  {
+    label: 'backslash-escaped quote in an E-string does not hide later statements',
+    sql: "select E'it\\'s';\ncreate table public.probe (id int);\ncreate index probe_idx on public.probe (id);",
+    expect: 2,
+    line: 2,
+  },
+  {
+    label: 'cte-prefixed and quoted-app_config inserts need on conflict',
+    sql: 'with x as (select 1) insert into "public"."app_config" (key) values (\'k\');\nwith y as (select 1) insert into public.app_config (key) values (\'k\') on conflict (key) do nothing;',
+    expect: 1,
   },
   {
     label: 'cutoff gates the version',
