@@ -6127,6 +6127,43 @@ function telemetryChecks(): void {
   check('⚠️ delete-everything re-evaluates the telemetry gate', deleteSlice.includes('resetTelemetryConsent'));
   check('⚠️ sign-in (OTP confirm) re-evaluates the telemetry gate', confirmSlice.includes('resetTelemetryConsent'));
 
+  const applyAt = clean.indexOf('export function applyTelemetryConsent');
+  const stopSlice = stopAt > -1 && applyAt > stopAt ? clean.slice(stopAt, applyAt) : '';
+  check(
+    '⚠️ the Sentry close await is bounded by a 2 s race (CLOSE_TIMEOUT_MS = 2000 · Promise.race in stopTelemetry)',
+    /const CLOSE_TIMEOUT_MS = 2000;/.test(clean)
+      && stopSlice.includes('Promise.race(')
+      && stopSlice.includes('Sentry.close()'),
+    `CLOSE_TIMEOUT_MS=${/const CLOSE_TIMEOUT_MS = (\d+);/.exec(clean)?.[1] ?? 'none'} race=${stopSlice.includes('Promise.race(')} close=${stopSlice.includes('Sentry.close()')}`,
+  );
+  const signOutDoneAt = signOutSlice.indexOf('await signOutAccount()');
+  const failIfAt = signOutSlice.indexOf('if (!result.ok)');
+  const resetCallAt = signOutSlice.indexOf('await resetTelemetryConsent()');
+  const replaceAt = signOutSlice.indexOf('router.replace(ACCOUNT_ROUTE)');
+  const signOutOrdered = signOutDoneAt > -1 && failIfAt > signOutDoneAt && resetCallAt > failIfAt && replaceAt > resetCallAt;
+  const beforeFailCheck = signOutOrdered ? signOutSlice.slice(signOutDoneAt, failIfAt) : '';
+  const failBranch = signOutOrdered ? signOutSlice.slice(failIfAt, resetCallAt) : '';
+  const successBeforeNav = signOutOrdered ? signOutSlice.slice(resetCallAt, replaceAt) : '';
+  const afterReplace = signOutOrdered ? signOutSlice.slice(replaceAt) : '';
+  check(
+    '⚠️ sign-out holds the busy state through the awaits and clears it only after router.replace',
+    signOutOrdered
+      && !beforeFailCheck.includes('setSigningOut(false)')
+      && !successBeforeNav.includes('setSigningOut(false)')
+      && afterReplace.includes('setSigningOut(false)'),
+    `ordered=${signOutOrdered} beforeFailClears=${beforeFailCheck.includes('setSigningOut(false)')} successClears=${successBeforeNav.includes('setSigningOut(false)')} afterReplaceClears=${afterReplace.includes('setSigningOut(false)')}`,
+  );
+  check(
+    '…and a failed sign-out still clears the busy state before showing its problem',
+    failBranch.includes('setSigningOut(false)') && failBranch.includes('setSignOutProblem') && failBranch.includes('return'),
+  );
+  const signOutRowSlice = sliceBetween(settingsSrc, 'testID="settings-signout"', '/>');
+  check(
+    '⚠️ the sign-out row ignores presses while signing out (no second confirm sheet)',
+    /if\s*\(\s*signingOut\s*\)\s*return/.test(signOutRowSlice),
+    signOutRowSlice.length > 0 ? 'row slice found' : 'row slice empty',
+  );
+
   check('consent gate: fresh analytics grant → allowed', telemetryAllowed({ answers: { analytics: true }, versions: { analytics: 'n5-2026-12' } }, 'n5-2026-12'));
   check('consent gate: analytics off → not allowed', telemetryAllowed({ answers: { analytics: false }, versions: { analytics: 'n5-2026-12' } }, 'n5-2026-12') === false);
   check('consent gate: absent analytics → not allowed', telemetryAllowed({ answers: {}, versions: {} }, 'n5-2026-12') === false);
