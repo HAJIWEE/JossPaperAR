@@ -4,7 +4,8 @@
  * Exports the closed `CLAN_REFUSAL_CODES` union, `clanReasonOf(error)` — classifies a
  * Supabase/Postgres error into a code, never the server's message — and the i18n-key maps
  * and resolvers (`CLAN_REFUSAL_KEY`, `HOME_SAVE_REFUSAL_KEY`, `clanRefusalKey`,
- * `homeSaveRefusalKey`). Imports nothing.
+ * `homeSaveRefusalKey`, `homeReadRefusalKey`, `INSCRIBE_PROBLEM_KEY`, `inscribeProblemKey`).
+ * Imports nothing.
  */
 
 /** Every refusal code the clan and Home APIs can return. */
@@ -20,6 +21,7 @@ export const CLAN_REFUSAL_CODES = [
   'clan_not_found',
   'ancestor_cap',
   'slot_taken',
+  'no_free_slot',
   'member_not_found',
   'successor_self',
   'leave_needs_successor',
@@ -70,7 +72,7 @@ const REFUSAL_RULES: readonly RefusalRule[] = [
   { code: 'ancestor_cap', sqlstates: ['P0001'], pattern: /the clan is at the ancestor cap maximum/ },
   { code: 'ancestor_cap', sqlstates: ['P0001'], pattern: /altar slot .+ is at or above the clan altar cap/ },
   { code: 'slot_taken', sqlstates: ['23505'], pattern: /altar slot .+ is already taken/ },
-  { code: 'slot_taken', sqlstates: ['P0001'], pattern: /no altar slot is free in this clan/ },
+  { code: 'no_free_slot', sqlstates: ['P0001'], pattern: /no altar slot is free in this clan/ },
   {
     code: 'member_not_found',
     sqlstates: ['22023'],
@@ -136,6 +138,7 @@ export const CLAN_REFUSAL_KEY: Readonly<Record<ClanRefusalCode, string>> = {
   clan_not_found: 'clan.notFound',
   ancestor_cap: 'clan.ancestorCapReached',
   slot_taken: 'clan.slotTaken',
+  no_free_slot: 'ancestor.noFreeSlot',
   member_not_found: 'clan.leaveStrangerSuccessor',
   successor_self: 'clan.leaveSelfSuccessor',
   leave_needs_successor: 'clan.leaveNoSuccessor',
@@ -159,7 +162,8 @@ export const HOME_SAVE_REFUSAL_KEY: Readonly<Record<ClanRefusalCode, string>> = 
   not_member: 'clan.leaveNotMember',
   clan_not_found: 'clan.notFound',
   ancestor_cap: 'ancestor.capReached',
-  slot_taken: 'ancestor.slotTaken',
+  slot_taken: 'ancestor.slotJustTaken',
+  no_free_slot: 'ancestor.noFreeSlot',
   member_not_found: 'home.saveFailed',
   successor_self: 'home.saveFailed',
   leave_needs_successor: 'home.saveFailed',
@@ -183,11 +187,41 @@ const CLAN_LOCAL_KEY: Readonly<Record<string, string>> = {
 /** The i18n key for a clan-API reason; `clan.fallback` for anything not mapped. */
 export function clanRefusalKey(reason: string): string {
   if (isClanRefusalCode(reason)) return CLAN_REFUSAL_KEY[reason];
-  return CLAN_LOCAL_KEY[reason] ?? CLAN_FALLBACK_KEY;
+  return Object.hasOwn(CLAN_LOCAL_KEY, reason) ? CLAN_LOCAL_KEY[reason] : CLAN_FALLBACK_KEY;
 }
 
 /** The i18n key for a Home-sheet refusal reason; `home.saveFailed` for anything not mapped. */
 export function homeSaveRefusalKey(reason: string): string {
   if (isClanRefusalCode(reason)) return HOME_SAVE_REFUSAL_KEY[reason];
   return HOME_SAVE_FALLBACK_KEY;
+}
+
+/** i18n keys for the local reasons a decoration or inscription read can fail with. */
+const HOME_READ_KEY: Readonly<Record<string, string>> = {
+  not_authenticated: 'clan.signInNeeded',
+  network_error: 'home.readFailed',
+  bad_response: 'home.readFailed',
+  request_failed: 'home.readFailed',
+};
+
+/** The i18n key for a failed decoration read; `home.readFailed` for anything not mapped. */
+export function homeReadRefusalKey(reason: string): string {
+  return Object.hasOwn(HOME_READ_KEY, reason) ? HOME_READ_KEY[reason] : 'home.readFailed';
+}
+
+/** The inscription Edge Function's refusal codes and the i18n key each one renders. */
+export const INSCRIBE_PROBLEM_KEY: Readonly<Record<string, string>> = {
+  inscription_required: 'inscribe.required',
+  inscription_rejected: 'inscribe.rejected',
+  inscription_too_long: 'inscribe.tooLong',
+  inscription_unsupported_characters: 'inscribe.unsupported',
+};
+
+const INSCRIBE_PROBLEM_KEYS: ReadonlySet<string> = new Set(Object.values(INSCRIBE_PROBLEM_KEY));
+
+/** The i18n key for an inscription refusal; `inscribe.failed` for anything not mapped. */
+export function inscribeProblemKey(reason: string): string {
+  if (Object.hasOwn(INSCRIBE_PROBLEM_KEY, reason)) return INSCRIBE_PROBLEM_KEY[reason];
+  if (INSCRIBE_PROBLEM_KEYS.has(reason)) return reason;
+  return 'inscribe.failed';
 }

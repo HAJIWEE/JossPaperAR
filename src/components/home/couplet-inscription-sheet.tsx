@@ -7,8 +7,8 @@
  *
  * Three fields: the 横批 (top banner, up to 4 characters) and one line per side
  * scroll (up to 7 characters each). Saving goes through the
- * moderate-couplet-text Edge Function; `problem` carries its stable refusal
- * code and renders as copy. The keyboard lift follows `ancestor-sheet.tsx`:
+ * moderate-couplet-text Edge Function; `problem` carries the refusal's mapped
+ * i18n key and renders as copy. The keyboard lift follows `ancestor-sheet.tsx`:
  * the panel rises by the keyboard's height, clamped.
  */
 
@@ -17,6 +17,7 @@ import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 
 import { DECOR_BOARD } from '@/lib/decorate';
 import { COUPLET_LIMITS, type CoupletInscription, type InscriptionRole } from '@/lib/couplet-inscription';
+import { inscribeProblemKey } from '@/lib/clan-reason';
 import { t } from '@/lib/i18n';
 import { brand, onColorCream, surface, text } from '@/theme/tokens';
 
@@ -26,14 +27,6 @@ const ROLES: readonly { readonly role: InscriptionRole; readonly labelKey: strin
   { role: 'left', labelKey: 'inscribe.left' },
   { role: 'right', labelKey: 'inscribe.right' },
 ];
-
-/** The function's refusal codes and the copy each one renders. */
-const PROBLEM_KEY: Record<string, string> = {
-  inscription_required: 'inscribe.required',
-  inscription_rejected: 'inscribe.rejected',
-  inscription_too_long: 'inscribe.tooLong',
-  inscription_unsupported_characters: 'inscribe.unsupported',
-};
 
 export function CoupletInscriptionSheet({
   scale,
@@ -50,7 +43,7 @@ export function CoupletInscriptionSheet({
   /** The saved inscription, or `null` on a first write. */
   initial: CoupletInscription | null;
   busy: boolean;
-  /** The Edge Function's stable refusal code, or `null`. */
+  /** The refusal's i18n key (mapped through `inscribeProblemKey`), or `null`. */
   problem: string | null;
   onSave: (texts: CoupletInscription) => void;
   onClose: () => void;
@@ -80,7 +73,7 @@ export function CoupletInscriptionSheet({
   }, []);
 
   const lift = Math.min(keyboard, DECOR_BOARD.h * scale * 0.5);
-  const problemKey = problem === null ? null : (PROBLEM_KEY[problem] ?? 'inscribe.failed');
+  const problemKey = problem === null ? null : inscribeProblemKey(problem);
 
   const close = () => {
     Keyboard.dismiss();

@@ -130,6 +130,7 @@ export const MESSAGES = {
     'home.swipeHint': 'Swipe to bring a tablet forward',
     'home.templeChip': 'Everything here is customizable',
     'home.saveFailed': 'That could not be saved — nothing was changed. Please try again.',
+    'home.readFailed': 'That could not be loaded. Please try again.',
     // ── the decoration picker ──────────────────────────────────────────
     'decor.slotTop': 'top',
     'decor.slotSide': 'side',
@@ -321,7 +322,8 @@ export const MESSAGES = {
     'ancestor.problemTooLong': 'Too long — the limit is %{max} characters.',
     'ancestor.capReached': 'The altar holds %{cap} tablets. Archive one to add another.',
     'ancestor.problemNotPermitted': 'Only an elder or above can change the altar.',
-    'ancestor.slotTaken': 'There is no free altar slot — archive a tablet first.',
+    'ancestor.noFreeSlot': 'There is no free altar slot — archive a tablet first.',
+    'ancestor.slotJustTaken': 'That altar slot was just taken by another member — nothing was changed. Please try again.',
     'ancestor.archiveConfirm': 'An archived tablet leaves the altar. This cannot be undone.',
     'home.altarFilledOne': 'One ancestor enshrined — swipe or tap a tablet to edit.',
     'home.altarFilled': '%{count} ancestors enshrined — swipe or tap a tablet to edit.',
@@ -606,6 +608,7 @@ export const MESSAGES = {
     'home.swipeHint': '左右滑动切换牌位',
     'home.templeChip': '此处一切皆可自定义',
     'home.saveFailed': '未能保存——没有任何改动，请再试一次。',
+    'home.readFailed': '无法加载，请再试一次。',
     // ── decoration picker ─────────────────────────────────────────────────
     // Item names live in DECORATIONS[].name.
     'decor.slotTop': '顶部',
@@ -794,7 +797,8 @@ export const MESSAGES = {
     'ancestor.problemTooLong': '过长 — 上限 %{max} 个字',
     'ancestor.capReached': '神龛已奉 %{cap} 座牌位 — 归档一座后可再添加',
     'ancestor.problemNotPermitted': '只有长老及以上可以更改神龛。',
-    'ancestor.slotTaken': '神龛没有空位——请先归档一座牌位。',
+    'ancestor.noFreeSlot': '神龛没有空位——请先归档一座牌位。',
+    'ancestor.slotJustTaken': '这个牌位位置刚被其他成员占用——没有任何改动，请再试一次。',
     'ancestor.archiveConfirm': '归档后牌位将离开神龛，无法撤销。',
     'home.altarFilledOne': '已安奉 1 位祖先 — 滑动查看，轻点编辑',
     'home.altarFilled': '已安奉 %{count} 位祖先 — 滑动查看，轻点编辑',

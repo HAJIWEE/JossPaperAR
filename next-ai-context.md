@@ -149,6 +149,22 @@ tie-break (`t_e844167c`) — are **archived** at
 `archived_2026-11-29/next-ai-context-2026-12-30-dated-blocks.md`, moved there to hold this file under its
 60.0 KB ceiling (`check:docs`). Nothing was deleted.
 
+### 2026-12-31 · SCRUM-306 P2: `slot_taken` split — the 23505 race gets retry copy, P0001 full-altar keeps the archive copy (t_2877a055, folds `t_71f7baa5`)
+
+`slot_taken` was two different `save_ancestor` raises (23505 race with another member vs `P0001 no
+altar slot is free in this clan`) sharing one Home sentence that told the player to archive a tablet.
+Split: **`no_free_slot`** is the new `CLAN_REFUSAL_CODES` entry (P0001 rule); `slot_taken` keeps the
+23505 rule. `HOME_SAVE_REFUSAL_KEY`: `slot_taken` → `ancestor.slotJustTaken` (retry copy, never says
+archive), `no_free_slot` → `ancestor.noFreeSlot` (renamed from `ancestor.slotTaken`, same archive
+sentence; removed from both locales). `CLAN_REFUSAL_KEY`: `slot_taken` stays `clan.slotTaken`,
+`no_free_slot` reuses `ancestor.noFreeSlot`. Folded P4 fixes: `clanRefusalKey` own-property lookup;
+`INSCRIBE_PROBLEM_KEY` + `inscribeProblemKey` moved into `clan-reason.ts` (index maps at the call site,
+the sheet uses the same function) and §47's `RAW_REASON_SETTER` now matches `setInscribeProblem`; a
+failed `readMyDecorations()` uses `homeReadRefusalKey` → new `home.readFailed` (EN "That could not be
+loaded. Please try again." / 中文「无法加载，请再试一次。」), `not_authenticated` → `clan.signInNeeded`.
+`check:lib` §47 extended and fault-tested red → green. Decision, tables and gates: doc 19 §12.77, doc 15
+§8.2, doc 27 §5.4.
+
 ### 2026-12-30 · SCRUM-306: privacy page ancestor-name limit corrected 4 → 10 + `check:site` cap gate (t_92fb5a0a)
 
 ⚠️ **The ancestor-name limit on the privacy page (corrected 2026-12-30, SCRUM-306 / `t_92fb5a0a`).**

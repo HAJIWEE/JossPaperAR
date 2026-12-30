@@ -208,6 +208,15 @@ One active `code` per clan (Head can re-roll it): **link · QR · copyable code*
 
 Clan and Home screens do not render a Postgres message. `src/lib/clan-reason.ts` classifies a server error into the closed `CLAN_REFUSAL_CODES` union and maps each code to an i18n key (`CLAN_REFUSAL_KEY` for the clan screens, `HOME_SAVE_REFUSAL_KEY` for the ancestor/decor sheets). An unmapped failure uses `clan.fallback` — EN "That did not go through — nothing was changed. Please try again." / 中文「操作未完成——没有任何改动，请再试一次。」— or `home.saveFailed` — EN "That could not be saved — nothing was changed. Please try again." / 中文「未能保存——没有任何改动，请再试一次。」. The rule table, copy keys and rationale: [[27-i18n-copy-rationale]] §5.4 and doc 19 §12.76.
 
+**The two altar-slot raises are two codes (SCRUM-306 P2, card `t_2877a055`).** `save_ancestor` raises two different slot messages and they need different copy:
+
+| raise | code | Home copy key | EN · 中文 |
+|---|---|---|---|
+| `23505 altar slot % is already taken` — another member took the auto-assigned slot in between; nothing was saved and a retry succeeds | `slot_taken` | `ancestor.slotJustTaken` | "That altar slot was just taken by another member — nothing was changed. Please try again." · 「这个牌位位置刚被其他成员占用——没有任何改动，请再试一次。」 |
+| `P0001 no altar slot is free in this clan` — the altar is full under the cap; a tablet must be archived | `no_free_slot` | `ancestor.noFreeSlot` | "There is no free altar slot — archive a tablet first." · 「神龛没有空位——请先归档一座牌位。」 |
+
+On the clan screens `slot_taken` stays `clan.slotTaken` ("That altar slot is already taken." · 「这个牌位位置已被占用。」) and `no_free_slot` reuses `ancestor.noFreeSlot`. Only the full-altar branch points at the irreversible `ancestor.archiveConfirm` ("An archived tablet leaves the altar. This cannot be undone."); the race never does. A failed decoration read after an equip renders `home.readFailed` — EN "That could not be loaded. Please try again." · 中文「无法加载，请再试一次。」 — or `clan.signInNeeded` when the caller is not authenticated, never `home.saveFailed`. Doc 19 §12.77.
+
 ### 8.1 · The three account-flow strings — ✅ RESOLVED 2026-11-08 (`SCRUM-217`)
 
 These blocked `SCRUM-215`: the copy lived only in a comment, and none of it was in this table. All three are
