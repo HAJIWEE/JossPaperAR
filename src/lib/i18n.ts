@@ -1,17 +1,8 @@
 /**
- * i18n — EN / 中文 message table.
+ * i18n — EN / 中文 message table and i18n-js runtime.
  *
- * A small runtime: i18n-js plus one flat message table. The copy
- * is the locked product copy from the specs — where a string is
- * already owned by another module, this file imports it rather than
- * restating it.
- *
- * i18n-js is plain JavaScript, so this module loads under plain Node
- * and the parity check can assert the EN and 中文 tables have exactly
- * the same keys.
- *
- * ⚠️ expo-localization is not imported here. The device tag list is
- * passed in.
+ * Flat message keys in two locales, plus helpers for locale selection,
+ * bilingual values, translation, detection, and key listing.
  */
 
 import { I18n } from 'i18n-js';
@@ -21,10 +12,7 @@ export const LOCALES = ['en', 'zh'] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = 'en';
 
-/**
- * The message table. Flat keys on purpose: one lookup, no nesting rules, and a
- * parity check that is a set comparison.
- */
+/** EN / 中文 message table, keyed by flat message key. */
 export const MESSAGES = {
   en: {
 
@@ -72,17 +60,10 @@ export const MESSAGES = {
     'intro.next': 'Next',
     'intro.skip': 'Skip',
     'intro.start': 'Get started',
-    // ── first-run consent notice ──────────────────────────────────────────
-    // ⚠️ The notice copy is not restated here. N1 and N2 already live as
-    // privacy.firstRun / privacy.rawPhotoNote in the privacy block below,
-    // and N3/N4 are added there beside them. These keys are the
-    // notice's own chrome only: its title, its acknowledge CTA and its toggle labels.
+    // ── first-run consent notice chrome ───────────────────────────────────
     'consent.title': 'Before you begin',
     'consent.analyticsNote': 'Optional — it stays off unless you switch it on.',
     'consent.agree': 'I understand — continue',
-    /**
-     * Decline path: records granted: false for the current notice version and proceeds.
-     */
     'consent.decline': 'Decline — continue without sharing',
     'consent.on': 'On',
     'consent.off': 'Off',
@@ -90,10 +71,9 @@ export const MESSAGES = {
     'capture.failed': 'The photo was not taken — nothing has been used.',
     'capture.tryAgain': 'Try again',
     // ── zoom stops and crop/lasso step ────────────────────────────────────
-    // ⚠️ The stop labels ("1×"/"2×"/"4×") are numerals and live in zoom.ts.
+    // Zoom stop labels ("1×"/"2×"/"4×") are defined in zoom.ts.
     'zoom.stopA11y': 'Zoom %{label}',
-    // The analogue track's label. ⚠️ The VALUE it announces is the ratio, built in
-    // `zoom.ts` (a numeral, like the labels above).
+    // Announced value is the zoom ratio, built in zoom.ts.
     'zoom.sliderA11y': 'Zoom',
     'crop.title': 'Frame your offering',
     'crop.hintRect': 'Drag over your offering.',
@@ -133,27 +113,23 @@ export const MESSAGES = {
       'A short video unlocks one extra photo. Always after the ritual — never during.',
     'reward.oneMoreWatch': '▶ Watch',
     'reward.oneMoreDecline': 'No thanks',
-    // ⚠️ `%{item}` is `OFFERINGS[].name` via `localized()`; `%{price}` is the cash price
-    // the board shows.
+    // %{item}: OFFERINGS[].name via localized(); %{price}: cash price.
     'store.buyConfirmTitle': 'Confirm — %{item}',
     'store.buyConfirmBody': '%{item} · %{price}. Google Play will ask you to verify.',
     'store.buyWithPlay': 'Buy with Google Play',
     'store.buyCancel': 'Cancel',
     'home.begin': 'Begin an offering',
     'home.clanEntry': 'Clan',
-    // ── board copy ────────────────────────────────────────────────────────
-    // ⚠️ Both strings are board copy, read off the home/shrine panels.
-    // The EN is uppercased by the style, not the string, so the same key
-    // can be reused where sentence case is wanted.
+    // ── home / shrine panel labels ────────────────────────────────────────
+    // EN is uppercased by the style, not by the string.
     'home.tributeLabel': 'Tribute points',
     'home.streakLabel': '%{days}-day streak',
-    // ── board copy ────────────────────────────────────────────────────────
-    // ⚠️ The caption and the hint were missing from the build.
+    // ── home / shrine panel captions ──────────────────────────────────────
     'home.altarEmpty': 'Your altar is empty — tap ＋ to add a tablet.',
     'home.ctaHint': 'Offer something meaningful, once a day',
     'home.swipeHint': 'Swipe to bring a tablet forward',
     'home.templeChip': 'Everything here is customizable',
-    // ── the decoration picker — copy taken from the boards
+    // ── the decoration picker ──────────────────────────────────────────
     'decor.slotTop': 'top',
     'decor.slotSide': 'side',
     'decor.slotBackground': 'background',
@@ -183,14 +159,12 @@ export const MESSAGES = {
     'inscribe.tooLong': 'One line is too long — please shorten it.',
     'inscribe.unsupported': 'Those characters cannot be shown — please use Chinese characters, letters or numbers.',
     'inscribe.failed': 'The text could not be saved — please check your connection.',
-    // ⚠️ The tab bar's four labels — `nav · tab * label`, EN board.
+    // ── tab bar labels ─────────────────────────────────────────────────
     'nav.shrine': 'Shrine',
     'nav.league': 'League',
     'nav.store': 'Store',
     'nav.profile': 'Profile',
     // ── Settings ──────────────────────────────────────────────────────────
-    // ⚠️ Board copy, read from the Settings panel. The board's own footnote
-    // on the policies row is a wire annotation and is deliberately not shipped.
     'settings.title': 'Settings',
     'settings.general': 'General',
     'settings.privacy': 'Privacy',
@@ -212,7 +186,6 @@ export const MESSAGES = {
     'settings.signOut': 'Sign out',
     'settings.signOutSub': 'You will need to sign in again',
     'settings.signOutTitle': 'Sign out?',
-    // ⚠️ The body names the consequence.
     'settings.signOutBody': 'You will be signed out on this device and will need your email to get back in. Your offerings, collection and tribute points stay with the account.',
     'settings.signOutConfirm': 'Sign out',
     'settings.signingOut': 'Signing out…',
@@ -222,7 +195,6 @@ export const MESSAGES = {
     'settings.deleteConfirm': 'Delete everything',
     'settings.deleting': 'Deleting…',
     'settings.deleteFailed': 'The delete did not go through — nothing has been erased. Try again.',
-    // ⚠️ Shown on a row whose screen or server read does not exist yet.
     'settings.notBuilt': 'Coming soon',
     // ── History ───────────────────────────────────────────────────────────
     'hist.title': 'History',
@@ -236,7 +208,6 @@ export const MESSAGES = {
     'hist.photoOffering': 'Photo offering',
     'hist.note': 'Only your offerings — nothing about others.',
     'hist.empty': 'Nothing here yet — your first offering lands here.',
-    // ⚠️ A FAILED read says so.
     'hist.unreachable': 'Your history could not be loaded just now.',
     // ── Profile ────────────────────────────────────────────────
     // ── Collection ─────────────────────────────────────────────
@@ -252,8 +223,7 @@ export const MESSAGES = {
     'store.title': 'Store',
     'store.intro': 'Standard offerings.',
     'store.pointsChip': 'Tribute points %{points}',
-    // ⚠️ The CASH rail's copy. ⚠️ `%{cash}` is
-    // formatted in cents->dollars at the call site, so no float ever reaches the string.
+    // %{cash} is a dollar string formatted at the call site.
     'store.cashChip': 'Cash $%{cash}',
     'store.cashPrice': '$%{cash}',
     'store.buyCash': 'Buy for cash',
@@ -263,7 +233,7 @@ export const MESSAGES = {
     'store.featured': 'FEATURED',
     'store.featuredValue': 'base value %{value}',
     'store.more': 'More offerings',
-    // ── DECORATIONS — the board's own copy.
+    // ── decorations ──────────────────────────────────────────────────────
     'store.decorIntro': 'Decorations stay on your altar. Buy them with Tribute points.',
     'store.decorFeaturedValue': 'four pieces · permanent',
     'store.decorPermanent': 'Decoration · permanent',
@@ -275,14 +245,14 @@ export const MESSAGES = {
     'store.buyTitle': 'Buy this offering?',
     'store.buyBody': '%{name} — %{points} Tribute points. It lands in your offerings, ready to burn.',
     'store.buyBodyBundle': '%{name} — %{points} Tribute points. It lands as one of each standard offering, ready to burn.',
-    // ── decorations tab buys too, so the modal needs a decoration promise.
+    // ── decoration purchase confirm ──────────────────────────────────────
     'store.buyTitleDecoration': 'Buy this decoration?',
     'store.buyBodyDecoration': '%{name} — %{points} Tribute points. It becomes yours to place on the shrine.',
-    // ── CASH variant for classes whose card draws a cash pill ───────────────
+    // ── cash-price purchase confirm ──────────────────────────────────────
     'store.buyBodyCash': '%{name} — %{points} Tribute points or $%{cash}. It lands in your offerings, ready to burn.',
     'store.buyBodyBundleCash': '%{name} — %{points} Tribute points or $%{cash}. It lands as one of each standard offering, ready to burn.',
     'store.buyBodyDecorationCash': '%{name} — %{points} Tribute points or $%{cash}. It becomes yours to place on the shrine.',
-    // ── REFUSALS — the server types the reason; these are the words ────────────────
+    // ── purchase refusals ────────────────────────────────────────────────
     'store.refused': 'That purchase could not be completed just now — please try again.',
     'store.refusedFunds': 'You need %{short} more Tribute Points — this costs %{needed}, and your wallet has %{available}.',
     'store.refusedBusy': 'The shrine is busy — try again in a moment.',
@@ -295,14 +265,13 @@ export const MESSAGES = {
     'collection.title': 'Collection',
     'collection.burnedLabel': 'offerings burned',
     'collection.collectedLabel': 'items collected',
-    // ⚠️ `×` is U+00D7, the multiplication sign.
+    // × is U+00D7 MULTIPLICATION SIGN.
     'collection.meta': 'burned ×%{count}',
     'collection.emptyFirst1': 'Nothing here yet',
     'collection.emptyFirst2': 'your first burn lands here',
     'collection.emptyNext1': 'Offer something new',
     'collection.emptyNext2': 'and it lands here',
     'collection.note': 'Every offering you burn is kept here.',
-    // ⚠️ A FAILED read says so.
     'collection.unreachable': 'Your collection could not be loaded just now.',
     'profile.title': 'Profile',
     'profile.rowHistory': 'History',
@@ -312,7 +281,7 @@ export const MESSAGES = {
     'profile.rowSettings': 'Settings',
     'profile.rowSettingsSub': 'Language · notifications · privacy',
     'profile.tributeLabel': 'Tribute Points',
-    // ── The user's own name.
+    // ── profile name ─────────────────────────────────────────────────────
     'profile.namePrompt': 'Add your name',
     'profile.nameRow': 'Your name',
     'profile.nameNotSet': 'Not set yet',
@@ -324,10 +293,9 @@ export const MESSAGES = {
     'profile.nameEmpty': 'Enter a name first.',
     'profile.nameTooLong': 'That name is too long — the limit is %{max} characters.',
     'profile.nameFailed': 'The name was not saved — try again.',
-    // ⚠️ The once-a-week limit.
     'profile.nameLockedSub': 'Change again in %{remaining} days',
     'profile.nameTooSoon': 'A name can be changed once every %{days} days. Try again in %{remaining} days.',
-    // ── the tablet sheet — copy read off the ancestor sheet board
+    // ── the ancestor tablet sheet ────────────────────────────────────────
     'ancestor.titleAdd': 'Add an ancestor',
     'ancestor.titleEdit': 'Edit ancestor',
     'ancestor.sheetSub': 'Their name is painted onto the tablet',
@@ -338,11 +306,8 @@ export const MESSAGES = {
     'ancestor.placeOnAltar': 'Place on altar',
     'ancestor.remove': 'Remove',
     'ancestor.previewCaption': 'Tablet preview',
-    // ⚠️ The empty preview's placeholder.
     'ancestor.previewPlaceholder': '姓',
-    // ⚠️ The board's rule, verbatim.
     'ancestor.sheetHint': 'Surname + given name paint up to 3 characters. No given name → 姓 + 氏, the traditional short form.',
-    // ⚠️ The relationship chips write their own label.
     'ancestor.rel.none': '—',
     'ancestor.rel.grandfather': 'Grandfather',
     'ancestor.rel.grandmother': 'Grandmother',
@@ -352,10 +317,8 @@ export const MESSAGES = {
     'ancestor.problemTooLong': 'Too long — the limit is %{max} characters.',
     'ancestor.capReached': 'The altar holds %{cap} tablets. Archive one to add another.',
     'ancestor.archiveConfirm': 'An archived tablet leaves the altar. This cannot be undone.',
-    // ⚠️ Caption · altar state.
     'home.altarFilledOne': 'One ancestor enshrined — swipe or tap a tablet to edit.',
     'home.altarFilled': '%{count} ancestors enshrined — swipe or tap a tablet to edit.',
-    /** Spoken names for the carousel arrows. */
 
     'band_bullseye': 'Bullseye',
     'band_devout': 'Devout',
@@ -378,7 +341,7 @@ export const MESSAGES = {
     'clan.inviteFamily': 'Invite your family',
     'clan.shareCode': 'Share code · Show QR · Copy link',
 
-    // ── clan settings · ancestor slots (doc 15 §8 C19–C23) ──
+    // ── clan settings · ancestor slots ──
     'clan.slotsTitle': 'Altar slots',
     'clan.slotsCount': '%{live} of %{cap} tablets in use',
     'clan.slotsAdd': 'Add a slot',
@@ -435,7 +398,7 @@ export const MESSAGES = {
     'clan.successorHint':
       'Choose who leads the clan after you — or leave it to the longest-standing elder.',
     'clan.leaveWithoutSuccessor': 'Leave without naming one',
-    // the refusals, so a 中文 reader never meets the server's English sentence
+    // ── successor refusals ──
     'clan.leaveNotMember': 'You are not a member of this clan.',
     'clan.leaveSelfSuccessor': 'You cannot name yourself as your successor.',
     'clan.leaveStrangerSuccessor': 'That person is not a member of this clan.',
@@ -446,7 +409,6 @@ export const MESSAGES = {
       'No successor named — %{name}, the longest-standing elder, now leads the clan.',
 
     // ── the FIRST-RUN TUTORIAL ────────────
-    // ⚠️ The copy must be honest that nothing is recorded and nothing is spent.
     'tutorial.badge': 'Demo',
     'tutorial.intro':
       'This first offering is a demonstration — you offer a %{item}. Nothing is recorded and no points are earned.',
@@ -454,7 +416,7 @@ export const MESSAGES = {
     'tutorial.receiptNote': 'Demo only — no points were earned and no clan was touched.',
     'tutorial.finish': "Build your clan's altar",
     'tutorial.noClanNote': 'The demo needs no clan — you will set up your account next.',
-    // the ACCOUNT — the boards, both locales
+    // ── the account ──
     'account.signupTitle': 'Create your account',
     'account.signupSub': 'Then straight to building your clan altar.',
     'account.signinTitle': 'Sign in or register new account',
@@ -462,7 +424,6 @@ export const MESSAGES = {
     'account.emailLabel': 'EMAIL',
     'account.emailPlaceholder': 'you@example.com',
     'account.languageCaption': 'LANGUAGE',
-    // ⚠️ The promise is "ads or messages", not "ads or email".
     'account.privacy': 'Your email is only used to sign you in — never for ads or messages.',
     'account.create': 'Create account',
     'account.sendCode': 'Send code',
@@ -471,7 +432,6 @@ export const MESSAGES = {
     'account.resendIn': 'Resend code in %{time}',
     'account.resendNow': 'Resend a new code',
     'account.editEmail': 'Wrong email? Edit',
-    // ⚠️ A temporary refusal.
     'account.tooMany': 'A code was just sent to this address — give it a minute, then ask again.',
     'account.verify': 'Verify',
     'account.signIn': 'Sign in',
@@ -488,7 +448,6 @@ export const MESSAGES = {
     'book_header': 'Book of Tributes',
     'book_outside': 'A member made this offering.',
     'book_window': 'Showing the last month.',
-    // ⚠️ the Book's empty state.
     'book_empty': 'No offerings yet. The first one will appear here.',
 
     // ── the LEAGUE BOARD ───────
@@ -502,10 +461,8 @@ export const MESSAGES = {
     'league.zones': 'The top 3 rise · the bottom 3 fall',
     'league.live': 'Live',
     'league.unreachable': 'The board could not be reached.',
-    // ⚠️ The server's note is EN prose and is deliberately not rendered.
     'league.noWeek': 'The league opens with the first weekly roll.',
     'league.notPlaced': 'You are not in a cohort this week — the next roll places you.',
-    // ⚠️ THE MOMENT.
     'league.momentPromotedTitle': 'Risen to %{tier}',
     'league.momentPromotedBody': 'A new week begins a rung higher.',
     'league.momentDemotedTitle': 'Moved to %{tier}',
@@ -526,7 +483,7 @@ export const MESSAGES = {
     'ritual_preparing': '供品制作中…',
     'ritual_busy': '神龛正繁忙，你的供品稍后即成。',
     'ritual.cannotPrepare': '此供品无法制作。',
-    // ── the `/preparing` screen's copy, per phase (option B) ───────
+    // ── the `/preparing` screen's copy, per phase ─────────────────────────
     'ritual.spentBody': '这张照片无法制作供品——只能重新拍摄。',
     'ritual.offlineTitle': '供品未能送达神龛。',
     'ritual.offlineBody': '未消耗任何内容——供品安然无恙。',
@@ -536,8 +493,6 @@ export const MESSAGES = {
     'quota_spent': QUOTA_SPENT_COPY.zh,
 
     // ── the ritual screens' copy ──────────────────────────────────────────
-    // The ZH where a design board already carries it is used verbatim;
-    // the remainder is new copy and is listed for review.
     'common.begin': '开始',
     'common.confirm': '确认',
     'common.cancel': '取消',
@@ -547,7 +502,6 @@ export const MESSAGES = {
     'capture.cameraBlockedWhy': '本应用的相机权限已被关闭，系统无法再次询问。请在「设置」中开启相机，以便拍摄你的供品。',
     'capture.cameraBlockedCta': '打开设置',
     // ── three intro panels ────────────────────────────────────────────────
-    // ⚠️ Verbatim from the design boards, do not rewrite.
     'intro.p1.e1': '陪葬',
     'intro.p1.e2': '焚烧',
     'intro.p1.e3': '如今',
@@ -565,7 +519,6 @@ export const MESSAGES = {
     'intro.skip': '跳过',
     'intro.start': '开始',
     // ── first-run consent notice ──────────────────────────────────────────
-    // ⚠️ N1 and N2 already live in privacy.firstRun / privacy.rawPhotoNote below; N3/N4 are also added there.
     'consent.title': '开始之前',
     'consent.analyticsNote': '可选 — 只有你开启后才会启用。',
     'consent.agree': '我明白了 — 继续',
@@ -576,9 +529,9 @@ export const MESSAGES = {
     'capture.failed': '未能拍下照片——未消耗任何内容。',
     'capture.tryAgain': '再试一次',
     // ── zoom stops and crop/lasso ─────────────────────────────────────────
-    // ⚠️ Stop labels ("1×"/"2×"/"4×") are numerals, defined in zoom.ts.
+    // 变焦档位标签（"1×"/"2×"/"4×"）定义于 zoom.ts。
     'zoom.stopA11y': '变焦 %{label}',
-    // 模拟滑杆的标签。⚠️ 它播报的数值是倍率，由 `zoom.ts` 生成。
+    // 播报的数值为倍率，由 zoom.ts 生成。
     'zoom.sliderA11y': '变焦',
     'crop.title': '框出你的供品',
     'crop.hintRect': '在供品上拖动框选。',
@@ -613,7 +566,6 @@ export const MESSAGES = {
     'reward.capped': '已达上限',
     'reward.balance': '余额 %{points}',
     // ── the two money confirms' copy ──────────────────────────────────────
-    // ⚠️ The same board-sourced strings as the EN block above.
     'reward.oneMoreTitle': '观看以再备一份供品。',
     'reward.oneMoreBody': '一段短视频，多一次拍照供品。仅在仪式之后 — 绝不在仪式之中。',
     'reward.oneMoreWatch': '▶ 观看',
@@ -624,18 +576,16 @@ export const MESSAGES = {
     'store.buyCancel': '取消',
     'home.begin': '开始供奉',
     'home.clanEntry': '宗族',
-    // ── board copy ────────────────────────────────────────────────────────
-    // ⚠️ Board copy from the home/shrine panel.
+    // ── home / shrine panel labels ────────────────────────────────────────
     'home.tributeLabel': '功德点',
     'home.streakLabel': '连续 %{days} 天',
-    // ── board copy ────────────────────────────────────────────────────────
-    // ⚠️ Board copy from the home/shrine panel.
+    // ── home / shrine panel captions ──────────────────────────────────────
     'home.altarEmpty': '尚未安奉牌位 — 轻点 ＋ 安放',
     'home.ctaHint': '每日供奉一件有意义之物',
     'home.swipeHint': '左右滑动切换牌位',
     'home.templeChip': '此处一切皆可自定义',
     // ── decoration picker ─────────────────────────────────────────────────
-    // ⚠️ Item names are not here: they are DECORATIONS[].name.
+    // Item names live in DECORATIONS[].name.
     'decor.slotTop': '顶部',
     'decor.slotSide': '侧边',
     'decor.slotBackground': '背景',
@@ -653,7 +603,6 @@ export const MESSAGES = {
     'decor.equipSet': '展示此套',
     'decor.equipOne': '展示此件',
     // ── user-written couplet text ─────────────────────────────────────────
-    // ⚠️ The keys and the components that render them ship in the same commit.
     'decor.writeOwn': '写自己的文字',
     'inscribe.title': '我的联文',
     'inscribe.crown': '横批',
@@ -671,7 +620,6 @@ export const MESSAGES = {
     'nav.store': '商店',
     'nav.profile': '我的',
     // ── 设置────────────────────────────────────────────────────
-    // ⚠️ 文案取自设置板稿。
     'settings.title': '设置',
     'settings.general': '通用',
     'settings.privacy': '隐私',
@@ -753,11 +701,11 @@ export const MESSAGES = {
     'store.buyBodyBundle': '%{name} —— %{points} 功德点。它会变成每件标准供品各一份，随时可以焚烧。',
     'store.buyTitleDecoration': '购买这个装饰？',
     'store.buyBodyDecoration': '%{name} —— %{points} 功德点。它会成为你的装饰，可以放在神龛上。',
-    // ── 卡片画了现金价，确认框也必须说出来 ─────────────────────────────────────────
+    // ── 现金价购买确认 ────────────────────────────────────────────────
     'store.buyBodyCash': '%{name} —— %{points} 功德点或 $%{cash}。它会进入你的供品，随时可以焚烧。',
     'store.buyBodyBundleCash': '%{name} —— %{points} 功德点或 $%{cash}。它会变成每件标准供品各一份，随时可以焚烧。',
     'store.buyBodyDecorationCash': '%{name} —— %{points} 功德点或 $%{cash}。它会成为你的装饰，可以放在神龛上。',
-    // ── 拒绝提示——原因由服务器给出，这些是给玩家看的文字。
+    // ── 购买拒绝提示 ───────────────────────────────────────────────
     'store.refused': '这笔购买暂时无法完成 —— 请再试一次。',
     'store.refusedFunds': '你还需要 %{short} 功德点 —— 这件需要 %{needed}，你的钱包有 %{available}。',
     'store.refusedBusy': '神龛正忙 —— 请稍后再试。',
@@ -785,7 +733,7 @@ export const MESSAGES = {
     'profile.rowSettings': '设置',
     'profile.rowSettingsSub': '语言 · 通知 · 隐私',
     'profile.tributeLabel': '功德点',
-    // ── 用户自己的名字。
+    // ── 个人名字 ───────────────────────────────────────
     'profile.namePrompt': '添加你的名字',
     'profile.nameRow': '你的名字',
     'profile.nameNotSet': '尚未设置',
@@ -797,10 +745,9 @@ export const MESSAGES = {
     'profile.nameEmpty': '请先输入名字。',
     'profile.nameTooLong': '名字太长——最多 %{max} 个字符。',
     'profile.nameFailed': '名字未能保存 — 请重试。',
-    // ⚠️ 每 7 天只能修改一次。
     'profile.nameLockedSub': '%{remaining} 天后可再次修改',
     'profile.nameTooSoon': '名字每 %{days} 天只能修改一次，请 %{remaining} 天后再试。',
-    // ⚠️ 牌位弹层 — 文案取自板稿。
+    // ── 牌位弹层 ───────────────────────────────────────
     'ancestor.titleAdd': '添加祖先',
     'ancestor.titleEdit': '编辑祖先',
     'ancestor.sheetSub': '名字将刻于牌位',
@@ -846,7 +793,7 @@ export const MESSAGES = {
     'clan.inviteFamily': '邀请家人加入',
     'clan.shareCode': '分享邀请码 · 显示二维码 · 复制链接',
 
-    // ── 宗族设置 · 先人牌位（doc 15 §8 C19–C23）──
+    // ── 宗族设置 · 先人牌位 ──
     'clan.slotsTitle': '祭坛牌位',
     'clan.slotsCount': '已奉 %{live} / %{cap} 座牌位',
     'clan.slotsAdd': '添加牌位',
@@ -906,14 +853,14 @@ export const MESSAGES = {
     'clan.successorNamed': '现由 %{name} 带领宗族。',
     'clan.successorAuto': '未指定继任者——由加入最久的长老 %{name} 带领宗族。',
 
-    // the FIRST-RUN TUTORIAL — parity is enforced.
+    // ── 首次使用教学 ──
     'tutorial.badge': '示范',
     'tutorial.intro': '首次供奉为示范——你将供奉一份%{item}。不会留下纪录，也不会获得点数。',
     'tutorial.demoStart': '供奉',
     'tutorial.receiptNote': '仅为示范——未获得点数，也未涉及任何宗族。',
     'tutorial.finish': '建立你宗族的神龛',
     'tutorial.noClanNote': '示范不需要宗族——接下来你将创建账号。',
-    // the ACCOUNT — the boards, both locales.
+    // ── 账号 ──
     'account.signupTitle': '创建账号',
     'account.signupSub': '随后即可安奉你的宗族神龛。',
     'account.signinTitle': '登录或注册新账号',
@@ -959,9 +906,6 @@ export const MESSAGES = {
     'league.noWeek': '联赛将在第一次每周结算时开始。',
     'league.notPlaced': '本周你尚未分组——下次结算将为你分组。',
     'league.momentPromotedTitle': '晋升至%{tier}',
-    // ⚠️ 正文不再复述机制——标题与段位变化已经说明。每行只补充标题没有说的：
-    //    新的一周从哪里开始（晋升）· 新的一周会开始（下降）· 功德点每周重置（留级）。
-    //    ⚠️ 留级不再使用 %{tier}，理由相同：标题已经点名段位。
     'league.momentPromotedBody': '新的一周从更高段位开始。',
     'league.momentDemotedTitle': '降至%{tier}',
     'league.momentDemotedBody': '新的一周从今天开始。',
@@ -976,14 +920,7 @@ export const MESSAGES = {
   },
 } as const;
 
-/**
- * The key separator.
- *
- * `i18n-js` reads `.` as a scope separator, so dotted keys were unreachable.
- * Every key is looked up whole, dots and all.
- *
- * `check:lib` asserts that every message resolves.
- */
+/** i18n-js key separator; every key resolves whole, dots included. */
 const FLAT_KEY_SEPARATOR = '\u0000';
 
 const i18n = new I18n(MESSAGES as unknown as Record<string, Record<string, string>>, {
@@ -993,7 +930,7 @@ i18n.defaultLocale = DEFAULT_LOCALE;
 i18n.enableFallback = true;
 i18n.locale = DEFAULT_LOCALE;
 
-/** Set the active locale. Both locales are complete, so there is no fallback UI. */
+/** Set the active locale. */
 export function setLocale(locale: Locale): void {
   i18n.locale = locale;
 }
@@ -1006,10 +943,6 @@ export function activeLocale(): Locale {
 /** Pick the active locale's field from a bilingual value. */
 export function localized(value: { readonly en: string; readonly zh?: string }): string {
   if (activeLocale() !== 'zh') return value.en;
-  /**
-   * A missing translation must not silently pass.
-   * This fallback is unreachable in practice.
-   */
   return value.zh ?? value.en;
 }
 
@@ -1019,9 +952,8 @@ export function t(key: string, options?: Record<string, unknown>): string {
 }
 
 /**
- * Pick a supported locale from the device's language tags (as returned by
- * `expo-localization`'s `getLocales()`), e.g. ['zh-Hans-SG','en-SG'] → 'zh'.
- * Anything unrecognised falls back to English — the app is never untranslated.
+ * Pick a supported locale from device language tags, e.g.
+ * `['zh-Hans-SG','en-SG']` → `'zh'`. Returns the default locale when no tag matches.
  */
 export function detectLocale(languageTags: readonly string[]): Locale {
   for (const tag of languageTags) {
@@ -1032,7 +964,7 @@ export function detectLocale(languageTags: readonly string[]): Locale {
   return DEFAULT_LOCALE;
 }
 
-/** The keys a locale defines — used by the parity check, and by nothing else. */
+/** The keys a locale defines. */
 export function messageKeys(locale: Locale): string[] {
   return Object.keys(MESSAGES[locale]);
 }
