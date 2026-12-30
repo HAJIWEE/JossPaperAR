@@ -38,7 +38,7 @@ export const MESSAGES = {
     // `ritual.cannotPrepare`, so a photo that never left the phone was told its offering
     // "cannot be prepared"; and the title was permanently "being prepared…". The mapping
     // that pairs these keys with a phase is `PREPARING_COPY` in `domain/slice.ts`.
-    'ritual.spentBody': 'This photo cannot be used for an offering — a new one is the only way on.',
+    'ritual.spentBody': 'This photo cannot be used for an offering — please take a new one.',
     'ritual.offlineTitle': 'The offering could not reach the shrine.',
     'ritual.offlineBody': 'Nothing has been used — your offering is safe.',
     // ⚠️ Two DIFFERENT retries, deliberately. `common.retry` is for a request
@@ -46,7 +46,7 @@ export const MESSAGES = {
     // `common.recapture` is for a capture that IS spent and needs a new photo.
     // One shared "try again" would imply a re-offer is free when it is not.
     'common.retry': 'Check again',
-    'common.recapture': 'Offer a new photo',
+    'common.recapture': 'Take a new photo',
     'common.done': 'Return to the shrine',
     'quota_spent': QUOTA_SPENT_COPY.en,
 
@@ -74,17 +74,17 @@ export const MESSAGES = {
     'intro.p1.e3': 'NOW',
     'intro.p1.title': 'Three thousand years,\none intention.',
     'intro.p1.body':
-      'Valuables were buried, then joss paper was burned. Here the same offering continues — nothing is consumed.',
+      'Valuables were buried, then joss paper was burned. Here the same offering continues — nothing physical is burnt.',
     'intro.p2.e1': 'PHOTO',
     'intro.p2.e2': 'JOSS STYLE',
     'intro.p2.title': 'Offer what matters to you.',
     'intro.p2.body':
-      "Photograph something meaningful — your home, a place, an object. It becomes an offering in the app's ink style.",
+      "Photograph something meaningful — your home, a place, an object. It becomes an offering in joss-paper style — like ink-brush painting.",
     'intro.p3.e1': 'THROW',
     'intro.p3.e2': 'BURN',
     'intro.p3.title': 'Aim, and let it burn.',
     'intro.p3.body':
-      'Throw it into the fire — a steady hand earns more. Every offering honours, and every burn counts.',
+      'Throw it into the fire — a steady hand earns more. Every offering is a sign of remembrance, and every burn is recorded.',
     'intro.next': 'Next',
     'intro.skip': 'Skip',
     'intro.start': 'Get started',
@@ -104,7 +104,7 @@ export const MESSAGES = {
      * a follow-up. ⚠️ The copy says what decline DOES, not a threat: the app keeps
      * working; the record simply says the user declined this wording.
      */
-    'consent.decline': 'Not now',
+    'consent.decline': 'Decline — continue without sharing',
     'consent.on': 'On',
     'consent.off': 'Off',
     'capture.photoHint': 'Photograph the offering',
@@ -137,19 +137,19 @@ export const MESSAGES = {
     'crop.failed': 'That frame could not be applied — the whole photo will be used.',
     'crop.loading': 'Loading your photo…',
     'crop.photoFailed': 'Your photo could not be loaded.',
-    'crop.badParams': 'That photo is missing something — please take it again.',
+    'crop.badParams': 'We could not use that photo — please take it again.',
     'burn.aimHint': 'Swipe up and aim for the heart',
-    'burn.dragHint': 'Drag up from here, and release over the fire.',
-    'burn.lostPlace': 'This offering lost its place — begin again.',
+    'burn.dragHint': 'Swipe up from here, and release over the fire.',
+    'burn.lostPlace': 'Something went wrong with this offering — please start again.',
     'burn.returns': 'Missed the heart — the offering returns to you. Nothing is lost, nothing is earned.',
-    'burn.capped': 'A rethrow reaches at most Devout — never Bullseye.',
+    'burn.capped': 'A re-throw scores at most Devout ×1.5 — never Bullseye ×2.0.',
     'burn.exhausted': 'The offering rests.',
     'burn.rethrow': 'Throw again',
     'reward.safe': 'Your offering is safe — nothing has been recorded.',
     'reward.tributeUnit': 'tribute',
     'reward.alreadyRecorded': 'Already recorded',
-    'reward.capped': 'Capped',
-    'reward.balance': 'Balance %{points}',
+    'reward.capped': 'Reward capped',
+    'reward.balance': 'Tribute points: %{points}',
     // ── the two MONEY confirms' copy (SCRUM-137, option B — owner-approved 2026-10-25) ──
     // ⚠️ READ OFF THE BOARDS, not invented: `5b Reward / one more offering` and
     // `9b Buy offerings · confirm`. ⚠️ The reward TITLE is also verbatim in doc 10's
@@ -244,7 +244,7 @@ export const MESSAGES = {
     'settings.notifications': 'Daily remembrance reminder',
     'settings.notificationsSub': 'One nudge each evening · 8:00 PM',
     'settings.retention': 'Original photos',
-    'settings.retentionSub': 'Auto-deleted 7 days after the offering is ready',
+    'settings.retentionSub': 'Deleted automatically 7 days after your offering is made',
     'settings.analytics': 'Share usage analytics',
     // ⚠️ AMENDED 2026-11-30 (SCRUM-251): the row is LIVE now — it records the answer
     // through `record_consent()`, and switching it OFF records a WITHDRAWAL. The sub used
@@ -252,9 +252,9 @@ export const MESSAGES = {
     'settings.analyticsSub': 'No photos, names or location',
     'settings.analyticsFailed': 'That change did not go through — nothing was recorded. Try again.',
     'settings.export': 'View or export my data',
-    'settings.exportSub': 'A summary of everything we hold',
+    'settings.exportSub': 'Email superAdmin@josspaperar.app for a copy',
     'settings.deleteAll': 'Delete everything',
-    'settings.deleteAllSub': 'Erases offerings, collection & points — receipt issued',
+    'settings.deleteAllSub': 'Erases offerings, collection & points — you get a list of what was deleted',
     'settings.policies': 'Privacy policy · Terms of Service',
     'settings.policiesSub': 'Published at josspaperar.app',
     'settings.signOut': 'Sign out',
@@ -274,13 +274,13 @@ export const MESSAGES = {
     // ⚠️ The confirm's body names the CONSEQUENCES, which is what SCRUM-151 asks for — a card that
     // says only "are you sure?" is the thing ADR-007's one-tap delete is not allowed to be.
     'settings.deleteTitle': 'Delete everything?',
-    'settings.deleteBody': 'This erases your offerings, your collection and your tribute points. It cannot be undone, and you will start again from first run.',
+    'settings.deleteBody': 'This erases your offerings, your collection and your tribute points. It cannot be undone, and you will start again from the beginning.',
     'settings.deleteConfirm': 'Delete everything',
     'settings.deleting': 'Deleting…',
     'settings.deleteFailed': 'The delete did not go through — nothing has been erased. Try again.',
     // ⚠️ Shown on a row whose screen or server read does not exist yet. ⚠️ NOT a placeholder for a
     // dead link: the row renders DISABLED with this as its sub-label (the tab-bar pattern).
-    'settings.notBuilt': 'Not built yet',
+    'settings.notBuilt': 'Coming soon',
     // ── History (SCRUM-151) ─────────────────────────────────────────────────
     // ⚠️ Board copy: `EN · 8c History`, read 2026-11-01. ⚠️ The board's own footnote —
     // *"Only your offerings — nothing about others."* — is the promise the SECURITY DEFINER read
@@ -309,7 +309,7 @@ export const MESSAGES = {
     // ── The offerings picker (SCRUM-149) ───────────────────────────
     // ⚠️ `EN · 2e Offerings picker`, 2026-11-01 — the note is the board's own sentence.
     'picker.title': 'Choose an offering',
-    'picker.note': 'Nothing to photograph? Choose a standard offering — it arrives already in joss style.',
+    'picker.note': 'Nothing to photograph? Choose a standard offering — it comes ready in joss-paper style.',
     'picker.base': 'base %{value}',
     'picker.owned': '×%{qty}',
     'picker.notOwned': 'Not owned',
@@ -633,14 +633,14 @@ export const MESSAGES = {
 
     // ── privacy (doc 13 §5/§8, ADR-007) ───────────────────────────────────
     'privacy.firstRun':
-      "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — your photo is sent to our AI stylization provider fal.ai (United States) to render it. Our calls to fal.ai disable its request-history storage. Never sold, never in ads.",
+      "Your photos, your ancestors' names and your approximate location stay in your account. We use them only to make your offering. Your photo is sent to our AI partner fal.ai (in the United States) to turn it into joss style. fal.ai does not keep a history of our requests. We never sell your data or use it in ads.",
     'privacy.rawPhotoNote':
-      'Your original photo is deleted automatically a week after the offering is ready.',
+      'We delete your original photo automatically 7 days after your offering is made.',
     // ⚠️ NEW 2026-11-30 (SCRUM-251) — doc 13 §5's N3 and N4, verbatim, beside N1/N2 so the
     // four notices have ONE home. The first-run screen renders all four and records each answer.
-    'privacy.ritualConsent': 'This app records your ancestral tributes. Continue?',
+    'privacy.ritualConsent': 'This app saves a record of your offerings. Continue?',
     'privacy.analyticsOptIn':
-      'Help us improve — share anonymous usage. Never your photos, names, or location.',
+      'Optional — it stays off unless you switch it on. Help us improve — share anonymous usage. Never your photos, names, or location.',
   },
   zh: {
 
@@ -653,7 +653,7 @@ export const MESSAGES = {
     'ritual.offlineTitle': '供品未能送达神龛。',
     'ritual.offlineBody': '未消耗任何内容——供品安然无恙。',
     'common.retry': '再试一次',
-    'common.recapture': '重新供相',
+    'common.recapture': '重新拍一张',
     'common.done': '回到神龛',
     'quota_spent': QUOTA_SPENT_COPY.zh,
 
@@ -684,7 +684,7 @@ export const MESSAGES = {
     'intro.p3.e1': '投入',
     'intro.p3.e2': '焚烧',
     'intro.p3.title': '瞄准，投入火中。',
-    'intro.p3.body': '正中火心，功德更盛。每一次供奉，都被记下。',
+    'intro.p3.body': '每一次供奉都不忘本心，每一次焚烧都被记下。',
     'intro.next': '下一步',
     'intro.skip': '跳过',
     'intro.start': '开始',
@@ -694,7 +694,7 @@ export const MESSAGES = {
     'consent.title': '开始之前',
     'consent.analyticsNote': '可选 — 只有您开启后才会启用。',
     'consent.agree': '我明白了 — 继续',
-    'consent.decline': '暂不',
+    'consent.decline': '拒绝并继续',
     'consent.on': '已开启',
     'consent.off': '已关闭',
     'capture.photoHint': '拍摄供品',
@@ -724,10 +724,10 @@ export const MESSAGES = {
     'crop.failed': '无法套用此框——将使用整张照片。',
     'crop.loading': '正在载入您的照片…',
     'crop.photoFailed': '无法载入您的照片。',
-    'crop.badParams': '这张照片缺少必要信息——请重新拍摄。',
+    'crop.badParams': '这张照片无法使用——请重新拍摄。',
     'burn.aimHint': '上滑对准火心抛入',
     'burn.dragHint': '从这里上滑，在火上松开。',
-    'burn.lostPlace': '供品已失去记录，请重新开始。',
+    'burn.lostPlace': '这份供品出了点问题——请重新开始。',
     'burn.returns': '未中火心 · 供品回到您手中——未失未得。',
     'burn.capped': '重投最高至虔诚 ×1.5 —— 永不为正中 ×2.0。',
     'burn.exhausted': '三次已尽。',
@@ -735,8 +735,8 @@ export const MESSAGES = {
     'reward.safe': '供品安然无恙——未记录任何内容。',
     'reward.tributeUnit': '功德点',
     'reward.alreadyRecorded': '已记录',
-    'reward.capped': '已达上限',
-    'reward.balance': '余额 %{points}',
+    'reward.capped': '奖励已达上限',
+    'reward.balance': '功德点：%{points}',
     // ── the two MONEY confirms' copy (SCRUM-137, option B — owner-approved 2026-10-25) ──
     // ⚠️ The same board-sourced strings as the EN block above. `%{item}` / `%{price}` are
     // placeholders, so the only prose is the fixed part of each string.
@@ -803,14 +803,14 @@ export const MESSAGES = {
     'settings.notifications': '每日追思提醒',
     'settings.notificationsSub': '每晚提醒一次 · 20:00',
     'settings.retention': '原始照片',
-    'settings.retentionSub': '供奉完成后 7 天自动删除',
+    'settings.retentionSub': '供奉完成后 7 天后自动删除',
     'settings.analytics': '分享使用数据',
     'settings.analyticsSub': '绝不含照片、姓名或位置',
     'settings.analyticsFailed': '这次更改未能完成 — 没有记录任何内容。请重试。',
     'settings.export': '查看或导出我的数据',
-    'settings.exportSub': '我们保存的全部内容摘要',
+    'settings.exportSub': '请电邮 superAdmin@josspaperar.app 索取副本',
     'settings.deleteAll': '删除全部',
-    'settings.deleteAllSub': '清空供品、收藏与功德点 — 并出具回执',
+    'settings.deleteAllSub': '清空供品、收藏与功德点 — 并提供删除清单',
     'settings.policies': '隐私政策 · 服务条款',
     'settings.policiesSub': '发布于 josspaperar.app',
     'settings.signOut': '退出登录',
@@ -825,7 +825,7 @@ export const MESSAGES = {
     'settings.deleteConfirm': '删除全部',
     'settings.deleting': '正在删除…',
     'settings.deleteFailed': '删除未成功 — 未清除任何数据。请重试。',
-    'settings.notBuilt': '尚未实现',
+    'settings.notBuilt': '即将推出',
     // ── 历史（SCRUM-151）────────────────────────────────────────────────────
     'hist.title': '历史',
     'hist.weekHead': '本周',
@@ -844,7 +844,7 @@ export const MESSAGES = {
     // ── 商店（SCRUM-150）──────────────────────────────────────────────────────
     // ── 供品选择（SCRUM-149）────────────────────────────────
     'picker.title': '选择供品',
-    'picker.note': '没有照片？选一份标准供品——它已经是金银纸的样子。',
+    'picker.note': '无物可拍？选择一个标准供品——它已是水墨供品风格。',
     'picker.base': '基础 %{value}',
     'picker.owned': '×%{qty}',
     'picker.notOwned': '未拥有',
@@ -1099,11 +1099,11 @@ export const MESSAGES = {
     'league.momentHeldBody': '功德点每周重置。',
 
     'privacy.firstRun':
-      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品——您的照片将交由 AI 风格化服务商 fal.ai（美国）处理以完成制作。我们对其的每次调用都会禁用其请求历史记录存储。我们绝不出售这些资料，绝不用于广告。',
-    'privacy.rawPhotoNote': '供品完成后，您的原始照片将于一周内自动删除。',
+      '你的照片、先人姓名和大致位置只保存在你的账号中，仅用于制作供品。你的照片会发送给我们的 AI 合作伙伴 fal.ai（美国）来生成水墨供品。fal.ai 不会保存我们的请求记录。我们绝不会出售你的资料，也不会用于广告。',
+    'privacy.rawPhotoNote': '供品完成 7 天后，我们会自动删除你的原始照片。',
     // ⚠️ 2026-11-30 新增（SCRUM-251）— doc 13 §5 的 N3 与 N4，与 N1／N2 放在一起。
-    'privacy.ritualConsent': '此应用将记录您的祭拜供品。是否继续？',
-    'privacy.analyticsOptIn': '分享匿名使用情况以帮助改进 — 绝不包含照片、姓名或位置。',
+    'privacy.ritualConsent': '此应用会记录你的供奉。是否继续？',
+    'privacy.analyticsOptIn': '可选 — 只有你开启后才会启用。分享匿名使用情况以帮助改进 — 绝不包含照片、姓名或位置。',
   },
 } as const;
 
