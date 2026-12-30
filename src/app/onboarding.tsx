@@ -38,6 +38,7 @@ import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NOTICE_VERSION, markReconsentAnswered, readConsent, recordConsent } from '@/lib/consent';
+import { syncTelemetryConsent } from '@/lib/telemetry';
 import { CLAN_FORK_ROUTE, INTRO_PANELS, ROOT_ROUTE, clampPanel, isLastPanel, nextPanel } from '@/lib/intro';
 import { markIntroSeen } from '@/lib/intro-seen';
 import { t } from '@/lib/i18n';
@@ -131,6 +132,7 @@ export default function OnboardingScreen() {
         recordConsent('analytics', analytics, NOTICE_VERSION),
       ]);
       setSaving(false);
+      void syncTelemetryConsent().catch(() => {});
       if (isReconsent) {
         /**
          * ⚠️ SCRUM-152: the fresh grant is recorded. Suppress the boot gate's
@@ -166,6 +168,7 @@ export default function OnboardingScreen() {
         recordConsent('analytics', false, NOTICE_VERSION),
       ]);
       setSaving(false);
+      void syncTelemetryConsent().catch(() => {});
       markReconsentAnswered();
       if (isReconsent) {
         router.replace(ROOT_ROUTE);
