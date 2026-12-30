@@ -25,7 +25,7 @@
 
 <header class="proto-head">
   <p class="demo-back"><a href="/">← josspaperar.app</a></p>
-  <h1><span class="zh" lang="zh-Hans">金纸</span> Joss Paper AR — Demo</h1>
+  <h1><span class="zh">金纸</span> Joss Paper AR — Demo</h1>
   <p class="tagline">An interactive preview of the ritual: capture an object, watch it transform, and lay it in the fire.</p>
   <div class="style-chip">✦ Art style: Low-poly 3D × Traditional Ink Brush</div>
   <nav class="jump" aria-label="Jump to a screen">
@@ -50,14 +50,14 @@
 
       <header class="home-top">
         <div class="app-title">
-          <h2><span class="zh" lang="zh-Hans">金纸</span> AR</h2>
+          <h2><span class="zh">金纸</span> AR</h2>
           <p>Joss Paper AR</p>
         </div>
         <button class="icon-btn" id="btnSettings" aria-label="Settings">⚙</button>
       </header>
 
       <div class="tribute-panel">
-        <p class="tribute-label">Tribute Points · 功德点</p>
+        <p class="tribute-label">Tribute points · 功德点</p>
         <p class="tribute-points" id="homePoints">12,480</p>
         <div class="streak-chip">🔥 12-day streak · 连续供奉</div>
       </div>
@@ -151,7 +151,7 @@
       </div>
       <p class="shrine-caption" id="altarCaption">Your altar is empty · 尚未安奉牌位 — tap ＋ to place your first tablet</p>
       <div class="home-cta">
-        <button class="btn btn-primary btn-big" data-goto="capture">Begin an offering · 开始供奉</button>
+        <button class="btn btn-primary btn-big" data-goto="capture">Begin an Offering · 开始供奉</button>
         <p class="cta-hint">Offer something meaningful, once a day</p>
       </div>
 
@@ -162,7 +162,7 @@
       </div>
 
       <nav class="tabbar">
-        <button class="tab is-active" data-goto="home"><span class="tab-ico">🏮</span>Shrine</button>
+        <button class="tab is-active" data-goto="home"><span class="tab-ico">🏮</span>Altar</button>
         <button class="tab" data-goto="league"><span class="tab-ico">🏆</span>League</button>
         <button class="tab" id="tabProfile"><span class="tab-ico">👤</span>Profile</button>
       </nav>
@@ -259,13 +259,13 @@
         <div class="compare-before" id="compareBefore" role="img" aria-label="The photo the app received" data-car-stage="transform-before"></div>
         <div class="compare-handle" id="compareHandle"><span>⇔</span></div>
         <div class="compare-tag tag-before">PHOTO</div>
-        <div class="compare-tag tag-after">JOSS STYLE</div>
+        <div class="compare-tag tag-after">INK-WASH STYLE</div>
       </div>
 
       <div class="transform-overlay" id="transformOverlay">
         <div class="brush-ring"></div>
         <p class="tf-title">Transforming…</p>
-        <p class="tf-sub">AI is painting your offering into joss style</p>
+        <p class="tf-sub">AI is painting your offering into ink-wash style</p>
       </div>
 
       <div class="transform-copy">
@@ -325,7 +325,7 @@
       <!-- the live readout while a finger is down: what letting go right now is worth -->
       <div class="aim-live" id="aimLive" hidden></div>
 
-      <div class="score-pop" id="scorePopup"><b id="scoreValue">+1,250</b><span id="scoreGrade">虔誠 Devout ×1.5</span></div>
+      <div class="score-pop" id="scorePopup"><b id="scoreValue">+1,250</b><span id="scoreGrade">虔诚 Devout ×1.5</span></div>
 
       <div class="throw-layer">
         <!-- the dotted line IS the flight (app.js flies the same curve it draws).
@@ -357,10 +357,10 @@
       </header>
 
       <div class="reward-hero">
-        <p class="reward-label">Tribute Points Earned</p>
+        <p class="reward-label">Tribute points earned</p>
         <p class="reward-points" id="rewardPoints">0</p>
         <div class="reward-underline"></div>
-        <div class="aim-badge" id="rewardAim">🎯 虔誠 Devout ×1.5</div>
+        <div class="aim-badge" id="rewardAim">🎯 虔诚 Devout ×1.5</div>
         <div class="streak-chip">🔥 Day 13 · streak kept</div>
       </div>
 
@@ -368,7 +368,7 @@
            values authored below are the devout example (the same 1,250 as before) -->
       <div class="reward-card" id="rewardCard">
         <div class="reward-row" data-key="base" data-delay="0"><span>Base value</span><b>400</b></div>
-        <div class="reward-row" data-key="aim" data-delay="1"><span>Aim — 虔誠 Devout ×1.5</span><b>600</b></div>
+        <div class="reward-row" data-key="aim" data-delay="1"><span>Aim — 虔诚 Devout ×1.5</span><b>600</b></div>
         <div class="reward-row" data-key="ground" data-delay="2"><span>New ground bonus ×2.0</span><b>1,200</b></div>
         <div class="reward-row" data-key="streak" data-delay="3"><span>Streak day 13 bonus</span><b>+50</b></div>
         <div class="reward-total" data-key="total" data-delay="4"><span>Total</span><b>1,250</b></div>
@@ -376,7 +376,7 @@
 
       <div class="reward-actions">
         <button class="btn btn-ghost" data-goto="league">View League</button>
-        <button class="btn btn-primary" data-goto="home">Return to Shrine</button>
+        <button class="btn btn-primary" data-goto="home">Return to Altar</button>
       </div>
     </section>
 
@@ -409,7 +409,7 @@
         <li class="league-row"><span class="lr-rank">7</span><span class="lr-avatar" style="background:#9A2B18">张</span><span class="lr-name">Teo Family</span><span class="lr-points">9,870</span></li>
         <li class="league-row"><span class="lr-rank">8</span><span class="lr-avatar" style="background:#07795C">王</span><span class="lr-name">Ng Family</span><span class="lr-points">8,210</span></li>
       </ol>
-      <p class="league-note">Ranked by Tribute Points · matched with similar-level families</p>
+      <p class="league-note">Ranked by Tribute points · matched with similar-level families</p>
     </section>
 
   </div><!-- /screens -->
