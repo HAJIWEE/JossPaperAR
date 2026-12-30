@@ -144,6 +144,7 @@ export const MESSAGES = {
     'decor.stateEquipped': 'Equipped',
     'decor.stateOwned': 'Owned',
     'decor.stateNotOwned': 'Not owned · $%{cash} / %{points} pts',
+    'decor.stateNotOwnedPoints': 'Not owned · %{points} pts',
     'decor.equipSet': 'Equip this set',
     'decor.equipOne': 'Equip this',
     // ── user-written couplet text ─────────────────────────────────────────
@@ -600,6 +601,7 @@ export const MESSAGES = {
     'decor.stateEquipped': '展示中',
     'decor.stateOwned': '已拥有',
     'decor.stateNotOwned': '未拥有 · $%{cash} / %{points} 点',
+    'decor.stateNotOwnedPoints': '未拥有 · %{points} 点',
     'decor.equipSet': '展示此套',
     'decor.equipOne': '展示此件',
     // ── user-written couplet text ─────────────────────────────────────────

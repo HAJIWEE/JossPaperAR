@@ -41,6 +41,7 @@ import {
   artVariantFor,
   chipBandClear,
   drawPlan,
+  notOwnedStateKey,
   optionsForSlot,
   rectsOverlap,
   sheetLayout,
@@ -3632,6 +3633,35 @@ function featureFlagChecks(): void {
     cashRailGateIntact(STORE));
   check('⚠️ guard: an UNGATED cash rail source fails the same predicate',
     !cashRailGateIntact(STORE.replaceAll('!cashRail || ', '')));
+
+  // ── the points-only copy surfaces (findings t_dd56219b · t_28b0eabc) ─────────
+  const EN_MSG = MESSAGES.en as unknown as Record<string, string>;
+  const ZH_MSG = MESSAGES.zh as unknown as Record<string, string>;
+  check('flag off ⇒ the picker state line selects the points-only key',
+    notOwnedStateKey(false) === 'decor.stateNotOwnedPoints');
+  check('flag on ⇒ the picker state line keeps the cash-and-points key',
+    notOwnedStateKey(true) === 'decor.stateNotOwned');
+  check('decor.stateNotOwnedPoints exists in both locales and declares %{points} only',
+    [EN_MSG['decor.stateNotOwnedPoints'], ZH_MSG['decor.stateNotOwnedPoints']].every(
+      (m) => typeof m === 'string' && m.includes('%{points}') && !m.includes('%{cash}') && !m.includes('$'),
+    ));
+  const DECOR_SHEET = stripComments(readFileSync(join(PROJECT_ROOT, 'src', 'components', 'home', 'decor-sheet.tsx'), 'utf8'));
+  const stateLineGated = (src: string): boolean =>
+    src.includes('useFeatureFlags()')
+      && src.includes('cashRailVisible(flags)')
+      && src.includes('notOwnedStateKey(cashRail)')
+      && src.includes("t('decor.stateNotOwnedPoints', { points })")
+      && src.includes("t('decor.stateNotOwned', { cash, points })");
+  check('⚠️ the picker state line is gated on the cash rail', stateLineGated(DECOR_SHEET));
+  check('⚠️ guard: an UNGATED state line fails the same predicate',
+    !stateLineGated(DECOR_SHEET.replace('notOwnedStateKey(cashRail)', "'decor.stateNotOwned'")));
+  const INTRO_NAMES_CASH = /\$|cash|现金/i;
+  check('the Store decorations intro names no cash in either locale',
+    !INTRO_NAMES_CASH.test(EN_MSG['store.decorIntro'] ?? '') && !INTRO_NAMES_CASH.test(ZH_MSG['store.decorIntro'] ?? ''));
+  check('⚠️ guard: the cash-and-points intro copy WOULD fail that predicate',
+    INTRO_NAMES_CASH.test('Decorations stay on your altar. Pay with cash or Store Points.'));
+  check('the Store decorations intro renders the message both locales carry',
+    /testID="store-decor-intro"[\s\S]{0,120}?t\('store\.decorIntro'\)/.test(STORE));
 
   const AD_GATE = codeOnly(readFileSync(join(PROJECT_ROOT, 'src', 'components', 'rewarded-ad-gate.tsx'), 'utf8'));
   const adGateIntact = (src: string): boolean =>
