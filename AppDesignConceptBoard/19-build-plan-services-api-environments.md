@@ -568,7 +568,7 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
-### 12.73 · SCRUM-298 follow-up — the three residual local comment strippers converted (roll-up `t_05b387dd`, finding at gate `t_0524369c`) (2026-12-30)
+### 12.74 · SCRUM-298 follow-up — the three residual local comment strippers converted (roll-up `t_05b387dd`, finding at gate `t_0524369c`) (2026-12-30)
 
 **The finding** (`t_0524369c`, security-engineer at sign-off on PR #190, head `471d296a`): PR #190 converted 7 source-reading sites to the shared helpers and closed its enumerated findings, but **three local comment strippers of the same family remained** outside its scope — in `edgeFunctionChecks()` (and its `code` helper), `edgeErrorSurfaceChecks()` (its own `code` helper) and `accountChecks()`'s `display_label` privacy gate. On `471d296a`, measured on a clean export:
 
