@@ -1000,8 +1000,15 @@ bought `credits_1000` once could never buy it again. This follow-up splits the s
 #### Call order and idempotency
 
 1. `begin_play_purchase(actor, product_id, token)` — **replay first**: a token already granted to this account for this
-   product returns the recorded receipt (`replay: true`) before the product lookup, the rate limit and any provider call.
-   Otherwise the product catalogue check + the 6/min `verify_play_purchase` rate limit run as before.
+   product returns the recorded receipt (`replay: true`) before the product lookup and before any provider call — a retry
+   never fails the receipt. A **settled** replay (consumable with `consumed_at` set, decoration with `acknowledged_at`
+   set) is free: no rate limit, no budget take, no provider call (`resume_allowed: true`). An **unsettled** replay — the
+   only replay that calls the provider — reserves the per-user 6/min `verify_play_purchase` limiter and then 2 calls from
+   the project-wide daily budget, and carries a top-level gate field `resume_allowed: false` when either refuses; the
+   recorded receipt is **still returned** (`allowed: true, replay: true, receipt: {…}`) and the Edge Function then makes
+   no provider call (`20261230160000_play_purchase_replay_budget.sql`, SCRUM-285 follow-up `t_634ca23b`). Otherwise the
+   product catalogue check + the 6/min `verify_play_purchase` rate limit + the 2-call daily budget take run as before on
+   the fresh path.
 2. Fresh path only: `purchases.products.get` → purchased-state / account-binding verdict → `grant_play_purchase`.
 3. Settlement (`nextSettlementAction`):
    - consumable: `consume` when `consumptionState` is not consumed → `mark_consumed` through `consume_play_purchase`
@@ -1011,7 +1018,9 @@ bought `credits_1000` once could never buy it again. This follow-up splits the s
    (or a decoration with `acknowledged: true`) returns immediately — **no provider call, no second grant, no failure**
    even if Google no longer returns the consumed token. A replay whose receipt is **not** settled reads
    `purchases.products.get` first, so a provider call that succeeded before the record RPC failed is recorded rather than
-   repeated. `consume_play_purchase` refuses a decoration row (`22023` / `not_consumable`) — consuming a permanent unlock
+   repeated — but only when `begin_play_purchase` answered `resume_allowed: true`; when the per-user limiter or the daily
+   budget refused the resume, the recorded receipt is returned with no provider call and no new error status.
+   `consume_play_purchase` refuses a decoration row (`22023` / `not_consumable`) — consuming a permanent unlock
    would take ownership away.
 4. A failed consume still returns the 200 grant receipt with `consumed: false` (and `acknowledged` from the provider);
    re-sending the token resumes the step. Receipts gain `consumable` and `consumed` (additive).
@@ -1100,6 +1109,31 @@ defines the function. Both gates are now carried here:
   purchase before it grants, a replay returns its recorded receipt while the rail is closed, the knob
   is restored, and `rail_closed_at(text)` is `service_role`-only.
 - Docs — main's §12.65 (SCRUM-309) and §12.64 (cash-rail server) kept; this follow-up is §12.66.
+
+#### Replay-resume budget charge — SCRUM-285 follow-up `t_634ca23b` (P3 finding `t_9b242833`, 2026-12-30)
+
+The §12.66 replay branch answered before the rate limit and before the daily budget take, and PR #156's rule is that a
+retry never fails the receipt. The Edge Function still called the provider on an **unsettled** replay (one
+`purchases.products.get` refresh + one `consume` / `acknowledge`), so a granted-but-unsettled token could be replayed to
+spend Play Developer API quota unthrottled. Both gates are revoked from `service_role`, so the fix lives in the SECURITY
+DEFINER RPC:
+
+- `supabase/migrations/20261230160000_play_purchase_replay_budget.sql` re-creates **only**
+  `public.begin_play_purchase(uuid, text, text)` (derived from the `20261229190000` body, `service_role` only).
+  `grant_play_purchase` is untouched — `20261229220000_play_slots.sql` still owns its latest definition.
+  A **settled** replay (`consumed_at` set, or `acknowledged_at` set for a decoration) takes nothing and answers
+  `resume_allowed: true`. An **unsettled** replay (a null `consumable` counts as unsettled) charges
+  `rate_limit_allow(p_actor, 'verify_play_purchase', 6)` and then `play_api_quota_take(2)`, and answers
+  `allowed: true, replay: true, receipt: {…}` with the top-level gate field `resume_allowed: false` when either refuses —
+  the receipt is never a refusal; the provider calls are what gets throttled.
+- `supabase/functions/verify-play-purchase/index.ts` reads `resume_allowed` (absent → `true`) and gates both provider call
+  sites on it (`if (replay && step !== 'none' && resumeAllowed)`, `if (resumeAllowed && (step === 'consume' ||
+  step === 'acknowledge'))`). No new error status and no client-visible response field.
+- Tests: `supabase/tests/play_purchase_replay_budget.sql` (54 assertions, J1–J6: unsettled charged / settled free for
+  credits + decoration, exhausted daily budget and exhausted per-user limit still return the receipt with
+  `resume_allowed: false`, privileges + overloads); `supabase/checks/play-rail-check.ts` gained 22 checks + 4 positive
+  controls (the new migration's unsettled gate + `resume_allowed` field, and both Edge Function gate sites), fault-tested
+  red → green.
 
 **Evidence at the rebased head:** `npm run check` exit 0 (incl. `check:play` 231/231) · `npx tsc --noEmit`
 exit 0 · `deno check --node-modules-dir=none */index.ts _shared/*.ts` exit 0 · SQL suite 38/38 files passed
