@@ -15,29 +15,10 @@
 
 ## 1 · Open work → Jira, not here
 
-**Sprint 4** (2026-11-29 → 2026-12-16) held 14 tickets: SCRUM-246, SCRUM-247, SCRUM-249, SCRUM-250,
-SCRUM-251, SCRUM-253, SCRUM-254, SCRUM-257, SCRUM-258, SCRUM-259, SCRUM-260, SCRUM-261, SCRUM-266 and
-SCRUM-267 — check Jira for which are still open.
+**Sprint 4** (2026-11-29 → 2026-12-16) and the `251` / `257` / `260` / `267` notes it carried are
+**archived** at `archived_2026-11-29/follow-up-items-2026-12-30-sprint-4-narrative.md` — check Jira
+for what is still open.
 
-Two public promises were still in question — consent withdrawal (SCRUM-251, now landed) and invite-code
-logging (SCRUM-257, needs a decision):
-
-| ticket | what "done" means |
-|---|---|
-| **`251`** | ✅ **landed 2026-11-30** — onboarding **asks** (doc 13 §5 N1–N4) and `recordConsent()` is called for every kind it asks about; Settings records a **withdrawal**. ✅ **Proven on glass** (`HN…5386`): grant → Settings reads **On** from the server; withdraw → re-entering Settings reads **Off**. |
-| **`257`** | your decision on Cloudflare invocation logs (invite codes in a third-party log) |
-
-**`267` closed 2026-11-29** — the storage drain is scheduled (`purge-storage-drain`, 03:50 UTC) *and has
-erased a real object on production*, verified against the bucket listing rather than a cached GET.
-
-**`260` verified 2026-11-30 — `production` has never been built, so nothing *could* prove its env.** `eas.json`
-carries **no `env` block at all** and `.easignore` excludes `.env`; the runbook's "both build routes load them"
-quotes the **`preview`** environment, and `buildProfile: production` returns **zero builds**. Closed structurally
-rather than by a note: `eas-build-post-install` → `src/lib/checks/build-env.ts` **fails the build** when
-`EXPO_PUBLIC_SUPABASE_URL` or the client key is missing (printing the host, never the key), and
-`npm run check:buildenv` asserts that wiring **offline**. ⚠️ The first production build settles the one remaining
-assumption — that EAS exports *user* env vars to the hook; a build that fails there is the correct outcome until
-it is proven.
 ⚠️ **Nothing else belongs in this file as a task.** If it needs doing and has no ticket, make the ticket.
 
 ---
@@ -78,7 +59,8 @@ thing that rots quietly if it only lives in prose.
 | 27 | ⚠️ **Expo dashboard ↔ Sentry integration is NOT linked** (SCRUM-298). Source maps upload via `SENTRY_AUTH_TOKEN` already carry the release/dist; the EAS dashboard crash view needs Account Settings → Connections → Sentry + project link (docs: https://docs.expo.dev/guides/using-sentry/#sentry-integration-with-expo-dashboard). Optional for RC — link when convenient; dashboard link recorded in the SCRUM-298 PR body. | PM / Expo UI |
 | 28 | 📋 **Play Data Safety — crash/diagnostics rows (SCRUM-290)** — exact answers are in doc 23 §4b (Crash logs + Diagnostics = Collected; optional/conditional on the `analytics` opt-in; not ephemeral, 30 days; shared with Sentry `de.sentry.io`, Germany; purpose Analytics/App functionality; delegated to `@pm-coordinator` for the form). | `SCRUM-290` |
 | 29 | ⚠️ **No server path grants a rewarded ad yet** (SCRUM-299, 2026-12-30) — `ads_closed_at` is read on the client only via `client_feature_flags().rewarded_ads_enabled` (SCRUM-141/142 in flight; `REWARDED_AD_ENTRY` is null). A future server grant path MUST call `public.rail_closed_at('ads_closed_at')` before granting and refuse closed when the resolved instant is at or before the ad grant time (absent/malformed → `now()` = closed), mirroring the cash-rail gate, with an SQL test. Rationale: doc 19 §12.69. | `SCRUM-141/142` |
-| 30 | ✅ **Settings analytics row names crash reports + Sentry** (SCRUM-298 follow-up, `t_1c5fa3cf`) — EN/ZH `settings.analytics`/`settings.analyticsSub` updated; `check:lib` §38 gates both locales. | closed |
+| 30 | ⚠️ **The ancestor-slot cap on the EDIT path is enforced by the `ancestors_enforce_cap` trigger** — `20261230130000_play_slots_edit_cap_lock.sql` (SCRUM-47, card `t_c8c8535b`): a changed slot at or above `clans.ancestor_cap` → `P0001`, under the clan-row `for share` read carried from PR #179's `20261230120000`. ⚠️ joins the pending `supabase db push --linked` set (doc 19 §12.70); the finding's suggested `for share` inside `save_ancestor` was rejected — it inverts the lock order against `delete_my_data` (`20261227150000`:120 → :135) | open |
+| 31 | ✅ **Settings analytics row names crash reports + Sentry** (SCRUM-298 follow-up, `t_1c5fa3cf`) — EN/ZH `settings.analytics`/`settings.analyticsSub` updated; `check:lib` §38 gates both locales. | closed |
 
 ---
 

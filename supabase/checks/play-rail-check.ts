@@ -1389,6 +1389,50 @@ const fakeMalformed400 = "return operatorFail('bad_envelope', 400);";
 check('guard: the malformed-payload detector FIRES when a malformed envelope answers 400',
   /operatorFail\('bad_(envelope|notification)', 400\)/.test(fakeMalformed400));
 
+// ═══ 14 · the edit-path slot cap in the trigger — 20261230130000 (t_c8c8535b) ═
+section('14 · 20261230130000 — the edit-path slot cap under the clan-row FOR SHARE lock');
+
+const editCapMig = read('supabase/migrations/20261230130000_play_slots_edit_cap_lock.sql');
+const editCapSql = editCapMig.replace(/--.*$/gm, '');
+const editCapTriggerFn =
+  /create or replace function public\.enforce_ancestor_cap\(\)[\s\S]*?\n\$\$;/.exec(editCapSql)?.[0] ?? '';
+
+const triggerReadsCapForShare = (body: string): boolean =>
+  /select ancestor_cap into cap\s+from public\.clans where id = new\.clan_id\s+for share;/.test(body);
+
+const triggerRefusesEditAboveCap = (body: string): boolean =>
+  body.includes("if tg_op = 'UPDATE' then")
+    && body.includes('if new.slot is distinct from old.slot and new.slot >= cap then')
+    && body.includes("'altar slot % is at or above the clan altar cap (%)'")
+    && body.includes("using errcode = 'P0001'");
+
+check('the edit-cap migration re-declares enforce_ancestor_cap IN FULL',
+  editCapTriggerFn.length > 0
+    && editCapTriggerFn.includes('create or replace function public.enforce_ancestor_cap()')
+    && editCapTriggerFn.includes('return new;'));
+check('⚠️ the trigger refuses a CHANGED slot at or above the clan cap (the race-closing rule)',
+  triggerRefusesEditAboveCap(editCapTriggerFn));
+check('⚠️ the trigger reads clans.ancestor_cap FOR SHARE (serialises with record_play_revocation)',
+  triggerReadsCapForShare(editCapTriggerFn));
+check('the trigger keeps the live_count >= cap count check and its check_violation errcode',
+  editCapTriggerFn.includes('if live_count >= cap then')
+    && editCapTriggerFn.includes("using errcode = 'check_violation'"));
+check('the trigger keeps the archiving early return and the missing-clan refusal',
+  editCapTriggerFn.includes('if new.archived_at is not null then')
+    && editCapTriggerFn.includes("raise exception 'clan % does not exist', new.clan_id;"));
+check('⚠️ the edit-cap migration does NOT re-declare save_ancestor (no clans-before-ancestors lock order)',
+  !/create or replace function public\.save_ancestor/i.test(editCapSql));
+check('guard: the edit-slot detector misses a guard that only covers the insert path',
+  !triggerRefusesEditAboveCap(
+    "if p_ancestor_id is null and (v_slot is null or v_slot >= v_cap) then\n"
+      + "  raise exception 'no altar slot is free in this clan' using errcode = 'P0001';\n"
+      + 'end if;'));
+check('guard: the edit-slot detector misses the lowercase tg_op spelling that never fires',
+  !triggerRefusesEditAboveCap(
+    editCapTriggerFn.replace("tg_op = 'UPDATE'", "tg_op = 'update'")));
+check('guard: the FOR SHARE detector misses a cap read without a row lock',
+  !triggerReadsCapForShare('select ancestor_cap into cap from public.clans where id = new.clan_id;'));
+
 // ── verdict ─────────────────────────────────────────────────────────────────
 console.log(`\n${'─'.repeat(64)}`);
 if (failed === 0) {
