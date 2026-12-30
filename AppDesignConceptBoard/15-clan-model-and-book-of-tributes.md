@@ -265,6 +265,15 @@ Clan and Home screens do not render a Postgres message. `src/lib/clan-reason.ts`
 - **`clan.tooManyClans`** (roll-up `t_c9f89d6c`; made door-neutral by card `t_40f39fe7`, doc 19 §12.78) — the sentence is door-neutral because the same trigger, `enforce_clan_member_limits`, raises `too_many_clans` for both `create_clan` and `join_clan`, and `clanRefusalKey('too_many_clans')` → `clan.tooManyClans` renders at both doors (join: `src/components/clan-join.tsx`; create: `src/app/clan/create.tsx`). It names the next step, because leaving a clan frees a place: EN "You have reached the most clans you can belong to — leave one to create or join another." / 中文「你所在的宗族已达上限——请先退出一个宗族，再创建或加入另一个。」.
 - **`not_permitted`** — `a head cannot remove themselves — use leave_clan` is raised with SQLSTATE **22023** (`20261008120000_clan_management_api.sql:281`), so it has its own `not_permitted` rule keyed on 22023; the 42501 rule keeps the other four clauses.
 
+**The two altar-slot raises are two codes (SCRUM-306 P2, card `t_2877a055`).** `save_ancestor` raises two different slot messages and they need different copy:
+
+| raise | code | Home copy key | EN · 中文 |
+|---|---|---|---|
+| `23505 altar slot % is already taken` — another member took the auto-assigned slot in between; nothing was saved and a retry succeeds | `slot_taken` | `ancestor.slotJustTaken` | "That altar slot was just taken by another member — nothing was changed. Please try again." · 「这个牌位位置刚被其他成员占用——没有任何改动，请再试一次。」 |
+| `P0001 no altar slot is free in this clan` — the altar is full under the cap; a tablet must be archived | `no_free_slot` | `ancestor.noFreeSlot` | "There is no free altar slot — archive a tablet first." · 「神龛没有空位——请先归档一座牌位。」 |
+
+On the clan screens `slot_taken` stays `clan.slotTaken` ("That altar slot is already taken." · 「这个牌位位置已被占用。」) and `no_free_slot` reuses `ancestor.noFreeSlot`. Only the full-altar branch points at the irreversible `ancestor.archiveConfirm` ("An archived tablet leaves the altar. This cannot be undone."); the race never does. A failed decoration read after an equip renders `home.readFailed` — EN "That could not be loaded. Please try again." · 中文「无法加载，请再试一次。」 — or `clan.signInNeeded` when the caller is not authenticated, never `home.saveFailed`. Doc 19 §12.79.
+
 ---
 
 ## 9 · Schema impact → [[07-system-architecture]] (v2.7)

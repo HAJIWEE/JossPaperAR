@@ -129,7 +129,9 @@ import {
   HOME_SAVE_REFUSAL_KEY,
   clanReasonOf,
   clanRefusalKey,
+  homeReadRefusalKey,
   homeSaveRefusalKey,
+  inscribeProblemKey,
   isClanRefusalCode,
   type ClanRefusalCode,
 } from '../clan-reason.ts';
@@ -5998,12 +6000,14 @@ function coupletInscriptionChecks(): void {
       && sheet.includes('decor-write-own')
       && editor.includes('inscribe-save'),
   );
+  const clanReasonSrc = read('src/lib/clan-reason.ts');
   check(
-    'the editor maps every refusal code to copy — including the empty-field code',
-    editor.includes("inscription_required: 'inscribe.required'")
-      && editor.includes("inscription_rejected: 'inscribe.rejected'")
-      && editor.includes("inscription_too_long: 'inscribe.tooLong'")
-      && editor.includes("inscription_unsupported_characters: 'inscribe.unsupported'"),
+    'the inscription refusal map lives in clan-reason.ts and the editor maps through inscribeProblemKey',
+    clanReasonSrc.includes("inscription_required: 'inscribe.required'")
+      && clanReasonSrc.includes("inscription_rejected: 'inscribe.rejected'")
+      && clanReasonSrc.includes("inscription_too_long: 'inscribe.tooLong'")
+      && clanReasonSrc.includes("inscription_unsupported_characters: 'inscribe.unsupported'")
+      && editor.includes('inscribeProblemKey('),
   );
 
   // ── H · the Edge Function, the RPC and the grants ──
@@ -6098,6 +6102,7 @@ function clanRefusalChecks(): void {
     'clan_not_found',
     'ancestor_cap',
     'slot_taken',
+    'no_free_slot',
     'member_not_found',
     'successor_self',
     'leave_needs_successor',
@@ -6130,7 +6135,7 @@ function clanRefusalChecks(): void {
     [{ message: 'ancestor 9a does not belong to clan 3f2a', code: '42501' }, 'tablet_not_in_clan'],
     [{ message: 'clan 3f2a is at its ancestor cap (10)', code: '23514' }, 'ancestor_cap'],
     [{ message: 'altar slot 3 is already taken', code: '23505' }, 'slot_taken'],
-    [{ message: 'no altar slot is free in this clan', code: 'P0001' }, 'slot_taken'],
+    [{ message: 'no altar slot is free in this clan', code: 'P0001' }, 'no_free_slot'],
     [{ message: 'that user is not a member of this clan', code: '22023' }, 'member_not_found'],
     [{ message: 'the named successor is not a member of this clan', code: '22023' }, 'member_not_found'],
     [{ message: 'a head cannot name themselves as successor', code: '22023' }, 'successor_self'],
@@ -6234,6 +6239,81 @@ function clanRefusalChecks(): void {
       && ZH['clan.tooManyClans'] === '你所在的宗族已达上限——请先退出一个宗族，再创建或加入另一个。',
   );
 
+  // ── C2 · slot_taken (23505 race) and no_free_slot (P0001 altar full) render different copy ──
+  check(
+    'the slot split: 23505 race and P0001 altar-full map to different copy keys',
+    homeSaveRefusalKey('slot_taken') === 'ancestor.slotJustTaken'
+      && homeSaveRefusalKey('no_free_slot') === 'ancestor.noFreeSlot'
+      && clanRefusalKey('no_free_slot') === 'ancestor.noFreeSlot'
+      && clanRefusalKey('slot_taken') === 'clan.slotTaken',
+  );
+  check(
+    'the split slot copy is the card text (EN + 中文)',
+    EN['ancestor.noFreeSlot'] === 'There is no free altar slot — archive a tablet first.'
+      && ZH['ancestor.noFreeSlot'] === '神龛没有空位——请先归档一座牌位。'
+      && EN['ancestor.slotJustTaken'] === 'That altar slot was just taken by another member — nothing was changed. Please try again.'
+      && ZH['ancestor.slotJustTaken'] === '这个牌位位置刚被其他成员占用——没有任何改动，请再试一次。',
+  );
+  check(
+    'the retired ancestor.slotTaken key is gone from both locales',
+    EN['ancestor.slotTaken'] === undefined && ZH['ancestor.slotTaken'] === undefined,
+  );
+  check(
+    'only the full-altar copy points at archiving (positive control)',
+    !EN['ancestor.slotJustTaken'].includes('archive') && EN['ancestor.noFreeSlot'].includes('archive'),
+  );
+
+  // ── C3 · resolvers read own properties only ──
+  check(
+    'clanRefusalKey resolves own map keys only (no prototype-chain hits)',
+    clanRefusalKey('constructor') === 'clan.fallback'
+      && clanRefusalKey('toString') === 'clan.fallback'
+      && clanRefusalKey('__proto__') === 'clan.fallback'
+      && clanRefusalKey('clan_name_invalid') === 'clan.nameRule',
+  );
+  check(
+    'homeSaveRefusalKey ignores prototype-chain names',
+    homeSaveRefusalKey('constructor') === 'home.saveFailed',
+  );
+
+  // ── C4 · inscription refusal resolver ──
+  check(
+    'inscribeProblemKey maps the four function codes and falls back to inscribe.failed',
+    inscribeProblemKey('inscription_required') === 'inscribe.required'
+      && inscribeProblemKey('inscription_rejected') === 'inscribe.rejected'
+      && inscribeProblemKey('inscription_too_long') === 'inscribe.tooLong'
+      && inscribeProblemKey('inscription_unsupported_characters') === 'inscribe.unsupported'
+      && inscribeProblemKey('network_error') === 'inscribe.failed'
+      && inscribeProblemKey('constructor') === 'inscribe.failed'
+      && inscribeProblemKey('inscribe.rejected') === 'inscribe.rejected',
+  );
+  check(
+    'every inscribeProblemKey result exists in both locales',
+    ['inscription_required', 'inscription_rejected', 'inscription_too_long', 'inscription_unsupported_characters', 'nope']
+      .every((code) => keyInBothLocales(inscribeProblemKey(code))),
+  );
+
+  // ── C5 · read-failure resolver ──
+  check(
+    'homeReadRefusalKey maps read failures, sign-in for not_authenticated',
+    homeReadRefusalKey('network_error') === 'home.readFailed'
+      && homeReadRefusalKey('bad_response') === 'home.readFailed'
+      && homeReadRefusalKey('request_failed') === 'home.readFailed'
+      && homeReadRefusalKey('not_authenticated') === 'clan.signInNeeded'
+      && homeReadRefusalKey('constructor') === 'home.readFailed'
+      && homeReadRefusalKey('toString') === 'home.readFailed'
+      && homeReadRefusalKey('anything else') === 'home.readFailed',
+  );
+  check(
+    'the read-failure copy is the card text (EN + 中文)',
+    EN['home.readFailed'] === 'That could not be loaded. Please try again.'
+      && ZH['home.readFailed'] === '无法加载，请再试一次。',
+  );
+  check(
+    'the read-failure copy is distinct from the save-failure copy (positive control)',
+    EN['home.readFailed'] !== EN['home.saveFailed'] && ZH['home.readFailed'] !== ZH['home.saveFailed'],
+  );
+
   // ── D · no MESSAGES value carries a server raise sentence ──
   const SERVER_RAISE_SENTENCES = [
     'not signed in',
@@ -6315,8 +6395,9 @@ function clanRefusalChecks(): void {
     'src/app/index.tsx',
     'src/components/home/ancestor-sheet.tsx',
     'src/components/home/decor-sheet.tsx',
+    'src/components/home/couplet-inscription-sheet.tsx',
   ];
-  const RAW_REASON_SETTER = /set(?:Problem|SheetIssue|DecorIssue|JoinError)\(\s*(?:result|mine|error|e)\.reason\s*\)/;
+  const RAW_REASON_SETTER = /set(?:Problem|SheetIssue|DecorIssue|JoinError|InscribeProblem)\(\s*(?:result|mine|error|e)\.reason\s*\)/;
   const MESSAGE_ACCESS = /\.message\b/;
   const offenders = UI_FILES.filter((rel) => {
     const code = codeOnly(readSrc(rel));
@@ -6330,6 +6411,7 @@ function clanRefusalChecks(): void {
   check(
     'guard: the raw-screen detector fires on the old shapes (positive control)',
     RAW_REASON_SETTER.test('setProblem(result.reason);')
+      && RAW_REASON_SETTER.test('setInscribeProblem(result.reason);')
       && MESSAGE_ACCESS.test('onMountError={(e) => setProblem(e.message)}'),
   );
   check(
@@ -6340,7 +6422,16 @@ function clanRefusalChecks(): void {
   const homeSrc = readSrc('src/app/index.tsx');
   check(
     'the Home screen maps ancestor and decor refusal reasons through homeSaveRefusalKey',
-    homeSrc.includes('homeSaveRefusalKey(') && (homeSrc.match(/homeSaveProblem\(/g)?.length ?? 0) >= 4,
+    homeSrc.includes('homeSaveRefusalKey(') && (homeSrc.match(/home(?:Save|Read)Problem\(/g)?.length ?? 0) >= 4,
+  );
+  check(
+    'the Home screen maps the decoration read failure through homeReadRefusalKey',
+    homeSrc.includes('homeReadRefusalKey(') && homeSrc.includes('setDecorIssue(homeReadProblem(mine.reason))'),
+  );
+  check(
+    'the Home screen maps the inscription refusal at the call site and the sheet maps through inscribeProblemKey',
+    homeSrc.includes('setInscribeProblem(inscribeProblemKey(result.reason))')
+      && readSrc('src/components/home/couplet-inscription-sheet.tsx').includes('inscribeProblemKey('),
   );
   check(
     'the scanner shows the localised camera-unavailable copy',

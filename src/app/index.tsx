@@ -61,7 +61,7 @@ import {
   saveAncestor,
   type Ancestor,
 } from '@/lib/clan-api';
-import { homeSaveRefusalKey } from '@/lib/clan-reason';
+import { homeReadRefusalKey, homeSaveRefusalKey, inscribeProblemKey } from '@/lib/clan-reason';
 import { PILL_X_ON_REFERENCE, type PillClan } from '@/lib/clan-pill';
 import { chipBandClear, drawPlan } from '@/lib/decorate';
 import type { CoupletInscription } from '@/lib/couplet-inscription';
@@ -253,6 +253,12 @@ export default function HomeShrine() {
     [ancestorCap],
   );
 
+  /** The localised copy for a failed decoration read. */
+  const homeReadProblem = useCallback(
+    (reason: string): string => t(homeReadRefusalKey(reason)),
+    [],
+  );
+
   /**
    * Open the tablet sheet. `ancestorId = null` → ADD.
    *
@@ -440,14 +446,14 @@ export default function HomeShrine() {
         const mine = await readMyDecorations();
         setEquipBusy(false);
         if (!mine.ok) {
-          setDecorIssue(homeSaveProblem(mine.reason));
+          setDecorIssue(homeReadProblem(mine.reason));
           return;
         }
         setDecor(mine.data);
         setDecorSlot(null);
       })();
     },
-    [decorSlot, homeSaveProblem],
+    [decorSlot, homeSaveProblem, homeReadProblem],
   );
 
   /** SCRUM-227 — open the inscription editor from the side picker. */
@@ -467,7 +473,7 @@ export default function HomeShrine() {
       const result = await saveCoupletInscription(texts);
       setInscribeBusy(false);
       if (!result.ok) {
-        setInscribeProblem(result.reason);
+        setInscribeProblem(inscribeProblemKey(result.reason));
         return;
       }
       setInscription(result.data);
