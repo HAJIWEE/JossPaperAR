@@ -568,6 +568,40 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.74 · SCRUM-298 follow-up — the three residual local comment strippers converted (roll-up `t_05b387dd`, finding at gate `t_0524369c`) (2026-12-30)
+
+**The finding** (`t_0524369c`, security-engineer at sign-off on PR #190, head `471d296a`): PR #190 converted 7 source-reading sites to the shared helpers and closed its enumerated findings, but **three local comment strippers of the same family remained** outside its scope — in `edgeFunctionChecks()` (and its `code` helper), `edgeErrorSurfaceChecks()` (its own `code` helper) and `accountChecks()`'s `display_label` privacy gate. On `471d296a`, measured on a clean export:
+
+1. `supabase/functions/purge-storage/index.ts` — `let authorised = await acceptsSecretKey(presented);` → `let authorised = false; const _s = 'await acceptsSecretKey(presented)';` → **GREEN 1237/1237**. The literals-kept view let a quoted string satisfy the edge-function auth gate.
+2. `src/lib/account.ts` — append `const _u = 'https://x'; const _bad = { display_label: 'real name' };` → **GREEN 1237/1237**. The `replace(/\/\/.*$/gm, '')` pass truncated the line at the `//` of `https://`, hiding a real `display_label:` write from the privacy gate.
+
+**What changed (one file — `src/lib/checks/run.ts`).** All three sites now read the shared module-level helpers from §12.72; no local comment-stripping regex remains except the SQL `--` stripper in `storageBucketConfigChecks`.
+
+| site | view | gates now read |
+|---|---|---|
+| `accountChecks()` `display_label` privacy gate | `codeOnly(src)` | `/display_label\s*:/` absence — a URL literal on the line no longer truncates it, and a quoted `'display_label:'` text no longer trips it |
+| `edgeFunctionChecks()` | `codeOnly` for call/identifier gates (`acceptsSecretKey`, gate throttle + order, `if (!authorised)`, CORS-leak regex, `operatorJson`/`operatorFail`, `.storage.from(`, `.remove(`, `if (removeError)`, `await survivingPaths(`); `stripComments` for literal-pinned gates (`rpc('purge_storage_token_ok'`, `.from('storage_purge_queue')`, the env key names, `digest('SHA-256'`) | a quoted `await acceptsSecretKey(presented)` no longer satisfies the auth gate; offsets are preserved in both views so the `indexOf` order checks stay valid across them |
+| `edgeErrorSurfaceChecks()` | `codeOnly` for the `fail(...)` leak scan and the positive controls; the `operatorFail('roll_failed'` ordering gate requires the call to be code at the matching raw offset | comments and quoted literals are no longer scanned as calls |
+
+**Guard checks added (3, §35/§36/§17) — the fault class is now pinned in the suite itself:** the `acceptsSecretKey` regex does not match a quoted literal but does match the real call; the `display_label` gate fires on a `https://`-literal line with a real write and stays quiet on a non-write; a `fail(...)` written only as text inside a quoted literal is not scanned.
+
+**Evidence.** `node src/lib/checks/run.ts` → exit 0, **1241/1241** (baseline before the change: 1238/1238; +3 guard checks). Fault tests, each applied to a clean `git archive` export with the new `run.ts`, run, then the file restored:
+
+| fault | result |
+|---|---|
+| baseline (no fault) | **GREEN** — 1241/1241 |
+| `purge-storage/index.ts:94` → `let authorised = false; const _s = 'await acceptsSecretKey(presented)';` | **RED** — 2 of 1241 (`2 scheduler gates accept EITHER secret key`, `both operator gates throttle failed attempts before the key compare`) |
+| `purge-storage/index.ts:94` → `let authorised = false; // await acceptsSecretKey(presented)` | **RED** — same 2 gates |
+| `src/lib/account.ts` append `const _u = 'https://x'; const _bad = { display_label: 'real name' };` | **RED** — 1 of 1241 (`…and NO client file writes display_label`) |
+| `weekly-roll/index.ts:67` `operatorFail('roll_failed', 500)` → trailing comment form | **RED** — 1 of 1241 (`weekly-roll logs the RPC message server-side before answering roll_failed`, `fail@-1`) |
+| `weekly-roll/index.ts:67` same call text moved into a quoted string | **RED** — same gate |
+| a real `fail("x", 500, error.message)` appended in `purge-storage` | **RED** — 1 of 1241 (`no fail(...) in the 8 functions … carries error-derived text — 47 calls scanned`) |
+| the same text inside a quoted string | **GREEN** — not scanned |
+| `_shared/env.ts` `digest('SHA-256'` → `digest('MD5'` | **RED** — 1 of 1241 (`the secret-key gate compares SHA-256 digests`) |
+| restored baseline | **GREEN** — exit 0, 1241/1241 |
+
+**US$0.00** — local node only; no dependency change, no migration, no build, no AI call.
+
 ### 12.72 · SCRUM-298 — one shared comment/literal stripper for the source-text gates (roll-up `t_32708248`, finding `t_04fd6481`) (2026-12-30)
 
 **The finding (`t_04fd6481`, security-engineer at sign-off gate `t_0d8ff6e0` on PR #185, head `19a16d74`).** Two P4 gate-hardening items, both non-blocking:
