@@ -6225,6 +6225,131 @@ function telemetryChecks(): void {
     !/@sentry\.io|sentry\.io\/[0-9]|sntrys_|SENTRY_AUTH_TOKEN/.test(clean + telemetry));
 }
 
+/**
+ * §45 · SettingRow — 44 dp switch targets and text that survives system font scaling (N11).
+ *
+ * Holds the two rules a "tidy-up" of the Settings screen can silently break: the analytics switch
+ * (and the sibling LocaleToggle) expose a `TOUCH_TARGET`-tall hit box around the unchanged 32 px
+ * visible pill, and `SettingRow`'s text wraps instead of truncating — label capped at 2 lines, sub
+ * uncapped, `allowFontScaling` never disabled.
+ */
+function settingRowChecks(): void {
+  section('45 · SettingRow — 44 dp switch targets + font-scale-safe row text (N11 · SCRUM-298)');
+
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const stripComments = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const settingsSrc = stripComments(readFileSync(join(ROOT, 'src', 'app', 'settings.tsx'), 'utf8'));
+  const localeSrc = stripComments(readFileSync(join(ROOT, 'src', 'components', 'locale-toggle.tsx'), 'utf8'));
+
+  const sliceBetween = (src: string, from: string, to: string): string => {
+    const a = src.indexOf(from);
+    if (a < 0) return '';
+    const b = src.indexOf(to, a + from.length);
+    return b < 0 ? '' : src.slice(a, b);
+  };
+  const styleBlock = (src: string, name: string): string => {
+    const at = src.indexOf(`${name}: {`);
+    if (at < 0) return '';
+    const end = src.indexOf('},', at);
+    return end < 0 ? '' : src.slice(at, end + 2);
+  };
+  const elementAround = (src: string, marker: string, open: string, close: string): string => {
+    const at = src.indexOf(marker);
+    if (at < 0) return '';
+    const a = src.lastIndexOf(open, at);
+    const b = src.indexOf(close, at);
+    return a < 0 || b < 0 ? '' : src.slice(a, b + close.length);
+  };
+
+  const settingRowSrc = sliceBetween(settingsSrc, 'function SettingRow(', 'function SectionHead(');
+  const analyticsToggleSrc = elementAround(settingsSrc, 'testID="settings-analytics-toggle"', '<Pressable', '</Pressable>');
+  const localeSegmentSrc = elementAround(localeSrc, 'testID={`locale-${option}`}', '<Pressable', '</Pressable>');
+
+  const switchTarget = styleBlock(settingsSrc, 'switchTarget');
+  const switchTrack = styleBlock(settingsSrc, 'switchTrack');
+  const localeBox = styleBlock(localeSrc, 'box');
+  const localeTrack = styleBlock(localeSrc, 'track');
+  const localeSegTarget = styleBlock(localeSrc, 'segmentTarget');
+  const localeSegment = styleBlock(localeSrc, 'segment');
+
+  check(
+    'guard: the slices are non-empty, or the assertions below prove nothing',
+    settingsSrc.length > 500 && localeSrc.length > 500 && settingRowSrc.length > 200
+      && analyticsToggleSrc.length > 200 && localeSegmentSrc.length > 200,
+    `settings=${settingsSrc.length} locale=${localeSrc.length} row=${settingRowSrc.length} switch=${analyticsToggleSrc.length} segment=${localeSegmentSrc.length}`,
+  );
+
+  const clearsTouchFloor = (block: string): boolean =>
+    /minWidth:\s*TOUCH_TARGET\b/.test(block) && /minHeight:\s*TOUCH_TARGET\b/.test(block);
+  const hasUnboundedSubWrap = (slice: string): boolean => /<Text\s+style=\{styles\.rowSub\}>/.test(slice);
+  const subHasLineCap = (slice: string): boolean =>
+    /numberOfLines\s*=\s*\{[^}]*\}\s+style=\{styles\.rowSub\}/.test(slice);
+
+  check(
+    'guard: the touch-floor predicate FAILS on the 32 px switch it replaced',
+    !clearsTouchFloor('switch: { minWidth: 64, minHeight: 32, borderRadius: 16 }'),
+  );
+
+  check(
+    'the analytics switch hit box is TOUCH_TARGET (44 dp) on both axes',
+    switchTarget.length > 0 && clearsTouchFloor(switchTarget),
+    switchTarget || 'styles.switchTarget missing',
+  );
+  check(
+    '…and the analytics Pressable wears it with the 32 px track as its visual child',
+    analyticsToggleSrc.includes('styles.switchTarget')
+      && analyticsToggleSrc.includes('<View style={[styles.switchTrack')
+      && analyticsToggleSrc.includes('testID="settings-analytics-toggle"'),
+  );
+  check(
+    "…and the visible track stays the board's 64×32 r16 pill",
+    /minWidth:\s*64\b/.test(switchTrack) && /minHeight:\s*32\b/.test(switchTrack) && /borderRadius:\s*16\b/.test(switchTrack),
+    switchTrack,
+  );
+
+  check(
+    'LocaleToggle\'s box and both segment targets are TOUCH_TARGET tall',
+    /height:\s*TOUCH_TARGET\b/.test(localeBox) && /height:\s*TOUCH_TARGET\b/.test(localeSegTarget),
+    `${localeBox} | ${localeSegTarget}`,
+  );
+  check(
+    '…and each segment Pressable wears the target style around its 28 px chip',
+    localeSegmentSrc.includes('styles.segmentTarget')
+      && localeSegmentSrc.includes('styles.segment')
+      && localeSegment.includes('LOCALE_PILL.h - LOCALE_PILL.inset * 2'),
+    localeSegment,
+  );
+  check(
+    "…and the visible track keeps LOCALE_PILL's 118×32 r16 geometry",
+    localeTrack.includes('height: LOCALE_PILL.h') && localeTrack.includes('borderRadius: LOCALE_PILL.radius'),
+    localeTrack,
+  );
+
+  check(
+    "guard: the sub line-cap predicate FIRES on the old numberOfLines={1} text",
+    subHasLineCap('<Text numberOfLines={1} style={styles.rowSub}>')
+      && !hasUnboundedSubWrap('<Text numberOfLines={1} style={styles.rowSub}>'),
+  );
+
+  check(
+    "SettingRow's label wraps at 2 lines (numberOfLines={2})",
+    /<Text numberOfLines=\{2\} style=\{\[styles\.rowLabel/.test(settingRowSrc),
+  );
+  check(
+    "SettingRow's sub has NO line cap — it wraps to as many lines as ×1.5 needs",
+    hasUnboundedSubWrap(settingRowSrc) && !subHasLineCap(settingRowSrc),
+  );
+  check(
+    '…and neither Settings row text nor LocaleToggle disables system font scaling (N11)',
+    !/allowFontScaling/.test(settingRowSrc) && !/allowFontScaling/.test(localeSrc),
+  );
+  check(
+    '…and the row uses minHeight (not height), so it can grow with wrapped text',
+    /row:\s*\{[^}]*minHeight:\s*SETTINGS_ROW\.h/.test(settingsSrc),
+  );
+}
+
 async function main(): Promise<void> {
   await storageChecks();
   await drainChecks();
@@ -6309,6 +6434,7 @@ async function main(): Promise<void> {
   tabletNameChecks();
   shrineGeometryChecks();
   localeChecks();
+  settingRowChecks();
   zhLiteralChecks();
   consentChecks();
   noticeVersionLockstepChecks();
