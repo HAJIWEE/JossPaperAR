@@ -587,6 +587,12 @@ export const MESSAGES = {
     'clan.deleteClan': 'Delete this clan',
     'clan.deleteConfirm':
       'Delete this clan? Every member loses the altar and the Book of Tributes. This cannot be undone.',
+    // ── the purchased ancestor slots (SCRUM-47 · doc 15 §8 C19–C23) ───────
+    'clan.slotsTitle': 'Altar slots',
+    'clan.slotsCount': '%{live} of %{cap} tablets in use',
+    'clan.slotsAdd': 'Add a slot',
+    'clan.slotsNotOpen': 'Buying extra slots opens when Google Play billing goes live.',
+    'clan.slotsMaxed': 'This clan holds the maximum of %{cap} tablets.',
 
     // ── the Book of Tributes (doc 15 §7) ──────────────────────────────────
     'book_header': 'Book of Tributes',
@@ -633,14 +639,14 @@ export const MESSAGES = {
 
     // ── privacy (doc 13 §5/§8, ADR-007) ───────────────────────────────────
     'privacy.firstRun':
-      "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — your photo is sent to our AI stylization provider fal.ai (United States) to render it. Our calls to fal.ai disable its request-history storage. Never sold, never in ads.",
+      "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — your photo is sent to our AI stylization provider fal.ai (United States) to render it. Our calls to fal.ai disable its request-history storage. If you turn on analytics, crash and error reports are sent to Sentry (de.sentry.io, Germany) and kept 30 days; they carry no photos, ancestor names, capture IDs, or account identifiers. Never sold, never in ads.",
     'privacy.rawPhotoNote':
       'Your original photo is deleted automatically a week after the offering is ready.',
     // ⚠️ NEW 2026-11-30 (SCRUM-251) — doc 13 §5's N3 and N4, verbatim, beside N1/N2 so the
     // four notices have ONE home. The first-run screen renders all four and records each answer.
     'privacy.ritualConsent': 'This app records your ancestral tributes. Continue?',
     'privacy.analyticsOptIn':
-      'Help us improve — share anonymous usage. Never your photos, names, or location.',
+      'Help us improve — share anonymous usage and crash diagnostics (via Sentry). Never your photos, names, location, or account identifiers.',
   },
   zh: {
 
@@ -1067,6 +1073,12 @@ export const MESSAGES = {
     'account.genericIssue': '出了点问题，请再试一次。',
     'clan.deleteClan': '删除宗族',
     'clan.deleteConfirm': '删除宗族？所有成员将失去祭坛与供奉簿，无法复原。',
+    // ── 可购买的牌位名额（SCRUM-47 · doc 15 §8 C19–C23）─────────────────
+    'clan.slotsTitle': '祭坛牌位',
+    'clan.slotsCount': '已奉 %{live} / %{cap} 座牌位',
+    'clan.slotsAdd': '添加牌位',
+    'clan.slotsNotOpen': '额外牌位购买将于 Google Play 结算上线后开放。',
+    'clan.slotsMaxed': '本宗族已达上限 %{cap} 座牌位。',
 
     'book_header': '供奉簿',
     'book_outside': '由宗族成员供奉。',
@@ -1099,11 +1111,11 @@ export const MESSAGES = {
     'league.momentHeldBody': '功德点每周重置。',
 
     'privacy.firstRun':
-      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品——您的照片将交由 AI 风格化服务商 fal.ai（美国）处理以完成制作。我们对其的每次调用都会禁用其请求历史记录存储。我们绝不出售这些资料，绝不用于广告。',
+      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品——您的照片将交由 AI 风格化服务商 fal.ai（美国）处理以完成制作。我们对其的每次调用都会禁用其请求历史记录存储。若您开启数据分析，崩溃与错误报告将发送至 Sentry（de.sentry.io，德国）并保留 30 天；其中不含照片、先人姓名、拍摄编号或账户标识。我们绝不出售这些资料，绝不用于广告。',
     'privacy.rawPhotoNote': '供品完成后，您的原始照片将于一周内自动删除。',
     // ⚠️ 2026-11-30 新增（SCRUM-251）— doc 13 §5 的 N3 与 N4，与 N1／N2 放在一起。
     'privacy.ritualConsent': '此应用将记录您的祭拜供品。是否继续？',
-    'privacy.analyticsOptIn': '分享匿名使用情况以帮助改进 — 绝不包含照片、姓名或位置。',
+    'privacy.analyticsOptIn': '分享匿名使用情况与崩溃诊断（通过 Sentry）以帮助改进 — 绝不包含照片、姓名、位置或账户标识。',
   },
 } as const;
 

@@ -54,7 +54,9 @@ import {
   isInscriptionCharsetValid,
   normalizeInscription,
 } from '../couplet-inscription.ts';
+import { scrubCrashBreadcrumb, scrubCrashEvent, telemetryAllowed } from '../telemetry-scrub.ts';
 import { CASH_IS_READABLE, FEATURED_CODE, STORE, STORE_SWITCHER, STORE_TABS, baseMetaValue, cashText, pointsPrice, refusalCopy, storeList } from '../store.ts';
+import { FLAGS_OFF, FLAG_KEYS, cashRailVisible, flagOn, flagsFromResult, parseFeatureFlags, rewardedAdsVisible } from '../feature-flags.ts';
 /**
  * ⚠️ From `purchase-refusal.ts`, NOT `offerings-api.ts` — that file loads the Supabase client and importing
  * it here **crashes this runner** (measured 2026-11-21: `react-native-url-polyfill` under plain Node).
@@ -158,6 +160,14 @@ import {
   sheetProblem,
   slotsRemaining,
 } from '../ancestor-sheet.ts';
+import {
+  FREE_ANCESTOR_CAP,
+  SLOT_CAP_MAX,
+  SLOT_PRODUCT_ID,
+  SLOT_PRODUCT_SLOTS,
+  capAfterSlotPurchase,
+  slotBuyRefusal,
+} from '../clan-slots.ts';
 import {
   HOME_BANDS,
   HOME_REGION_ORDER,
@@ -1363,6 +1373,9 @@ function screenCopyChecks(): void {
     // MISSING against the board (`EN · 1 Home / Shrine`).
     'nav.shrine', 'nav.league', 'nav.store', 'nav.profile',
     'home.altarEmpty', 'home.ctaHint', 'home.templeChip',
+    // ⚠️ SCRUM-47 — the purchased-slot copy (doc 15 §8 C19–C22). C23 (slotsNotOpen) names
+    // Google Play and is therefore NOT in this list — the same reason store.cashNotOpen is not.
+    'clan.slotsTitle', 'clan.slotsCount', 'clan.slotsAdd', 'clan.slotsMaxed',
   ];
   const zh = MESSAGES.zh as unknown as Record<string, string>;
   const en = MESSAGES.en as unknown as Record<string, string>;
@@ -2472,7 +2485,7 @@ function itemBurnChecks(): void {
    */
   const layoutSrc = readFileSync(join(PROJECT_ROOT, 'src/app/_layout.tsx'), 'utf8');
   const preventAt = layoutSrc.indexOf('preventAutoHideAsync');
-  const rootFnAt = layoutSrc.indexOf('export default function RootLayout');
+  const rootFnAt = layoutSrc.indexOf('function RootLayout');
   check('⚠️ SCRUM-172: the splash is held at MODULE SCOPE, before RootLayout is even declared',
     preventAt > -1 && rootFnAt > -1 && preventAt < rootFnAt);
   // ⚠️ The docs: call it in global scope WITHOUT awaiting, or it lands after the splash already hid.
@@ -3404,6 +3417,105 @@ function accountChecks(): void {
   });
   check('⚠️ guard: the pre-fix slab (8 · 9 · 5 unscaled) WOULD fail the ratio check',
     slabViolations.length === 3, `violations=${slabViolations.length}/3`);
+}
+
+function featureFlagChecks(): void {
+  section('44 · Client feature-flag read — cash rail + rewarded ads (SCRUM-299)');
+  const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const strip = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  // ── the pure fail-closed parser ────────────────────────────────────────────
+  const BOTH_ON = parseFeatureFlags({ cash_rail_enabled: true, rewarded_ads_enabled: true });
+  const BOTH_OFF = parseFeatureFlags({ cash_rail_enabled: false, rewarded_ads_enabled: false });
+  check('flagOn accepts only the boolean true',
+    flagOn(true) === true && flagOn(false) === false && flagOn('true') === false
+      && flagOn(1) === false && flagOn(null) === false && flagOn(undefined) === false);
+  check('both JSON booleans true ⇒ both flags on', BOTH_ON.cashRail === true && BOTH_ON.rewardedAds === true);
+  check('a single-row array payload parses the same as a row',
+    (() => {
+      const arr = parseFeatureFlags([{ cash_rail_enabled: true, rewarded_ads_enabled: true }]);
+      return arr.cashRail === true && arr.rewardedAds === true;
+    })());
+  check('both false ⇒ both flags off', BOTH_OFF.cashRail === false && BOTH_OFF.rewardedAds === false);
+  check('⚠️ an ABSENT row / empty array / non-object payload ⇒ both flags off (fail closed)',
+    [null, undefined, [], [null], {}, 'garbage', 42].every((payload) => {
+      const f = parseFeatureFlags(payload);
+      return f.cashRail === false && f.rewardedAds === false;
+    }));
+  check('⚠️ malformed values (string "true", 1, null, object) never read on',
+    parseFeatureFlags({ cash_rail_enabled: 'true', rewarded_ads_enabled: 'true' }).cashRail === false
+      && parseFeatureFlags({ cash_rail_enabled: 'true', rewarded_ads_enabled: 'true' }).rewardedAds === false
+      && parseFeatureFlags({ cash_rail_enabled: 1, rewarded_ads_enabled: null }).cashRail === false
+      && parseFeatureFlags({ cash_rail_enabled: 1, rewarded_ads_enabled: null }).rewardedAds === false
+      && parseFeatureFlags({ cash_rail_enabled: { on: true }, rewarded_ads_enabled: 'yes' }).cashRail === false
+      && parseFeatureFlags({ cash_rail_enabled: { on: true }, rewarded_ads_enabled: 'yes' }).rewardedAds === false);
+  check('the two flags are INDEPENDENT',
+    parseFeatureFlags({ cash_rail_enabled: true, rewarded_ads_enabled: false }).cashRail === true
+      && parseFeatureFlags({ cash_rail_enabled: true, rewarded_ads_enabled: false }).rewardedAds === false
+      && parseFeatureFlags({ cash_rail_enabled: false, rewarded_ads_enabled: true }).rewardedAds === true
+      && parseFeatureFlags({ cash_rail_enabled: false, rewarded_ads_enabled: true }).cashRail === false);
+
+  // ── the result / gate helpers ──────────────────────────────────────────────
+  check('⚠️ loading or a failed RPC read resolves to the disabled state',
+    flagsFromResult(null) === FLAGS_OFF
+      && flagsFromResult(undefined) === FLAGS_OFF
+      && flagsFromResult({ ok: false, reason: 'network_error' }) === FLAGS_OFF);
+  const ON = { cashRail: true, rewardedAds: true };
+  check('an ok result resolves to its data',
+    flagsFromResult({ ok: true, data: ON }) === ON);
+  check('the gates are false unless the matching flag is boolean true',
+    cashRailVisible(FLAGS_OFF) === false && rewardedAdsVisible(FLAGS_OFF) === false
+      && cashRailVisible(null) === false && rewardedAdsVisible(undefined) === false
+      && cashRailVisible({ cashRail: true, rewardedAds: false }) === true
+      && rewardedAdsVisible({ cashRail: false, rewardedAds: true }) === true);
+
+  // ── the RPC call and the response field names ──────────────────────────────
+  const API = strip(readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'feature-flags-api.ts'), 'utf8'));
+  const HOOK = strip(readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'feature-flags-hook.ts'), 'utf8'));
+  check('the client calls the SQL function by its exact name and declares its two fields',
+    API.includes("rpc('client_feature_flags')")
+      && FLAG_KEYS.length === 2
+      && FLAG_KEYS.includes('cash_rail_enabled')
+      && FLAG_KEYS.includes('rewarded_ads_enabled'));
+
+  // ── the device wiring ──────────────────────────────────────────────────────
+  check('a failed read publishes the disabled state and a foreground resume refreshes',
+    HOOK.includes('publish(result.ok ? result.data : FLAGS_OFF)')
+      && HOOK.includes('AppState.addEventListener')
+      && HOOK.includes("state === 'active'")
+      && HOOK.includes('useEffect'));
+  const LAYOUT = strip(readFileSync(join(PROJECT_ROOT, 'src', 'app', '_layout.tsx'), 'utf8'));
+  check('the app reads the flags at launch', LAYOUT.includes('useFeatureFlags()'));
+
+  const STORE = strip(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'store.tsx'), 'utf8'));
+  const cashRailGateIntact = (src: string): boolean =>
+    src.includes('useFeatureFlags()')
+      && src.includes('cashRailVisible(flags)')
+      && (src.match(/!cashRail \|\|/g) ?? []).length === 4
+      && /\{cashRail \? \([\s\S]{0,400}?testID="store-cash-chip"/.test(src)
+      && src.includes('secondaryLabel={cashRail ? buyCashLabel : undefined}')
+      && src.includes('secondaryNote={cashRail ? t(\'store.cashNotOpen\') : undefined}')
+      && src.includes('const buyingCash = cashRail ? cashText(')
+      && src.includes('<DecorationsBlock onBuy={openBuy} cashRail={cashRail} />');
+  check('⚠️ the cash rail is gated — chip, both price-pill rows, confirm action',
+    cashRailGateIntact(STORE));
+  check('⚠️ guard: an UNGATED cash rail source fails the same predicate',
+    !cashRailGateIntact(STORE.replaceAll('!cashRail || ', '')));
+
+  const AD_GATE = strip(readFileSync(join(PROJECT_ROOT, 'src', 'components', 'rewarded-ad-gate.tsx'), 'utf8'));
+  const adGateIntact = (src: string): boolean =>
+    src.includes('useFeatureFlags()')
+      && src.includes('rewardedAdsVisible(flags)')
+      && /rewardedAdsVisible\(flags\) \? <>\{children\}<\/> : null/.test(src);
+  check('⚠️ the rewarded-ad gate renders children only when the server flag is on',
+    adGateIntact(AD_GATE));
+  check('⚠️ guard: a gate that ignored the flag fails the same predicate',
+    !adGateIntact(AD_GATE.replace('rewardedAdsVisible(flags)', 'true')));
+
+  const REWARD = strip(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'reward.tsx'), 'utf8'));
+  check('the reward screen mounts the rewarded-ad entry inside the gate',
+    /<RewardedAdGate>[\s\S]{0,200}?REWARDED_AD_ENTRY[\s\S]{0,200}?<\/RewardedAdGate>/.test(REWARD));
 }
 
 function storeChecks(): void {
@@ -4441,7 +4553,7 @@ function storeChecks(): void {
          * moment the add-tablet ＋ arrived, without saying anything about whether the new control was guarded. Pinning each
          * control's own clause says *what* must be hidden and fails only if one of them loses its guard.
          */
-        && flat.includes("!customize && view.kind === 'tablet' && mayEdit && !capReached(view.count)");
+        && flat.includes("!customize && view.kind === 'tablet' && mayEdit && !capReached(view.count, ancestorCap)");
     })());
 
   /**
@@ -4600,6 +4712,65 @@ function ancestorSheetChecks(): void {
   check('⚠️ 10 IS full — `>=`, not `>` (the 11th insert is what the trigger refuses)', capReached(10));
   check('…and 2 slots remain at 8', slotsRemaining(8) === 2);
   check('…and a legacy over-cap clan does not underflow', slotsRemaining(14) === 0);
+
+  // ── the PURCHASABLE slots (SCRUM-47) — the cap is the clan's, not a constant ──
+  check('⚠️ capReached follows the clan cap, not the 10 constant (10 live at cap 12 is not full)',
+    capReached(10, 12) === false && capReached(12, 12) === true && capReached(13, 12) === true);
+  check('…and slotsRemaining follows the cap too', slotsRemaining(10, 12) === 2 && slotsRemaining(12, 12) === 0);
+  check('the slot product mirror is slot_1 granting 1 slot', SLOT_PRODUCT_ID === 'slot_1' && SLOT_PRODUCT_SLOTS === 1);
+  check('the cap ceiling mirror is 100 (clans.ancestor_cap CHECK)', SLOT_CAP_MAX === 100 && FREE_ANCESTOR_CAP === 10);
+  check('the buyer rule: head · co_head only — elder · member · none are refused not_clan_head',
+    slotBuyRefusal('head', 10) === null && slotBuyRefusal('co_head', 10) === null
+      && slotBuyRefusal('elder', 10) === 'not_clan_head' && slotBuyRefusal('member', 10) === 'not_clan_head'
+      && slotBuyRefusal(null, 10) === 'not_clan_head');
+  check('…a clan at 100 (or 99 with a 1-slot product) is refused slot_cap_reached',
+    slotBuyRefusal('head', 100) === 'slot_cap_reached' && slotBuyRefusal('head', 99) === null);
+  check('…and a purchase raises the cap by the product slots', capAfterSlotPurchase(10) === 11 && capAfterSlotPurchase(98, 2) === 100);
+  check('the free cap has ONE mirror constant — FREE_ANCESTOR_CAP aliases ANCESTOR_CAP', FREE_ANCESTOR_CAP === ANCESTOR_CAP && ANCESTOR_CAP === 10);
+
+  // ── the slots readout reads the count that arrives WITH the cap — never a local 0 ──
+  const manageSrc = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'app', 'clan', 'manage.tsx'),
+    'utf8',
+  );
+  const slotsReadoutAt = manageSrc.indexOf("'clan.slotsCount'");
+  const slotsReadoutBlock = slotsReadoutAt < 0 ? '' : manageSrc.slice(slotsReadoutAt, slotsReadoutAt + 200);
+  check('the slots readout uses clan.ancestorCount (same read as ancestorCap) — no local 0 state',
+    slotsReadoutBlock.includes('clan.ancestorCount') && slotsReadoutBlock.includes('clan.ancestorCap')
+      && !slotsReadoutBlock.includes('??'));
+  check('⚠️ the settings screen keeps no zero-initialised liveCount and does not fold a failed tablet read into 0',
+    !manageSrc.includes('setLiveCount') && !manageSrc.includes('liveCount') && !manageSrc.includes('tablets.ok ?'));
+  check('the add-slot seam is a GhostButton and its notice uses the neutral note style, not the failure tone',
+    /<GhostButton\s+testID="clan-add-slot"/.test(manageSrc)
+      && manageSrc.includes('<Text style={styles.note}>{slotIssue}</Text>')
+      && manageSrc.includes('note: { color: text.inkSoft'));
+
+  // ⚠️ THE DOC IS THE TABLE OF RECORD — the new slot copy must agree with doc 15 §8, both locales.
+  const doc15 = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'AppDesignConceptBoard', '15-clan-model-and-book-of-tributes.md'),
+    'utf8',
+  ).split('\n');
+  const docRow = (id: string): string[] => {
+    const line = doc15.find((l) => l.startsWith(`| ${id} |`)) ?? '';
+    return line.split('|').map((c) => c.trim().replace(/^\*+|\*+$/g, '').replace(/`/g, ''));
+  };
+  /** The doc writes placeholders as `{x}`; the message table writes them as `%{x}`. */
+  const plain = (s: string | undefined): string => (s ?? '').replace(/%\{/g, '{');
+  const msgEn = MESSAGES.en as unknown as Record<string, string>;
+  const msgZh = MESSAGES.zh as unknown as Record<string, string>;
+  for (const [rowId, key] of [
+    ['C19', 'clan.slotsTitle'],
+    ['C20', 'clan.slotsCount'],
+    ['C21', 'clan.slotsAdd'],
+    ['C22', 'clan.slotsMaxed'],
+    ['C23', 'clan.slotsNotOpen'],
+  ] as const) {
+    const cells = docRow(rowId);
+    check(`doc 15 §8 ${rowId} exists and its EN is ${key}`, cells.length >= 5 && plain(cells[3]) === plain(msgEn[key]),
+      `doc: ${cells[3] ?? '(row missing)'} · code: ${msgEn[key]}`);
+    check(`…and its 中文 is ${key}`, cells.length >= 5 && plain(cells[4]) === plain(msgZh[key]),
+      `doc: ${cells[4] ?? '(row missing)'} · code: ${msgZh[key]}`);
+  }
 
   // ── ⚠️ THE RELATIONSHIP CHIPS (the board port, 2026-11-01) ─────────────────────────────
   check('there are five chips, as the board draws', RELATIONSHIP_CHIPS.length === 5);
@@ -5852,6 +6023,208 @@ function storageBucketConfigChecks(): void {
   }
 }
 
+function telemetryChecks(): void {
+  section('38 · Crash/ANR telemetry — Sentry opt-in, scrubbed, and disclosed (SCRUM-298)');
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+
+  const pkg = JSON.parse(read('package.json')) as { dependencies?: Record<string, string> };
+  const sentryVersion = pkg.dependencies?.['@sentry/react-native'] ?? '';
+  check('@sentry/react-native is installed through the Expo resolver', /^~?7\.\d+\.\d+$/.test(sentryVersion), `found "${sentryVersion}"`);
+  check('package-lock.json pins @sentry/react-native', read('package-lock.json').includes('node_modules/@sentry/react-native'));
+
+  const appJson = JSON.parse(read('app.json')) as { expo?: { plugins?: unknown[] } };
+  const plugins = appJson.expo?.plugins ?? [];
+  const plugin = plugins.find((entry) => Array.isArray(entry) && entry[0] === '@sentry/react-native/expo') as
+    | [string, Record<string, unknown>]
+    | undefined;
+  check('app.json registers the @sentry/react-native/expo config plugin', plugin !== undefined);
+  const options = plugin?.[1] ?? {};
+  check(
+    '…configured for the EU org region, organization and project',
+    options.url === 'https://de.sentry.io/' && options.organization === 'joss-paper-ar' && options.project === 'joss-paper-ar',
+    JSON.stringify(options),
+  );
+  check(
+    '⚠️ no auth token or DSN is inlined in the plugin options',
+    !Object.keys(options).some((key) => /token|dsn|auth/i.test(key)) && !JSON.stringify(options).includes('@'),
+    JSON.stringify(options),
+  );
+
+  const metro = existsSync(join(ROOT, 'metro.config.js')) ? read('metro.config.js') : '';
+  check('metro.config.js wires the Sentry Expo serializer (getSentryExpoConfig)', metro.includes('getSentryExpoConfig'));
+
+  const telemetry = read('src/lib/telemetry.ts');
+  const clean = telemetry.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  check(
+    '⚠️ the DSN comes only from EXPO_PUBLIC_SENTRY_DSN',
+    clean.includes('process.env.EXPO_PUBLIC_SENTRY_DSN') && !/@[a-z0-9-]+\.ingest|https:\/\/[0-9a-f]{20,}@/i.test(clean),
+  );
+  check('⚠️ sendDefaultPii is false', /sendDefaultPii:\s*false/.test(clean));
+  check(
+    '⚠️ beforeSend and beforeBreadcrumb scrub crash payloads',
+    /beforeSend:\s*/.test(clean) && /beforeBreadcrumb:\s*/.test(clean)
+      && clean.includes('scrubCrashEvent') && clean.includes('scrubCrashBreadcrumb'),
+  );
+  check(
+    'tracing is 0.1 in production and 1.0 in development',
+    /PRODUCTION_TRACES_SAMPLE_RATE = 0\.1/.test(clean)
+      && /DEVELOPMENT_TRACES_SAMPLE_RATE = 1\.0/.test(clean)
+      && /tracesSampleRate:/.test(clean),
+  );
+  check(
+    '⚠️ Session Replay, Logs, Profiling and User Feedback are NOT enabled',
+    !/mobileReplayIntegration|feedbackIntegration|replaysSessionSampleRate|replaysOnErrorSampleRate|profilesSampleRate|enableLogs:\s*true|showFeedbackWidget/.test(clean)
+      && /enableLogs:\s*false/.test(clean),
+  );
+  check(
+    '⚠️ no user identity is attached (no setUser / user id / email)',
+    !/setUser\s*\(/.test(clean) && !/\buser:\s*\{/.test(clean) && !/\bemail\b/.test(clean),
+  );
+
+  check(
+    'telemetry reads the consent records and requires the current notice version',
+    clean.includes('readConsentRecords') && clean.includes('NOTICE_VERSION') && clean.includes('telemetryAllowed'),
+  );
+  const initAt = clean.indexOf('export function initTelemetry');
+  const stopAt = clean.indexOf('export function stopTelemetry');
+  check(
+    '⚠️ Sentry.init is only reachable through initTelemetry()',
+    initAt > -1 && stopAt > initAt
+      && clean.slice(initAt, stopAt).includes('Sentry.init(')
+      && !clean.slice(0, initAt).includes('Sentry.init('),
+  );
+  check('withdrawal closes the client (Sentry.close via stopTelemetry)', clean.includes('Sentry.close()') && clean.includes('stopTelemetry'));
+  const layout = read('src/app/_layout.tsx');
+  check(
+    '…the root layout re-checks consent on boot and foreground and wraps the app',
+    layout.includes('syncTelemetryConsent') && layout.includes("AppState.addEventListener('change'")
+      && layout.includes('export default Sentry.wrap(RootLayout)'),
+  );
+  const settingsSrc = read('src/app/settings.tsx');
+  const accountSrc = read('src/lib/account.ts');
+  const sliceBetween = (src: string, startMark: string, endMark: string): string => {
+    const start = src.indexOf(startMark);
+    if (start === -1) return '';
+    const end = src.indexOf(endMark, start + startMark.length);
+    return end === -1 ? '' : src.slice(start, end);
+  };
+  check(
+    '…Settings and onboarding re-apply consent after an answer change',
+    settingsSrc.includes('syncTelemetryConsent')
+      && read('src/app/onboarding.tsx').includes('syncTelemetryConsent'),
+  );
+  const resetAt = clean.indexOf('export async function resetTelemetryConsent');
+  const resetBody = resetAt > -1 ? clean.slice(resetAt) : '';
+  check(
+    '⚠️ identity-change reset closes the client before re-reading consent (fail-closed)',
+    resetBody.includes('await stopTelemetry()') && resetBody.includes('syncTelemetryConsent()'),
+  );
+  const signOutSlice = sliceBetween(settingsSrc, 'const runSignOut = useCallback', '}, []);');
+  const deleteSlice = sliceBetween(settingsSrc, 'const runDelete = useCallback', '}, []);');
+  const confirmSlice = sliceBetween(accountSrc, 'export async function confirmAccountCode', 'export async function signOutAccount');
+  check('⚠️ sign-out re-evaluates the telemetry gate', signOutSlice.includes('resetTelemetryConsent'));
+  check('⚠️ delete-everything re-evaluates the telemetry gate', deleteSlice.includes('resetTelemetryConsent'));
+  check('⚠️ sign-in (OTP confirm) re-evaluates the telemetry gate', confirmSlice.includes('resetTelemetryConsent'));
+
+  check('consent gate: fresh analytics grant → allowed', telemetryAllowed({ answers: { analytics: true }, versions: { analytics: 'n5-2026-12' } }, 'n5-2026-12'));
+  check('consent gate: analytics off → not allowed', telemetryAllowed({ answers: { analytics: false }, versions: { analytics: 'n5-2026-12' } }, 'n5-2026-12') === false);
+  check('consent gate: absent analytics → not allowed', telemetryAllowed({ answers: {}, versions: {} }, 'n5-2026-12') === false);
+  check('consent gate: stale notice version → not allowed', telemetryAllowed({ answers: { analytics: true }, versions: { analytics: 'n4-2026-12' } }, 'n5-2026-12') === false);
+
+  const CAPTURE_ID = '7d0a6c2e-2f5a-4b8f-9a61-3c9d51b0e4a2';
+  const dirty = {
+    event_id: 'abc123',
+    message: `Ancestor lookup failed for capture ${CAPTURE_ID} photo file:///data/capture.jpg`,
+    user: { id: 'user-1', email: 'grandson@example.com' },
+    request: { headers: { Authorization: 'Bearer abc.def.ghi' }, cookies: { a: 'b' } },
+    extra: { ancestorName: 'Grandpa Tan', captureId: CAPTURE_ID, contact: 'grandson@example.com', photoUri: 'file:///data/capture.jpg', safe: 'ok' },
+    tags: { ancestor_names: 'Grandpa Tan / Grandma Lim', capture_id: CAPTURE_ID, build: 'preview' },
+    contexts: { app: { app_version: '1.0.0' } },
+    breadcrumbs: [{ message: `opened ${CAPTURE_ID}`, data: { ancestorName: 'Grandma Lim', captureId: CAPTURE_ID, route: '/capture' } }],
+    exception: {
+      values: [{
+        type: 'Error',
+        value: `boom ${CAPTURE_ID} for grandpa@example.com`,
+        stacktrace: { frames: [{ filename: 'src/app/capture.tsx', function: 'Capture', lineno: 10 }] },
+      }],
+    },
+  };
+  const cleaned = scrubCrashEvent(dirty) as Record<string, unknown>;
+  const dumped = JSON.stringify(cleaned);
+  check('⚠️ NEGATIVE: crash payload carries no ancestor name', !dumped.includes('Grandpa Tan') && !dumped.includes('Grandma Lim'));
+  check('⚠️ NEGATIVE: crash payload carries no capture ID', !dumped.includes(CAPTURE_ID));
+  check(
+    '⚠️ NEGATIVE: crash payload carries no email / user / request / token / photo URI',
+    !dumped.includes('grandson@example.com') && !dumped.includes('grandpa@example.com') && !dumped.includes('Bearer')
+      && !dumped.includes('file://') && cleaned.user === undefined && cleaned.request === undefined,
+  );
+  check('positive control: stack frames survive scrubbing for symbolication',
+    dumped.includes('src/app/capture.tsx') && dumped.includes('"lineno":10'));
+  const crumb = scrubCrashBreadcrumb({ message: `open ${CAPTURE_ID}`, data: { ancestorName: 'Grandpa Tan', route: '/capture' } });
+  const crumbDump = JSON.stringify(crumb);
+  check('⚠️ NEGATIVE: breadcrumbs are scrubbed too',
+    !crumbDump.includes(CAPTURE_ID) && !crumbDump.includes('Grandpa Tan') && crumbDump.includes('/capture'));
+  const freeText = scrubCrashEvent({
+    message: `Failed to render offering for Grandpa Tan capture ${CAPTURE_ID}`,
+    breadcrumbs: [{ message: 'opened Grandma Lim profile' }],
+  });
+  const freeTextDump = JSON.stringify(freeText);
+  check('⚠️ NEGATIVE: free-text messages redact ancestor-name forms',
+    !freeTextDump.includes('Grandpa Tan') && !freeTextDump.includes('Grandma Lim') && !freeTextDump.includes(CAPTURE_ID));
+  const txDirty = {
+    type: 'transaction',
+    transaction: 'capture.upload',
+    spans: [{
+      span_id: 'b1',
+      trace_id: 't1',
+      description: `PUT https://proj.supabase.co/storage/v1/object/captures/user-9/${CAPTURE_ID}.jpg`,
+      data: {
+        url: `https://proj.supabase.co/storage/v1/object/captures/${CAPTURE_ID}.jpg`,
+        href: 'https://example.com/contact?token=abc',
+        email: 'grandson@example.com',
+        ancestorName: 'Grandpa Tan',
+        route: '/capture',
+      },
+      tags: { ancestorName: 'Grandpa Tan' },
+    }],
+  };
+  const txCleaned = scrubCrashEvent(txDirty) as Record<string, unknown>;
+  const txDump = JSON.stringify(txCleaned);
+  check('⚠️ NEGATIVE: transaction spans carry no capture ID / email / ancestor name',
+    !txDump.includes(CAPTURE_ID) && !txDump.includes('grandson@example.com') && !txDump.includes('Grandpa Tan'));
+  check('positive control: span timing and trace linkage survive scrubbing',
+    txDump.includes('"span_id":"b1"') && txDump.includes('"trace_id":"t1"') && txDump.includes('/capture'));
+  const legacyFields = scrubCrashEvent({
+    logentry: { message: `crash ${CAPTURE_ID} Grandpa Tan`, formatted: `crash ${CAPTURE_ID} grandpa@example.com` },
+    fingerprint: [`message: ${CAPTURE_ID}`, 'Grandpa Tan'],
+  });
+  const legacyDump = JSON.stringify(legacyFields);
+  check('⚠️ NEGATIVE: logentry and fingerprint free-text fields are scrubbed',
+    !legacyDump.includes(CAPTURE_ID) && !legacyDump.includes('Grandpa Tan') && !legacyDump.includes('grandpa@example.com'));
+
+  const consentSrc = read('src/lib/consent.ts');
+  check('NOTICE_VERSION bumped for the Sentry disclosure', consentSrc.includes("NOTICE_VERSION = 'n5-2026-12'"));
+  check('the n5 version-setting migration exists', existsSync(join(ROOT, 'supabase/migrations/20261229250000_notice_version_n5.sql')));
+  const privacy = read('public/privacy.html');
+  check(
+    '⚠️ privacy.html §4 names Sentry, de.sentry.io, the transfer and 30-day retention',
+    privacy.includes('Sentry') && privacy.includes('de.sentry.io') && privacy.includes('30 days')
+      && /transferred outside Singapore/.test(privacy) && /opt in to analytics/.test(privacy),
+  );
+  check('privacy.html declares crash/ANR diagnostics as opt-in only',
+    /Crash and ANR diagnostics/.test(privacy) && /opt-in only/.test(privacy));
+  const i18nSrc = read('src/lib/i18n.ts');
+  const enNotice = /'privacy\.firstRun':\s*\n?\s*"((?:[^"\\]|\\.)*)"/.exec(i18nSrc)?.[1] ?? '';
+  const zhNotice = /'privacy\.firstRun':\s*\n?\s*'((?:[^'\\]|\\.)*)'/.exec(i18nSrc)?.[1] ?? '';
+  check(
+    '⚠️ both EN and ZH first-run notices name Sentry and 30 days',
+    enNotice.includes('Sentry') && enNotice.includes('30 days') && zhNotice.includes('Sentry') && zhNotice.includes('30 天'),
+  );
+  check('⚠️ no DSN or auth token literal in the telemetry sources',
+    !/@sentry\.io|sentry\.io\/[0-9]|sntrys_|SENTRY_AUTH_TOKEN/.test(clean + telemetry));
+}
+
 async function main(): Promise<void> {
   await storageChecks();
   await drainChecks();
@@ -5927,6 +6300,7 @@ async function main(): Promise<void> {
   altarChecks();
   tabBarChecks();
   collectionChecks();
+  featureFlagChecks();
   storeChecks();
   itemBurnChecks();
   pickerChecks();
@@ -5938,6 +6312,7 @@ async function main(): Promise<void> {
   zhLiteralChecks();
   consentChecks();
   noticeVersionLockstepChecks();
+  telemetryChecks();
   edgeFunctionChecks();
   edgeErrorSurfaceChecks();
   coupletInscriptionChecks();

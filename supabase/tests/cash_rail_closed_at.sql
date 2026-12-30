@@ -2,8 +2,11 @@
 --  THE CASH-RAIL CLOSED-AT KILL SWITCH — server-side truth table
 --  (SCRUM-299 · SCRUM-310 spec · kanban t_542fef79)
 --
---  Proves `supabase/migrations/20261229170000_cash_rail_closed_at.sql` against
---  a real database: the timestamp knob is enforced inside the grant transaction.
+--  Proves the closed-at kill switch against a real database: the timestamp knob is
+--  enforced inside the grant transaction (grant gate + rail_closed_at + knob seeds
+--  carried by `supabase/migrations/20261229220000_play_slots.sql`, the latest
+--  definition) and `supabase/migrations/20261229260000_cash_rail_client_feature_flags.sql`
+--  supplies the client read `client_feature_flags()` this test calls.
 --
 --    T1  the knobs are seeded as JSON null (open); the boolean keys
 --        cash_rail_enabled / rewarded_ads_enabled are gone; rail_closed_at

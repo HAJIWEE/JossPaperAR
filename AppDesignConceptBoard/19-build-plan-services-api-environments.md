@@ -65,12 +65,21 @@ Four interface kinds: **2 HTTP Edge Functions + 1 cron**, **Postgres RPCs**, **S
 | F1 | **`cartoonize-orchestrator`** | `POST /functions/v1/cartoonize-orchestrator` | user JWT | `{ capture_id }` | `capture_id` (one job per capture) | `{ job_id, status: 'queued'\|'styled'\|'rejected', styled_path? }` |
 | F2 | **`award-service`** | `POST /functions/v1/award-service` | user JWT | `{ capture_id \| item_code, ancestor_id?, accuracy, cell_hash?, client_time }` + `Idempotency-Key` header | `idempotency_key` (UNIQUE → replay-safe) | the **reward receipt**: `{ band, award, new_ground, streak_day, tribute_balance, idempotent_replay }` |
 | F3 | **`weekly-roll`** | cron (`pg_cron` / scheduled) | service role | — | `week_id` (one roll per week) | writes `weekly_rolls`; no client caller |
-| F4 | **`verify-play-purchase`** | `POST /functions/v1/verify-play-purchase` | user JWT | `{ purchaseToken, productId }` | the Play purchase token (`play_purchases.purchase_token_digest` UNIQUE) | the **grant receipt**: `{ granted, idempotent_replay, product_id, kind, credits_granted, items_granted, order_id, purchase_time, credit_balance, acknowledged }` |
+| F4 | **`verify-play-purchase`** | `POST /functions/v1/verify-play-purchase` | user JWT | `{ purchaseToken, productId }` | the Play purchase token (`play_purchases.purchase_token_digest` UNIQUE) | the **grant receipt**: `{ granted, idempotent_replay, product_id, kind, consumable, credits_granted, items_granted, order_id, purchase_time, credit_balance, acknowledged, consumed }` |
+| F5 | **`play-rtdn`** | `POST /functions/v1/play-rtdn` | Google OIDC bearer (`verify_jwt = false`; `aud` = `PLAY_RTDN_AUDIENCE`, `email` = `PLAY_RTDN_SERVICE_ACCOUNT_EMAIL`, RS256 against Google's JWKS) | the Pub/Sub push envelope `{ message: { data, messageId, publishTime }, subscription }` → base64 `DeveloperNotification` | the Play purchase token (`play_revocations.purchase_token_digest` UNIQUE) | `{ recorded, outcome }` · `{ ignored }` · `{ test: true }` — 200; a DB failure 500 |
+| F6 | **`play-voided-sweep`** | `POST /functions/v1/play-voided-sweep` (cron `play-voided-sweep`, `30 3 * * *` UTC) | a Supabase secret key OR the Vault token `play_voided_sweep_token` (`verify_jwt = false`) | `{}` | the Play purchase token (`play_revocations.purchase_token_digest` UNIQUE) | the run counts `{ examined, recorded, duplicate, clawed_back, no_grant_found, refused, skipped, failed, pages }` |
 
 **F2 is the only writer of award money** (tribute). **F4 is the cash-rail writer** (SCRUM-285): it verifies the Play purchase
 with the Google Play Developer API (`androidpublisher` v3 `purchases.products.get`, package `app.josspaperar`) and grants
 through the service_role-only `grant_play_purchase` RPC — a `credit` / `topup` ledger row for a credit bundle, or an
 `inventory` grant for an offering/decoration. No client path writes `ledger_events`, `inventory` or `play_purchases`.
+
+**F5 / F6 are the refund rail** (SCRUM-309, decision SCRUM-311): **neither has a client caller**. `play-rtdn` is the Google
+Cloud Pub/Sub push receiver (OIDC-verified in `_shared/googleoidc.ts` — RS256 via WebCrypto, Google JWKS cached ≤ 1 h with a
+refetch on an unknown `kid`, `iss`, `aud`, `email`, `email_verified` and `exp` with ≤ 5 min skew; missing env → 503
+`rtdn_not_configured`, bad token → 401 `rtdn_unauthorized`) and `play-voided-sweep` is the `voidedpurchases.list` floor that
+catches a refund whose RTDN was missed. Both record through the one service_role RPC `record_play_revocation`, keyed on the
+same SHA-256 purchase-token digest. No client path writes `play_revocations`; a user may SELECT their own rows only (RLS).
 
 ### 3.2 Postgres RPCs (`supabase.rpc(...)`)
 
@@ -86,9 +95,12 @@ through the service_role-only `grant_play_purchase` RPC — a `credit` / `topup`
 | `save_ancestor(...)` | app | add/edit a tablet | `surname` · `given_name` · `relationship` | **clan cap** (`clans.ancestor_cap`) · slot |
 | `purchase_item(item_code, idempotency_key)` | app | spend store points | the **intent** | **price re-read from code constants** (a tampered client cannot set its own price) |
 | `equip_decoration(slot, item_code)` | app | place a decoration | slot + item | ownership · **one-set-per-category** (S14k) · 6-slot grid |
-| `begin_play_purchase(actor, product_id)` | verify-play-purchase (service role) | cash-rail pre-flight | — | **product in `play_products`?** · per-user rate limit 6/min |
+| `begin_play_purchase(actor, product_id, token?)` | verify-play-purchase (service role) | cash-rail pre-flight + replay lookup | — | **replay?** (same account + product → recorded receipt, no rate limit) · **product in `play_products`?** · per-user rate limit 6/min |
 | `grant_play_purchase(actor, product_id, token, order_id, purchase_time)` | verify-play-purchase (service role) | the idempotent entitlement grant | — | **replay?** · product price/kind from `play_products` · rate limit · credits `topup` row or inventory grant |
-| `ack_play_purchase(actor, token)` | verify-play-purchase (service role) | record the acknowledgement timestamp | — | own row only · idempotent |
+| `consume_play_purchase(actor, token)` | verify-play-purchase (service role) | record the consumption timestamp (and `acknowledged_at`) | — | own row only · idempotent · consumable products only |
+| `ack_play_purchase(actor, token)` | verify-play-purchase (service role) | record the acknowledgement timestamp (permanent unlocks) | — | own row only · idempotent |
+| `record_play_revocation(token, source, event_id, order_id, voided_time, voided_reason, voided_source, refund_type, product_type)` | play-rtdn · play-voided-sweep (service role) | record one refund/revocation and apply the SCRUM-311 claw-back | — | **already revoked?** (no-op) · **grant found?** (`no_grant_found` otherwise) · credits clawed back to the unspent balance (floor 0, no ledger row when 0) · purchased item copies removed (floor 0) |
+| `play_voided_sweep_token_ok(token)` | play-voided-sweep (service role) | the sweep's Vault token gate | — | SHA-256 digest match against Vault `play_voided_sweep_token` · fails closed |
 | `delete_my_data()` | app | the one-tap delete (ADR-007) | — | cascade + tombstone (`cohort_members.user_id → NULL`) |
 
 ### 3.3 Storage — private buckets, signed URLs only
@@ -206,6 +218,15 @@ npx expo start                 # the app, against the LOCAL backend
 | `EXPO_PUBLIC_API_BASE_URL` | app | optional override | unused | no |
 | `FAL_KEY` | **Edge Fn secrets only** | `supabase/functions/.env` | `supabase secrets set --env-file …` | 🔴 **yes — never in the bundle** |
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | **Edge Fn secrets only** | `supabase/functions/.env` *(for `functions serve` — add the single line locally, never commit it)* | `supabase secrets set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=@service-account.json` | 🔴 **yes — never in the bundle, never in git** |
+| `PLAY_RTDN_AUDIENCE` | **Edge Fn secrets only** | `supabase/functions/.env` *(single line, never commit)* | `supabase secrets set PLAY_RTDN_AUDIENCE=…` | no (an audience string) — paired with the email it is the OIDC gate |
+| `PLAY_RTDN_SERVICE_ACCOUNT_EMAIL` | **Edge Fn secrets only** | `supabase/functions/.env` | `supabase secrets set PLAY_RTDN_SERVICE_ACCOUNT_EMAIL=…` | no — the service-account address the Pub/Sub push subscription signs its OIDC token with |
+
+**`PLAY_RTDN_AUDIENCE` + `PLAY_RTDN_SERVICE_ACCOUNT_EMAIL` (SCRUM-309)** are the two expectations `play-rtdn` verifies the Google
+OIDC bearer token against (`_shared/env.ts: playRtdnConfig()`); either missing → **503 `rtdn_not_configured`**, a token that
+fails any check → **401 `rtdn_unauthorized`**. **The sweep's credentials are NOT env vars** — they live in Vault and are read by
+the pg_cron job at call time: `play_voided_sweep_url` (the function's full URL) and `play_voided_sweep_token` (a random
+token compared inside Postgres by `play_voided_sweep_token_ok()`). Seeded once per environment out of band; deleting either row
+disables the sweep without touching the schedule.
 
 **`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (SCRUM-285)** is the raw service-account JSON for the Google Play Developer API
 (a Play Console → *Users & permissions* service account with app access to `app.josspaperar` and the
@@ -490,7 +511,7 @@ All four saved to the **fal library** (provenance kept) so the URLs do not expir
 
 ---
 
-## 12 · Build log — what each PR and ticket found (newest first, 2026-10-04 → 2026-12-28)
+## 12 · Build log — what each PR and ticket found (newest first, 2026-10-04 → 2026-12-29)
 
 PR-3 was built against the live project, and **the live project disagreed with the notes in five places.** Each was verified with a query or a real call before anything changed, and each is fixed in a migration rather than remembered.
 
@@ -547,70 +568,475 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
-### 12.65 · SCRUM-299 — the cash-rail kill switch is read on the server: the closed-at timestamp gates the grant (2026-12-29)
+### 12.69 · SCRUM-299 — the cash-rail closed-at kill switch lands: `client_feature_flags()` reads the timestamp knobs (2026-12-30)
 
-**The finding** (P3, security-engineer on PR #150, card `t_6c15e6d4`, roll-up `t_542fef79`): the
-`client_feature_flags()` kill switches were an advisory UI gate only. That was accurate when raised (no
-server cash-verification or rewarded-ad credit path existed), but SCRUM-285 landed the cash-rail server
-the same day and `grant_play_purchase` read no flag (recorded as a follow-up in that migration's header
-and follow-up row 19). Flipping the switch off would have been cosmetic for a modified or stale client.
+**The finding** (P3, security-engineer on PR #150, card `t_6c15e6d4`, roll-up `t_542fef79`):
+the `client_feature_flags()` kill switches were an advisory UI gate only. That was accurate when
+raised, but SCRUM-285 landed the server cash-rail path the same day and `grant_play_purchase` read
+no flag, so flipping the switch off would have been cosmetic for a modified or stale client.
 
-**The authoritative knob shape** (PM decision on SCRUM-299 Jira comments 10936 / 10940 / 11000, recorded
-in SCRUM-310): a timestamp, not the booleans PR #150's unmerged migration defined. A boolean cannot
-express the SCRUM-299 comment 10930 acceptance criterion — a token issued BEFORE the flip is still
-verified and granted, a token bought AT OR AFTER the flip is refused with a stable code. `purchase_time
->= closed_at` can. The boolean keys `cash_rail_enabled` / `rewarded_ads_enabled` are retired here.
+**The authoritative knob shape** (PM decision on SCRUM-299 Jira comments 10936 / 10940 / 11000,
+recorded in SCRUM-310): a timestamp, not the booleans PR #150's draft migration defined. A boolean
+cannot express the SCRUM-299 comment 10930 acceptance criterion — a token issued BEFORE the flip is
+still verified and granted, a token bought AT OR AFTER the flip is refused with a stable code.
+`purchase_time >= closed_at` can. The boolean keys `cash_rail_enabled` / `rewarded_ads_enabled` are
+retired.
 
-**The fix** (migration `20261229170000_cash_rail_closed_at.sql` — the version collides with neither
-`20261229120000` (PR #150) nor `20261229160000` (reserved on the SCRUM-310 card), and sorts after both):
+**How it landed — the rebase (card `t_01c05f38`, PR #155).** The approved head carried four pieces
+inside its `20261229170000_cash_rail_closed_at.sql`: the two knob seeds, `rail_closed_at()`,
+`client_feature_flags()`, and a `grant_play_purchase` re-declaration derived from the
+`20261229150000` body. While the merge queue was stalled, PR #156
+(`20261229190000_play_purchase_consume.sql`) and PR #164 (`20261229220000_play_slots.sql`) merged
+first and carried the closed-at gate forward — `20261229220000` is now the complete latest
+`grant_play_purchase` (purchase_revoked before the replay branch, cash_rail_closed after it,
+consumable/consumed, slots). Per the merge-order rule in §12.66 the PR rebased onto `origin/main`
+and re-derived: the grant re-declaration is **dropped** (re-declaring an older body here would drop
+`20261229160000`'s `purchase_revoked` until `20261229190000` restored it), and the file keeps the
+knobs, the boolean-key retirement, `rail_closed_at()` and the one function nothing else in the tree
+defines — `client_feature_flags()`. The 14-digit version `20261229170000` is free on `main` (the
+gap between `20261229160000` and `20261229190000`) and is the version the docs and the
+`20261229190000` / `20261229220000` headers already cite.
 
-- **The knobs** — `app_config.cash_rail_closed_at` and `app_config.ads_closed_at`: JSON `null` = open,
-  JSON ISO-8601 string = closed from that instant. Both seeded `'null'::jsonb` (`on conflict (key) do
-  nothing`); client writes on `app_config` revoked again. The boolean keys are deleted — when a boolean
-  row is present and is NOT the JSON boolean `true`, the matching `*_closed_at` is first seeded with
-  `to_jsonb(now())`, so a closed state survives the cutover (a `db reset` replay runs PR #150's file
-  first, then this one).
-- **The predicate** — `public.rail_closed_at(p_key text) returns timestamptz`: SECURITY DEFINER,
-  `service_role` only, never client-callable, **never raises** (plpgsql `exception when others then
-  now()`). JSON `null` → `NULL` (open); valid ISO-8601 string → that timestamptz; missing row,
-  non-string value or unparseable string → `now()` (fail closed). Used by both
-  `client_feature_flags()` and `grant_play_purchase()`.
-- **The client read** — `public.client_feature_flags()` re-declared with the SAME signature and field
-  names (`cash_rail_enabled boolean`, `rewarded_ads_enabled boolean`), derived with DB `now()`:
-  `closed_at is null or now() < closed_at`. PR #150's approved client is unchanged. Grants unchanged
-  (revoked from public / anon, granted to authenticated).
-- **The grant gate** — `grant_play_purchase` is re-declared from the `20261229150000` body (keeping the
-  `coalesce(nullif(c.composed_of, '{}'::text[]), array[c.code])` bundle guard): the **replay block stays
-  FIRST** (a replayed token returns its recorded receipt even on a closed rail, `idempotent_replay:
-  true`, no second ledger row), then the gate immediately after it and before the advisory lock / rate
-  limit: `v_closed_at := public.rail_closed_at('cash_rail_closed_at')`; when `p_purchase_time >=
-  v_closed_at` (equality = closed) raise `P0001` with `detail = {"refusal": "cash_rail_closed"}` — before
-  any write, so zero ledger rows, no `play_purchases` row and no `inventory` row.
-- **No pre-flight short-circuit** — `begin_play_purchase` is NOT re-declared and reads no knob: it
-  cannot know `purchaseTime` before the Play API call, and a pre-flip purchase must still be verified and
-  granted (SCRUM-299 comment 10936). The `verify-play-purchase` Edge Function is unchanged except
-  `playRefusalToHttp` mapping `cash_rail_closed` → `409 cash_rail_closed`; the grant transaction is the
-  only authority.
-- **`ack_play_purchase` is NOT gated** (an un-gated ack prevents Play's 3-day auto-refund of an
-  already-granted purchase; the flag stops NEW grants and does not unmake old ones).
-- **Rewarded ads** — no server path grants points for a rewarded ad yet (SCRUM-141/142;
-  `REWARDED_AD_ENTRY` is null). When it lands it calls `rail_closed_at('ads_closed_at')` and refuses
-  closed — follow-up row 22.
+**Where each piece lives on the merged tree:**
 
-**Truth table** (asserted in SQL): open → grant; `purchase_time < closed_at` → grant; `= closed_at` and
-`> closed_at` → `P0001 cash_rail_closed`, zero writes; absent/malformed → `rail_closed_at` = `now()`,
-flag false, past `purchase_time` still grants, no exception; replay on a closed rail → recorded receipt;
-`ads_closed_at` null/future/past/absent/malformed → `rewarded_ads_enabled` true/true/false/false/false.
+| piece | defined in |
+|---|---|
+| `app_config.cash_rail_closed_at` / `ads_closed_at` — JSON `null` = open, ISO-8601 = closed from that instant, seeded `on conflict (key) do nothing` | `20261229190000`, re-declared `20261229220000`, re-seeded idempotently `20261229170000` |
+| `public.rail_closed_at(p_key text)` — SECURITY DEFINER, `service_role`-only, never raises (JSON null → NULL; ISO-8601 → that timestamptz; absent/non-string/unparseable → `now()`) | `20261229170000` — byte-identical to the `20261229190000` / `20261229220000` re-declarations, so whichever file runs last defines the same thing |
+| the `cash_rail_closed` gate inside `grant_play_purchase` — `v_closed_at := public.rail_closed_at('cash_rail_closed_at')` AFTER the replay branch and BEFORE the advisory lock / rate limit; `p_purchase_time >= v_closed_at` → `P0001`, `detail.refusal = cash_rail_closed`, zero writes (equality is closed); a replay of an already-granted token still returns its recorded receipt | `20261229220000` (complete latest body) |
+| `public.client_feature_flags()` — the client read | `20261229170000` — the only definition in the tree |
+| `begin_play_purchase` reads NO knob (no pre-flight short-circuit) and `ack_play_purchase` is ungated | `20261229190000` / `20261229220000` |
+
+**The client read.** `client_feature_flags()` keeps its signature
+`returns table (cash_rail_enabled boolean, rewarded_ads_enabled boolean)` and derives both values
+with DB `now()`: `coalesce(closed_at is null or now() < closed_at, false)` for each knob. An absent
+row, a non-string value or an unparseable timestamp resolves through `rail_closed_at()` to `now()`,
+so every degenerate state reads `false` (fail closed) and never raises. EXECUTE is revoked from
+`public` / `anon` and granted to `authenticated` (the client reads it through its own session);
+`app_config` stays unreadable and unwritable by client roles. The approved client (§12.67) is
+unchanged.
+
+**Truth table — `client_feature_flags()`** (asserted in `supabase/tests/cash_rail_closed_at.sql`
+T1–T10): null → true; future ISO-8601 → true; at or before `now()` → false; row absent → false;
+malformed (`"yes"`, `1`, `{}`, `[]`, `true`, unparseable date) → false. Grant-side truth table:
+open → grant; `purchase_time < closed_at` → grant; `= closed_at` and `> closed_at` →
+`P0001 cash_rail_closed` with zero writes; replay on a closed rail → recorded receipt.
 
 **Operator flip** (Dashboard SQL editor / any service-role connection): close the cash rail with
 `update public.app_config set value = to_jsonb(now()), updated_at = now() where key =
 'cash_rail_closed_at';` and reopen with `set value = 'null'::jsonb`. `ads_closed_at` likewise.
+Deleting the row is also a kill (fail closed); `null` is the durable open state.
 
-**Evidence:** `supabase/tests/cash_rail_closed_at.sql` 66 assertions (T1–T10) · `supabase/tests/
-play_purchase_grant.sql` 109/109 on the re-declared grant · `npm run check:play` 103/103 ·
-`npm run check:clanapi` 142/142 on an isolated local stack (`play-rail-stack-02`, project
-`JossPaperAR_cashrail`, ports 563xx — the shared stack is used by sibling cards) · fault-tested
-red→green (see PR #155 body).
+**Rewarded ads** — no server path grants points or credits for a rewarded ad yet (SCRUM-141/142;
+`REWARDED_AD_ENTRY` is null). When it lands it must call `rail_closed_at('ads_closed_at')` before
+granting and refuse closed — follow-up row 29.
+
+**Evidence** (rebase `t_01c05f38`, `origin/main` `2cc7c0d`): `supabase/tests/cash_rail_closed_at.sql`
+66 assertions T1–T10 PASS on a fresh local stack (`supabase db reset` applied
+`20261229170000_cash_rail_closed_at.sql` between 160000 and 190000; 41/41 SQL test files pass) ·
+`npm run check` exit 0 (`check:sql` 76 migrations / 76 distinct versions · `check:docs` 12/12 ·
+`check:lib` 1215/1215 · `check:play` 264/264 incl. §4d) · `npx tsc --noEmit` exit 0 ·
+`clan-api-contract` 153/153 (§14 `rail_closed_at` service_role probe + §15 ancestor slots + §16
+`client_feature_flags` read / anon refusal) · fault-tested red→green (a `client_feature_flags()`
+body that does not read `rail_closed_at()` fails `check:play` §4d).
+
+### 12.67 · SCRUM-299 — the client feature-flag read for the cash rail and rewarded ads (2026-12-29)
+
+**Scope — option (b) of finding `t_5a1d00ab`, card `t_cb07af35`.** This PR ships the **client half
+only**: a fail-closed read of two boolean fields from the authenticated `client_feature_flags()` RPC
+and the UI gates that consume them. It carries **no migration** and no SQL test. The boolean
+`app_config` knobs the first revision of this branch seeded and its boolean-key
+`client_feature_flags()` definition were dropped (the keys are retired by PR #155's timestamp switch), so the
+only `client_feature_flags()` in the tree is PR #155's `20261229170000_cash_rail_closed_at.sql`
+(timestamp knobs `cash_rail_closed_at` / `ads_closed_at`, same signature and field names,
+authenticated-only grant). Two definitions of the same function on
+two open branches could not be ordered safely: the merge queue ranks approved cards and cannot
+enforce "merge #150 before #155", so a later-applied boolean-key body would have reverted the
+timestamp switch to the retired boolean keys.
+
+**The RPC shape the client reads** (PR #155's function, `20261229170000_cash_rail_closed_at.sql`): `client_feature_flags()` returns one
+row of two booleans named as `FLAG_KEYS` declares them, derived server-side from `now()` against the
+closed-at timestamps. The client treats the payload as data only.
+
+**Fail-closed, total (client side).** `parseFeatureFlags` / `flagOn` accept only the JSON boolean
+`true`; a missing row, `false`, `null`, the string `"true"`, a number or an object all read `false`.
+An RPC error, an empty payload, a malformed payload or a loading state resolves to `FLAGS_OFF`
+through `flagsFromResult`. So an absent/unreadable flag hides the cash rail and the rewarded-ad
+entry — the same disabled state — never a phantom control and never an error screen.
+
+**Client wiring.**
+- `src/lib/feature-flags.ts` — pure types, `FLAG_KEYS`, `parseFeatureFlags`, `flagsFromResult`,
+  `cashRailVisible`, `rewardedAdsVisible` (importable by `check:lib` under bare Node).
+- `src/lib/feature-flags-api.ts` — the authenticated `rpc('client_feature_flags')` call.
+- `src/lib/feature-flags-hook.ts` — shared snapshot + `useFeatureFlags()`; refreshes on mount and
+  on `AppState` → `active`, and a failed read publishes `FLAGS_OFF`.
+- `src/app/_layout.tsx` — reads at launch (`useFeatureFlags()`).
+- `src/app/store.tsx` — gates the cash chip, both cash price-pill rows, the confirm's cash body
+  and the confirm's secondary cash action on `cashRail`.
+- `src/components/rewarded-ad-gate.tsx` — renders children only while the rewarded-ads flag is on;
+  `src/app/reward.tsx` mounts the post-ritual entry seam inside it (`REWARDED_AD_ENTRY` is `null`
+  until `SCRUM-141/142` supplies the card — no UI invented here).
+
+**Refresh semantics (the "no app update" contract).** The app reads the flags (1) at launch,
+(2) on every mount of the Store screen and the rewarded-ad gate, and (3) whenever the app returns
+to the foreground. A server flip-off therefore takes effect on next launch, next screen mount or
+next foreground resume. A failed/offline read is the disabled state, not the last known ON.
+
+**Deploy ordering.** `supabase db push` PR #155's `20261229170000_cash_rail_closed_at.sql` **before**
+the app release that relies on it; a client ahead of the migration calls a missing RPC and fails
+closed (cash rail + rewarded-ad entry hidden), never open. Operator flip + verify: doc 23 §E.
+
+**Evidence.** `npx tsc --noEmit` 0 · `npm run check` 0 (30 steps; `check:lib` 1128 → **1146**; §44
+holds 18 client-only assertions; `check:sql` **74** migrations structurally sound) · the client gate
+is fault-tested red→green (`flagOn` treating a missing value as ON → 2 of 1146 fail, restored → 0) ·
+`npm run check:clanapi` **148/148** (main's contract including the §14 Play cash-rail and §15
+ancestor-slots RPCs; verified on a local stack reset to this head's 74 migrations). No SQL test
+here — PR #155's §15 drives `client_feature_flags` over real PostgREST. **US$0.00** — local node
+only; nothing deployed.
+
+### 12.66 · SCRUM-285 follow-up — consume Play purchases for consumable products (`credits_*` + `offering_*`) (2026-12-29)
+
+#### The symptom this fixes
+
+The merged SCRUM-285 cash rail (§12.64) called `purchases.products.acknowledge` for every purchase and never
+`purchases.products.consume`. Google Play keeps an acknowledged one-time product in the player's product library; only
+`consume` makes it purchasable again — consuming also acknowledges the purchase
+([`purchases.products.consume`](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.products/consume),
+[one-time purchase lifecycle](https://developer.android.com/google/play/billing/lifecycle/one-time)). A player who
+bought `credits_1000` once could never buy it again. This follow-up splits the settlement by product kind
+(SCRUM-292 comment 10978):
+
+| product kind | products | settlement after the grant |
+|---|---|---|
+| `credits` · `offering` (9) | `credits_1000/3000/6000/10000` · `offering_*` (5) | `purchases.products.consume` → `consume_play_purchase` records `consumed_at` + `acknowledged_at` |
+| `decoration` (5) | `decoration_*` | `purchases.products.acknowledge` → `ack_play_purchase` records `acknowledged_at` (unchanged) |
+
+#### What landed
+
+| piece | file | what it does |
+|---|---|---|
+| migration | `supabase/migrations/20261229190000_play_purchase_consume.sql` | `play_products.consumable` generated column (`kind <> 'decoration'`); `play_purchases.consumed_at`; `begin_play_purchase(uuid, text, text)` (replay lookup first); `grant_play_purchase` receipts carry `consumable`/`consumed`; `consume_play_purchase(uuid, text)` |
+| Edge Function | `supabase/functions/verify-play-purchase/index.ts` | replay receipt from `begin_play_purchase` → `purchases.products.get` → validate → grant → **consume** (consumable) or **acknowledge** (decoration) → record timestamp → receipt `{ …, consumable, acknowledged, consumed }` |
+| pure helpers | `supabase/functions/_shared/playpurchase.ts` | `CONSUMPTION_STATE`; `parsePlayPurchase` reads `consumptionState`; `verdictForPurchase` reports `consumed`; `nextSettlementAction` (the 5-step settlement decision); the three Developer API calls (`fetchProductPurchase`, `acknowledgeProductPurchase`, `consumeProductPurchase`) with an injectable fetch |
+| gate | `supabase/checks/play-rail-check.ts` (`npm run check:play`) | 113 checks (+41): `consumptionState` parsing, the settlement decision truth table, a **mocked Google API** consume + acknowledge call (URL, POST, bearer header, empty body / `{}` body, error detail), Edge Function replay/consume/ack wiring, the consume migration's privileges and replay-before-rate-limit order |
+| SQL suite | `supabase/tests/play_purchase_consume.sql` | 84 assertions: classification, begin replay receipt, consume timestamps + idempotency + own-row only, replay served while rate-limited, **fresh token grants again after consume** (balance 2000, two ledger rows), replay of the first token grants nothing, decoration refused by consume (`22023 not_consumable`) and acknowledged by ack, offering repurchase, privileges, the dropped 2-arg overload |
+| contract | `supabase/checks/clan-api-contract.mjs` §14 | `consume_play_purchase` added: a signed-in client gets `42501` (signature exists, role refused) |
+
+#### Call order and idempotency
+
+1. `begin_play_purchase(actor, product_id, token)` — **replay first**: a token already granted to this account for this
+   product returns the recorded receipt (`replay: true`) before the product lookup, the rate limit and any provider call.
+   Otherwise the product catalogue check + the 6/min `verify_play_purchase` rate limit run as before.
+2. Fresh path only: `purchases.products.get` → purchased-state / account-binding verdict → `grant_play_purchase`.
+3. Settlement (`nextSettlementAction`):
+   - consumable: `consume` when `consumptionState` is not consumed → `mark_consumed` through `consume_play_purchase`
+     (which sets `consumed_at` and `acknowledged_at`: consuming acknowledges the purchase);
+   - decoration: `acknowledge` → `mark_acknowledged` through `ack_play_purchase`.
+   A provider call runs only when the purchase is not yet settled. A replay whose receipt says `consumed: true`
+   (or a decoration with `acknowledged: true`) returns immediately — **no provider call, no second grant, no failure**
+   even if Google no longer returns the consumed token. A replay whose receipt is **not** settled reads
+   `purchases.products.get` first, so a provider call that succeeded before the record RPC failed is recorded rather than
+   repeated. `consume_play_purchase` refuses a decoration row (`22023` / `not_consumable`) — consuming a permanent unlock
+   would take ownership away.
+4. A failed consume still returns the 200 grant receipt with `consumed: false` (and `acknowledged` from the provider);
+   re-sending the token resumes the step. Receipts gain `consumable` and `consumed` (additive).
+
+The 2-argument `begin_play_purchase(uuid, text)` is dropped by the new migration (the Edge Function is its only
+caller); `p_purchase_token` defaults to NULL so the SQL pre-flight tests and the contract probe still call it with two
+arguments. Prior `play_purchases` rows keep `consumed_at` NULL: a consumable token acknowledged by the old code is
+consumed on its next presentation (replay resume). No Play credential is configured and the function was not live
+against a purchase, so no production row exists to migrate.
+
+#### Evidence
+
+`npm run check` exit 0 (incl. `check:play` 113/113) · `npx tsc --noEmit` exit 0 · `deno check` (CI job) ·
+`supabase/tests/play_purchase_consume.sql` 84/84 + `play_purchase_grant.sql` 88/88 on the local stack (migration applied
+by hand to the running local Supabase Postgres; `supabase db reset` applies it from the file) · fault-tested red → green:
+flatten the `consumable` column to `default true` (SQL A1a red), `grant execute … consume_play_purchase … to
+authenticated` (SQL H1 red), hard-code `consumable = false` in the Edge Function (`check:play` classification check red),
+point `consumeProductPurchaseUrl` at `:acknowledge` (`check:play` URL + mock-consume checks red). No secrets/credentials
+changed; no real Play API called in tests.
+
+#### Rebased onto `0292535` (PR #154) — card `t_333617cf` (2026-12-30)
+
+PR #154 (`t_f5ee8cc7`, merged 14:20Z 2026-12-29) landed after the three sign-offs at `be28b8c` and touched the same two
+files, so the branch was replayed onto `origin/main`. Both sides' behaviour is kept:
+
+- `supabase/checks/play-rail-check.ts` — the four textual conflict regions unioned: the section 2/3/4 header, the
+  migration reads, the `4b` budget/composed_of section next to the consume-migration section, and both
+  positive-control blocks. **Two checks added for the overlap:** the re-created 3-argument `begin_play_purchase` must
+  carry `play_api_quota_take` (refusing with `rate_limited`), and the re-created `grant_play_purchase` must carry the
+  `coalesce(nullif(c.composed_of, '{}'::text[]), array[c.code])` guard. Both are false against the pre-rebase
+  migration (`git show be28b8c:…`) and true against the resolved one.
+- `supabase/functions/verify-play-purchase/index.ts` — PR #154's token-safe provider log applied to all three provider
+  catch sites: the initial `products.get`, the replay-refresh `products.get`, and the consume/acknowledge settlement
+  catch (which now branches so the `acknowledge` label stays a literal). Each logs `{ failure: 'network' }`, never the
+  raw `error` (a Deno `fetch` `TypeError` carries the request URL — and the purchase token — into the operator log).
+- `supabase/migrations/20261229190000_play_purchase_consume.sql` — no textual conflict, but it re-creates both RPCs in
+  full, so it **carries forward** everything `20261229150000` added: `c_provider_calls = 2` and
+  `public.play_api_quota_take(c_provider_calls)` in the 3-argument `begin_play_purchase` (after the per-user rate
+  limit), and the empty-`composed_of` guard in `grant_play_purchase`. **This file is now the latest definition of both
+  RPCs — the SCRUM-299 kill switch (`t_8b66edca`) must re-derive from it, not from `20261229150000`.** The replay
+  branch still answers before the rate limit and before the budget take (PR #156's "a retry never fails the receipt"
+  rule), so a replay-resume provider call is not charged to the daily budget — raised for the security/compliance
+  reviewers.
+
+**Evidence at the rebased head:** `npm run check` exit 0 (incl. `check:play` 129/129) · `npx tsc --noEmit` exit 0 ·
+`deno check --frozen-lockfile --node-modules-dir=auto */index.ts _shared/*.ts` exit 0 · SQL suite 37/37 files passed
+(`play_purchase_consume.sql` 84 assertions, `play_purchase_grant.sql` 109) on an isolated local stack
+(`JossPaperAR_333617cf`, ports 613xx) · `check:clanapi` 138/138.
+
+#### Rebased onto `fd67dbd` (PR #159, revocation rail) — code-reviewer changes, card `t_333617cf` (2026-12-30)
+
+Code-reviewer returned changes on the `94a58cb` head for two merge-order hazards: the re-created
+`grant_play_purchase` dropped the `purchase_revoked` refusal that `20261229160000_play_revocation.sql`
+(merged on `main` as `fd67dbd`) added before the replay branch, and it dropped PR #155's
+`cash_rail_closed` refusal. `20261229190000` sorts after both, so whichever file executes last
+defines the function. Both gates are now carried here:
+
+- `supabase/migrations/20261229190000_play_purchase_consume.sql` — `grant_play_purchase` is
+  re-derived from the `20261229160000` body (**`purchase_revoked` BEFORE the replay branch**, `23514`,
+  `detail.refusal = purchase_revoked`) and additionally carries the **`cash_rail_closed` gate AFTER
+  the replay branch** (`P0001`, `p_purchase_time >= public.rail_closed_at('cash_rail_closed_at')`,
+  equality is closed, zero writes, a replay of an already-granted token still returns its recorded
+  receipt) plus the `consumable` / `consumed` receipt fields. It re-declares
+  `public.rail_closed_at(p_key text)` (SECURITY DEFINER, `service_role` only), seeds
+  `app_config.cash_rail_closed_at` / `ads_closed_at` as JSON null (`on conflict (key) do nothing`)
+  and revokes client writes on `app_config`, so the predicate resolves on a tree without
+  `20261229170000`. **Merge order:** if PR #155 merges first, this file supersedes its
+  `grant_play_purchase` and keeps the gate; if PR #156 merges first, PR #155's `20261229170000` sorts
+  before this version and must be renumbered and re-derived from this body (its `rail_closed_at` and
+  knob seeds are already carried here).
+- `supabase/functions/_shared/playpurchase.ts` — main's shared helpers (RTDN notification/sweep
+  helpers, `fetchAccessToken`, `PlayNotConfiguredError`) kept alongside this PR's consume helpers;
+  `playRefusalToHttp` maps `not_consumable`, `purchase_revoked` and `cash_rail_closed` to 409.
+- `supabase/functions/verify-play-purchase/index.ts` — uses main's shared `fetchAccessToken` /
+  `PlayNotConfiguredError` (the local OAuth cache is gone) and keeps this PR's replay + settlement
+  wiring; the token-safe `{ failure: 'network' }` log stays at all three provider catch sites.
+- `supabase/checks/play-rail-check.ts` — union of main's sections (RTDN, sweep, revocation) and this
+  PR's consume checks, **plus 3 carry-forward checks**: `grant_play_purchase` must refuse
+  `purchase_revoked` BEFORE the replay branch, must refuse `cash_rail_closed` AFTER it, and
+  `rail_closed_at` must be re-declared `service_role`-only with the knobs seeded open. All three are
+  **false** against `94a58cb`'s migration (the closed-at and predicate checks are also false against
+  `20261229160000`), **true** against the resolved file.
+- `supabase/tests/play_purchase_consume.sql` — new section I (14 assertions, 98 total): a revoked
+  token that has a grant row is refused `23514 purchase_revoked`; with `cash_rail_closed_at` set,
+  `purchase_time` at/after the instant is refused `P0001 cash_rail_closed` with zero rows written, a
+  purchase before it grants, a replay returns its recorded receipt while the rail is closed, the knob
+  is restored, and `rail_closed_at(text)` is `service_role`-only.
+- Docs — main's §12.65 (SCRUM-309) and §12.64 (cash-rail server) kept; this follow-up is §12.66.
+
+**Evidence at the rebased head:** `npm run check` exit 0 (incl. `check:play` 231/231) · `npx tsc --noEmit`
+exit 0 · `deno check --node-modules-dir=none */index.ts _shared/*.ts` exit 0 · SQL suite 38/38 files passed
+(`play_purchase_consume.sql` 98 assertions, `play_purchase_grant.sql` 110, `play_revocation.sql` 140) on an
+isolated local stack (`JossPaperAR_333617cf`, ports 643xx) · `check:clanapi` 140/140 · fault-tested red →
+green: remove the revocation gate → I1a red; remove the closed-at gate → I2b red; restore → green.
+
+#### Round 3 — security-engineer P1: `begin_play_purchase` answered a revoked token's replay (card `t_333617cf`, 2026-12-30)
+
+`grant_play_purchase` carried the SCRUM-309 refusal, but this PR moves the replay answer into
+`begin_play_purchase` (replay first) and the Edge Function returns `receipt = gate.receipt` on that branch
+**without calling `grant_play_purchase`**. `begin_play_purchase` had no `play_revocations` check, so a token
+that had been granted and then refunded was answered HTTP 200 `granted:true, idempotent_replay:true` instead
+of 409 `purchase_revoked` — the revocation refusal defeated at the API boundary (the SQL suite and the
+`check:play` carry-forward assertion only inspected `grant_play_purchase`).
+
+- `supabase/migrations/20261229190000_play_purchase_consume.sql` — `begin_play_purchase` now computes the
+  token digest and refuses a `play_revocations` row (`23514`, `detail.refusal = purchase_revoked`) **before**
+  its replay branch; `playRefusalToHttp` already maps that detail to **409 `purchase_revoked`**. The
+  migration header (WHAT CHANGES, CARRIED FORWARD, a `begin_play_purchase` error-contract table), the
+  `comment on function begin_play_purchase`, and the `verify-play-purchase` contract comment now say both
+  RPCs refuse a revoked token before the replay answer.
+- `supabase/tests/play_purchase_consume.sql` — section I extended (102 assertions, +4): a
+  granted-then-revoked token is refused `23514 purchase_revoked` by `begin_play_purchase` with **no receipt
+  returned** (I1c–I1e), and a revoked digest with no grant row is refused at the pre-flight too (I1f).
+- `supabase/checks/play-rail-check.ts` — new carry-forward check: `begin_play_purchase` must refuse a
+  revoked token BEFORE the replay receipt, using a shared `revokedBeforeReplay(sql)` predicate (also used
+  for `grant_play_purchase`), plus a positive control that the detector fires when the check sits after the
+  replay. **False** against `02b09f8`'s migration, **true** against this file; `check:play` 233/233.
+
+**Evidence at the head:** `npm run check` exit 0 (incl. `check:play` 233/233, `check:lib` 1128/1128) ·
+`npx tsc --noEmit` exit 0 · `deno check --node-modules-dir=none */index.ts _shared/*.ts` exit 0 · SQL suite
+38/38 files on an isolated local stack (`JossPaperAR_333617cf`, ports 643xx; `play_purchase_consume.sql` 102
+assertions) · `check:clanapi` 140/140 · fault-tested red → green: remove the `begin_play_purchase`
+revocation gate → SQL I1c red; restore → green.
+
+### 12.65 · SCRUM-309 — the Play refund / revocation rail: RTDN receiver + `voidedpurchases.list` sweep (2026-12-29)
+
+#### What landed
+
+| piece | file | what it does |
+|---|---|---|
+| migration | `supabase/migrations/20261229160000_play_revocation.sql` | `play_revocations` (ONE row per refunded token), `record_play_revocation(...)` (SECURITY DEFINER, `service_role` only), `grant_play_purchase` re-declared with the `purchase_revoked` refusal BEFORE the replay branch, `play_voided_sweep_token_ok(text)` (Vault token gate) and the pg_cron job `play-voided-sweep` (`30 3 * * *` UTC) |
+| OIDC verifier | `supabase/functions/_shared/googleoidc.ts` | Google ID-token verification — RS256 over WebCrypto, Google JWKS cached ≤ 1 h (refetch on unknown `kid`), `iss` ∈ {`https://accounts.google.com`, `accounts.google.com`}, `aud`, `email`, `email_verified`, `exp` with ≤ 5 min skew |
+| RTDN receiver | `supabase/functions/play-rtdn/index.ts` | `POST { verify_jwt = false }`; Pub/Sub push envelope → `DeveloperNotification` → `record_play_revocation(source='rtdn')` |
+| sweep floor | `supabase/functions/play-voided-sweep/index.ts` | `POST { verify_jwt = false }`; secret key OR the Vault token + throttle → `voidedpurchases.list` (last 30 days, ms times, `type=0`, `maxResults=1000`, paged) → `record_play_revocation(source='sweep')` |
+| shared helpers | `supabase/functions/_shared/playpurchase.ts` | + `fetchAccessToken` (moved here — ONE implementation and cache for all three functions), the Pub/Sub envelope + `DeveloperNotification` parse/classify, the sweep window/URL/page parse, `refusalCode`, `purchase_revoked → 409` in `playRefusalToHttp` |
+| gate | `supabase/checks/play-rail-check.ts` (`npm run check:play`) | **185 checks** (was 86) — §7 the revocation migration contract (incl. the 11-job pg_cron comment), §8 `config.toml`, §9 RS256 sign+verify round trips (wrong aud / email / iss, expired, skew, unknown kid, the 30 s JWKS refresh floor, alg none, tampered, JWKS cache), §10 the notification table, §11 the sweep URL/window/pagination, §12 the Edge Function wiring (incl. 200 on a malformed payload) + the `fetchAccessToken` cache, §13 positive controls |
+| SQL suite | `supabase/tests/play_revocation.sql` | **139 assertions**: revoke-once, duplicate no-op, `purchase_revoked` incl. replay, the Option A branch, the floor at zero, zero claw-back ⇒ no ledger row, `no_grant_found`, items / bundles / equipped decoration, privileges, RLS, the Vault gate fail-closed, the cron job row, the UNIQUE digest |
+| contract | `supabase/checks/clan-api-contract.mjs` §14 | + `record_play_revocation` and `play_voided_sweep_token_ok` → `42501` for a signed-in client (139 checks, was 137) |
+
+#### The decision it applies — SCRUM-311 (Done, owner Gwee Jia Han)
+
+| entitlement | on revocation |
+|---|---|
+| **credits** (Option A) | claw back the **UNSPENT** credits, floored at zero: `credits_reversed = least(credits_granted, credit balance)`; ONE ledger row — `currency 'credit'`, `type 'refund'`, `amount −credits_reversed`, `ref_type 'play_revocation'`, `ref_id <revocation id>`, `actor 'play-revocation'`, `reason 'play_refund:<product_id>'`, `idempotency_key 'playrefund-'||digest`. The spent remainder is written off; the balance never goes below 0. **`credits_reversed = 0` ⇒ NO ledger row** (a 0 row would corrupt the balance). |
+| **items** (offerings / decorations) | **remove the purchased copies**: `inventory.qty` decremented by 1 per granted code (floor 0); an emptied decoration's `equipped_decorations` slot is deleted; `play_revocations.items_reversed` lists the codes that were decremented |
+| `play_revocations.outcome` | `clawed_back` for a granted purchase (never `flagged`), `no_grant_found` when the token was never granted |
+
+#### The claw-back transaction (`record_play_revocation`)
+
+`SECURITY DEFINER`, `search_path = public, pg_temp`, `service_role` only. Refusals: `bad_purchase_token` / `bad_source` both
+`22023` with `detail = {"refusal": "..."}` (the SCRUM-242 shape; never provider text, SCRUM-245).
+
+1. digest the token (SHA-256 hex — the same digest `grant_play_purchase` keys on); 8..4096 chars else `bad_purchase_token`;
+2. the digest is already in `play_revocations` → `{recorded:false, already_revoked:true, outcome:<existing>}`, **no write** —
+   a duplicate RTDN delivery and a later sweep are both no-ops;
+3. no `play_purchases` row → insert with `outcome = 'no_grant_found'`, `play_purchase_id` / `user_id` NULL;
+4. a granted row → `pg_advisory_xact_lock(hashtextextended(uid, 0))` (**the same per-user lock the grant RPC takes**), re-check
+   the revocation row, then in ONE transaction: compute `credits_reversed` + `items_reversed`, insert the revocation row
+   (`on conflict (purchase_token_digest) do nothing` — a concurrent duplicate answers `already_revoked` with no other change),
+   decrement the inventory, delete the emptied equipped slots, and write the ledger row **only when `credits_reversed > 0`**
+   (`seq = max(seq)+1` per user).
+
+#### RTDN — the notification table (`play-rtdn`)
+
+| notification | action |
+|---|---|
+| `voidedPurchaseNotification` | `record_play_revocation(source='rtdn', event_id = the Pub/Sub messageId, order_id, refund_type, product_type, voided_time = eventTimeMillis)` |
+| `oneTimeProductNotification` `notificationType = 2` (CANCELED) | the same (`order_id`, `refund_type`, `product_type` NULL) |
+| `oneTimeProductNotification` 1 (PURCHASED) / 3 (REWARDED) / any other | 200 ignored — RTDN: 1=PURCHASED, 2=CANCELED, 3=REWARDED |
+| `testNotification` | 200 `{ test: true }`, no write |
+| another `packageName` | 200 ignored (`package_mismatch`) |
+| `subscriptionNotification` · `pendingRefundReviewNotification` | 200 ignored (out of scope) |
+| a malformed push envelope or `DeveloperNotification` | 200 ignored (`bad_envelope` / `bad_notification`) — a retry cannot fix a payload |
+| a refusal from the RPC (payload-level) | 200 `{ recorded:false, refused:<code> }` — Pub/Sub retries every non-2xx for days and a retry cannot fix a payload |
+| a DB failure | **500** (so the delivery is retried) |
+
+Gate: the Google OIDC bearer token — **missing env → 503 `rtdn_not_configured`**, a token that fails any check → **401
+`rtdn_unauthorized`**; the token is never logged or returned. No CORS headers (the operator response helpers only).
+
+#### Sweep — the `voidedpurchases.list` floor (`play-voided-sweep`)
+
+Gate: a Supabase secret key **or** the Vault token `play_voided_sweep_token` verified inside Postgres by
+`play_voided_sweep_token_ok()` (digest compare, fails closed), with `createOperatorGateThrottle()`. The pg_cron job
+`play-voided-sweep` (`30 3 * * *` UTC) calls it through `net.http_post` reading `play_voided_sweep_url` +
+`play_voided_sweep_token` from Vault at call time and raising a warning when either is missing (the purge-storage schedule
+template).
+
+`GET /androidpublisher/v3/applications/app.josspaperar/purchases/voidedpurchases?startTime=<ms>&endTime=<ms>&type=0&maxResults=1000[&token=…]`
+— times are epoch **MILLISECONDS**; `startTime` may be no older than 30 days and is ignored when a pagination token is sent, so
+the window is **the last 30 days with a 60-second floor inset**, and it overlaps day to day (a missed RTDN is picked up by the
+next run). Pages via `tokenPagination.nextPageToken` (page cap 50). Each row →
+`record_play_revocation(source='sweep', event_id='sweep:'||voidedTimeMillis, …)`. No Play credential → 503
+`play_not_configured`, a Play API failure → 502 `play_unavailable`, any DB failure → 500 with the counts, otherwise 200.
+The sweep does **not** consume the project-wide `play_api_quota` budget (that budget protects the client-driven
+`verify-play-purchase` path; a refund sweep must never be refused because users bought a lot that day).
+
+#### A revoked token is refused on replay — 409 `purchase_revoked`
+
+`grant_play_purchase` is re-declared in `20261229160000_play_revocation.sql` with ONE added check, **before the replay
+branch**: a token with a `play_revocations` row raises `23514` / `refusal 'purchase_revoked'`; `playRefusalToHttp` maps it to
+**409 `purchase_revoked`**. Without the ordering the refunded token would have replayed `granted:true` from the receipt path.
+
+#### What the USER still has to do (deploy handoff — nothing was deployed)
+
+1. **GCP — Pub/Sub + RTDN**: in Play Console → *Monetisation setup* enable *Real-time developer notifications* and point it at a
+   Cloud Pub/Sub topic in the Play service-account's project; create a **push** subscription on that topic with OIDC
+   authentication (a service account, audience = the function URL).
+   ```bash
+   supabase secrets set PLAY_RTDN_AUDIENCE=https://<ref>.supabase.co/functions/v1/play-rtdn \
+     PLAY_RTDN_SERVICE_ACCOUNT_EMAIL=<the-push-subscription-service-account>@<project>.iam.gserviceaccount.com \
+     --project-ref yercgevebxvtzkgctfai
+   ```
+2. **Vault — the sweep's two rows** (out of band, once per environment; never in a migration or git):
+   ```sql
+   select vault.create_secret('https://<ref>.supabase.co/functions/v1/play-voided-sweep', 'play_voided_sweep_url');
+   select vault.create_secret(encode(gen_random_bytes(32), 'hex'), 'play_voided_sweep_token');
+   ```
+3. **Deploy**: `supabase db push --linked` then
+   `supabase functions deploy play-rtdn play-voided-sweep --project-ref yercgevebxvtzkgctfai`.
+4. **Live proof** (after `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` exists, §12.64 step 2): an internal-testing purchase → refund it
+   in Play Console → expect one `play_revocations` row (`source rtdn`, outcome `clawed_back`), the credits clawed back to the
+   unspent balance as one `credit`/`refund` ledger row, and a replay of the token answered **409 `purchase_revoked`**. Then
+   `select net.http_post(…)` the sweep URL (or wait for 03:30 UTC) and confirm the same token is a no-op.
+
+#### Residuals and out of scope (recorded, not silently missing)
+
+- **A revocation that lands before its grant row commits** records `no_grant_found` and is never revisited (the revocation row
+  already exists). The window is the commit-to-commit gap; recorded in the migration header.
+- **No Play credential is configured** — the sweep's Developer API call is covered by URL/call tests against a mocked API, not
+  against Google. Nothing was deployed or pushed to hosted.
+- **SCRUM-312 (slot products) is NOT in this card** — `t_9a01e1a7` extends `record_play_revocation` in a new migration for the
+  `slots` play_products kind and the clan-cap floor.
+- The SCRUM-299 kill switch (`t_8b66edca`) must now re-derive `grant_play_purchase` from THIS migration's body (the 150000 body
+  plus the `purchase_revoked` check).
+
+### 12.66 · SCRUM-47 — ancestor slots as a Play one-time product: the `slots` kind, the cap-raise grant branch, the altar slot range above 10 (2026-12-29)
+
+**The decision (SCRUM-312, Done — owner Gwee Jia Han, 2026-12-29, comment 11021).** Q1 = A: an ancestor slot is sold as a **Google Play one-time product** — a `play_products.kind = 'slots'` row (`slot_1` = +1 slot) granted by `grant_play_purchase()`. Q2 = A: a refunded / revoked slot purchase **lowers the clan's cap back, floored at `max(10, live ancestor count)`** — a clan never loses ancestors it already holds — and records `play_revocations.slots_reversed`.
+
+#### What landed
+
+| piece | file | what it does |
+|---|---|---|
+| migration | `supabase/migrations/20261229220000_play_slots.sql` | `play_products.kind` CHECK gains `slots`; a `slots integer` column; `play_products_grant_shape` pins the slots shape; **`slot_1` (slots 1) seeded**; `play_purchases` gains `slots_granted` + `clan_id` (`on delete set null`) and its `kind` CHECK gains `slots`; **`ancestors.slot` CHECK 0..9 → 0..99**; `save_ancestor` searches 0..99 and refuses `P0001 no altar slot is free in this clan` at the cap; **`grant_play_purchase` re-declared IN FULL as the complete latest definition** — the `20261229190000` body (`purchase_revoked` 160000, `cash_rail_closed` 170000, `consumable`/`consumed` 190000) plus the slots branch — with the schema pieces it reads (`rail_closed_at`, the two `app_config` closed-at keys, `play_products.consumable`, `play_purchases.consumed_at`) re-declared idempotently |
+| migration | `supabase/migrations/20261229240000_play_revocation_slots.sql` | `play_revocations.slots_reversed integer not null default 0 check (>= 0)`; **`record_play_revocation` re-declared IN FULL** with the slots branch (extends `20261229160000_play_revocation.sql`, SCRUM-309) |
+| refusal mapping | `supabase/functions/_shared/playpurchase.ts` | `playRefusalToHttp`: `not_clan_head` → **403**, `slot_cap_reached` → **409**, `cash_rail_closed` → **409** |
+| client rules | `src/lib/clan-slots.ts` (new) + `src/lib/ancestor-sheet.ts` | mirrors of `slot_1` / 1 slot / cap max 100; `capReached(live, cap)` and `slotsRemaining(live, cap)` now take the clan's `ancestor_cap` |
+| client data | `src/lib/clan-api.ts` | `ClanSummary.ancestorCap` from the `create_clan` / `join_clan` payload and `myClans()`'s `clans` select (`id, name, ancestor_cap`) |
+| UI | `src/app/clan/manage.tsx` · `src/app/index.tsx` | clan settings (head/co-head only): **`live / ancestor_cap` readout** from `clan.ancestorCount` (the count loaded with `ancestorCap` — no separate tablet read, no zero fallback) + **`Add a slot`** `GhostButton` (`clan.slotsMaxed` at the 100 ceiling; the not-open note is the neutral `inkSoft` style, cleared on load and clan switch); Home's add-tablet control and the sheet's cap note follow the clan's cap instead of the constant 10; copy doc 15 §8 **C19–C23** |
+| tests | `supabase/tests/play_slots.sql` (**103 assertions**), `supabase/tests/play_revocation_slots.sql` (**47 assertions**) | catalogue shape · head/co-head buy · idempotent replay · `not_clan_head` (elder/member/clanless) · token reuse · founder-first across clans · the 100 ceiling · `save_ancestor` slot 10, cap refusal, freed index · privileges · revocation floor (live ancestors, cap below floor, 2-slot product, deleted clan, credits branch intact) · **S12 the carried `cash_rail_closed` gate** (refused at the closed instant with zero writes, pre-closed grant, replay still answers) · **S13 the carried consumable classification** (`slot_1` consumable, receipts carry `consumable`/`consumed`, `consumed_at` NULL) |
+| gates | `supabase/checks/play-rail-check.ts` §4c (+6 checks, **208 total** with SCRUM-309's sections), `supabase/checks/clan-api-contract.mjs` §15 (ancestor_cap head-readable / client-unwritable, play_products unreadable; **147 checks** with §14), `check:lib` §23 (+ cap-aware, clan-slots mirrors, doc 15 §8 C19–C23 ↔ i18n tie) | fault-tested red → green (below) |
+
+#### The rules this migration settles
+
+- **Buyer rule** — the buyer must be `head` or `co_head` of an active clan at purchase time (the head-power set, not `role === 'head'`). A buyer holding head power in several clans always upgrades the **founder-first** clan (`created_by = actor`, then earliest `created_at`, then `id`) — deterministic, no clan picker in the RPC signature. No such clan → `42501 not_clan_head`, nothing written.
+- **Ceiling** — the raise is refused with `P0001 slot_cap_reached` when `ancestor_cap + slots > 100` (`ancestors_cap` CHECK stays the backstop). A refusal happens **before any write**, so the token is not consumed and no `play_purchases` row exists.
+- **Per-clan entitlement** — the purchase row records `clan_id`; the cap belongs to the clan, not the buyer (a buyer who later leaves keeps the clan's cap raised).
+- **Revocation floor** — `new_cap = greatest(cap - slots_granted, least(cap, greatest(10, live_ancestors)))`; `slots_reversed = cap - new_cap` (0 when the floor holds, 0 for a deleted clan whose `clan_id` is NULL). The outer `least(cap, …)` stops a revocation **raising** a cap that sits below the floor. The floor is evaluated **once, at revocation time**: when `live_ancestors` already fills the post-reversal cap the floor holds, `slots_reversed = 0` is recorded, and the clan's cap stays above 10 permanently — archiving tablets later does **not** re-apply that held reversal (owner decision 2026-12-30, SCRUM-47 Option 1 — encoded by `play_revocation_slots.sql` V3/V4).
+- **`ancestors.slot` 0..99** — `slot between 0 and 9` had exactly ten values; without widening it an 11th tablet could not be placed and the paid cap would have been inert.
+- **Receipt** — a slots grant returns the uniform receipt plus `slots_granted`, `clan_id`, `ancestor_cap` (fresh + both replay paths); a slots revocation returns `slots_reversed`.
+
+#### ⚠️ Hotspot — `grant_play_purchase` is re-declared by four in-flight migrations → resolved by consolidation
+
+`20261229160000_play_revocation.sql` (SCRUM-309 — `purchase_revoked`), `20261229170000_cash_rail_closed_at.sql` (SCRUM-299 — `cash_rail_closed`), `20261229190000_play_purchase_consume.sql` (SCRUM-285 follow-up — `consumable`) and this card's `20261229220000_play_slots.sql` (slots branch) **each re-declare `grant_play_purchase` IN FULL**. Last-applied wins, so a body derived from an earlier base silently drops the branches added after its base — **measured** on the combined stack: the pre-consolidation `220000` body dropped `purchase_revoked` and SCRUM-309's own `play_revocation.sql` **R3g failed**.
+
+**Resolved on this card's branch:** `20261229220000` is the **complete latest definition** — the `20261229190000` body (`purchase_revoked` before the replay branch, `cash_rail_closed` after it, `consumable`/`consumed` receipt keys) **plus** the slots branch — and it re-declares the schema pieces the carried branches read idempotently (`rail_closed_at`, the two `app_config` closed-at keys, the `app_config` write revoke, `play_products.consumable` as a generated column, `play_purchases.consumed_at`), so the file applies with or without `170000`/`190000` on main. Version order puts `220000` **last** among all four, so a fresh `db reset` lands every branch regardless of merge order.
+
+**Merge-lane notes (cross-PR, recorded on card `t_9a01e1a7` + follow-up row 22):**
+- **Migration version collision — `20261229230000` belongs to PR #161** (`20261229230000_captures_storage_path_pinned.sql`, SCRUM-300 follow-up, fully approved, waiting on its merge card): `supabase_migrations.schema_migrations.version` is the PRIMARY KEY, so two migration files cannot share a version — the second is rejected as a duplicate or silently skipped. This card's revocation migration is therefore **`20261229240000_play_revocation_slots.sql`** (still sorting after `220000`); PR #161 keeps `230000` and must not also take `240000`. `npm run check:sql` now fails on any duplicated 14-digit version prefix in `supabase/migrations/`.
+- PR #156 (`20261229190000`) **merged** as `c546984` (2026-12-30 02:21 SGT) and is on `origin/main`; this branch merged main (A1b bumped in the same rebase) and re-verified on the merged tree. The earlier ordering note stands as history: had `220000` reached the hosted project first, #156's push would have re-run its un-guarded `add column consumable` and overwritten the grant body.
+- Once #156 is on main, `supabase/tests/play_purchase_consume.sql` **A1b** counts **9** consumable products; `slot_1` makes it **10** (4 credits + 5 offerings + 1 slots) — the bump was applied in the rebase that merged #156 (`c546984`) into this branch (`t_1672fc96` patch: `v_consumable = 10`, label names `+ 1 slots`, new `A1g slot_1 is consumable`); **102/102** assertions pass with it, the un-bumped main file fails at A1b (exit 3).
+- PR #155 (`20261229170000`) is DIRTY against main; its `cash_rail_closed` gate is already carried here, so it no longer blocks this card.
+
+#### What is NOT done here (user handoff / follow-up)
+
+- **Play Console product `slot_1`** (SCRUM-292) — the server catalogue row exists; the Console in-app product does not. `add-slot` in clan settings currently answers honestly with `clan.slotsNotOpen` (doc 15 §8 C23) because the client Play Billing flow is **SCRUM-286** (not in this build); the action is the wired seam for it (outlined `GhostButton`, matching the Store cash-rail precedent). No Play API was called; nothing deployed.
+- **Deploy** — both migrations are pending `supabase db push --linked` under the PM's merge lane.
+
+#### Review-gate follow-ups folded in (uiux-reviewer round 1)
+
+- **P1 — slots readout false `0`**: the readout now reads `clan.ancestorCount` (the same `myClans()` count that arrives with `ancestorCap`, `archived_at is null`), and the extra sequential `clanAncestors()` read + zero-initialised `liveCount` state are removed. A failed roster read no longer folds into a factual `0`.
+- **Non-blocking**: the not-open note uses the neutral `inkSoft` `styles.note` (not the cinnabar failure tone) and `slotIssue` clears on `load()` and clan switch; `clan-slots.ts`'s header describes its real mirrors and drops the rationale paragraph; doc 15 §8 C23 EN + i18n → *Buying extra slots opens when Google Play billing goes live.*; the free cap has one mirror (`FREE_ANCESTOR_CAP = ANCESTOR_CAP`, `clan-api.ts` imports `ANCESTOR_CAP`); `Add a slot` is a `GhostButton`; the i18n section labels say C19–C23.
+- **Gates**: `check:lib` §23 gains 4 checks (readout uses `clan.ancestorCount` with no `??` fallback; no `liveCount` state / tablet fold-to-zero in `manage.tsx`; `GhostButton` + neutral note style; `FREE_ANCESTOR_CAP === ANCESTOR_CAP`) → **1157/1157**; fault-tested red → green (readout `?? 0` → red; add-slot back to `PrimaryButton` → red; restored → 1157/1157).
+
+#### Evidence (card worktree, combined isolated stack `JossPaperAR_slots`, ports 623xx)
+
+- `npm run check` exit 0 (check:lib **1157/1157**, check:play **256/256** — main's consume/revocation sections plus this card's §4c, check:copy 23/23) · `npx tsc --noEmit` exit 0.
+- SQL suite on the merged tree (main `c546984` — `20261229160000` + `20261229190000` — plus this card's `220000`/`240000`, version order): **40/40 files PASS** — `play_slots.sql` **103/103**, `play_revocation_slots.sql` **47/47**, `play_purchase_grant.sql` **109/109**, SCRUM-309's `play_revocation.sql` **139/139 incl. R3g**, PR #156's `play_purchase_consume.sql` **102/102** after the A1b bump (`slot_1` makes ten consumable products; the un-bumped main file fails at A1b, exit 3 — fault-tested). Earlier combined-stack measurement before #156 merged (with PR #155's `170000` present): 40/41, the one red being the un-bumped A1b.
+- `clan-api-contract.mjs` **148/148** on the isolated stack (§15 + SCRUM-309's §14 + #156's additions).
+- Fault-tested red → green (each restored, re-run green): ceiling guard removed → SQL **S7a** red; founder-first ordering flipped → SQL **S2e** red + check:play §4c red; revocation floor removed → SQL **V3e** red; `least(cap, …)` clamp removed → SQL **V5** red; doc 15 §8 C21 copy mutated → check:lib doc-tie red; `grant update (ancestor_cap)` restored in the DB → contract §15 three checks red; **carried `cash_rail_closed` gate removed → SQL S12a red**; **`add column if not exists consumable` dropped → check:play §4c red**; **replay receipt `consumable` form mutated → check:play §4c red**.
+
+#### Review-gate follow-ups folded in (security-engineer round 3)
+
+- **P1 — migration version collision**: `20261229230000_play_revocation_slots.sql` shared version `20261229230000` with open PR #161's `20261229230000_captures_storage_path_pinned.sql` (SCRUM-300 follow-up) — `schema_migrations.version` is the PK, so only one could be recorded. Renamed to **`20261229240000_play_revocation_slots.sql`** (5 references updated: doc 15 §10 row 8, doc 19 §12.66, `next-ai-context.md`, `follow-up-items.md` row 23, `supabase/tests/play_revocation_slots.sql` header), and `npm run check:sql` now refuses two migration files sharing a 14-digit version prefix (fault-tested red → green).
+- **Post-#156 merge (`c546984`)**: `origin/main` was merged into the branch — conflicts resolved in `follow-up-items.md` (main's row 21 + this card's rows 22–23) and `supabase/checks/play-rail-check.ts` (union: main's consume section + this card's §4c section and guards; check:play **256/256**); `supabase/tests/play_purchase_consume.sql` got the `t_1672fc96` A1b bump (**102/102**). Re-verified on the merged tree: `npm run check` exit 0, `tsc --noEmit` exit 0, SQL suite **40/40 files PASS**, `clan-api-contract.mjs` **148/148**, `check:sql` 74 migrations / 74 distinct versions.
+
+#### Review-gate follow-up folded in (code-reviewer P3, card `t_f795ef65`, owner decision 2026-12-30 — docs-only)
+
+- **One-shot revocation floor — wording corrected, no behaviour change.** `record_play_revocation` evaluates the floor once, at revocation time: when live ancestors already fill the post-reversal cap the floor holds and `slots_reversed = 0` is recorded, so a floor-held reversal is never re-applied when tablets are archived later (the cap stays above 10 permanently). Owner chose **Option 1** — accept the snapshot semantics and record them — so the "until tablets are archived" clause was removed from the `20261229240000_play_revocation_slots.sql` header (comment-only edit; diff of non-comment lines is empty, so the applied SQL is byte-identical), and the same sentence was added to this §12.66 "Revocation floor" bullet and doc 15 §10 row 8. Encoded by `supabase/tests/play_revocation_slots.sql` V3/V4 — no assertion or migration body changed.
+- **Evidence:** `git diff origin/main -- supabase/migrations/20261229240000_play_revocation_slots.sql | grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' | grep -vcE '^[+-]--'` → `0` (comment-only); `git diff --stat origin/main` → doc 19, doc 15, `next-ai-context.md`, the migration header.
 
 ### 12.64 · SCRUM-285 — the cash-rail server: Play Developer API verification + idempotent grant (2026-12-29)
 
@@ -689,12 +1115,9 @@ The worker has no Play service-account credential — nothing was downloaded, re
 
 #### Known follow-ups (recorded, not silently fixed)
 
-- **SCRUM-299 kill switch** — ✅ **enforced on the server (2026-12-29, `t_542fef79`)** by migration
-  `20261229170000_cash_rail_closed_at.sql`: `grant_play_purchase` reads
-  `rail_closed_at('cash_rail_closed_at')` inside the grant transaction, AFTER the replay block, and
-  refuses `P0001 cash_rail_closed` when `purchase_time >= closed_at` (§12.65). The SCRUM-310 closed-at
-  shape supersedes the boolean `cash_rail_enabled` / `rewarded_ads_enabled` keys, which this migration
-  retires; `client_feature_flags()` keeps its signature and derives both booleans from the timestamps.
+- **SCRUM-299 kill switch (`t_e0fa5f4e`, in flight)** — the server-side cash-rail gate belongs INSIDE
+  `grant_play_purchase` (SCRUM-299 comment 10936: the flag read and the grant in one transaction). This migration does
+  not read the flag; a follow-up card (`kanban_create` → pm-coordinator) wires the SCRUM-299 knob into the RPC.
 - **Refund / revocation** — RTDN (Cloud Pub/Sub push + OIDC verification) and the `voidedpurchases.list` sweep are not
   built. A cancelled/pending token is refused and grants nothing; what a refund does to spent credits is a policy
   question. Follow-up card to pm-coordinator.
