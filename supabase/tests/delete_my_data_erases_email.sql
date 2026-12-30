@@ -7,9 +7,8 @@
 -- styled/<uid>/) are ENQUEUED into storage_purge_queue before the cascade, and
 -- the receipt reports storage_queued in place of storage_note.
 --
--- SCRUM-227 reconciliation (t_136fa5e5) adds D12–D13: delete_my_data() counts
--- and verifies couplet_inscriptions explicitly instead of relying on the FK
--- cascade alone.
+-- D12–D13 (SCRUM-227): delete_my_data() counts and verifies couplet_inscriptions explicitly,
+-- not by the FK cascade alone.
 --
 -- ⚠️⚠️ THE DEFECT THIS PINS. `delete_my_data()` erased the ledger, the tablets,
 -- the photos, the profile — and left the `auth.users` row, which is where the

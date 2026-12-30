@@ -30,6 +30,8 @@ import { ScreenHud } from '@/components/screen-hud';
 import { localized, t } from '@/lib/i18n';
 import { DecorationArt } from '@/components/decoration-art';
 import { fetchHomeSummary } from '@/lib/home-api';
+import { cashRailVisible } from '@/lib/feature-flags';
+import { useFeatureFlags } from '@/lib/feature-flags-hook';
 import { findDecoration, findOffering } from '@/domain/catalogue';
 import { collectedItemName } from '@/lib/collection';
 import { purchaseItem } from '@/lib/offerings-api';
@@ -44,22 +46,13 @@ function scale(): number {
 /**
  * THE DECORATIONS HALF OF THE STORE — `EN · 7b Store · Decorations`.
  *
- * ⚠️ **Every price here is the board's own** (`EN · 7b`): Festive Set $3.99/3,000 · Couplets $0.99/800 ·
- * Zhong Kui Print $1.29/1,000 · Door Gods $1.49/1,200 · Lanterns $1.99/1,600. They live in `domain/catalogue.ts`
- * and are formatted here, never hand-typed into copy.
+ * Prices come from `domain/catalogue.ts` (Festive Set $3.99/3,000 · Couplets $0.99/800 · Zhong Kui
+ * Print $1.29/1,000 · Door Gods $1.49/1,200 · Lanterns $1.99/1,600) and are formatted here, never
+ * hand-typed into copy.
  *
- * ⚠️⚠️ **DOOR GODS AND LANTERNS WERE TRANSPOSED UNTIL 2026-11-09** — the first read of the board paired the
- * four cards by their POSITION in the 2 × 2 grid instead of by their layer names, so the lanterns read
- * 1,200/$1.49 and the door gods 1,600/$1.99. ⚠️ The board states the pairing outright (`card · Door Gods cash`,
- * `card · Lanterns points`), in EN and ZH, and the cards on this screen now follow it.
- *
- * ⚠️⚠️ **THE POINTS RAIL IS WIRED HERE NOW — THE CASH RAIL IS NOT** (SCRUM-241, 2026-11-21). Until that fix every
- * card on this tab was a LAYOUT: `onPress={() => undefined}`, so the decorations could not be bought at all while the
- * offerings beside them could. ⚠️ The SERVER was never the obstacle — `purchase_item` reads
- * `decorations_catalog.price` FIRST and sets `v_kind := 'decoration'` — so the tab looked finished and sold nothing.
- * ⚠️ The CASH rail is still absent by design: it needs Google Play Billing (SCRUM-212), and no read for a cash balance
- * exists anywhere in the RPC surface, so the cash pill is drawn and the cash action answers honestly.
- * ⚠️ The owner's line that scoped this: *"build out all of it to the point of the actual payments portion."*
+ * ⚠️ The points rail is wired (`purchase_item` reads `decorations_catalog.price` first); the cash
+ * rail is absent by design — it needs Google Play Billing (SCRUM-212) and no cash-balance read exists,
+ * so the cash pill is drawn and the cash action answers honestly.
  */
 /**
  * ONE PRICE PILL, for both rails and both card sizes.
@@ -104,7 +97,13 @@ function PricePill({
 }
 
 
-function DecorationsBlock({ onBuy }: { readonly onBuy: (code: string, price: number) => void }) {
+function DecorationsBlock({
+  onBuy,
+  cashRail,
+}: {
+  readonly onBuy: (code: string, price: number) => void;
+  readonly cashRail: boolean;
+}) {
   const { width } = useWindowDimensions();
   const s = width / DESIGN_REFERENCE_WIDTH;
   const { featured, more } = decorationList();
@@ -143,7 +142,7 @@ function DecorationsBlock({ onBuy }: { readonly onBuy: (code: string, price: num
         <Text style={[styles.featuredValue, { fontSize: 12 * s }]} numberOfLines={1}>{t('store.decorFeaturedValue')}</Text>
         {/* ⚠️ BOTH rails, as the board draws them — cash first, then points, right-aligned at the board's gap. */}
         <View style={[styles.pillRow, { marginTop: 6 * s, justifyContent: 'flex-end', gap: STORE.featuredPill.gap * s }]}>
-          {featuredCash === null ? null : (
+          {!cashRail || featuredCash === null ? null : (
             <PricePill label={t('store.cashPrice', { cash: featuredCash })} w={STORE.featuredPill.cashW} s={s} featured testID="store-decor-featured-cash" />
           )}
           <PricePill label={t('store.price', { points: String(featured.price) })} w={STORE.featuredPill.pointsW} s={s} featured testID="store-decor-featured-points" />
@@ -183,7 +182,7 @@ function DecorationsBlock({ onBuy }: { readonly onBuy: (code: string, price: num
             <Text style={[styles.meta, { fontSize: 10.5 * s }]} numberOfLines={1}>{t('store.decorPermanent')}</Text>
             {/* ⚠️ REAL PILLS — this row was bare `<Text>`, which is the defect the owner saw. */}
             <View style={[styles.pillRow, { marginTop: 6 * s, gap: STORE.pricePill.gap * s }]}>
-              {cash === null ? null : (
+              {!cashRail || cash === null ? null : (
                 <PricePill label={t('store.cashPrice', { cash })} w={STORE.pricePill.w} s={s} testID={`store-decor-${item.code}-cash`} />
               )}
               <PricePill label={t('store.price', { points: String(item.price) })} w={STORE.pricePill.w} s={s} testID={`store-decor-${item.code}-points`} />
@@ -199,6 +198,8 @@ function DecorationsBlock({ onBuy }: { readonly onBuy: (code: string, price: num
 
 export default function StoreScreen() {
   const s = scale();
+  const flags = useFeatureFlags();
+  const cashRail = cashRailVisible(flags);
   const [points, setPoints] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   /** ⚠️ The code awaiting confirmation, or `null`. One card, not one per item. */
@@ -253,11 +254,8 @@ export default function StoreScreen() {
     const res = await purchaseItem(buying.code, buyKey);
     setBuying(null);
     if (!res.ok) {
-      /**
-       * ⚠️⚠️ **LOCALISED COPY, NEVER THE SERVER'S SENTENCE** (SCRUM-242). `res.reason` is kept for logs and
-       * diagnostics; what reaches the screen is `refusalCopy(res.refusal)` — which falls back to an honest
-       * generic line when the server typed no reason, instead of printing a database message.
-       */
+      // The screen renders localised copy, never the server's sentence: `refusalCopy(res.refusal)` falls
+      // back to a generic line when the server typed no reason. `res.reason` is kept for logs only.
       setBuyIssue(refusalCopy(res.refusal));
       return;
     }
@@ -266,8 +264,8 @@ export default function StoreScreen() {
   }, [buying, buyKey, load]);
 
   /**
-   * ⚠️ **THE MODAL SERVES BOTH CATALOGUES NOW** (SCRUM-241), so it resolves the code against each in turn. Neither
-   * lookup throws: `getOffering` would blow up on a decoration code, i.e. opening the Festive Set's card would crash.
+   * The modal serves both catalogues: it resolves the code against each in turn, and neither lookup
+   * throws on the other catalogue's code.
    */
   const buyingDecoration = buying === null ? undefined : findDecoration(buying.code);
   const buyingOffering = buying === null ? undefined : findOffering(buying.code);
@@ -279,7 +277,7 @@ export default function StoreScreen() {
    * price the catalogue does not have. ⚠️ The RAIL is still Play Billing (SCRUM-212); `store.cashNotOpen`, on the
    * secondary button, is the copy that says so.
    */
-  const buyingCash = cashText(buyingDecoration !== undefined ? buyingDecoration.cashPrice : buyingOffering !== undefined ? buyingOffering.cashPrice : null);
+  const buyingCash = cashRail ? cashText(buyingDecoration !== undefined ? buyingDecoration.cashPrice : buyingOffering !== undefined ? buyingOffering.cashPrice : null) : null;
   const buyCashLabel = t('store.buyCash');
   /** ⚠️ A decoration's name is the CATALOGUE's (`localized`), not the Collection's — it is never a collected item. */
   const buyingName = buying === null ? '' : buyingDecoration !== undefined ? localized(buyingDecoration.name) : collectedItemName(buying.code) ?? '';
@@ -329,14 +327,16 @@ export default function StoreScreen() {
                 screen could tell that a user would believe.
             */}
             <View style={styles.chips}>
-              <View
-                style={[styles.chip, { height: STORE.chip.h * s, borderRadius: STORE.chip.radius * s }]}
-                testID="store-cash-chip"
-              >
-                <Text style={[styles.chipText, { fontSize: 12 * s }]} numberOfLines={1}>
-                  {t('store.cashChip', { cash: (0).toFixed(2) })}
-                </Text>
-              </View>
+              {cashRail ? (
+                <View
+                  style={[styles.chip, { height: STORE.chip.h * s, borderRadius: STORE.chip.radius * s }]}
+                  testID="store-cash-chip"
+                >
+                  <Text style={[styles.chipText, { fontSize: 12 * s }]} numberOfLines={1}>
+                    {t('store.cashChip', { cash: (0).toFixed(2) })}
+                  </Text>
+                </View>
+              ) : null}
               <View
                 style={[styles.chip, { height: STORE.chip.h * s, borderRadius: STORE.chip.radius * s }]}
                 testID="store-points-chip"
@@ -363,17 +363,9 @@ export default function StoreScreen() {
             {/* The pill BACKGROUND first — `switcher · category (bg)`, r19, ink 2.5. */}
             <View
               /**
-               * ⚠️⚠️ **THE RADIUS IS DERIVED FROM THE PADDING, NOT TYPED** (owner on glass, 2026-11-09:
-               * *"the corner radius of the border and the buttons do not align well, please use the padding
-               * value to properly adjust the corner radius of the inner buttons"*).
-               *
-               * ⚠️ The track is r19 with a 2.5 ink stroke, and RN draws that stroke INSIDE the box — so a
-               * segment inset by `stroke + pad` from the OUTER edge must be `19 − (stroke + pad)` to nest.
-               * ⚠️ The previous build hard-coded `r16.5` (nested for the stroke alone) beside a 2.5
-               * `paddingHorizontal`, so the caps were drawn at a 5 px inset and each one left a crescent of
-               * track — and `171 + 171` overflowed the 340 content box by 2 px into the stroke.
-               * ⚠️ `STORE_SWITCHER` computes the inset, the radius, both segment dimensions and the gap from
-               * that one padding; `check:lib` §29 holds the rule.
+               * ⚠️ The segment radius is derived from the padding: 19 − (stroke + paddingHorizontal), since
+               * RN draws the 2.5 ink stroke inside the r19 track. `STORE_SWITCHER` computes the inset, the
+               * radius, both segment dimensions and the gap from that one padding (`check:lib` §29).
                */
               style={[
                 styles.switcherBg,
@@ -475,7 +467,7 @@ export default function StoreScreen() {
                 single 68×24 pill (the small cards' size) with no cash rail at all.
               */}
               <View style={[styles.pillRow, { marginTop: 6 * s, justifyContent: 'flex-end', gap: STORE.featuredPill.gap * s }]}>
-                {cashText(featured.cashPrice) === null ? null : (
+                {!cashRail || cashText(featured.cashPrice) === null ? null : (
                   <PricePill label={t('store.cashPrice', { cash: cashText(featured.cashPrice) as string })} w={STORE.featuredPill.cashW} s={s} featured testID="store-featured-cash" />
                 )}
                 <PricePill label={t('store.price', { points: pointsPrice(featured) as string })} w={STORE.featuredPill.pointsW} s={s} featured testID="store-featured-points" />
@@ -515,7 +507,7 @@ export default function StoreScreen() {
                     with no cash layer, so `cashPrice` is `null` rather than a made-up number.
                   */}
                   <View style={[styles.pillRow, { marginTop: 6 * s, gap: STORE.pricePill.gap * s }]}>
-                    {cash === null ? null : (
+                    {!cashRail || cash === null ? null : (
                       <PricePill label={t('store.cashPrice', { cash })} w={STORE.pricePill.w} s={s} testID={`store-item-${item.code}-cash`} />
                     )}
                     {points === null ? null : (
@@ -531,7 +523,7 @@ export default function StoreScreen() {
               {t('store.note')}
             </Text>
             </>) : (
-              <DecorationsBlock onBuy={openBuy} />
+              <DecorationsBlock onBuy={openBuy} cashRail={cashRail} />
             )}
 
             <ConfirmCard
@@ -548,10 +540,10 @@ export default function StoreScreen() {
                * control nobody can see. `ConfirmCard` now takes a second action, so the layout is honest AND reachable.
                * ⚠️ It stays enabled and answers the truth on press: Play Billing is not in this build.
                */
-              secondaryLabel={buyCashLabel}
+              secondaryLabel={cashRail ? buyCashLabel : undefined}
               secondaryTestID="store-buy-cash"
               onSecondary={() => setBuyIssue(t('store.cashNotOpen'))}
-              secondaryNote={t('store.cashNotOpen')}
+              secondaryNote={cashRail ? t('store.cashNotOpen') : undefined}
             />
           </>
         )}

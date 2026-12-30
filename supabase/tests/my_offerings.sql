@@ -20,9 +20,9 @@
 --   O6  ⚠️ no identity RAISES — "you burned nothing" and "you are not signed in"
 --       must not render identically
 --
--- ⚠️ The fixtures are inserted as the SUPERUSER, because `burns` has RLS enabled with
--- no policy (server-written by design). The assertions then run as `authenticated`,
--- which is the whole point: the RPC must be readable by the role the app actually is.
+-- ⚠️ The fixtures are inserted as the SUPERUSER: `burns` has RLS with only `burns_select_own`
+-- (a client reads its own rows) and no client write path. The assertions then run as
+-- `authenticated`, which is the whole point: the RPC must be readable by the role the app is.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 create or replace function pg_temp.assert_true(p_ok boolean, p_name text)
@@ -79,7 +79,7 @@ $clan$;
 
 reset role;
 
--- ── the burns, as the SUPERUSER (burns has no client policy) ───────────────
+-- ── the burns, as the SUPERUSER (burns has only burns_select_own, no client write path) ──
 -- ⚠️ Three for u1 (one OUTSIDE the trailing 7 days) and one for u2, so "only yours"
 -- and "only the window" are both falsifiable.
 -- ⚠️ `award_snapshot` is CHECK-constrained to 0..1650, so the fixtures stay inside it.
@@ -156,8 +156,8 @@ end
 $spine$;
 
 -- ── O6 · no identity RAISES ───────────────────────────────────────────────
--- ⚠️ The trap this guards: `burns` has RLS with no policy, so a plain select returns
--- `[]` with NO error — and "you burned nothing" would render over a hundred rows.
+-- ⚠️ The trap this guards: a plain select of `burns` returns only the caller's own rows via
+-- `burns_select_own`, so the RPC must not answer "you burned nothing" over a hundred rows.
 reset role;
 do $anon$
 begin

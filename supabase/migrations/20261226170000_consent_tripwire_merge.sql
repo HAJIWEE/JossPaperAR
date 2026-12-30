@@ -2,6 +2,9 @@
 --  SCRUM-270 TRIPWIRE + CONSENT-GATE MERGE — the single authoritative
 --  request_cartoonize (user ruling 2026-12-26 · t_74cde6aa / t_900845eb)
 --
+--  What this file does: (1) merges the consent gate into `request_cartoonize`; (2) creates the
+--  AI-abuse tripwire — table, throttle, signal, cron. It supersedes 20261226120000.
+--
 --  WHY THIS MIGRATION EXISTS: SCRUM-270 (cline/scr-270-tripwire @ 37ca0c4) and
 --  the consent enforcement (main @ 20261226130000) BOTH define
 --  request_cartoonize(p_actor, p_capture_id, p_client_address) — identical
@@ -26,7 +29,8 @@
 --
 -- ── THE THREAT (the ticket's own arithmetic) ───────────────────────────────
 -- The $5/day AI-budget stop-rule (SCRUM-59) caps the DAY, not the PATTERN:
--- budget 5,000,000 micros, floor 100,000, ~91,000 micros/pic ⇒ 54 jobs/day,
+-- budget 5,000,000 USD micros ($5.00; 1 USD = 1,000,000 micros), floor 100,000 micros ($0.10),
+-- ~91,000 micros per picture ⇒ 54 jobs/day,
 -- and the per-account allowance is 10/day ⇒ **54 ÷ 10 = 6 accounts drain the
 -- whole budget in one day**. Six scripted anonymous sign-ups (ADR-004 makes
 -- them free) eat the $5 that real users were meant to get, and every real
@@ -42,7 +46,7 @@
 -- touched: it is a tripwire on the account-count pattern, not another spend
 -- check.
 --
--- ── AC4 · THE KEY CANNOT BE FORGED ─────────────────────────────────────────
+-- ── Acceptance criterion 4 (AC4) · THE KEY CANNOT BE FORGED ──────────────
 -- `p_client_address` comes from the orchestrator, which reads it from
 -- `cf-connecting-ip` — the header Cloudflare (in front of every hosted request)
 -- sets from the real TCP connection, REPLACING whatever the client sent. The

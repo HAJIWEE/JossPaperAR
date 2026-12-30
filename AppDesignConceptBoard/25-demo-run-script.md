@@ -4,7 +4,7 @@
 > observable that decides pass/fail. ⚠️ **It is the SCRIPT, not the result** — the result lives on
 > SCRUM-200/201 with the build id and the numbers.
 
-**Record before starting (the result is attributed to a build, not to "the app"):**
+**Record before starting (the result is attributed to a build, not to "the app").** ⚠️ **The values below are the example from the 2026-11-29 run — replace them with your own build's values:**
 
 | field | value |
 |---|---|
@@ -25,7 +25,7 @@ exit code.
 2. **Every screen you can enter, you can leave.** A control that renders and does nothing is a
    **failure**, not a note.
 3. **Numbers, not adjectives.** Cold start → first frame · capture → styled · burn → award.
-   Compare to doc 14: **p50 ≈ 12.6 s**, **p95 ≤ 30 s** for Path C.
+   Compare to [doc 14](14-nfr-device-and-performance-targets.md): **p50 ≈ 12.6 s**, **p95 ≤ 30 s** for Path C (the describe-then-generate AI pipeline).
 4. **No raw error text on screen** — a Postgres message is not product copy.
 5. ⚠️ **Anything not reached is written down as not reached.** "Not checked" and "verified" are
    different claims and only one of them is useful.

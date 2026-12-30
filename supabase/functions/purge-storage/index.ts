@@ -1,41 +1,18 @@
 /**
- * ═══ purge-storage — THE ONLY THING THAT CAN ERASE A STORED BYTE (SCRUM-267) ══
+ * ═══ purge-storage — the only thing that can erase a stored byte (SCRUM-267) ══
  *
  * `POST /functions/v1/purge-storage`, optional body `{ limit?, dry_run? }`.
  * Returns `{ examined, removed, failed, dry_run }`.
  *
- * ── WHY THIS FUNCTION HAS TO EXIST ─────────────────────────────────────────
- * doc 13 §2 promises the raw photo is deleted 7 days after the job reaches a
- * terminal state. `purge_raw_captures()` (SCRUM-250) now runs nightly and does the
- * DATABASE half: it enqueues the object path into `storage_purge_queue` and then
- * clears `captures.storage_path`.
+ * The nightly `purge_raw_captures()` (SCRUM-250) enqueues object paths into
+ * `storage_purge_queue` and clears `captures.storage_path`; the `storage` schema exposes no
+ * delete function, so only the Storage API (called with a secret key) can erase the bytes.
+ * A queue row is deleted only when the whole bucket batch came back without an error; a
+ * missing object counts as removed.
  *
- * ⚠️ It cannot delete the BYTES, and that is measured rather than assumed: the
- * `storage` schema exposes **no delete function** (`protect_delete`, `search`,
- * `foldername`, … and nothing that removes an object). Deleting the ROW from
- * `storage.objects` would drop the metadata and orphan the S3 file — the purge
- * would look finished while the photo stayed. Only the Storage API can erase it,
- * and only a caller holding the secret key can call it.
- *
- * ── THE GATE IS A CREDENTIAL, NOT A USER SESSION ────────────────────────────
- * `verify_jwt` is OFF for this function (config.toml) because the caller is a
- * scheduler, and a secret key is not a JWT the gateway could validate — so the check
- * below IS the gate. TWO things open it (SCRUM-267):
- *   · a Supabase secret key — what an operator's `curl` presents;
- *   · `purge_storage_token` — a dedicated token held in Vault, so the nightly job
- *     never has to hold a key that bypasses every RLS policy. It is verified inside
- *     Postgres by `purge_storage_token_ok()`, never compared here.
- * An ordinary user's JWT gets 403 either way.
- *
- * ── A QUEUE ROW IS A PROMISE, NOT A LOG ────────────────────────────────────
- * A row is deleted ONLY when the whole bucket batch came back without an error.
- * A failure leaves the rows so the next run retries — an erasure that silently
- * stopped is exactly the failure `privacy.html` must not have.
- *
- * ⚠️ An object that no longer exists is a SUCCESS, not a retry-forever: the Storage
- * API treats a missing path as removed, so deleting its queue row is correct. A
- * drain that insisted the object must exist would jam the queue the first time
- * anyone deleted a file by hand.
+ * ⚠️ The gate is a credential: `verify_jwt` is OFF for this function (config.toml). Two things
+ * open it — a Supabase secret key, or `purge_storage_token` held in Vault and verified inside
+ * Postgres by `purge_storage_token_ok()`. An ordinary user's JWT gets 403.
  */
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
@@ -61,23 +38,9 @@ interface QueuedRow {
 }
 
 /**
- * Which of these paths are STILL LISTED in the bucket?
- *
- * ⚠️ This is the only honest check available from an Edge Function — both of the
- * obvious signals lie, and both were measured on 2026-11-29 (SCRUM-267):
- *
- *   · `remove()` returning no error means the REQUEST was accepted, not that a byte
- *     went anywhere;
- *   · a `GET` on the object can be answered from a CDN cache — a GET returned **200**
- *     for an object the database already reported gone, while a cache-busted GET of
- *     the same path returned **404**. Believing the first reading is how "the photo is
- *     still in the bucket" gets reported about a photo that is erased.
- *
- * The bucket LISTING reads `storage.objects` and is not cached, so it is the truth.
- *
- * ⚠️ A listing failure means "still there": the row survives and tomorrow retries.
- * Being wrong in that direction costs a second attempt; being wrong the other way
- * loses the only record that a photo must go.
+ * Returns the paths from `paths` that are STILL LISTED in the bucket; a listing failure returns
+ * every path, so the queue row survives and retries. Reads the bucket listing (not `remove()` or
+ * `GET`, which can be answered from a CDN cache), which is not cached.
  */
 async function survivingPaths(
   admin: SupabaseClient,
@@ -115,13 +78,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
   if (request.method !== 'POST') return operatorFail('method_not_allowed', 405);
 
   // ── 1 · the gate: a Supabase secret key OR the drain's own Vault token ───
-  // ⚠️ TWO ways in, and both are full-privilege-or-better-than-nothing:
-  //   · a Supabase secret key — what an operator's `curl` presents;
-  //   · `purge_storage_token` — a dedicated random token the nightly job sends,
-  //     so the scheduler never has to hold a key that bypasses every RLS policy
-  //     (SCRUM-267). It is verified SERVER-SIDE by `purge_storage_token_ok()`
-  //     inside Postgres, so the token is never readable from here.
-  // Failed attempts count per platform address; the throttle answers before any
+  // ⚠️ Two ways in: a Supabase secret key, or `purge_storage_token` (a dedicated random token
+  // the nightly job sends, verified server-side by `purge_storage_token_ok()` in Postgres —
+  // SCRUM-267). Failed attempts count per platform address; the throttle answers before any
   // key comparison or database call.
   const presented = bearerToken(request);
   const address = platformClientAddress(request);
@@ -135,8 +94,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
   let authorised = await acceptsSecretKey(presented);
 
   if (!authorised && looksLikeVaultToken(presented)) {
-    // ⚠️ FAIL CLOSED. No token, an RPC error, or an unseeded Vault all deny — a
-    // gate that fell open on error would let anyone drain the queue.
+    // ⚠️ Fail closed: no token, an RPC error, or an unseeded Vault all deny.
     const { data, error } = await admin.rpc('purge_storage_token_ok', { p_token: presented });
     const tokenOk = !error && data === true;
     if (error) logDetail('purge-storage:token_check', error.message);
@@ -204,8 +162,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
     const { error: removeError } = await admin.storage.from(bucket).remove(group.paths);
 
     if (removeError) {
-      // ⚠️ KEEP THE ROWS. A promise that failed is still outstanding; deleting the
-      // queue row here would lose the only record that this object must go.
+      // ⚠️ Keep the rows: a failed promise is still outstanding, and deleting the queue row
+      // would lose the only record that this object must go.
       logDetail(`purge-storage:remove:${bucket}`, removeError.message);
       failed += group.ids.length;
       continue;

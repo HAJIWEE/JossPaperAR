@@ -8,9 +8,11 @@
 
 ## 1 · Decisions (the whole model on one screen)
 
+> **Status:** the daily photo cap and the global AI-budget stop-rule are enforced; the wallet half (150-credit photo fee, 2,000-credit starter grant, 15/month free cap) is not built yet — see the build status in §4.
+
 | Knob | Value |
 |---|---|
-| Photo credit price | **US$1.80 / 1,000** (raised from US$1.55 on 2026-12-28, SCRUM-291; after the ~15% Play fee ≈ $1.53/1,000, so the break-even **floor $1.19** net-equivalent for bundles holds) |
+| Photo credit price | **US$1.80 / 1,000 photo credits** (raised from US$1.55 on 2026-12-28, SCRUM-291; after the ~15% Play fee ≈ $1.53/1,000, so the break-even **floor $1.19** net-equivalent for bundles holds) |
 | Photo fee | **150 credits** per capture-cartoonize |
 | Starter grant | **2,000 credits** (13-photo runway, ≤ $1.33/user exposure) |
 | Daily sign-in | **100 store points + 150 credits (= 1 free photo)** — sign-in-gated |
@@ -22,6 +24,7 @@
 | Ads | **post-ritual only** (home/league/result screens; never inside the ritual) — banner + interstitial + rewarded (gated photo) |
 | Stop rule | **global daily AI budget** exhausted → queue new burns, never silently fail — ✅ **ENFORCED 2026-10-04** (`app_config.daily_ai_budget_micros`, alpha $5/day; SCRUM-59 option B) |
 | Wallets | `photo_credits` ≠ `tribute` ≠ `store` — **invariant: burn awards never produce photo credits** |
+| Ancestor slots | **free cap 10** per clan · extra slot = the `slot_1` **Google Play one-time product** (+1 slot, raised via `grant_play_purchase`; **price is set in the Play Console — SCRUM-292, not yet configured**) · ceiling **100** · a refund lowers the cap back, **floored at `max(10, live ancestor count)`** (SCRUM-47 · SCRUM-312, 2026-12-29) |
 
 > **Product mapping (2026-12-28, SCRUM-291):** the shelf the app sells is 1,000/$1.85 · 3,000/$5.50 · 6,000/$10.90 · 10,000/$18.00 (`design-system/credits-ladder.json`); the 10,000 bundle carries this reference rate and the BEST VALUE badge.
 
@@ -85,9 +88,11 @@ store burns: same checks with cap 20/day and cost 0.01 against budget (Track B s
 >
 > **The knob is live.** `app_config.daily_ai_budget_micros` (alpha **$5.00/day**), server-only, changeable from the Dashboard without a deploy. Queue-don't-fail is self-healing: the parked job keeps its row (one job per capture), so the *next* request for that offering re-checks the budget and proceeds the moment it opens.
 >
-> **Proved, not asserted:** `supabase/tests/ai_budget.sql` (S1–S5b/S6–S7 against the real database, **fault-tested red** at the $0.10 boundary) + a live run that spent nothing (HTTP 200 `code: shrine_busy` in **0.51 s** with `cost_micros` NULL, against **14.9 s / 90,000 micros** for a real Path C run) → [[19-build-plan-services-api-environments|doc 19]] §12.5.
+> **Proved, not asserted:** `supabase/tests/ai_budget.sql` (the budget-boundary and stop-rule test cases against the real database, **fault-tested red** at the $0.10 boundary) + a live run that spent nothing (HTTP 200 `code: shrine_busy` in **0.51 s** with `cost_micros` NULL, against **14.9 s / 90,000 micros** for a real Path C run) → [[19-build-plan-services-api-environments|doc 19]] §12.5.
 >
-> ⚠️ **The wallet half above is still NOT built** — the 150-credit photo fee, the 2,000-credit starter grant, the 15/month free cap, the `grant|credits|ad` funding split. They need the cash shop and a `sign_in_grants` table that do not exist; deferred to beta (`SCRUM-18` / `ADR-006`). **Nothing above charges a player anything yet: what is enforced is the CEILING, not the price.**
+### Build status (read before quoting §1)
+
+**Status:** the daily photo cap and the global AI-budget stop-rule are enforced; the wallet half (150-credit photo fee, 2,000-credit starter grant, 15/month free cap, `grant|credits|ad` funding split) is **not built yet**. Those need the cash shop and a `sign_in_grants` table that do not exist; deferred to beta (`SCRUM-18` / `ADR-006`). **Nothing in §1 charges a player anything yet: what is enforced is the CEILING, not the price.**
 
 ### UX copy (EN / 中文) — "out of offerings", never "out of credits"
 
@@ -106,7 +111,7 @@ store burns: same checks with cap 20/day and cost 0.01 against budget (Track B s
 
 | Stream | Spec |
 |---|---|
-| **Cash shop (primary)** | $1.80/1,000 (floor $1.19) · bundles must average ≥ floor · revenue/photo net **$0.2295** → **+53% margin** typical (on cost), worst case +18% · shelf 1,000/$1.85 · 3,000/$5.50 · 6,000/$10.90 · 10,000/$18.00 (`design-system/credits-ladder.json`) |
+| **Cash shop (primary)** | $1.80 / 1,000 credits (raised from $1.55 on 2026-12-28, SCRUM-291; floor $1.19) · bundles must average ≥ floor · revenue/photo net **$0.2295** → **+53% margin** typical (on cost), worst case +18% · shelf 1,000/$1.85 · 3,000/$5.50 · 6,000/$10.90 · 10,000/$18.00 (`design-system/credits-ladder.json`) |
 | **Ads (secondary — profit)** | **Post-ritual only** (architecture rule; ADR-008 to formalise): banner (home/league) · interstitial (screen transitions, frequency-capped) · **rewarded = the ad-gated bonus photo**. Family-safe inventory; ARPDAU band $0.005 / **$0.011** / $0.04 (conservative/moderate/top) |
 | **Free-tier subsidy** | starter 2,000 + sign-in 150/day (≤15/mo) → expected **$0.60/MAU-month**, ceiling **$1.95** |
 

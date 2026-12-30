@@ -115,15 +115,8 @@ const SIGHT = {
 } as const;
 
 /**
- * ── THE IDLE MOTION (S64, owner) ─────────────────────────────────────────────
- *
- * ⚠️ THE DEFECT IT FIXES: the artwork only ever moved when an offering landed on
- * it. Between throws the flame was a STILL IMAGE over a live camera — and a still
- * image over a live camera reads as a sticker, not as fire.
- *
- * Half of the idle cycle (ms). ⚠️ SLOW IS THE POINT — the owner asked for a fire
- * that "slightly" sways, grows and pulses, not for a flicker, so a full breath is
- * 2 × this and every amplitude below is at the edge of noticeable.
+ * Half of the idle breath cycle in ms; the flame sways, swells and brightens on this period
+ * (`2 × IDLE_HALF_MS`), at the edge of noticeable — slow is the point.
  */
 const IDLE_HALF_MS = 2600;
 

@@ -61,7 +61,8 @@ eas login → eas build --profile preview → an installable APK
 
 **Current state:** the Android side is **filled** — `assetlinks.json` carries five
 real fingerprints (table below). The iOS `appID` still carries the all-zero Team ID
-sentinel, because iOS is deferred (`ADR-001` / `ADR-003`).
+sentinel, because iOS is deferred (architecture decision records ADR-001 and ADR-003,
+in `AppDesignConceptBoard/ADRs/`).
 
 ## ✅ All five Android fingerprints are REAL — including Play's three
 
@@ -69,10 +70,9 @@ sentinel, because iOS is deferred (`ADR-001` / `ADR-003`).
 |---|---|
 | `sha256_cert_fingerprints[0]` = `93:0E:A6:35:…:1E:CD:F4` | ✅ **REAL** — the EAS **production** build credential `yaUJGKPovo` (the upload key registered with Play Console, 2026-12-25). Derived from `~/.josspaperar-secrets/eas-upload-key.pem` via `openssl x509 -fingerprint -sha256`, and recorded in that directory's `RECOVERY.md`. Signs future EAS **production** builds — and, after Play re-signing, is the **upload** key, NOT the certificate a Play install carries (see below). |
 | `sha256_cert_fingerprints[1]` = `ED:5B:79:AC:…:E9:D7:5B` | ✅ **REAL** — the **local test-signing** certificate (`CN=JossPaperAR Test Signing (device install only)`) of the sideloaded build installed on the Tier-F handset (`HN…5386`, versionCode 2, 2026-12-25). Derived from the installed APK with `apksigner verify --print-certs`. Keeps that dev install verifying so the App-Link tap test can run on glass. ⚠️ Its keystore is **not** on this machine — a build signed with it cannot be rebuilt; future device builds should use an EAS credential (covered by `[0]`) or a new local key (then add it here). |
-| `sha256_cert_fingerprints[2]` = `29:72:17:E6:…:B8:80:6B:A3` | ✅ **REAL** — Play App Signing **deployment certificate** (app signing key). From Play Console → Test and release → Setup → App integrity → certificates export (`deployment_cert.der`, 2026-12-27): `openssl x509 -inform DER -fingerprint -sha256` → `29:72:17:E6:45:CA:D9:08:45:5C:89:E7:54:C4:9E:FC:36:73:2E:F6:28:1C:36:EF:46:D4:21:56:B8:80:6B:A3`, subject `C=US,ST=California,L=Mountain View,O=Google Inc.,OU=Android,CN=Android`, valid 2026-12-25 → 2056. ⚠️ NOT the upload key (`93:0E:…`). |
+| `sha256_cert_fingerprints[2]` = `29:72:17:E6:…:B8:80:6B:A3` | ✅ **REAL** — Play App Signing **deployment certificate** (app signing key) — the Play app-signing certificate. From Play Console → Test and release → Setup → App integrity → certificates export (`deployment_cert.der`, 2026-12-27): `openssl x509 -inform DER -fingerprint -sha256` → `29:72:17:E6:45:CA:D9:08:45:5C:89:E7:54:C4:9E:FC:36:73:2E:F6:28:1C:36:EF:46:D4:21:56:B8:80:6B:A3`, subject `C=US,ST=California,L=Mountain View,O=Google Inc.,OU=Android,CN=Android`, valid 2026-12-25 → 2056. ⚠️ **NOT** the upload key (`93:0E:…` is the upload key; picking it here fails silently — see the runbook `AppDesignConceptBoard/23-play-store-and-device-runbook.md` §A.4). |
 | `sha256_cert_fingerprints[3]` = `AC:3D:1F:B5:…:7C:90:C7:A6` | ✅ **REAL** — Play **hybrid classical** certificate (`hybrid_classical_cert.der`), same export & derivation: `AC:3D:1F:B5:3D:0C:1D:FF:1A:EC:26:0C:90:96:7A:61:A5:0B:DC:2B:91:82:73:45:7A:B9:76:B5:7C:90:C7:A6`. |
 | `sha256_cert_fingerprints[4]` = `6E:91:8D:35:…:57:08:09:54` | ✅ **REAL** — Play **hybrid PQC** certificate (`hybrid_pqc_cert.der`), same export & derivation: `6E:91:8D:35:30:6D:4E:39:90:3A:BC:FE:D5:71:D3:14:7B:65:0F:11:F0:37:D4:BE:08:5F:FE:DD:57:08:09:54`. |
-| **Play App Signing's app-signing-key** SHA-256 | ✅ **ADDED 2026-12-27** — the three Play certificates above (deployment + hybrid classical + hybrid PQC) were exported as `certificates.zip` from Play Console → App integrity and derived with `openssl x509 -inform DER -fingerprint -sha256`. ⚠️ **NOT** the *upload key* one (`93:0E:…` is the upload key; picking it here fails silently — runbook §A.4). |
 | `appID` in `apple-app-site-association` | ⚠️ **still the all-zero sentinel** — needs the **Apple Developer Team ID**, and iOS is deferred (`ADR-001`/`ADR-003`) |
 
 **How each fingerprint was derived — from the actual signed artifact, not a dashboard readout.**
@@ -145,7 +145,7 @@ The link must land somewhere useful when the app is **not** installed:
    ⚠️ The root `/` returns **404 with an empty body**. That is **correct, not a
    fault**: this host exists to serve these two files and the store fallback, not
    a website. (`curl https://josspaperar.app/` legitimately prints nothing.)
-2. **A signed build exists**, so the Android fingerprint is knowable.
+2. **A signed build exists, so the Android fingerprint is knowable** — ✅ **DONE** (the five Android fingerprints in the table above). **One prerequisite remains:** the **Apple Developer Team ID** for the iOS `appID` (`apple-app-site-association` still carries the all-zero sentinel; iOS is deferred).
 
 ## Deploying it — the hosting config
 
@@ -183,6 +183,10 @@ curl -sI https://josspaperar.app/.well-known/assetlinks.json             # 200 +
 curl -s  https://josspaperar.app/.well-known/apple-app-site-association
 ```
 
-Until both are true, `app.json` is correct and complete, the in-app path
-(QR · scanner · custom scheme `josspaperar://join?code=…`) already works, and
-that is the whole of what can be verified. See `SCRUM-89`.
+The two curl checks above (the assetlinks.json headers and the apple-app-site-association
+body) are the only thing that settles the live state; `app.json` is correct and complete,
+and the in-app path (QR · scanner · custom scheme `josspaperar://join?code=…`) already
+works.
+
+**Next:** run both curl checks above. If they pass, the Android side is complete; the
+iOS side waits on the Apple Developer Team ID. See `SCRUM-89`.

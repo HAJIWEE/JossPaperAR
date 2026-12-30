@@ -135,11 +135,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
     return fail('capture_unavailable', 500);
   }
 
-  // ⚠️ VERIFIED THE HARD WAY: `createSignedUrl` can return a RELATIVE path
-  // ('/object/sign/captures/…'), which fal cannot fetch — the identify call
-  // then answers prose and the zod gate correctly refuses it, surfacing as
-  // `extraction_unusable`. Normalise to an absolute URL so the pipeline can
-  // actually see the photo.
+  // ⚠️ `createSignedUrl` can return a RELATIVE path ('/object/sign/captures/…'), which fal
+  // cannot fetch — normalise to an absolute URL before the identify call.
   const imageUrl = signed.signedUrl.startsWith('http')
     ? signed.signedUrl
     : `${supabaseUrl()}/storage/v1${signed.signedUrl}`;
@@ -211,10 +208,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
   } catch (caught) {
     const error = caught as FalError & { code?: string; spent?: Spent };
 
-    // ⚠️ A FAILED RUN THAT PAID IS STILL A PAID RUN. `runPathC` attaches what it
-    // had spent when it threw (identify → generate → cutout all cost money), so
-    // a cutout failure after a successful generate cannot hide US$0.09 from the
-    // job row — the one thing doc 07 §5.3 says this row exists to prevent.
+    // ⚠️ A failed run that paid is still a paid run: `runPathC` attaches what it spent when it
+    // threw, so a cutout failure after a generate cannot hide US$0.09 from the job row.
     if (!paid && error.spent) paid = error.spent;
 
     if (error.moderation === true) {
@@ -252,9 +247,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
         : {}),
     }).eq('id', jobId);
 
-    // The capture stays 'pending', so the offering can be retried. No credit
-    // refund is modelled yet — doc 10 §4's refund rule needs the funding model
-    // that does not exist at alpha (a recorded PR finding).
+    // The capture stays 'pending', so the offering can be retried. No credit refund is modelled
+    // yet — doc 10 §4's refund rule needs the funding model that does not exist at alpha.
     // ⚠️ the provider's own message is LOGGED, never returned (doc 12 S7).
     logDetail(`orchestrator:job ${jobId}`, error.message);
     return fail(

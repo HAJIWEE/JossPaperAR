@@ -43,12 +43,9 @@ harness_tmp_require
 source "$HARNESS_TMP/keys.env"
 
 # ── The service credential ────────────────────────────────────────────────
-# $HARNESS_TMP/keys.env carries BOTH the legacy service_role JWT (`SVC`) and the newer
-# `sb_secret_…` (`SECRET`). ⚠️ Measured 2026-10-04: the `SECRET` value had been
-# rotated — it answers 401 "Invalid API key" — while `SVC` still works. Prefer
-# SVC, fall back to SECRET, and FAIL FAST below: a rejected key here would
-# otherwise look exactly like a stop-rule that "did not fire" (it happened, and
-# it cost US$0.09 of fal credit to learn).
+# $HARNESS_TMP/keys.env carries both the legacy service_role JWT (`SVC`) and the newer
+# `sb_secret_…` (`SECRET`). ⚠️ Prefer `SVC`, fall back to `SECRET`, and fail fast on 401: a
+# rejected key would otherwise look exactly like a stop-rule that did not fire.
 SVC_KEY="${SVC:-${SECRET:-}}"
 if [[ -z "$SVC_KEY" ]]; then
   echo "✗ neither SVC nor SECRET is set in $HARNESS_TMP/keys.env" >&2

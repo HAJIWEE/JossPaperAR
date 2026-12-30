@@ -9,22 +9,13 @@ import { brand, fontSize, radius, space, surface, text, TOUCH_TARGET } from '@/t
 import { GhostButton, Label } from '@/components/clan-ui';
 
 /**
- * The invite card's QR (SCRUM-50 · doc 07 §4.6 · boards SCRUM-48 `0e4` / `0e9`).
+ * The invite card's QR (SCRUM-50 · doc 07 §4.6 · boards `0e4` / `0e9`).
  *
- * ⚠️ GENERATED AT RUNTIME, NEVER COPIED FROM THE DESIGN. The QR drawn on the
- * Penpot boards (`0e6` · `0e9`) is a decorative, deliberately NON-SCANNABLE
- * placeholder — doc 07 §4.6 says so explicitly, because a designer's plausible
- * pattern is exactly the kind of asset that gets exported "to save time" and
- * ships as a code that scans to nothing.
+ * ⚠️ Generated at runtime, never copied from the design — the board's QR is a non-scannable
+ * placeholder. `react-native-svg` ships in Expo Go, so this works in an Expo Go device run.
  *
- * ⚠️ `react-native-svg` is INCLUDED IN EXPO GO (Expo SDK 57 docs), so this does
- * not force a development build — which matters, because the project has no
- * `expo-dev-client` and the device run is Expo Go (trap 4).
- *
- * ⚠️ The payload is the DEEP LINK, not the code (`invites.ts`'s `qrPayload`), so
- * one payload serves QR · link · share sheet. It is asserted safe before render:
- * a payload carrying clan data would be a privacy leak on a screen anyone can
- * photograph (doc 13 §4).
+ * ⚠️ The payload is the deep link, not the code (`invites.ts`'s `qrPayload`), so one payload
+ * serves QR · link · share sheet; it is asserted safe before render (doc 13 §4).
  */
 
 /** The scanner needs real contrast; white is not a design-token decision. */

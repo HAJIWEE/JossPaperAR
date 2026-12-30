@@ -166,12 +166,8 @@ export type LeavePlan =
       readonly action: 'promote_then_leave';
       readonly successorId: string;
       /**
-       * ⚠️ The RANK the successor is promoted INTO. SCRUM-84, as answered by the PM
-       * 2026-10-08: *"hand over to a new head if no co-head, co-head if co-head
-       * already exists."* So the successor **INHERITS the departing rank** — this is
-       * always `actor.role`, never a fixed value. Migration `0014` does
-       * `set role = v_role` for exactly the same reason. Carried explicitly so it is
-       * reviewable and assertable rather than buried inside an `UPDATE`.
+       * The rank the successor is promoted into — always `actor.role`: the successor inherits the
+       * departing rank (migration `0014` does `set role = v_role` for the same reason).
        */
       readonly promoteTo: ClanRole;
     }

@@ -1,24 +1,14 @@
 /**
  * CAPTURE-SIZE CHECKS — `node src/lib/checks/capture-size.ts`
  *
- * ⚠️ WHY THIS FILE EXISTS (SCRUM-124, found on glass 2026-10-17)
- *
- * A real phone produced a JPEG far over the `captures` bucket's 300 KB limit, so
- * every real offering died at `/preparing` with "This offering cannot be
- * prepared." Nothing caught it: the emulator's virtual camera produced ~10 KB
- * images, and no gate compared the client's upload policy with the bucket's
- * actual limit.
- *
- * So this asserts three things that can each fail on their own:
+ * Asserts three things that can each fail on their own (SCRUM-124):
  *   ① the policy itself is coherent (edge, compression, sane progression);
- *   ② the bucket limit in the MIGRATION equals the constant the client uses —
- *      the drift guard, so a migration that changes the limit without touching
- *      the client (or vice versa) goes red;
- *   ③ `uploadCapture` still SHRINKS before it uploads — a source assertion, with
- *      a negative control proving the assertion is capable of failing.
+ *   ② the bucket limit in the MIGRATION equals the constant the client uses — the drift guard;
+ *   ③ `uploadCapture` still shrinks before it uploads — a source assertion, with a negative control
+ *      proving the assertion is capable of failing.
  *
- * ⚠️ FAULT-TEST IT: delete the `boundedJpegBlob` call from `ritual.ts` and this
- * file must exit non-zero.
+ * ⚠️ FAULT-TEST IT: delete the `boundedJpegBlob` call from `ritual.ts` and this file must exit
+ * non-zero.
  */
 
 import { readFileSync } from 'node:fs';
@@ -177,15 +167,9 @@ check(
   'one native decode of the escaped uri lands on the literal path',
   decodeURIComponent(escapeForNativeLoader(ENCODED).replace('file://', '')) === ENCODED.replace('file://', ''),
 );
-// ⚠️ AND THE SOURCE ASSERTION MOVED TO THE FORM-AGNOSTIC HELPER (S64, MEASURED ON GLASS).
-// It used to assert `escapeForNativeLoader(fileUri)` — which was right for the RAW form and
-// a NO-OP on the DECODED form that `/preparing` actually receives from `/crop`. The probe:
-//
-//     [blob-in] …/@josspaperar/…  → loader: …/@josspaperar/…   ← unchanged
-//     → Context.renderAsync rejected: Could not load the image: …/@josspaperar/…
-//
-// …so every upload was `unusable` and no offering could ever be prepared. Asserting the
-// dispatcher here is what makes that a red check rather than a device session.
+// ⚠️ Assert `nativeLoaderUriFromAnyForm(fileUri)` is used, not `escapeForNativeLoader(fileUri)`:
+// the latter is a no-op on the decoded form that `/preparing` receives from `/crop`, so the
+// dispatcher assertion is what makes a wrong encoding a red check rather than a device session.
 check('ritual.ts dispatches on the form present before the native decoder sees it',
   ritualSource.includes('nativeLoaderUriFromAnyForm(fileUri)'));
 check('⚠️ …and does NOT pick a single encoding branch (the S64 regression)',

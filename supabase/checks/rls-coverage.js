@@ -4,21 +4,10 @@
  *
  * Zero dependencies. Run it in `npm run check` and in CI.
  *
- * ── WHY THIS EXISTS (doc 12 · S2, unimplemented until 2026-11-29) ───────────
- * The security posture's one-line rule is *"deny by default, and every migration
- * carries its own RLS policy"* (doc 12 §A.4). Doc 12 §A.3 S2 turns that into a
- * gate: *"a CI check fails a migration that creates a table without a policy"*.
- *
- * That gate did not exist. A review on 2026-11-29 found the rule was held by
- * CONVENTION ONLY: `grep -rln 'row level security' src/ supabase/checks/
- * design-system/` returned nothing, and `check:sql` only validates the TEXT
- * shape of a migration (balanced `$$`, parens, closed statements) — it never
- * asks whether a table is protected.
- *
- * All 26 tables happened to be correct, which is exactly the failure mode this
- * check exists to prevent: a rule that is true today and unenforced tomorrow.
- *
  * ── WHAT IT ASSERTS ────────────────────────────────────────────────────────
+ * Fails a migration that creates a table without enabling RLS (row-level security) — the "deny
+ * by default" rule of doc 12 §A.4 / §A.3 S2. `check:sql` only validates the text shape of a
+ * migration, so this is the gate that asks whether a table is protected.
  *   1. every `create table public.X` anywhere in the migrations has a matching
  *      `alter table public.X enable row level security` — HARD FAILURE.
  *   2. (reported, not failed) a table with RLS enabled and no `create policy`

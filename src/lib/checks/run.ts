@@ -41,6 +41,7 @@ import {
   artVariantFor,
   chipBandClear,
   drawPlan,
+  notOwnedStateKey,
   optionsForSlot,
   rectsOverlap,
   sheetLayout,
@@ -54,7 +55,9 @@ import {
   isInscriptionCharsetValid,
   normalizeInscription,
 } from '../couplet-inscription.ts';
+import { scrubCrashBreadcrumb, scrubCrashEvent, telemetryAllowed } from '../telemetry-scrub.ts';
 import { CASH_IS_READABLE, FEATURED_CODE, STORE, STORE_SWITCHER, STORE_TABS, baseMetaValue, cashText, pointsPrice, refusalCopy, storeList } from '../store.ts';
+import { FLAGS_OFF, FLAG_KEYS, cashRailVisible, flagOn, flagsFromResult, parseFeatureFlags, rewardedAdsVisible } from '../feature-flags.ts';
 /**
  * ⚠️ From `purchase-refusal.ts`, NOT `offerings-api.ts` — that file loads the Supabase client and importing
  * it here **crashes this runner** (measured 2026-11-21: `react-native-url-polyfill` under plain Node).
@@ -158,6 +161,14 @@ import {
   sheetProblem,
   slotsRemaining,
 } from '../ancestor-sheet.ts';
+import {
+  FREE_ANCESTOR_CAP,
+  SLOT_CAP_MAX,
+  SLOT_PRODUCT_ID,
+  SLOT_PRODUCT_SLOTS,
+  capAfterSlotPurchase,
+  slotBuyRefusal,
+} from '../clan-slots.ts';
 import {
   HOME_BANDS,
   HOME_REGION_ORDER,
@@ -298,6 +309,134 @@ function keyInBothLocales(key: string): boolean {
   const en = MESSAGES.en as unknown as Record<string, string>;
   const zh = MESSAGES.zh as unknown as Record<string, string>;
   return typeof en[key] === 'string' && typeof zh[key] === 'string';
+}
+
+/** Removes block comments and `//` comments (full-line and trailing); quoted literals are kept verbatim. */
+function stripComments(src: string): string {
+  return scanSource(src, false);
+}
+
+/** Removes the same comments and blanks the contents of quoted literals; every offset is preserved. */
+function codeOnly(src: string): string {
+  return scanSource(src, true);
+}
+
+/** Raw source text of each match of `pattern` against `code` (the `codeOnly` view of `raw`). */
+function callSites(raw: string, code: string, pattern: RegExp): string[] {
+  const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+  const sites: string[] = [];
+  for (const match of code.matchAll(new RegExp(pattern.source, flags))) {
+    const at = match.index ?? 0;
+    sites.push(raw.slice(at, at + match[0].length));
+  }
+  return sites;
+}
+
+/** Character scanner behind `stripComments` and `codeOnly`: comments become spaces, literals optionally do too. */
+function scanSource(src: string, blankLiterals: boolean): string {
+  const n = src.length;
+  const out: string[] = [];
+  let i = 0;
+  let prev = '';
+  let word = '';
+  const REGEX_AFTER_CHAR = '(,=:[!&|?;+-*%^~';
+  const REGEX_AFTER_WORD = /^(return|typeof|case|in|of|new|delete|void|instanceof|throw|yield|await|else|do)$/;
+
+  const blanks = (text: string): string => text.replace(/[^\n]/g, ' ');
+  const note = (ch: string): void => {
+    if (/\s/.test(ch)) return;
+    prev = ch;
+    word = /[A-Za-z0-9_$]/.test(ch) ? word + ch : '';
+  };
+
+  const stringBody = (quote: string): void => {
+    out.push(quote);
+    i += 1;
+    let body = '';
+    const flush = (): void => {
+      out.push(blankLiterals ? blanks(body) : body);
+      body = '';
+    };
+    while (i < n) {
+      const ch = src[i];
+      const next = src[i + 1];
+      if (ch === '\\') { body += src.slice(i, i + 2); i += 2; continue; }
+      if (ch === quote) { flush(); out.push(quote); i += 1; return; }
+      if (quote === '`' && ch === '$' && next === '{') {
+        flush();
+        out.push('${');
+        i += 2;
+        code(true);
+        out.push('}');
+        i += 1;
+        continue;
+      }
+      if (quote !== '`' && ch === '\n') { flush(); return; }
+      body += ch;
+      i += 1;
+    }
+    flush();
+  };
+
+  const regexLiteral = (): void => {
+    let j = i + 1;
+    let inClass = false;
+    while (j < n) {
+      const ch = src[j];
+      if (ch === '\\') { j += 2; continue; }
+      if (ch === '[') inClass = true;
+      else if (ch === ']') inClass = false;
+      else if (ch === '/' && !inClass) { j += 1; break; }
+      else if (ch === '\n') break;
+      j += 1;
+    }
+    while (j < n && /[A-Za-z]/.test(src[j])) j += 1;
+    out.push(src.slice(i, j));
+    note('/');
+    i = j;
+  };
+
+  const code = (inTemplateExpr: boolean): void => {
+    let depth = 0;
+    while (i < n) {
+      const ch = src[i];
+      const next = src[i + 1];
+      if (ch === '{') { depth += 1; out.push(ch); note(ch); i += 1; continue; }
+      if (ch === '}') {
+        if (inTemplateExpr) {
+          if (depth === 0) return;
+          depth -= 1;
+        }
+        out.push(ch); note(ch); i += 1; continue;
+      }
+      if (ch === '/' && next === '/') {
+        let j = i;
+        while (j < n && src[j] !== '\n') j += 1;
+        out.push(blanks(src.slice(i, j)));
+        i = j;
+        continue;
+      }
+      if (ch === '/' && next === '*') {
+        let j = i + 2;
+        while (j < n && !(src[j] === '*' && src[j + 1] === '/')) j += 1;
+        const stop = Math.min(n, j + 2);
+        out.push(blanks(src.slice(i, stop)));
+        i = stop;
+        continue;
+      }
+      if (ch === '/' && (prev === '' || REGEX_AFTER_CHAR.includes(prev) || REGEX_AFTER_WORD.test(word))) {
+        regexLiteral();
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === '`') { stringBody(ch); note(ch); continue; }
+      out.push(ch);
+      note(ch);
+      i += 1;
+    }
+  };
+
+  code(false);
+  return out.join('');
 }
 
 const stubUuid: UuidFactory = () => '00000000-1111-2222-3333-444444444444';
@@ -652,14 +791,8 @@ function serviceChecks(): void {
   check('a styled response reaches `styled` and can be thrown', done.state === 'styled' && nextAction(done) === 'throw');
   check('the sprite path survives the machine unchanged', done.spritePath === 'styled/j1');
 
-  // ── 9 · the slice's clan bootstrap (SCRUM-82) ────────────────────────────
-  // `submit_burn` requires a clan_id; the slice stands one up on first use. The
-  // default name must satisfy `create_clan`'s 2..20 rule, and a caller who
-  // already has a clan must REUSE it rather than make a second altar.
-  // ⚠️ SCRUM-83 RETIRED THE SLICE'S AUTO-CREATE. This section used to assert
-  // `planClan` (reuse-or-create) and the hard-coded `SLICE_CLAN_NAME`; both were
-  // DELETED from `clan-rules.ts`, because the first burn is now a tutorial and
-  // the real fork follows it. The NAME rule survives — create and rename need it.
+  // ── 9 · the clan NAME rule (the slice's clan auto-create was retired, SCRUM-83) ──
+  // The name rule survives — create and rename need it: a name is trimmed, then 2..20 characters.
   section('9 · The clan NAME rule (the SCRUM-82 shortcut is retired)');
   check('a 2-character name is accepted', isValidClanName('陈氏'));
   check('a 20-character name is accepted', isValidClanName('x'.repeat(20)));
@@ -1369,6 +1502,9 @@ function screenCopyChecks(): void {
     // MISSING against the board (`EN · 1 Home / Shrine`).
     'nav.shrine', 'nav.league', 'nav.store', 'nav.profile',
     'home.altarEmpty', 'home.ctaHint', 'home.templeChip',
+    // ⚠️ SCRUM-47 — the purchased-slot copy (doc 15 §8 C19–C22). C23 (slotsNotOpen) names
+    // Google Play and is therefore NOT in this list — the same reason store.cashNotOpen is not.
+    'clan.slotsTitle', 'clan.slotsCount', 'clan.slotsAdd', 'clan.slotsMaxed',
   ];
   const zh = MESSAGES.zh as unknown as Record<string, string>;
   const en = MESSAGES.en as unknown as Record<string, string>;
@@ -1437,25 +1573,10 @@ function screenCopyChecks(): void {
 }
 
 /**
- * 18 · The shrine scales PROPORTIONALLY (SCRUM-162 · the owner's ruling, 2026-10-31).
- *
- * ⚠️ WHY THIS EXISTS. The shrine's first two defects were **both invisible to every
- * gate** and both found only by looking at a phone:
- *
- *   · the shrine base was rendered with **board px as device px**, so its right edge
- *     landed at `16 + 358 = 374` on a 360 dp screen — **clipped**;
- *   · the clan pill kept its fixed 236 while everything else scaled, so it sat at
- *     **x 50 instead of 74**.
- *
- * ⚠️ A geometry gate that only checks the **390 px reference** passes both. So these
- * assertions run at the sizes a real floor device actually has.
- *
- * ⚠️ AND THE RULING ITSELF IS ASSERTED. The owner chose **proportional** on
- * 2026-10-31 — the whole shrine scales uniformly, and that deliberately includes type,
- * so a 320 dp screen gets smaller text rather than a reflowed layout. The tempting
- * "fix" is to hold type at `fluidSize`, which silently breaks every proportion the art
- * and the aim grader were measured against. `check:copy` §5 forbids that import on the
- * shrine; this section pins the maths beneath it.
+ * 18 · The shrine scales proportionally: every band fits at 320/360/390 dp viewports
+ * (SCRUM-162, the owner's proportional ruling — the shrine scales uniformly, type included, so
+ * a 320 dp screen gets smaller text rather than a reflowed layout; `check:copy` §5 forbids
+ * holding type at `fluidSize` on the shrine).
  */
 function homeShrineScaleChecks(): void {
   section('18 · The shrine scales PROPORTIONALLY — the owner\'s ruling (SCRUM-162)');
@@ -2023,6 +2144,8 @@ function localeChecks(): void {
     // missing 中文 string here would render the English key on a Chinese device.
     'settings.signOut', 'settings.signOutSub', 'settings.signOutTitle', 'settings.signOutBody',
     'settings.signOutConfirm', 'settings.signingOut', 'settings.signOutFailed',
+    // ⚠️ The analytics row's consent disclosure, asserted in §38.
+    'settings.analytics', 'settings.analyticsSub',
   ];
   const missingCopy = SETTINGS_KEYS.filter((k) => !keyInBothLocales(k));
   check(`every Settings string exists in BOTH locales (${SETTINGS_KEYS.length})`,
@@ -2493,7 +2616,7 @@ function itemBurnChecks(): void {
    */
   const layoutSrc = readFileSync(join(PROJECT_ROOT, 'src/app/_layout.tsx'), 'utf8');
   const preventAt = layoutSrc.indexOf('preventAutoHideAsync');
-  const rootFnAt = layoutSrc.indexOf('export default function RootLayout');
+  const rootFnAt = layoutSrc.indexOf('function RootLayout');
   check('⚠️ SCRUM-172: the splash is held at MODULE SCOPE, before RootLayout is even declared',
     preventAt > -1 && rootFnAt > -1 && preventAt < rootFnAt);
   // ⚠️ The docs: call it in global scope WITHOUT awaiting, or it lands after the splash already hid.
@@ -2543,20 +2666,19 @@ function itemBurnChecks(): void {
   // ⚠️ The screen must OFFER the skip on every panel, and record before it leaves.
   // ⚠️ STRIPPED, not raw: the first cut asserted on the raw text and my own docblock — which names
   // `readIntroSeen` while explaining that SCRUM-169 owns it — tripped the check. A gate must read
-  // CODE, not prose, or it punishes documentation. ⚠️ The stripper is INLINE on purpose: the
-  // `stripComments` helper in this file lives in another function's scope, and reaching for it threw
-  // `ReferenceError: stripComments is not defined` at runtime — which `tsc` did not catch.
-  const introScreenJs = readFileSync(join(PROJECT_ROOT, 'src/app/onboarding.tsx'), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^\s*\/\/.*$/gm, '');
+  // CODE, not prose, or it punishes documentation. Literal-pinned gates read `introScreenJs`;
+  // call/identifier gates read the literal-blanked `introScreenCode`.
+  const introScreenRaw = readFileSync(join(PROJECT_ROOT, 'src/app/onboarding.tsx'), 'utf8');
+  const introScreenJs = stripComments(introScreenRaw);
+  const introScreenCode = codeOnly(introScreenRaw);
   check('⚠️ …the screen renders a Skip control', introScreenJs.includes('testID="intro-skip"'));
-  check('⚠️ …and it records the fact on the way out', introScreenJs.includes('markIntroSeen()'));
+  check('⚠️ …and it records the fact on the way out', introScreenCode.includes('markIntroSeen()'));
   check('⚠️⚠️ …and it does NOT decide when it is shown — that is SCRUM-169',
-    !introScreenJs.includes('readIntroSeen'));
+    !introScreenCode.includes('readIntroSeen'));
   check('⚠️ SCRUM-152 …and the screen honours the re-consent param — notice phase first, never the panels',
-    introScreenJs.includes('params.reconsent') && introScreenJs.includes("isReconsent ? 'consent' : 'intro'"));
+    introScreenCode.includes('params.reconsent') && introScreenJs.includes("isReconsent ? 'consent' : 'intro'"));
   check('⚠️ SCRUM-152 …and a fresh re-consent grant suppresses the boot re-prompt in-session',
-    introScreenJs.includes('markReconsentAnswered()'));
+    introScreenCode.includes('markReconsentAnswered()'));
 
   /**
    * ⚠️ SCRUM-152 DECLINE PATH (Option A, @compliance ruling). The notice is no longer
@@ -2564,12 +2686,11 @@ function itemBurnChecks(): void {
    * CURRENT notice version, and the record is the whole point — a decline that writes
    * nothing is not a recorded refusal. Assert the false-branch calls and the button.
    */
-  const declineFalse = (kind: string): RegExp =>
-    new RegExp(`recordConsent\\(\\s*'${kind}'\\s*,\\s*false\\s*,\\s*NOTICE_VERSION\\s*\\)`);
+  const declineCalls = callSites(introScreenRaw, introScreenCode,
+    /recordConsent\(\s*'[^']*'\s*,\s*false\s*,\s*NOTICE_VERSION\s*\)/);
+  const declinesKind = (kind: string): boolean => declineCalls.some((site) => site.includes(`'${kind}'`));
   check('⚠️⚠️ SCRUM-152: declining records `granted: false` for all three asked kinds, with the version',
-    declineFalse('first_run').test(introScreenJs)
-      && declineFalse('ritual_data').test(introScreenJs)
-      && declineFalse('analytics').test(introScreenJs),
+    declinesKind('first_run') && declinesKind('ritual_data') && declinesKind('analytics'),
     'the decline path no longer records a false row for one of the kinds it asks about');
   check('⚠️ SCRUM-152: the notice renders a decline control',
     introScreenJs.includes('testID="consent-decline"'));
@@ -2590,17 +2711,18 @@ function itemBurnChecks(): void {
 
   // ⚠️ And the BOOT must actually use it — a pure function nobody calls is the
   // exact failure this ticket exists to prevent. Comments are STRIPPED so the
-  // docblock naming `readIntroSeen` cannot satisfy the check by itself.
-  const layoutJs = readFileSync(join(PROJECT_ROOT, 'src/app/_layout.tsx'), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^\s*\/\/.*$/gm, '');
+  // docblock naming `readIntroSeen` cannot satisfy the check by itself. Literal-pinned gates
+  // read `layoutJs`; call/identifier gates read the literal-blanked `layoutCode`.
+  const layoutRaw = readFileSync(join(PROJECT_ROOT, 'src/app/_layout.tsx'), 'utf8');
+  const layoutJs = stripComments(layoutRaw);
+  const layoutCode = codeOnly(layoutRaw);
   check('⚠️⚠️ …and the BOOT reads the flag, decides, and routes to the panels',
-    layoutJs.includes('readIntroSeen()')
-      && layoutJs.includes('shouldShowIntro(pathname, introSeen)')
-      && layoutJs.includes('router.replace(INTRO_ROUTE)'));
+    layoutCode.includes('readIntroSeen()')
+      && layoutCode.includes('shouldShowIntro(pathname, introSeen)')
+      && layoutCode.includes('router.replace(INTRO_ROUTE)'));
   check('⚠️ …and the flag is read AFTER the sign-in decision, never before it',
-    layoutJs.indexOf('SIGN_IN_REQUIRED') >= 0
-      && layoutJs.indexOf('SIGN_IN_REQUIRED') < layoutJs.indexOf('readIntroSeen()'));
+    layoutCode.indexOf('SIGN_IN_REQUIRED') >= 0
+      && layoutCode.indexOf('SIGN_IN_REQUIRED') < layoutCode.indexOf('readIntroSeen()'));
 
   /**
    * ⚠️⚠️ SCRUM-152 RE-CONSENT (t_80f22dea — @compliance ruled Option A, PDPA §20/§13).
@@ -2624,11 +2746,11 @@ function itemBurnChecks(): void {
     consentNeedsReprompt({ first_run: 'n2-2026-12', ritual_data: 'n2-2026-12', analytics: 'n2-2026-12', ads: 'n1-2026-11' }, 'n2-2026-12') === false);
 
   check('⚠️⚠️ …and the BOOT runs the re-consent gate — reads records, decides, routes with the param',
-    layoutJs.includes('readConsentRecords()')
-      && layoutJs.includes('consentNeedsReprompt(records.versions, NOTICE_VERSION)')
+    layoutCode.includes('readConsentRecords()')
+      && layoutCode.includes('consentNeedsReprompt(records.versions, NOTICE_VERSION)')
       && layoutJs.includes("params: { reconsent: '1' }"));
   check('⚠️ SCRUM-152 …and the re-consent gate is session-suppressed once answered (no offline loop)',
-    layoutJs.includes('wasReconsentAnswered()'));
+    layoutCode.includes('wasReconsentAnswered()'));
 
   const reward = readItemRewardParams({ itemCode: 'house', offsetPx: '41.5', throwNumber: '2' });
   check('the item reward hop carries the code and the SAME accuracy/throw rules',
@@ -3261,8 +3383,11 @@ function accountChecks(): void {
   check('⚠️⚠️ …and NO client file writes `display_label` — it is the league pseudonym, never a name',
     CLIENT_FILES.every((f) => {
       const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', f), 'utf8');
-      return !/display_label\s*:/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''));
+      return !/display_label\s*:/.test(codeOnly(src));
     }));
+  check('guard: the display_label gate reads code, so a URL literal on the line cannot hide a write',
+    /display_label\s*:/.test(codeOnly("const _u = 'https://x'; const _bad = { display_label: 'real name' };"))
+      && !/display_label\s*:/.test(codeOnly("const _u = 'https://x'; const _ok = { display_name: 'x' };")));
   check('⚠️ …and the PROFILE screen is user-scoped: the clan name/role block is gone from its header',
     !accountScreenSrc.includes('profile-clan')
       && !readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'app', 'profile.tsx'), 'utf8')
@@ -3427,6 +3552,132 @@ function accountChecks(): void {
     slabViolations.length === 3, `violations=${slabViolations.length}/3`);
 }
 
+function featureFlagChecks(): void {
+  section('44 · Client feature-flag read — cash rail + rewarded ads (SCRUM-299)');
+  const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
+  // ── the pure fail-closed parser ────────────────────────────────────────────
+  const BOTH_ON = parseFeatureFlags({ cash_rail_enabled: true, rewarded_ads_enabled: true });
+  const BOTH_OFF = parseFeatureFlags({ cash_rail_enabled: false, rewarded_ads_enabled: false });
+  check('flagOn accepts only the boolean true',
+    flagOn(true) === true && flagOn(false) === false && flagOn('true') === false
+      && flagOn(1) === false && flagOn(null) === false && flagOn(undefined) === false);
+  check('both JSON booleans true ⇒ both flags on', BOTH_ON.cashRail === true && BOTH_ON.rewardedAds === true);
+  check('a single-row array payload parses the same as a row',
+    (() => {
+      const arr = parseFeatureFlags([{ cash_rail_enabled: true, rewarded_ads_enabled: true }]);
+      return arr.cashRail === true && arr.rewardedAds === true;
+    })());
+  check('both false ⇒ both flags off', BOTH_OFF.cashRail === false && BOTH_OFF.rewardedAds === false);
+  check('⚠️ an ABSENT row / empty array / non-object payload ⇒ both flags off (fail closed)',
+    [null, undefined, [], [null], {}, 'garbage', 42].every((payload) => {
+      const f = parseFeatureFlags(payload);
+      return f.cashRail === false && f.rewardedAds === false;
+    }));
+  check('⚠️ malformed values (string "true", 1, null, object) never read on',
+    parseFeatureFlags({ cash_rail_enabled: 'true', rewarded_ads_enabled: 'true' }).cashRail === false
+      && parseFeatureFlags({ cash_rail_enabled: 'true', rewarded_ads_enabled: 'true' }).rewardedAds === false
+      && parseFeatureFlags({ cash_rail_enabled: 1, rewarded_ads_enabled: null }).cashRail === false
+      && parseFeatureFlags({ cash_rail_enabled: 1, rewarded_ads_enabled: null }).rewardedAds === false
+      && parseFeatureFlags({ cash_rail_enabled: { on: true }, rewarded_ads_enabled: 'yes' }).cashRail === false
+      && parseFeatureFlags({ cash_rail_enabled: { on: true }, rewarded_ads_enabled: 'yes' }).rewardedAds === false);
+  check('the two flags are INDEPENDENT',
+    parseFeatureFlags({ cash_rail_enabled: true, rewarded_ads_enabled: false }).cashRail === true
+      && parseFeatureFlags({ cash_rail_enabled: true, rewarded_ads_enabled: false }).rewardedAds === false
+      && parseFeatureFlags({ cash_rail_enabled: false, rewarded_ads_enabled: true }).rewardedAds === true
+      && parseFeatureFlags({ cash_rail_enabled: false, rewarded_ads_enabled: true }).cashRail === false);
+
+  // ── the result / gate helpers ──────────────────────────────────────────────
+  check('⚠️ loading or a failed RPC read resolves to the disabled state',
+    flagsFromResult(null) === FLAGS_OFF
+      && flagsFromResult(undefined) === FLAGS_OFF
+      && flagsFromResult({ ok: false, reason: 'network_error' }) === FLAGS_OFF);
+  const ON = { cashRail: true, rewardedAds: true };
+  check('an ok result resolves to its data',
+    flagsFromResult({ ok: true, data: ON }) === ON);
+  check('the gates are false unless the matching flag is boolean true',
+    cashRailVisible(FLAGS_OFF) === false && rewardedAdsVisible(FLAGS_OFF) === false
+      && cashRailVisible(null) === false && rewardedAdsVisible(undefined) === false
+      && cashRailVisible({ cashRail: true, rewardedAds: false }) === true
+      && rewardedAdsVisible({ cashRail: false, rewardedAds: true }) === true);
+
+  // ── the RPC call and the response field names ──────────────────────────────
+  const API = stripComments(readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'feature-flags-api.ts'), 'utf8'));
+  const HOOK = stripComments(readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'feature-flags-hook.ts'), 'utf8'));
+  check('the client calls the SQL function by its exact name and declares its two fields',
+    API.includes("rpc('client_feature_flags')")
+      && FLAG_KEYS.length === 2
+      && FLAG_KEYS.includes('cash_rail_enabled')
+      && FLAG_KEYS.includes('rewarded_ads_enabled'));
+
+  // ── the device wiring ──────────────────────────────────────────────────────
+  check('a failed read publishes the disabled state and a foreground resume refreshes',
+    HOOK.includes('publish(result.ok ? result.data : FLAGS_OFF)')
+      && HOOK.includes('AppState.addEventListener')
+      && HOOK.includes("state === 'active'")
+      && HOOK.includes('useEffect'));
+  const LAYOUT = codeOnly(readFileSync(join(PROJECT_ROOT, 'src', 'app', '_layout.tsx'), 'utf8'));
+  check('the app reads the flags at launch', LAYOUT.includes('useFeatureFlags()'));
+
+  const STORE = stripComments(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'store.tsx'), 'utf8'));
+  const cashRailGateIntact = (src: string): boolean =>
+    src.includes('useFeatureFlags()')
+      && src.includes('cashRailVisible(flags)')
+      && (src.match(/!cashRail \|\|/g) ?? []).length === 4
+      && /\{cashRail \? \([\s\S]{0,400}?testID="store-cash-chip"/.test(src)
+      && src.includes('secondaryLabel={cashRail ? buyCashLabel : undefined}')
+      && src.includes('secondaryNote={cashRail ? t(\'store.cashNotOpen\') : undefined}')
+      && src.includes('const buyingCash = cashRail ? cashText(')
+      && src.includes('<DecorationsBlock onBuy={openBuy} cashRail={cashRail} />');
+  check('⚠️ the cash rail is gated — chip, both price-pill rows, confirm action',
+    cashRailGateIntact(STORE));
+  check('⚠️ guard: an UNGATED cash rail source fails the same predicate',
+    !cashRailGateIntact(STORE.replaceAll('!cashRail || ', '')));
+
+  // ── the points-only copy surfaces (findings t_dd56219b · t_28b0eabc) ─────────
+  const EN_MSG = MESSAGES.en as unknown as Record<string, string>;
+  const ZH_MSG = MESSAGES.zh as unknown as Record<string, string>;
+  check('flag off ⇒ the picker state line selects the points-only key',
+    notOwnedStateKey(false) === 'decor.stateNotOwnedPoints');
+  check('flag on ⇒ the picker state line keeps the cash-and-points key',
+    notOwnedStateKey(true) === 'decor.stateNotOwned');
+  check('decor.stateNotOwnedPoints exists in both locales and declares %{points} only',
+    [EN_MSG['decor.stateNotOwnedPoints'], ZH_MSG['decor.stateNotOwnedPoints']].every(
+      (m) => typeof m === 'string' && m.includes('%{points}') && !m.includes('%{cash}') && !m.includes('$'),
+    ));
+  const DECOR_SHEET = stripComments(readFileSync(join(PROJECT_ROOT, 'src', 'components', 'home', 'decor-sheet.tsx'), 'utf8'));
+  const stateLineGated = (src: string): boolean =>
+    src.includes('useFeatureFlags()')
+      && src.includes('cashRailVisible(flags)')
+      && src.includes('notOwnedStateKey(cashRail)')
+      && src.includes("t('decor.stateNotOwnedPoints', { points })")
+      && src.includes("t('decor.stateNotOwned', { cash, points })");
+  check('⚠️ the picker state line is gated on the cash rail', stateLineGated(DECOR_SHEET));
+  check('⚠️ guard: an UNGATED state line fails the same predicate',
+    !stateLineGated(DECOR_SHEET.replace('notOwnedStateKey(cashRail)', "'decor.stateNotOwned'")));
+  const INTRO_NAMES_CASH = /\$|cash|现金/i;
+  check('the Store decorations intro names no cash in either locale',
+    !INTRO_NAMES_CASH.test(EN_MSG['store.decorIntro'] ?? '') && !INTRO_NAMES_CASH.test(ZH_MSG['store.decorIntro'] ?? ''));
+  check('⚠️ guard: the cash-and-points intro copy WOULD fail that predicate',
+    INTRO_NAMES_CASH.test('Decorations stay on your altar. Pay with cash or Store Points.'));
+  check('the Store decorations intro renders the message both locales carry',
+    /testID="store-decor-intro"[\s\S]{0,120}?t\('store\.decorIntro'\)/.test(STORE));
+
+  const AD_GATE = codeOnly(readFileSync(join(PROJECT_ROOT, 'src', 'components', 'rewarded-ad-gate.tsx'), 'utf8'));
+  const adGateIntact = (src: string): boolean =>
+    src.includes('useFeatureFlags()')
+      && src.includes('rewardedAdsVisible(flags)')
+      && /rewardedAdsVisible\(flags\) \? <>\{children\}<\/> : null/.test(src);
+  check('⚠️ the rewarded-ad gate renders children only when the server flag is on',
+    adGateIntact(AD_GATE));
+  check('⚠️ guard: a gate that ignored the flag fails the same predicate',
+    !adGateIntact(AD_GATE.replace('rewardedAdsVisible(flags)', 'true')));
+
+  const REWARD = codeOnly(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'reward.tsx'), 'utf8'));
+  check('the reward screen mounts the rewarded-ad entry inside the gate',
+    /<RewardedAdGate>[\s\S]{0,200}?REWARDED_AD_ENTRY[\s\S]{0,200}?<\/RewardedAdGate>/.test(REWARD));
+}
+
 function storeChecks(): void {
   section('29 · Store — the catalogue, the featured item, and the ported art (SCRUM-150)');
   // ⚠️ Re-derived here, not shared: `PROJECT_ROOT` is scoped to the function that makes it.
@@ -3440,25 +3691,12 @@ function storeChecks(): void {
   check('⚠️ guard: the featured item is NOT also in the list beneath it',
     !more.some((o) => o.code === FEATURED_CODE));
   /**
-   * ⚠️⚠️ **THE CASH RAIL IS NOW *RENDERED* — and the payment is still not wired** (owner, 2026-11-08).
-   *
-   * ⚠️ **THIS CHECK IS DELIBERATELY THE OPPOSITE OF WHAT IT SAID THIS MORNING, and the reversal is the owner's.**
-   * I first read *"disable the cash portions for now"* as *render nothing*, and enforced it. The owner then said:
-   * *"i still don't see the Cash portions of the store. Please build out all of it to the point of the actual
-   * payments portion for now. At least so i can see the UI layout is fine."*
-   *
-   * ⚠️ So the rule is a LINE, not an absence: **the layout is drawn to the pixel; the payment is not called.**
-   * - ✅ REQUIRED: the cash balance chip, the cash price beside the points price, and `Buy for cash`.
-   * - ⛔ STILL FORBIDDEN: any Play Billing call, and any claim that a purchase completed.
-   *
-   * ⚠️ The SCRUM-145 rule still applies and is why the button must be honest: it may exist, but tapping it must
-   * say cash is not open yet — never pretend to charge.
-   *
-   * ⚠️ **ASSERTED ON THE CODE, NOT THE COMMENT** — `store.tsx`'s header discusses the rail at length, and this
-   * project has twice shipped a gate that read prose. Comments are stripped first.
+   * Cash rail rendered, payment not wired: required — the cash balance chip, the cash price beside
+   * the points price, and `Buy for cash`; forbidden — any Play Billing call, or any claim that a
+   * purchase completed. Tapping `Buy for cash` says cash is not open yet. Asserted on the shared
+   * comment-stripped view (`stripComments`) and, for call/identifier gates, the literal-blanked
+   * view (`codeOnly`).
    */
-  const stripComments = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   /**
    * ⚠️️ **SHRINE CUSTOMISATION — THE HALF `tsc` CANNOT SEE** (SCRUM-204).
    *
@@ -3835,20 +4073,9 @@ function storeChecks(): void {
       && cashText(null) === null && cashText(99.5) === null);
 
   /**
-   * ⚠️⚠️ **THE HOUSE'S $2.98 IS RECOMPUTED HERE, and it matters WHICH points you calibrate against.**
-   *
-   * Owner, 2026-11-09: *"Use the rest of the objects cash price vs their points and calculate an appropriate
-   * value."* The board draws the House's card in its OWNED state with no cash layer, so there was nothing to
-   * transcribe; the three **board-priced singles** are the calibration set and the **bundle is excluded**
-   * (668.9 pts/$ is its deliberate discount, and including it would drag the House down).
-   *
-   * ⚠️⚠️ **BUT THE SIBLINGS' POINTS ARE THEMSELVES IN DISPUTE (SCRUM-230).** Two rates exist:
-   *   · the BOARD's pairing — 800/`$1.99` · 600/`$1.49` · 400/`$0.99` → mean **402.9117 pts/$** → **298¢**
-   *   · the CATALOGUE's pairing WAS transposed — 600/`$1.99` · 800/`$1.49` · 400/`$0.99` → mean **414.1536
-   *     pts/$** → **290¢**, and that **8¢ gap was the transposition's signature**
-   * ⚠️ **298¢ shipped while the two disagreed, because it is the value that survives the swap.** ✅ **SCRUM-230
-   * landed 2026-11-09 and the two rates have CONVERGED on 298¢** — the assertion below flipped from "8¢ apart"
-   * to "identical", which is the whole point of recomputing both instead of restating the stored number.
+   * House cash price is 298¢, recomputed from the three board-priced singles (800/$1.99, 600/$1.49,
+   * 400/$0.99 → 402.9117 pts/$); the bundle (668.9 pts/$) is excluded. The catalogue's rates
+   * converged on 298¢ with SCRUM-230, so this assertion now expects zero drift.
    */
   const BOARD_OFFERING_POINTS: Record<string, number> = {
     joss_paper_stack: 400,
@@ -4485,7 +4712,7 @@ function storeChecks(): void {
          * moment the add-tablet ＋ arrived, without saying anything about whether the new control was guarded. Pinning each
          * control's own clause says *what* must be hidden and fails only if one of them loses its guard.
          */
-        && flat.includes("!customize && view.kind === 'tablet' && mayEdit && !capReached(view.count)");
+        && flat.includes("!customize && view.kind === 'tablet' && mayEdit && !capReached(view.count, ancestorCap)");
     })());
 
   /**
@@ -4505,7 +4732,7 @@ function storeChecks(): void {
       return catcher > 0 && firstZone > catcher && src.includes('onPress={onExit}');
     })());
   check('⚠️ …and leaving the screen resets the mode (the CTA and tab bar paint above the catcher)',
-    stripComments(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'index.tsx'), 'utf8')).includes('setCustomize(false)'));
+    codeOnly(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'index.tsx'), 'utf8')).includes('setCustomize(false)'));
 
   /**
    * ⚠️⚠️ **A SET'S PIECE IS NOT ALWAYS THE SET'S FACE.** The couplets' top-middle piece is the **横批 banner**, not the
@@ -4544,7 +4771,7 @@ function storeChecks(): void {
   const DECORATE_SRC = readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'decorate.ts'), 'utf8');
   check('⚠️⚠️ `decorate.ts` IMPORTS SLOT_CATEGORY — it does not restate the slot→category map',
     /import\s*\{[\s\S]*?SLOT_CATEGORY[\s\S]*?\}\s*from\s*'\.\.\/domain\/catalogue\.ts'/.test(DECORATE_SRC)
-      && !/SLOT_CATEGORY\s*[:=]/.test(stripComments(DECORATE_SRC)));
+      && !/SLOT_CATEGORY\s*[:=]/.test(codeOnly(DECORATE_SRC)));
   check('⚠️ …and the altar hands the art a RECT, so a piece fills its measured box',
     readFileSync(join(PROJECT_ROOT, 'src', 'components', 'home', 'decor-layer.tsx'), 'utf8').includes('box={{')
       && readFileSync(join(PROJECT_ROOT, 'src', 'components', 'decoration-art.tsx'), 'utf8')
@@ -4644,6 +4871,78 @@ function ancestorSheetChecks(): void {
   check('⚠️ 10 IS full — `>=`, not `>` (the 11th insert is what the trigger refuses)', capReached(10));
   check('…and 2 slots remain at 8', slotsRemaining(8) === 2);
   check('…and a legacy over-cap clan does not underflow', slotsRemaining(14) === 0);
+
+  // ── the PURCHASABLE slots (SCRUM-47) — the cap is the clan's, not a constant ──
+  check('⚠️ capReached follows the clan cap, not the 10 constant (10 live at cap 12 is not full)',
+    capReached(10, 12) === false && capReached(12, 12) === true && capReached(13, 12) === true);
+  check('…and slotsRemaining follows the cap too', slotsRemaining(10, 12) === 2 && slotsRemaining(12, 12) === 0);
+  check('the slot product mirror is slot_1 granting 1 slot', SLOT_PRODUCT_ID === 'slot_1' && SLOT_PRODUCT_SLOTS === 1);
+  check('the cap ceiling mirror is 100 (clans.ancestor_cap CHECK)', SLOT_CAP_MAX === 100 && FREE_ANCESTOR_CAP === 10);
+  check('the buyer rule: head · co_head only — elder · member · none are refused not_clan_head',
+    slotBuyRefusal('head', 10) === null && slotBuyRefusal('co_head', 10) === null
+      && slotBuyRefusal('elder', 10) === 'not_clan_head' && slotBuyRefusal('member', 10) === 'not_clan_head'
+      && slotBuyRefusal(null, 10) === 'not_clan_head');
+  check('…a clan at 100 (or 99 with a 1-slot product) is refused slot_cap_reached',
+    slotBuyRefusal('head', 100) === 'slot_cap_reached' && slotBuyRefusal('head', 99) === null);
+  check('…and a purchase raises the cap by the product slots', capAfterSlotPurchase(10) === 11 && capAfterSlotPurchase(98, 2) === 100);
+  check('the free cap has ONE mirror constant — FREE_ANCESTOR_CAP aliases ANCESTOR_CAP', FREE_ANCESTOR_CAP === ANCESTOR_CAP && ANCESTOR_CAP === 10);
+
+  // ── the slots readout reads the count that arrives WITH the cap — never a local 0 ──
+  const manageSrc = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'app', 'clan', 'manage.tsx'),
+    'utf8',
+  );
+  const slotsReadoutAt = manageSrc.indexOf("'clan.slotsCount'");
+  const slotsReadoutBlock = slotsReadoutAt < 0 ? '' : manageSrc.slice(slotsReadoutAt, slotsReadoutAt + 200);
+  check('the slots readout uses clan.ancestorCount (same read as ancestorCap) — no local 0 state',
+    slotsReadoutBlock.includes('clan.ancestorCount') && slotsReadoutBlock.includes('clan.ancestorCap')
+      && !slotsReadoutBlock.includes('??'));
+  check('⚠️ the settings screen keeps no zero-initialised liveCount and does not fold a failed tablet read into 0',
+    !manageSrc.includes('setLiveCount') && !manageSrc.includes('liveCount') && !manageSrc.includes('tablets.ok ?'));
+  check('the add-slot seam is a GhostButton and its notice uses the neutral note style, not the failure tone',
+    /<GhostButton\s+testID="clan-add-slot"/.test(manageSrc)
+      && manageSrc.includes('<Text style={styles.note}>{slotIssue}</Text>')
+      && manageSrc.includes('note: { color: text.inkSoft'));
+
+  // ── myClans() count reads answer an error like its other reads — never a silent 0 ──
+  const clanApiSrc = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '..', 'clan-api.ts'),
+    'utf8',
+  );
+  const countsAt = clanApiSrc.indexOf('// counts — two grouped reads');
+  const countsBlock = countsAt < 0 ? '' : clanApiSrc.slice(countsAt, clanApiSrc.indexOf('const out: ClanSummary[]'));
+  check('⚠️ myClans propagates a failed member/ancestor count read instead of folding it to 0',
+    /const \{ data: members, error: memberError \} =/.test(countsBlock)
+      && /^\s*if \(memberError\) return \{ ok: false, reason: reasonOf\(memberError\) \};/m.test(countsBlock)
+      && /const \{ data: ancestors, error: ancestorError \} =/.test(countsBlock)
+      && /^\s*if \(ancestorError\) return \{ ok: false, reason: reasonOf\(ancestorError\) \};/m.test(countsBlock));
+
+  // ⚠️ THE DOC IS THE TABLE OF RECORD — the new slot copy must agree with doc 15 §8, both locales.
+  const doc15 = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'AppDesignConceptBoard', '15-clan-model-and-book-of-tributes.md'),
+    'utf8',
+  ).split('\n');
+  const docRow = (id: string): string[] => {
+    const line = doc15.find((l) => l.startsWith(`| ${id} |`)) ?? '';
+    return line.split('|').map((c) => c.trim().replace(/^\*+|\*+$/g, '').replace(/`/g, ''));
+  };
+  /** The doc writes placeholders as `{x}`; the message table writes them as `%{x}`. */
+  const plain = (s: string | undefined): string => (s ?? '').replace(/%\{/g, '{');
+  const msgEn = MESSAGES.en as unknown as Record<string, string>;
+  const msgZh = MESSAGES.zh as unknown as Record<string, string>;
+  for (const [rowId, key] of [
+    ['C19', 'clan.slotsTitle'],
+    ['C20', 'clan.slotsCount'],
+    ['C21', 'clan.slotsAdd'],
+    ['C22', 'clan.slotsMaxed'],
+    ['C23', 'clan.slotsNotOpen'],
+  ] as const) {
+    const cells = docRow(rowId);
+    check(`doc 15 §8 ${rowId} exists and its EN is ${key}`, cells.length >= 5 && plain(cells[3]) === plain(msgEn[key]),
+      `doc: ${cells[3] ?? '(row missing)'} · code: ${msgEn[key]}`);
+    check(`…and its 中文 is ${key}`, cells.length >= 5 && plain(cells[4]) === plain(msgZh[key]),
+      `doc: ${cells[4] ?? '(row missing)'} · code: ${msgZh[key]}`);
+  }
 
   // ── ⚠️ THE RELATIONSHIP CHIPS (the board port, 2026-11-01) ─────────────────────────────
   check('there are five chips, as the board draws', RELATIONSHIP_CHIPS.length === 5);
@@ -4936,58 +5235,49 @@ function consentChecks(): void {
   );
 
   /**
-   * ⚠️⚠️ **THE PRESENCE CHECK — ADDED 2026-11-30, BECAUSE THE ABSENCE CHECK PASSED ON A FEATURE
-   * THAT DID NOT EXIST.**
-   *
-   * Everything above proves nobody writes the table the wrong way. For a day that was true of a
-   * product where **nothing asked at all**: `recordConsent()` had no caller, so onboarding recorded
-   * no consent while every gate stayed green — review 2026-11-29 §18's *"Still owed — the UI half"*.
-   * A gate that only forbids the wrong writer is structurally blind to a missing right one, so this
-   * half asserts the call sites:
-   *
-   *   · a real screen calls `recordConsent()` (not a library nobody uses);
-   *   · the first-run notice records `first_run` **and** `ritual_data`;
-   *   · every call passes `NOTICE_VERSION` — without it a row cannot say which wording was agreed;
-   *   · ⚠️ a **WITHDRAWAL** is reachable from the UI (`granted: false`), because doc 13 §5 requires
-   *     withdrawal to be as auditable as granting — a UI that can only ever grant cannot.
-   *
-   * ⚠️ **COMMENTS ARE STRIPPED** before matching. This function's own docblocks name
-   * `recordConsent()`, and §34's first cut already learned that a rule a docstring can satisfy is a
-   * rule people learn to ignore.
+   * Presence check: asserts a real screen calls `recordConsent()` with `NOTICE_VERSION`, for
+   * `first_run` and `ritual_data`, and that a withdrawal (`granted: false`) is reachable from the
+   * UI. Comments are stripped; each entry carries the literal-kept `src` view (literal-pinned
+   * gates) and the literal-blanked `code` view (call/identifier gates, via `callSites`).
    */
-  const stripComments = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const screenCode = walk(join(ROOT, 'src'))
     .filter((file) => !file.endsWith('consent.ts'))
-    .map((file) => ({ file, src: stripComments(readFileSync(file, 'utf8')) }));
+    .map((file) => {
+      const raw = readFileSync(file, 'utf8');
+      return { file, raw, src: stripComments(raw), code: codeOnly(raw) };
+    });
 
-  const callers = screenCode.filter(({ src }) => /\brecordConsent\s*\(/.test(src));
+  const callers = screenCode.filter(({ code }) => /\brecordConsent\s*\(/.test(code));
   check(
     '⚠️⚠️ a REAL SCREEN calls recordConsent() — the consent module is not dead code',
     callers.length > 0,
     'no caller found: the service exists and the app would still record no consent',
   );
 
-  const sliceOf = (suffix: string): string =>
-    screenCode.find(({ file }) => file.endsWith(suffix))?.src ?? '';
-  const onboardingCode = sliceOf('src/app/onboarding.tsx');
-  const settingsCode = sliceOf('src/app/settings.tsx');
+  const EMPTY_SCREEN = { file: '', raw: '', src: '', code: '' };
+  const sliceOf = (suffix: string): { file: string; raw: string; src: string; code: string } =>
+    screenCode.find(({ file }) => file.endsWith(suffix)) ?? EMPTY_SCREEN;
+  const onboardingScreen = sliceOf('src/app/onboarding.tsx');
+  const settingsScreen = sliceOf('src/app/settings.tsx');
   check(
     '⚠️ guard: the screen slices are non-empty, or the assertions below prove nothing',
-    onboardingCode.length > 500 && settingsCode.length > 500,
-    `onboarding=${onboardingCode.length} settings=${settingsCode.length}`,
+    onboardingScreen.src.length > 500 && settingsScreen.src.length > 500,
+    `onboarding=${onboardingScreen.src.length} settings=${settingsScreen.src.length}`,
   );
 
-  const grantedCall = (kind: string): RegExp =>
-    new RegExp(`recordConsent\\(\\s*'${kind}'\\s*,\\s*true\\s*,\\s*NOTICE_VERSION\\s*\\)`);
+  const grantedCalls = callSites(onboardingScreen.raw, onboardingScreen.code,
+    /recordConsent\(\s*'[^']*'\s*,\s*true\s*,\s*NOTICE_VERSION\s*\)/);
+  const grantedKind = (kind: string): boolean => grantedCalls.some((site) => site.includes(`'${kind}'`));
   check(
     "⚠️ …the first-run notice records `first_run` and `ritual_data`, WITH the notice version",
-    grantedCall('first_run').test(onboardingCode) && grantedCall('ritual_data').test(onboardingCode),
+    grantedKind('first_run') && grantedKind('ritual_data'),
     'the onboarding notice no longer records one of the two kinds it asks about',
   );
+  const withdrawalCalls = callSites(settingsScreen.raw, settingsScreen.code,
+    /recordConsent\(\s*'[^']*'\s*,\s*false\s*,\s*NOTICE_VERSION\s*\)/);
   check(
     '⚠️⚠️ …and a WITHDRAWAL is recordable (`analytics`, `false`) — doc 13 §5',
-    /recordConsent\(\s*'analytics'\s*,\s*false\s*,\s*NOTICE_VERSION\s*\)/.test(settingsCode),
+    withdrawalCalls.some((site) => site.includes("'analytics'")),
     'the UI can grant but not withdraw — withdrawal must be as auditable as granting',
   );
 
@@ -4999,7 +5289,7 @@ function consentChecks(): void {
    */
   check(
     '⚠️ …and consent is OBSERVABLE — a real screen reads the state back (readConsent)',
-    /\breadConsent\s*\(/.test(settingsCode),
+    /\breadConsent\s*\(/.test(settingsScreen.code),
     'no screen reads consent state back — a consent the user cannot see is not observable',
   );
 
@@ -5060,8 +5350,8 @@ function consentChecks(): void {
    */
   check(
     '⚠️ SCRUM-152: the policies row opens the hosted privacy policy (not `settings.notBuilt`)',
-    settingsCode.includes('josspaperar.app/privacy') &&
-      !/labelKey="settings\.policies"[\s\S]{0,240}?settings\.notBuilt/.test(settingsCode),
+    settingsScreen.src.includes('josspaperar.app/privacy') &&
+      !/labelKey="settings\.policies"[\s\S]{0,240}?settings\.notBuilt/.test(settingsScreen.src),
     'the policies row is dead or does not name the hosted policy',
   );
 
@@ -5111,8 +5401,8 @@ function consentChecks(): void {
    * satisfy the check by itself. ⚠️ DORMANT until the backend flag flips, but the
    * wiring must be present and pinned now.
    */
-  const rewardJs = stripComments(read('src/app/reward.tsx'));
-  const preparingJs = stripComments(read('src/app/preparing.tsx'));
+  const rewardJs = codeOnly(read('src/app/reward.tsx'));
+  const preparingJs = codeOnly(read('src/app/preparing.tsx'));
   check(
     '⚠️ SCRUM-152: the burn screen (/reward) routes consent_required to the re-consent notice, not a retry',
     rewardJs.includes('isConsentRequired') && rewardJs.includes('reconsent'),
@@ -5126,23 +5416,12 @@ function consentChecks(): void {
 }
 
 /**
- * 34b · NOTICE-VERSION LOCKSTEP — the constant and the migration must agree (Option 2, t_ed3d6fc6).
+ * 34b · Client NOTICE_VERSION (`src/lib/consent.ts`) must equal the newest migration that sets
+ * `app_config.current_notice_version` (INSERT seed or UPDATE bump). Both are read as text — no
+ * imports, no DB.
  *
- * The policy version lives in TWO places that nothing else ties together: the frontend
- * `NOTICE_VERSION` constant (src/lib/consent.ts) and the backend `app_config.current_notice_version`
- * knob, which a MIGRATION seeds/bumps. Bump one half and not the other and every gate stays green
- * while the version-specific consent gate (record_consent's precondition) compares against a version
- * the client never records — the split-brain class this project hit three times in one session
- * (n1/n2 frontend-vs-knob, orphaned couplet keys, repo-lags-hosted migrations). This check is the tie.
- *
- * It reads the NEWEST migration that SETS `current_notice_version` (INSERT seed or UPDATE bump) and
- * asserts its version equals the `NOTICE_VERSION` constant. Both are read as text — no imports, no DB.
- *
- * ⚠️ PRESENCE IS THE ASSERTION: if NO migration carries a version (someone bumped via a live UPDATE
- *    again), this FAILS rather than passing on absence — the live-UPDATE shortcut is exactly what made
- *    the version invisible to the repo and reintroduced the split-brain.
- * ⚠️ LATEST-WINS: several version-setting migrations → assert the NEWEST timestamp (filename prefix),
- *    or a future n4 bump fails against a stale n3 file. The n2 seed + an n3 bump coexist; n3 governs.
+ * ⚠️ PRESENCE IS THE ASSERTION: if no migration carries a version, this fails rather than passing
+ * on absence. ⚠️ LATEST-WINS: several version-setting migrations → the newest timestamp governs.
  */
 function noticeVersionLockstepChecks(): void {
   section('34b · Notice-version lockstep: NOTICE_VERSION constant ↔ newest version-setting migration');
@@ -5235,11 +5514,11 @@ function edgeFunctionChecks(): void {
   // gate: reverting the real gate to `presented !== secretKey()` left the check GREEN
   // because the comment still named the helper. That is the exact failure class this
   // suite exists to catch — a check that cannot fail. Strip comments, then assert.
-  const code = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
-  const drainCode = code(drain);
-  const rollCode = code(roll);
-  const envCode = code(env);
+  const drainCode = codeOnly(drain);
+  const drainClean = stripComments(drain);
+  const rollCode = codeOnly(roll);
+  const envCode = codeOnly(env);
+  const envClean = stripComments(env);
 
   // ⚠️ BOTH scheduler gates. A gate written as `presented !== secretKey()` refuses a
   // caller holding the OTHER secret key, and on a hosted project both are set and
@@ -5261,11 +5540,16 @@ function edgeFunctionChecks(): void {
     narrow.length === 0,
     narrow.map((n) => `${n} does not call acceptsSecretKey(bearerToken(...))`).join(' · '),
   );
+  check(
+    'guard: the acceptsSecretKey gate does not see a quoted literal as a call',
+    !gate.test(codeOnly("let authorised = false; const _s = 'await acceptsSecretKey(presented)';"))
+      && gate.test(codeOnly('let authorised = await acceptsSecretKey(presented);')),
+  );
 
   check(
     'acceptsSecretKey() reads the new-style dict AND the legacy service-role key',
-    envCode.includes("dictValue(Deno.env.get('SUPABASE_SECRET_KEYS'), 'default')")
-      && envCode.includes("Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')")
+    envClean.includes("dictValue(Deno.env.get('SUPABASE_SECRET_KEYS'), 'default')")
+      && envClean.includes("Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')")
       && /export async function acceptsSecretKey\(presented: string \| null\): Promise<boolean>/.test(envCode),
   );
 
@@ -5275,7 +5559,7 @@ function edgeFunctionChecks(): void {
   // accept. So the scheduler presents a dedicated token, verified inside Postgres.
   check(
     'the drain also accepts its own Vault token, verified server-side',
-    drainCode.includes("rpc('purge_storage_token_ok'") && drainCode.includes('if (!authorised)'),
+    drainClean.includes("rpc('purge_storage_token_ok'") && drainCode.includes('if (!authorised)'),
   );
 
   // Reads the newest migration that defines public.purge_storage_token_ok(text).
@@ -5310,7 +5594,7 @@ function edgeFunctionChecks(): void {
   // Asserts SHA-256 digest compare on both sides; no string equality, no prefix test.
   check(
     '⚠️ the secret-key gate compares SHA-256 digests — no string equality, no prefix test',
-    /crypto\.subtle\.digest\('SHA-256'/.test(envCode)
+    /crypto\.subtle\.digest\('SHA-256'/.test(envClean)
       && /differing \|= a\[index\] \^ b\[index\]/.test(envCode)
       && !/key === presented/.test(envCode)
       && !/(startsWith|indexOf)\(presented/.test(envCode),
@@ -5337,7 +5621,7 @@ function edgeFunctionChecks(): void {
   check(
     'the drain gates the Vault-token RPC on a token-shaped bearer (SCRUM-275)',
     drainCode.includes('looksLikeVaultToken(presented)')
-      && drainCode.indexOf('looksLikeVaultToken(presented)') < drainCode.indexOf("rpc('purge_storage_token_ok'"),
+      && drainCode.indexOf('looksLikeVaultToken(presented)') < drainClean.indexOf("rpc('purge_storage_token_ok'"),
   );
 
   // Asserts the operator entries answer only through operatorJson/operatorFail.
@@ -5350,7 +5634,7 @@ function edgeFunctionChecks(): void {
     corsLeaks.length === 0,
     corsLeaks.join(' · '),
   );
-  const httpCode = code(read('supabase/functions/_shared/http.ts'));
+  const httpCode = codeOnly(read('supabase/functions/_shared/http.ts'));
   check(
     'operatorJson()/operatorFail() emit no CORS headers',
     /export function operatorJson[\s\S]*?json\(body, status, \{ cors: false \}\)/.test(httpCode)
@@ -5373,7 +5657,7 @@ function edgeFunctionChecks(): void {
   // that reads the work list, which is deliberately before the guard. The DELETE is
   // the LAST one — comparing the wrong one makes this assertion pass for the wrong
   // reason, or fail on correct code.
-  const dequeueAt = drainCode.lastIndexOf(".from('storage_purge_queue')");
+  const dequeueAt = drainClean.lastIndexOf(".from('storage_purge_queue')");
   check(
     '⚠️ queue rows are deleted only AFTER a successful remove() (a promise is kept, not forgotten)',
     guardAt >= 0 && dequeueAt > guardAt,
@@ -5408,12 +5692,8 @@ function edgeErrorSurfaceChecks(): void {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
   const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
 
-  // Strip comments before matching, so a doc comment naming the leak pattern
-  // cannot satisfy — or fail — the check.
-  const code = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
-
-  const http = code(read('supabase/functions/_shared/http.ts'));
+  // Source views for the gates below: comments stripped, literal contents blanked.
+  const http = codeOnly(read('supabase/functions/_shared/http.ts'));
   check(
     'logDetail() exists — the server-side-only logger the whole pattern depends on',
     /export function logDetail\(context: string, detail: unknown\): void/.test(http),
@@ -5472,9 +5752,9 @@ function edgeErrorSurfaceChecks(): void {
 
   const offenders: string[] = [];
   let scanned = 0;
-  const sources: [string, string][] = names.map((n) => [n, code(read(`supabase/functions/${n}/index.ts`))]);
+  const sources: [string, string][] = names.map((n) => [n, codeOnly(read(`supabase/functions/${n}/index.ts`))]);
   for (const shared of readdirSync(join(fnRoot, '_shared')).filter((f) => f.endsWith('.ts'))) {
-    sources.push([`_shared/${shared}`, code(read(`supabase/functions/_shared/${shared}`))]);
+    sources.push([`_shared/${shared}`, codeOnly(read(`supabase/functions/_shared/${shared}`))]);
   }
   for (const [name, src] of sources) {
     for (const args of failCalls(src)) {
@@ -5492,26 +5772,32 @@ function edgeErrorSurfaceChecks(): void {
   // (1) single-line:
   const singleLineLeak = "if (error) return fail('roll_failed', 500, error.message);";
   check('guard: the detector FIRES on the SCRUM-245 leak shape (positive control)',
-    failCalls(code(singleLineLeak)).some((a) => LEAK.test(a)));
+    failCalls(codeOnly(singleLineLeak)).some((a) => LEAK.test(a)));
   // (2) multi-line:
   const multiLineLeak = "return fail(\n  'generation_failed',\n  502,\n  error.message,\n);";
   check('guard: …and on the MULTI-LINE shape the line-grep missed',
-    failCalls(code(multiLineLeak)).some((a) => LEAK.test(a)));
+    failCalls(codeOnly(multiLineLeak)).some((a) => LEAK.test(a)));
   // (3) the safe shape must NOT fire:
   const safeShape = "logDetail('weekly-roll', error.message);\nreturn fail('roll_failed', 500);";
   check('guard: the safe shape (logDetail + stable code, no detail) does NOT fire',
-    !failCalls(code(safeShape)).some((a) => LEAK.test(a)));
+    !failCalls(codeOnly(safeShape)).some((a) => LEAK.test(a)));
+  // (4) a fail(...) written only as text inside a quoted literal is not a call:
+  check('guard: a fail(...) inside a quoted literal is not scanned',
+    !failCalls(codeOnly("const _s = \"fail('roll_failed', 500, error.message)\";")).some((a) => LEAK.test(a)));
 
   // weekly-roll: the `logDetail(` call precedes the `operatorFail('roll_failed'` answer.
-  const roll = code(read('supabase/functions/weekly-roll/index.ts'));
+  const rollRaw = read('supabase/functions/weekly-roll/index.ts');
+  const roll = codeOnly(rollRaw);
   const logAt = roll.indexOf('logDetail(');
-  const failAt = roll.indexOf("operatorFail('roll_failed'");
+  const failAt = [...rollRaw.matchAll(/operatorFail\(\s*'roll_failed'/g)]
+    .map((m) => m.index ?? -1)
+    .filter((at) => roll.startsWith('operatorFail(', at))[0] ?? -1;
   check('weekly-roll logs the RPC message server-side before answering roll_failed',
     logAt >= 0 && failAt > logAt,
     logAt < 0 ? 'no logDetail( call in weekly-roll' : `log@${logAt} fail@${failAt}`);
 
   // The orchestrator's job-row provider-message log must remain.
-  const orch = code(read('supabase/functions/cartoonize-orchestrator/index.ts'));
+  const orch = codeOnly(read('supabase/functions/cartoonize-orchestrator/index.ts'));
   check('the orchestrator still logs the provider message for the job row (doc 07 §5.3)',
     orch.includes('logDetail('));
 }
@@ -5773,6 +6059,597 @@ function coupletInscriptionChecks(): void {
   }
 }
 
+/**
+ * 37 · STORAGE BUCKET CONFIG MATCHES THE APPLIED MIGRATIONS.
+ *
+ * `supabase/config.toml` declares the local-stack buckets and the applied
+ * migrations declare the hosted buckets. This section reads both and ties
+ * them together: the `allowed_mime_types` set and the `file_size_limit` byte
+ * value of `[storage.buckets.styled]` and `[storage.buckets.captures]`.
+ *
+ * Size-string derivation: 1KB = 1024 bytes, so "150KB" → 153600 and
+ * "300KB" → 307200, matching the migrations' literal byte limits.
+ *
+ * `allowed_mime_types` in `config.toml` is parsed as a single-line TOML array;
+ * a multi-line array does not parse and fails the check.
+ */
+function storageBucketConfigChecks(): void {
+  section('37 · Storage bucket config matches the applied migrations');
+
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+
+  const EXPECTED: Record<string, { mimes: string[]; bytes: number }> = {
+    styled: { mimes: ['image/png', 'image/webp'], bytes: 153600 },
+    captures: { mimes: ['image/jpeg'], bytes: 307200 },
+  };
+
+  const config = read('supabase/config.toml');
+
+  // `[storage.buckets.<id>]` block values from config.toml, comment lines ignored.
+  const configBucket = (id: string): Record<string, string> | null => {
+    const lines = config.split('\n');
+    const start = lines.findIndex((l) => l.trim() === `[storage.buckets.${id}]`);
+    if (start === -1) return null;
+    const values: Record<string, string> = {};
+    for (let i = start + 1; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (line.startsWith('[')) break;
+      if (line === '' || line.startsWith('#')) continue;
+      const m = line.match(/^([a-z_]+)\s*=\s*(.+)$/);
+      if (m) values[m[1]] = m[2].trim();
+    }
+    return values;
+  };
+
+  const sortMimes = (list: string[]): string[] =>
+    list.map((s) => s.trim().replace(/^['"]|['"]$/g, '')).filter((s) => s.length > 0).sort();
+
+  const parseTomlMimes = (raw: string | undefined): string[] | null => {
+    if (raw === undefined) return null;
+    const m = raw.match(/^\[(.*)\]$/);
+    if (m === null) return null;
+    return sortMimes(m[1].split(','));
+  };
+
+  const decodeSize = (raw: string | undefined): number | null => {
+    if (raw === undefined) return null;
+    const m = raw.trim().replace(/^"|"$/g, '').match(/^(\d+)\s*(KB|MB|B)?$/i);
+    if (m === null) return null;
+    const n = Number(m[1]);
+    const unit = (m[2] ?? 'B').toUpperCase();
+    if (unit === 'KB') return n * 1024;
+    if (unit === 'MB') return n * 1024 * 1024;
+    return n;
+  };
+
+  // Effective bucket state replayed from the applied migrations in filename order,
+  // with SQL comments stripped.
+  const stripSqlComments = (sql: string): string =>
+    sql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+
+  type BucketDef = { public: boolean | null; fileSizeLimit: number | null; allowedMimeTypes: string[] | null };
+  const fromMigrations: Record<string, BucketDef> = {};
+  const bucketDef = (id: string): BucketDef => {
+    if (fromMigrations[id] === undefined) {
+      fromMigrations[id] = { public: null, fileSizeLimit: null, allowedMimeTypes: null };
+    }
+    return fromMigrations[id];
+  };
+
+  const migrationFiles = readdirSync(join(ROOT, 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
+  for (const file of migrationFiles) {
+    const sql = stripSqlComments(read(`supabase/migrations/${file}`));
+
+    const rowRe = /\(\s*'([a-z_]+)'\s*,\s*'[a-z_]+'\s*,\s*(true|false)\s*,\s*(\d+)\s*,\s*array\[([^\]]*)\]\s*\)/g;
+    for (const m of sql.matchAll(rowRe)) {
+      const def = bucketDef(m[1]);
+      def.public = m[2] === 'true';
+      def.fileSizeLimit = Number(m[3]);
+      def.allowedMimeTypes = sortMimes(m[4].split(','));
+    }
+
+    const updateRe = /update\s+storage\.buckets\s+set\s+([\s\S]*?)\s+where\s+id\s*=\s*'([a-z_]+)'/gi;
+    for (const m of sql.matchAll(updateRe)) {
+      const def = bucketDef(m[2]);
+      const setClause = m[1];
+      const publicM = setClause.match(/public\s*=\s*(true|false)/);
+      if (publicM !== null) def.public = publicM[1] === 'true';
+      const sizeM = setClause.match(/file_size_limit\s*=\s*(\d+)/);
+      if (sizeM !== null) def.fileSizeLimit = Number(sizeM[1]);
+      const mimeM = setClause.match(/allowed_mime_types\s*=\s*array\[([^\]]*)\]/);
+      if (mimeM !== null) def.allowedMimeTypes = sortMimes(mimeM[1].split(','));
+    }
+  }
+
+  const sameList = (a: string[] | null, b: string[]): boolean =>
+    a !== null && a.length === b.length && a.every((v, i) => v === b[i]);
+
+  for (const id of Object.keys(EXPECTED)) {
+    const expected = EXPECTED[id];
+    const cfg = configBucket(id);
+    const mig = fromMigrations[id];
+
+    check(`[storage.buckets.${id}] has a block in config.toml`, cfg !== null);
+
+    const cfgMimes = parseTomlMimes(cfg?.allowed_mime_types);
+    check(
+      `[storage.buckets.${id}] config.toml allowed_mime_types is [${expected.mimes.join(', ')}]`,
+      sameList(cfgMimes, expected.mimes),
+      `config.toml=[${(cfgMimes ?? []).join(', ')}]`,
+    );
+
+    const migMimes = mig?.allowedMimeTypes ?? null;
+    check(
+      `[storage.buckets.${id}] config.toml allowed_mime_types matches the applied migrations`,
+      sameList(cfgMimes, expected.mimes) && sameList(migMimes, expected.mimes),
+      `config.toml=[${(cfgMimes ?? []).join(', ')}] migrations=[${(migMimes ?? []).join(', ')}]`,
+    );
+
+    const cfgSize = decodeSize(cfg?.file_size_limit);
+    check(
+      `[storage.buckets.${id}] config.toml file_size_limit decodes to ${expected.bytes} bytes`,
+      cfgSize === expected.bytes,
+      `config.toml=${cfg?.file_size_limit ?? 'none'} → ${cfgSize ?? 'unparseable'} bytes`,
+    );
+
+    const migSize = mig?.fileSizeLimit ?? null;
+    check(
+      `[storage.buckets.${id}] config.toml file_size_limit matches the applied migrations' ${expected.bytes} bytes`,
+      cfgSize === expected.bytes && migSize === expected.bytes,
+      `config.toml=${cfg?.file_size_limit ?? 'none'} → ${cfgSize ?? 'unparseable'} bytes; migrations=${migSize ?? 'none'} bytes`,
+    );
+
+    check(
+      `[storage.buckets.${id}] config.toml public matches the applied migrations (false)`,
+      cfg?.public === 'false' && mig?.public === false,
+      `config.toml=${cfg?.public ?? 'none'} migrations=${String(mig?.public ?? 'none')}`,
+    );
+  }
+}
+
+function telemetryChecks(): void {
+  section('38 · Crash/ANR telemetry — Sentry opt-in, scrubbed, and disclosed (SCRUM-298)');
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+
+  const pkg = JSON.parse(read('package.json')) as { dependencies?: Record<string, string> };
+  const sentryVersion = pkg.dependencies?.['@sentry/react-native'] ?? '';
+  check('@sentry/react-native is installed through the Expo resolver', /^~?7\.\d+\.\d+$/.test(sentryVersion), `found "${sentryVersion}"`);
+  check('package-lock.json pins @sentry/react-native', read('package-lock.json').includes('node_modules/@sentry/react-native'));
+
+  const appJson = JSON.parse(read('app.json')) as { expo?: { plugins?: unknown[] } };
+  const plugins = appJson.expo?.plugins ?? [];
+  const plugin = plugins.find((entry) => Array.isArray(entry) && entry[0] === '@sentry/react-native/expo') as
+    | [string, Record<string, unknown>]
+    | undefined;
+  check('app.json registers the @sentry/react-native/expo config plugin', plugin !== undefined);
+  const options = plugin?.[1] ?? {};
+  check(
+    '…configured for the EU org region, organization and project',
+    options.url === 'https://de.sentry.io/' && options.organization === 'joss-paper-ar' && options.project === 'joss-paper-ar',
+    JSON.stringify(options),
+  );
+  check(
+    '⚠️ no auth token or DSN is inlined in the plugin options',
+    !Object.keys(options).some((key) => /token|dsn|auth/i.test(key)) && !JSON.stringify(options).includes('@'),
+    JSON.stringify(options),
+  );
+
+  const metro = existsSync(join(ROOT, 'metro.config.js')) ? read('metro.config.js') : '';
+  check('metro.config.js wires the Sentry Expo serializer (getSentryExpoConfig)', metro.includes('getSentryExpoConfig'));
+
+  const telemetry = read('src/lib/telemetry.ts');
+  const clean = stripComments(telemetry);
+  const telemetryCode = codeOnly(telemetry);
+  check(
+    '⚠️ the DSN comes only from EXPO_PUBLIC_SENTRY_DSN',
+    telemetryCode.includes('process.env.EXPO_PUBLIC_SENTRY_DSN') && !/@[a-z0-9-]+\.ingest|https:\/\/[0-9a-f]{20,}@/i.test(clean),
+  );
+  check('⚠️ sendDefaultPii is false', /sendDefaultPii:\s*false/.test(telemetryCode));
+  check(
+    '⚠️ beforeSend and beforeBreadcrumb scrub crash payloads',
+    /beforeSend:\s*/.test(telemetryCode) && /beforeBreadcrumb:\s*/.test(telemetryCode)
+      && telemetryCode.includes('scrubCrashEvent') && telemetryCode.includes('scrubCrashBreadcrumb'),
+  );
+  check(
+    'tracing is 0.1 in production and 1.0 in development',
+    /PRODUCTION_TRACES_SAMPLE_RATE = 0\.1/.test(telemetryCode)
+      && /DEVELOPMENT_TRACES_SAMPLE_RATE = 1\.0/.test(telemetryCode)
+      && /tracesSampleRate:/.test(telemetryCode),
+  );
+  check(
+    '⚠️ Session Replay, Logs, Profiling and User Feedback are NOT enabled',
+    !/mobileReplayIntegration|feedbackIntegration|replaysSessionSampleRate|replaysOnErrorSampleRate|profilesSampleRate|enableLogs:\s*true|showFeedbackWidget/.test(telemetryCode)
+      && /enableLogs:\s*false/.test(telemetryCode),
+  );
+  check(
+    '⚠️ no user identity is attached (no setUser / user id / email)',
+    !/setUser\s*\(/.test(telemetryCode) && !/\buser:\s*\{/.test(telemetryCode) && !/\bemail\b/.test(telemetryCode),
+  );
+
+  check(
+    'telemetry reads the consent records and requires the current notice version',
+    telemetryCode.includes('readConsentRecords') && telemetryCode.includes('NOTICE_VERSION') && telemetryCode.includes('telemetryAllowed'),
+  );
+  const initAt = telemetryCode.indexOf('export function initTelemetry');
+  const stopAt = telemetryCode.indexOf('export function stopTelemetry');
+  check(
+    '⚠️ Sentry.init is only reachable through initTelemetry()',
+    initAt > -1 && stopAt > initAt
+      && telemetryCode.slice(initAt, stopAt).includes('Sentry.init(')
+      && !telemetryCode.slice(0, initAt).includes('Sentry.init('),
+  );
+  check('withdrawal closes the client (Sentry.close via stopTelemetry)', telemetryCode.includes('Sentry.close()') && telemetryCode.includes('stopTelemetry'));
+  const layout = stripComments(read('src/app/_layout.tsx'));
+  const layoutCode = codeOnly(read('src/app/_layout.tsx'));
+  check(
+    '…the root layout re-checks consent on boot and foreground and wraps the app',
+    layoutCode.includes('syncTelemetryConsent') && layout.includes("AppState.addEventListener('change'")
+      && layout.includes('export default Sentry.wrap(RootLayout)'),
+  );
+  const settingsRaw = read('src/app/settings.tsx');
+  const settingsSrc = stripComments(settingsRaw);
+  const settingsCode = codeOnly(settingsRaw);
+  const accountCode = codeOnly(read('src/lib/account.ts'));
+  const sliceBetween = (src: string, startMark: string, endMark: string): string => {
+    const start = src.indexOf(startMark);
+    if (start === -1) return '';
+    const end = src.indexOf(endMark, start + startMark.length);
+    return end === -1 ? '' : src.slice(start, end);
+  };
+  const rowOf = (src: string, testID: string): string => {
+    const mark = src.indexOf(`testID="${testID}"`);
+    if (mark === -1) return '';
+    const start = src.lastIndexOf('<SettingRow', mark);
+    const end = src.indexOf('/>', mark);
+    return start === -1 || end === -1 ? '' : src.slice(start, end);
+  };
+  const callAfterGuard = (slice: string, guard: string, call: string): boolean => {
+    const guardAt = slice.indexOf(guard);
+    const callAt = slice.indexOf(call);
+    return guardAt > -1 && callAt > guardAt && slice.slice(guardAt, callAt).includes('return');
+  };
+  check(
+    '…Settings and onboarding re-apply consent after an answer change',
+    settingsCode.includes('syncTelemetryConsent')
+      && codeOnly(read('src/app/onboarding.tsx')).includes('syncTelemetryConsent'),
+  );
+  const resetAt = telemetryCode.indexOf('export async function resetTelemetryConsent');
+  const resetBody = resetAt > -1 ? telemetryCode.slice(resetAt) : '';
+  check(
+    '⚠️ identity-change reset closes the client before re-reading consent (fail-closed)',
+    resetBody.includes('await stopTelemetry()') && resetBody.includes('syncTelemetryConsent()'),
+  );
+  const signOutSlice = sliceBetween(settingsCode, 'const runSignOut = useCallback', '}, []);');
+  const deleteSlice = sliceBetween(settingsCode, 'const runDelete = useCallback', '}, []);');
+  const confirmSlice = sliceBetween(accountCode, 'export async function confirmAccountCode', 'export async function signOutAccount');
+  check('⚠️ sign-out re-evaluates the telemetry gate', signOutSlice.includes('resetTelemetryConsent'));
+  check('⚠️ delete-everything re-evaluates the telemetry gate', deleteSlice.includes('resetTelemetryConsent'));
+  check('⚠️ sign-in (OTP confirm) re-evaluates the telemetry gate', confirmSlice.includes('resetTelemetryConsent'));
+  check(
+    '⚠️ sign-out re-evaluates the telemetry gate only on the success path',
+    callAfterGuard(signOutSlice, 'if (!result.ok)', 'resetTelemetryConsent'),
+  );
+  check(
+    '⚠️ delete-everything re-evaluates the telemetry gate only on the success path',
+    callAfterGuard(deleteSlice, 'if (!result.ok)', 'resetTelemetryConsent'),
+  );
+  check(
+    '⚠️ sign-in (OTP confirm) re-evaluates the telemetry gate only on the verified path',
+    callAfterGuard(confirmSlice, 'if (error || !data?.user?.id)', 'resetTelemetryConsent'),
+  );
+  const settingRowSrc = sliceBetween(settingsSrc, 'function SettingRow(', 'function SectionHead(');
+  check(
+    '⚠️ a disabled SettingRow renders inert: no chevron, no press feedback, accessibilityState disabled',
+    settingRowSrc.includes('const inert = onPress === undefined || disabled;')
+      && settingRowSrc.includes('accessibilityState={{ disabled: true }}')
+      && settingRowSrc.includes('{trailing ?? (inert ? null :'),
+  );
+  check('⚠️ the sign-out row is disabled while signing out', rowOf(settingsSrc, 'settings-signout').includes('disabled={signingOut}'));
+
+  const applyAt = telemetryCode.indexOf('export function applyTelemetryConsent');
+  const stopSlice = stopAt > -1 && applyAt > stopAt ? telemetryCode.slice(stopAt, applyAt) : '';
+  check(
+    '⚠️ the Sentry close await is bounded by a 2 s race (CLOSE_TIMEOUT_MS = 2000 · Promise.race in stopTelemetry)',
+    /const CLOSE_TIMEOUT_MS = 2000;/.test(telemetryCode)
+      && stopSlice.includes('Promise.race(')
+      && stopSlice.includes('Sentry.close()'),
+    `CLOSE_TIMEOUT_MS=${/const CLOSE_TIMEOUT_MS = (\d+);/.exec(telemetryCode)?.[1] ?? 'none'} race=${stopSlice.includes('Promise.race(')} close=${stopSlice.includes('Sentry.close()')}`,
+  );
+  const signOutDoneAt = signOutSlice.indexOf('await signOutAccount()');
+  const failIfAt = signOutSlice.indexOf('if (!result.ok)');
+  const resetCallAt = signOutSlice.indexOf('await resetTelemetryConsent()');
+  const replaceAt = signOutSlice.indexOf('router.replace(ACCOUNT_ROUTE)');
+  const signOutOrdered = signOutDoneAt > -1 && failIfAt > signOutDoneAt && resetCallAt > failIfAt && replaceAt > resetCallAt;
+  const beforeFailCheck = signOutOrdered ? signOutSlice.slice(signOutDoneAt, failIfAt) : '';
+  const failBranch = signOutOrdered ? signOutSlice.slice(failIfAt, resetCallAt) : '';
+  const successBeforeNav = signOutOrdered ? signOutSlice.slice(resetCallAt, replaceAt) : '';
+  const afterReplace = signOutOrdered ? signOutSlice.slice(replaceAt) : '';
+  check(
+    '⚠️ sign-out holds the busy state through the awaits and clears it only after router.replace',
+    signOutOrdered
+      && !beforeFailCheck.includes('setSigningOut(false)')
+      && !successBeforeNav.includes('setSigningOut(false)')
+      && afterReplace.includes('setSigningOut(false)'),
+    `ordered=${signOutOrdered} beforeFailClears=${beforeFailCheck.includes('setSigningOut(false)')} successClears=${successBeforeNav.includes('setSigningOut(false)')} afterReplaceClears=${afterReplace.includes('setSigningOut(false)')}`,
+  );
+  check(
+    '…and a failed sign-out still clears the busy state before showing its problem',
+    failBranch.includes('setSigningOut(false)') && failBranch.includes('setSignOutProblem') && failBranch.includes('return'),
+  );
+  const signOutRowSlice = sliceBetween(settingsSrc, 'testID="settings-signout"', '/>');
+  check(
+    '⚠️ the sign-out row ignores presses while signing out (no second confirm sheet)',
+    /if\s*\(\s*signingOut\s*\)\s*return/.test(signOutRowSlice),
+    signOutRowSlice.length > 0 ? 'row slice found' : 'row slice empty',
+  );
+
+  check('consent gate: fresh analytics grant → allowed', telemetryAllowed({ answers: { analytics: true }, versions: { analytics: 'n5-2026-12' } }, 'n5-2026-12'));
+  check('consent gate: analytics off → not allowed', telemetryAllowed({ answers: { analytics: false }, versions: { analytics: 'n5-2026-12' } }, 'n5-2026-12') === false);
+  check('consent gate: absent analytics → not allowed', telemetryAllowed({ answers: {}, versions: {} }, 'n5-2026-12') === false);
+  check('consent gate: stale notice version → not allowed', telemetryAllowed({ answers: { analytics: true }, versions: { analytics: 'n4-2026-12' } }, 'n5-2026-12') === false);
+
+  const CAPTURE_ID = '7d0a6c2e-2f5a-4b8f-9a61-3c9d51b0e4a2';
+  const dirty = {
+    event_id: 'abc123',
+    message: `Ancestor lookup failed for capture ${CAPTURE_ID} photo file:///data/capture.jpg`,
+    user: { id: 'user-1', email: 'grandson@example.com' },
+    request: { headers: { Authorization: 'Bearer abc.def.ghi' }, cookies: { a: 'b' } },
+    extra: { ancestorName: 'Grandpa Tan', captureId: CAPTURE_ID, contact: 'grandson@example.com', photoUri: 'file:///data/capture.jpg', safe: 'ok' },
+    tags: { ancestor_names: 'Grandpa Tan / Grandma Lim', capture_id: CAPTURE_ID, build: 'preview' },
+    contexts: { app: { app_version: '1.0.0' } },
+    breadcrumbs: [{ message: `opened ${CAPTURE_ID}`, data: { ancestorName: 'Grandma Lim', captureId: CAPTURE_ID, route: '/capture' } }],
+    exception: {
+      values: [{
+        type: 'Error',
+        value: `boom ${CAPTURE_ID} for grandpa@example.com`,
+        stacktrace: { frames: [{ filename: 'src/app/capture.tsx', function: 'Capture', lineno: 10 }] },
+      }],
+    },
+  };
+  const cleaned = scrubCrashEvent(dirty) as Record<string, unknown>;
+  const dumped = JSON.stringify(cleaned);
+  check('⚠️ NEGATIVE: crash payload carries no ancestor name', !dumped.includes('Grandpa Tan') && !dumped.includes('Grandma Lim'));
+  check('⚠️ NEGATIVE: crash payload carries no capture ID', !dumped.includes(CAPTURE_ID));
+  check(
+    '⚠️ NEGATIVE: crash payload carries no email / user / request / token / photo URI',
+    !dumped.includes('grandson@example.com') && !dumped.includes('grandpa@example.com') && !dumped.includes('Bearer')
+      && !dumped.includes('file://') && cleaned.user === undefined && cleaned.request === undefined,
+  );
+  check('positive control: stack frames survive scrubbing for symbolication',
+    dumped.includes('src/app/capture.tsx') && dumped.includes('"lineno":10'));
+  const crumb = scrubCrashBreadcrumb({ message: `open ${CAPTURE_ID}`, data: { ancestorName: 'Grandpa Tan', route: '/capture' } });
+  const crumbDump = JSON.stringify(crumb);
+  check('⚠️ NEGATIVE: breadcrumbs are scrubbed too',
+    !crumbDump.includes(CAPTURE_ID) && !crumbDump.includes('Grandpa Tan') && crumbDump.includes('/capture'));
+  const freeText = scrubCrashEvent({
+    message: `Failed to render offering for Grandpa Tan capture ${CAPTURE_ID}`,
+    breadcrumbs: [{ message: 'opened Grandma Lim profile' }],
+  });
+  const freeTextDump = JSON.stringify(freeText);
+  check('⚠️ NEGATIVE: free-text messages redact ancestor-name forms',
+    !freeTextDump.includes('Grandpa Tan') && !freeTextDump.includes('Grandma Lim') && !freeTextDump.includes(CAPTURE_ID));
+  const txDirty = {
+    type: 'transaction',
+    transaction: 'capture.upload',
+    spans: [{
+      span_id: 'b1',
+      trace_id: 't1',
+      description: `PUT https://proj.supabase.co/storage/v1/object/captures/user-9/${CAPTURE_ID}.jpg`,
+      data: {
+        url: `https://proj.supabase.co/storage/v1/object/captures/${CAPTURE_ID}.jpg`,
+        href: 'https://example.com/contact?token=abc',
+        email: 'grandson@example.com',
+        ancestorName: 'Grandpa Tan',
+        route: '/capture',
+      },
+      tags: { ancestorName: 'Grandpa Tan' },
+    }],
+  };
+  const txCleaned = scrubCrashEvent(txDirty) as Record<string, unknown>;
+  const txDump = JSON.stringify(txCleaned);
+  check('⚠️ NEGATIVE: transaction spans carry no capture ID / email / ancestor name',
+    !txDump.includes(CAPTURE_ID) && !txDump.includes('grandson@example.com') && !txDump.includes('Grandpa Tan'));
+  check('positive control: span timing and trace linkage survive scrubbing',
+    txDump.includes('"span_id":"b1"') && txDump.includes('"trace_id":"t1"') && txDump.includes('/capture'));
+  const legacyFields = scrubCrashEvent({
+    logentry: {
+      message: `crash ${CAPTURE_ID} Grandpa Tan`,
+      formatted: `crash ${CAPTURE_ID} grandpa@example.com`,
+      params: [CAPTURE_ID, 'Grandpa Tan', 'grandpa@example.com'],
+    },
+    fingerprint: [`message: ${CAPTURE_ID}`, 'Grandpa Tan'],
+  });
+  const legacyDump = JSON.stringify(legacyFields);
+  check('⚠️ NEGATIVE: logentry (message/formatted/params) and fingerprint free-text fields are scrubbed',
+    !legacyDump.includes(CAPTURE_ID) && !legacyDump.includes('Grandpa Tan') && !legacyDump.includes('grandpa@example.com'));
+
+  const consentSrc = read('src/lib/consent.ts');
+  check('NOTICE_VERSION bumped for the Sentry disclosure', consentSrc.includes("NOTICE_VERSION = 'n5-2026-12'"));
+  check('the n5 version-setting migration exists', existsSync(join(ROOT, 'supabase/migrations/20261229250000_notice_version_n5.sql')));
+  const privacy = read('public/privacy.html');
+  check(
+    '⚠️ privacy.html §4 names Sentry, de.sentry.io, the transfer and 30-day retention',
+    privacy.includes('Sentry') && privacy.includes('de.sentry.io') && privacy.includes('30 days')
+      && /transferred outside Singapore/.test(privacy) && /opt in to analytics/.test(privacy),
+  );
+  check('privacy.html declares crash/ANR diagnostics as opt-in only',
+    /Crash and ANR diagnostics/.test(privacy) && /opt-in only/.test(privacy));
+  const i18nSrc = read('src/lib/i18n.ts');
+  const enNotice = /'privacy\.firstRun':\s*\n?\s*"((?:[^"\\]|\\.)*)"/.exec(i18nSrc)?.[1] ?? '';
+  const zhNotice = /'privacy\.firstRun':\s*\n?\s*'((?:[^'\\]|\\.)*)'/.exec(i18nSrc)?.[1] ?? '';
+  check(
+    '⚠️ both EN and ZH first-run notices name Sentry and 30 days',
+    enNotice.includes('Sentry') && enNotice.includes('30 days') && zhNotice.includes('Sentry') && zhNotice.includes('30 天'),
+  );
+  const enMessages = MESSAGES.en as unknown as Record<string, string>;
+  const zhMessages = MESSAGES.zh as unknown as Record<string, string>;
+  const enAnalyticsRow = `${enMessages['settings.analytics'] ?? ''} ${enMessages['settings.analyticsSub'] ?? ''}`;
+  const zhAnalyticsRow = `${zhMessages['settings.analytics'] ?? ''} ${zhMessages['settings.analyticsSub'] ?? ''}`;
+  check(
+    '⚠️ the Settings analytics row names crash reports AND Sentry (EN), negatives kept',
+    /crash/i.test(enAnalyticsRow) && /sentry/i.test(enAnalyticsRow)
+      && /photos/i.test(enAnalyticsRow) && /names/i.test(enAnalyticsRow) && /IDs/.test(enAnalyticsRow),
+    enAnalyticsRow,
+  );
+  check(
+    '⚠️ the Settings analytics row names 崩溃 AND Sentry (ZH), negatives kept',
+    zhAnalyticsRow.includes('崩溃') && zhAnalyticsRow.includes('Sentry')
+      && zhAnalyticsRow.includes('照片') && zhAnalyticsRow.includes('姓名'),
+    zhAnalyticsRow,
+  );
+  check('⚠️ no DSN or auth token literal in the telemetry sources',
+    !/@sentry\.io|sentry\.io\/[0-9]|sntrys_|SENTRY_AUTH_TOKEN/.test(clean + telemetry));
+}
+
+/**
+ * §45 · SettingRow — 44 dp switch targets and text that survives system font scaling (N11).
+ *
+ * Holds the two rules a "tidy-up" of the Settings screen can silently break: the analytics switch
+ * (and the sibling LocaleToggle) expose a `TOUCH_TARGET`-tall hit box around the unchanged 32 px
+ * visible pill, and `SettingRow`'s text wraps instead of truncating — label capped at 2 lines, sub
+ * uncapped, `allowFontScaling` never disabled.
+ */
+function settingRowChecks(): void {
+  section('45 · SettingRow — 44 dp switch targets + font-scale-safe row text (N11 · SCRUM-298)');
+
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const settingsSrc = stripComments(readFileSync(join(ROOT, 'src', 'app', 'settings.tsx'), 'utf8'));
+  const localeSrc = stripComments(readFileSync(join(ROOT, 'src', 'components', 'locale-toggle.tsx'), 'utf8'));
+
+  const sliceBetween = (src: string, from: string, to: string): string => {
+    const a = src.indexOf(from);
+    if (a < 0) return '';
+    const b = src.indexOf(to, a + from.length);
+    return b < 0 ? '' : src.slice(a, b);
+  };
+  const styleBlock = (src: string, name: string): string => {
+    const at = src.indexOf(`${name}: {`);
+    if (at < 0) return '';
+    const end = src.indexOf('},', at);
+    return end < 0 ? '' : src.slice(at, end + 2);
+  };
+  const elementAround = (src: string, marker: string, open: string, close: string): string => {
+    const at = src.indexOf(marker);
+    if (at < 0) return '';
+    const a = src.lastIndexOf(open, at);
+    const b = src.indexOf(close, at);
+    return a < 0 || b < 0 ? '' : src.slice(a, b + close.length);
+  };
+
+  const settingRowSrc = sliceBetween(settingsSrc, 'function SettingRow(', 'function SectionHead(');
+  const analyticsToggleSrc = elementAround(settingsSrc, 'testID="settings-analytics-toggle"', '<Pressable', '</Pressable>');
+  const localeSegmentSrc = elementAround(localeSrc, 'testID={`locale-${option}`}', '<Pressable', '</Pressable>');
+
+  const switchTarget = styleBlock(settingsSrc, 'switchTarget');
+  const switchTrack = styleBlock(settingsSrc, 'switchTrack');
+  const localeBox = styleBlock(localeSrc, 'box');
+  const localeTrack = styleBlock(localeSrc, 'track');
+  const localeSegTarget = styleBlock(localeSrc, 'segmentTarget');
+  const localeSegment = styleBlock(localeSrc, 'segment');
+
+  check(
+    'guard: the slices are non-empty, or the assertions below prove nothing',
+    settingsSrc.length > 500 && localeSrc.length > 500 && settingRowSrc.length > 200
+      && analyticsToggleSrc.length > 200 && localeSegmentSrc.length > 200,
+    `settings=${settingsSrc.length} locale=${localeSrc.length} row=${settingRowSrc.length} switch=${analyticsToggleSrc.length} segment=${localeSegmentSrc.length}`,
+  );
+
+  const clearsTouchFloor = (block: string): boolean =>
+    /minWidth:\s*TOUCH_TARGET\b/.test(block) && /minHeight:\s*TOUCH_TARGET\b/.test(block);
+  const hasUnboundedSubWrap = (slice: string): boolean => /<Text\s+style=\{styles\.rowSub\}>/.test(slice);
+  const subHasLineCap = (slice: string): boolean =>
+    /numberOfLines\s*=\s*\{[^}]*\}\s+style=\{styles\.rowSub\}/.test(slice);
+
+  check(
+    'guard: the touch-floor predicate FAILS on the 32 px switch it replaced',
+    !clearsTouchFloor('switch: { minWidth: 64, minHeight: 32, borderRadius: 16 }'),
+  );
+
+  check(
+    'the analytics switch hit box is TOUCH_TARGET (44 dp) on both axes',
+    switchTarget.length > 0 && clearsTouchFloor(switchTarget),
+    switchTarget || 'styles.switchTarget missing',
+  );
+  check(
+    '…and the analytics Pressable wears it with the 32 px track as its visual child',
+    analyticsToggleSrc.includes('styles.switchTarget')
+      && analyticsToggleSrc.includes('<View style={[styles.switchTrack')
+      && analyticsToggleSrc.includes('testID="settings-analytics-toggle"'),
+  );
+  check(
+    "…and the visible track stays the board's 64×32 r16 pill",
+    /minWidth:\s*64\b/.test(switchTrack) && /minHeight:\s*32\b/.test(switchTrack) && /borderRadius:\s*16\b/.test(switchTrack),
+    switchTrack,
+  );
+
+  check(
+    'LocaleToggle\'s box and both segment targets are TOUCH_TARGET tall',
+    /height:\s*TOUCH_TARGET\b/.test(localeBox) && /height:\s*TOUCH_TARGET\b/.test(localeSegTarget),
+    `${localeBox} | ${localeSegTarget}`,
+  );
+  check(
+    '…and each segment Pressable wears the target style around its 28 px chip',
+    localeSegmentSrc.includes('styles.segmentTarget')
+      && localeSegmentSrc.includes('styles.segment')
+      && localeSegment.includes('LOCALE_PILL.h - LOCALE_PILL.inset * 2'),
+    localeSegment,
+  );
+  check(
+    "…and the visible track keeps LOCALE_PILL's 118×32 r16 geometry",
+    localeTrack.includes('height: LOCALE_PILL.h') && localeTrack.includes('borderRadius: LOCALE_PILL.radius'),
+    localeTrack,
+  );
+
+  check(
+    "guard: the sub line-cap predicate FIRES on the old numberOfLines={1} text",
+    subHasLineCap('<Text numberOfLines={1} style={styles.rowSub}>')
+      && !hasUnboundedSubWrap('<Text numberOfLines={1} style={styles.rowSub}>'),
+  );
+
+  check(
+    "SettingRow's label wraps at 2 lines (numberOfLines={2})",
+    /<Text numberOfLines=\{2\} style=\{\[styles\.rowLabel/.test(settingRowSrc),
+  );
+  check(
+    "SettingRow's sub has NO line cap — it wraps to as many lines as ×1.5 needs",
+    hasUnboundedSubWrap(settingRowSrc) && !subHasLineCap(settingRowSrc),
+  );
+  check(
+    '…and neither Settings row text nor LocaleToggle disables system font scaling (N11)',
+    !/allowFontScaling/.test(settingRowSrc) && !/allowFontScaling/.test(localeSrc),
+  );
+  check(
+    '…and the row uses minHeight (not height), so it can grow with wrapped text',
+    /row:\s*\{[^}]*minHeight:\s*SETTINGS_ROW\.h/.test(settingsSrc),
+  );
+}
+
+/**
+ * §46 · Source-text harness — the comment/literal stripper every source-reading gate shares.
+ */
+function harnessChecks(): void {
+  section('46 · Source-text harness — comment and literal stripping (SCRUM-298 · t_32708248)');
+  const trailing = 'const real = 1;\n// resetTelemetryConsent()\nconst _noop = 0; // resetTelemetryConsent()\n';
+  const stripped = stripComments(trailing);
+  check('⚠️ guard: stripComments removes a full-line AND a trailing // comment on a code line',
+    !stripped.includes('resetTelemetryConsent') && stripped.includes('const _noop = 0;'));
+  const urlAndBlock = stripComments('const url = "https://josspaperar.app"; /* resetTelemetryConsent() */');
+  check('⚠️ guard: stripComments keeps a https:// URL literal and drops a /* block */ comment',
+    urlAndBlock.includes('https://josspaperar.app') && !urlAndBlock.includes('resetTelemetryConsent'));
+  check('⚠️ guard: codeOnly blanks a quoted call text, so a string literal cannot satisfy a call gate',
+    !codeOnly("const _s = 'https://x.app/await resetTelemetryConsent().catch(() => {})';").includes('resetTelemetryConsent')
+      && codeOnly('await resetTelemetryConsent().catch(() => {});').includes('resetTelemetryConsent()'));
+  const tplSrc = 'const s = `label ${flag ? recordConsent() : null} resetTelemetryConsent()`;';
+  check('⚠️ guard: codeOnly keeps a template-literal expression as code and blanks its text',
+    codeOnly(tplSrc).includes('recordConsent()') && !codeOnly(tplSrc).includes('resetTelemetryConsent()'));
+  const orderRaw = 'if (x) { return; } // readIntroSeen()\nconst y = 1;';
+  check('⚠️ guard: both views keep offsets, so indexOf ordering survives',
+    stripComments(orderRaw).indexOf('const y = 1;') === orderRaw.indexOf('const y = 1;')
+      && codeOnly(orderRaw).indexOf('const y = 1;') === orderRaw.indexOf('const y = 1;'));
+}
+
 async function main(): Promise<void> {
   await storageChecks();
   await drainChecks();
@@ -5848,6 +6725,7 @@ async function main(): Promise<void> {
   altarChecks();
   tabBarChecks();
   collectionChecks();
+  featureFlagChecks();
   storeChecks();
   itemBurnChecks();
   pickerChecks();
@@ -5856,12 +6734,16 @@ async function main(): Promise<void> {
   tabletNameChecks();
   shrineGeometryChecks();
   localeChecks();
+  settingRowChecks();
   zhLiteralChecks();
   consentChecks();
   noticeVersionLockstepChecks();
+  telemetryChecks();
   edgeFunctionChecks();
   edgeErrorSurfaceChecks();
   coupletInscriptionChecks();
+  storageBucketConfigChecks();
+  harnessChecks();
 
   check('guard: a 5-character key is NOT valid', !isValidIdempotencyKey('12345'));
   check('guard: junk is NOT a clan code', normaliseClanCode('not-a-code!!') === null);

@@ -115,11 +115,7 @@ export default function ProfileScreen() {
     useCallback(() => {
       let cancelled = false;
       void (async () => {
-        /**
-         * ⚠️ **`myClans()` IS GONE FROM THIS SCREEN** (SCRUM-214(A) option B). It was here only to name the
-         * clan in the header, and the Clan page owns that — so the read is not merely unused, it is a network
-         * call this screen no longer has any use for.
-         */
+        // The clan name lives on the Clan page; this screen makes no clans read.
         const [totals, me] = await Promise.all([fetchHomeSummary(), readMyName()]);
         if (cancelled) return;
         /** ⚠️ A failed read leaves both `null` — the header then says nothing rather than inventing a name. */
@@ -159,6 +155,7 @@ export default function ProfileScreen() {
       }
       if (key === 'too_long') {
         setProblem('profile.nameTooLong');
+        setProblemVars({ max: String(CHOSEN_NAME_MAX) });
         return;
       }
       setSaving(true);

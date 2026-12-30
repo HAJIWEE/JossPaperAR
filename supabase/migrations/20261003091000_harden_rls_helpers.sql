@@ -2,7 +2,8 @@
 -- 0002 · HARDEN THE RLS HELPER FUNCTIONS
 --
 -- Found by `get_advisors` immediately after 0001 applied — the security linter
--- reported that `anon` could execute all four SECURITY DEFINER functions via
+-- reported that `anon` could execute all four SECURITY DEFINER functions (they run with
+-- the owner's privileges) via
 -- /rest/v1/rpc/.
 --
 -- WHY 0001's REVOKE DID NOT WORK:

@@ -110,30 +110,16 @@ export function shouldShowIntro(pathname: string, introSeen: boolean): boolean {
 }
 
 /**
- * ⚠️⚠️ **THE RE-CONSENT GATE (SCRUM-152 · t_80f22dea, ruled Option A by @compliance).**
+ * ⚠️ Re-consent gate (SCRUM-152): re-show the notice when a kind's newest grant is older than
+ * `NOTICE_VERSION`. Singapore's PDPA — Personal Data Protection Act — §20 requires re-notification
+ * on a material notice change, and §13 fresh consent where purposes change materially.
  *
- * A MATERIAL notice change (n1 → n2 named the stylization provider) requires re-notification
- * under PDPA §20, and fresh consent under §13 where purposes change materially. First-run-only
- * notice delivery means existing users NEVER see n2 — so the boot must compare what is on
- * file against the current `NOTICE_VERSION` and re-show the notice when the newest grant per
- * kind is stale or absent.
- *
- * ⚠️ **THE DECISION IS PURE, like `shouldShowIntro`** — `check:lib` asserts the table below,
- * so "re-prompt exactly when stale" is a tested fact rather than a boot flow nobody can
- * observe. The screen and boot never re-implement the comparison.
- *
- * ⚠️ **ABSENCE IS STALE, NULL IS STALE.** A kind never asked (no row) has never consented
- * under ANY wording; a row recorded before `notice_version` existed cannot name its wording.
- * Only an exact match against the current version counts as fresh — anything else re-prompts.
- *
- * ⚠️ **READ FAILURE ⇒ RE-PROMPT, NEVER SILENCE.** The caller degrades a failed read to
- * "nothing known", which this function classifies stale — the survivable direction: a user
- * sees the notice once more instead of continuing on a consent we cannot prove. Same
- * asymmetry `readIntroSeen()` chose ("a failure means not seen").
- *
- * ⚠️ **NO SIGNED-IN ASSUMPTION.** `consent_select_own` keys on `auth.uid()`, which an
- * anonymous device has (ADR-004), so this fires for every device regardless of account
- * state — first-run anonymous devices included.
+ * ⚠️ The decision is pure, like `shouldShowIntro`: `check:lib` asserts the table below.
+ * ⚠️ ABSENCE IS STALE, NULL IS STALE — only an exact match with the current version is fresh.
+ * ⚠️ READ FAILURE ⇒ RE-PROMPT, NEVER SILENCE: a failed read degrades to "nothing known", which
+ * this classifies stale.
+ * ⚠️ NO SIGNED-IN ASSUMPTION: `consent_select_own` keys on `auth.uid()`, which an anonymous
+ * device has (ADR-004).
  */
 export function consentNeedsReprompt(
   versions: Partial<Record<'first_run' | 'ritual_data' | 'analytics' | 'ads', string | null | undefined>>,

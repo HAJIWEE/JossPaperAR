@@ -41,7 +41,7 @@
 
 The gap-analysis §6.6 decision, now made explicit:
 
-* **We accept the client's `accuracy`.** There is no server-side way to know where a phone was pointed. Verification theatre (motion sensors, screenshot attestation, camera proof) buys little and breaks the 40–50s experience.
+* **We accept the client's `accuracy`.** There is no server-side way to know where a phone was pointed. Verification theatre (motion sensors, screenshot attestation, camera proof) buys little and breaks the experience for the 40–50-year-old audience.
 * **We remove every free upgrade around it:** band is derived, award is computed, multipliers are server-owned, values are catalogue-owned. Cheating *accuracy* is the only lever left — and it is a **bounded** lever:
   * claim perfect aim every time ⇒ always 正中 × new-ground × streak = **1,650/burn**
   * × daily burn caps (10 + 20) ⇒ **≤ 49,500 tribute/day** — impossible to exceed, derivable by SQL, and visible as a §6 anomaly long before it matters
@@ -92,7 +92,7 @@ The gap-analysis §6.6 decision, now made explicit:
 | 7 | **Idempotency abuse** | same key, different payload ⇒ reject + flag |
 | 8 | **Refund/queue abuse** | repeated generation-failure refunds from one device |
 
-**Response ladder**: (1) log-only — **the alpha default** · (2) shadow-limit (halve caps) · (3) weekly-roll hold (points counted, promotion withheld pending review) · (4) suspend. Escalation policy beyond log-only is **explicitly deferred** to beta, when SCRUM-11 league stakes exist — family alpha needs only the log.
+**Response ladder:** (1) log only — the alpha default; (2) shadow-limit: halve the daily caps; (3) weekly-roll hold: count the points but withhold promotion pending review; (4) suspend. Only level 1 runs at alpha; escalation beyond log-only is **explicitly deferred** to beta, when SCRUM-11 league stakes exist — family alpha needs only the log.
 
 > **Privacy link (SCRUM-19):** flags store `user_id + signal + timestamp + evidence json` — **no photos, no ancestor names, no raw coordinates** (only the coarse cell hash already in the schema).
 

@@ -28,9 +28,9 @@
 --  REPLAY-SAFE: both statements are idempotent (revoke of an absent grant is
 --  a no-op; default-privileges re-issue is stable).
 --
---  ⚠️ Ordering note: this lands BEFORE SCRUM-270 (20261226120000) reaches
---  hosted, so ai_abuse_buckets is created with the default-privileges revoke
---  already in force — the new table never inherits the grant.
+--  ⚠️ Ordering note: this lands BEFORE the SCRUM-270 tripwire migration
+--  (`20261226170000_consent_tripwire_merge.sql`) reaches hosted, so ai_abuse_buckets is created
+--  with the default-privileges revoke already in force — the new table never inherits the grant.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 -- 1 · existing tables

@@ -18,6 +18,7 @@
 
 import { normaliseClanCode } from './invites.ts';
 import { isValidClanName } from './clan-rules.ts';
+import { ANCESTOR_CAP } from './ancestor-sheet.ts';
 import { type ClanRole, isClanRole } from './clan-roles.ts';
 import { supabase } from './supabase.ts';
 
@@ -33,6 +34,8 @@ export interface ClanSummary {
   readonly role: ClanRole;
   readonly ancestorCount: number;
   readonly memberCount: number;
+  /** The clan's live-tablet ceiling — `clans.ancestor_cap`, raised by purchased slots (SCRUM-47). */
+  readonly ancestorCap: number;
   /**
    * The invite capability — returned by `create_clan` only, so the create
    * wizard's invite card (doc 15 §4.2 step 3) can show it without a second call.
@@ -85,7 +88,7 @@ function num(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-/** Normalise the caller's error into something a screen can show. */
+/** Returns the server's error `message` verbatim, or `clan_request_failed`. */
 function reasonOf(error: unknown): string {
   const record = asRecord(error);
   return str(record?.message) ?? 'clan_request_failed';
@@ -97,12 +100,14 @@ function summaryOf(payload: unknown): ClanSummary | null {
   const name = str(r?.name);
   if (!clanId || !name) return null;
   const rawRole = r?.role;
+  const rawCap = num(r?.ancestor_cap);
   return {
     clanId,
     name,
     role: isClanRole(rawRole) ? rawRole : 'member',
     ancestorCount: num(r?.ancestor_count),
     memberCount: num(r?.member_count),
+    ancestorCap: rawCap > 0 ? rawCap : ANCESTOR_CAP,
     code: str(r?.code),
   };
 }
@@ -208,28 +213,39 @@ export async function myClans(): Promise<ApiResult<ClanSummary[]>> {
   if (ids.length === 0) return { ok: true, data: [] };
 
   // names — `clans_select_member` lets a member read their own clan's row
-  const { data: clans, error: clanError } = await supabase().from('clans').select('id, name').in('id', ids);
+  const { data: clans, error: clanError } = await supabase()
+    .from('clans')
+    .select('id, name, ancestor_cap')
+    .in('id', ids);
   if (clanError) return { ok: false, reason: reasonOf(clanError) };
   const nameById = new Map<string, string>();
+  const capById = new Map<string, number>();
   for (const c of (Array.isArray(clans) ? clans : []).map(asRecord)) {
     const id = str(c?.id);
     const name = str(c?.name);
     if (id && name) nameById.set(id, name);
+    const cap = num(c?.ancestor_cap);
+    if (id && cap > 0) capById.set(id, cap);
   }
 
   // counts — two grouped reads, not one per clan
   const memberCount = new Map<string, number>();
   const ancestorCount = new Map<string, number>();
-  const { data: members } = await supabase().from('clan_members').select('clan_id').in('clan_id', ids);
+  const { data: members, error: memberError } = await supabase()
+    .from('clan_members')
+    .select('clan_id')
+    .in('clan_id', ids);
+  if (memberError) return { ok: false, reason: reasonOf(memberError) };
   for (const m of (Array.isArray(members) ? members : []).map(asRecord)) {
     const id = str(m?.clan_id);
     if (id) memberCount.set(id, (memberCount.get(id) ?? 0) + 1);
   }
-  const { data: ancestors } = await supabase()
+  const { data: ancestors, error: ancestorError } = await supabase()
     .from('ancestors')
     .select('clan_id')
     .in('clan_id', ids)
     .is('archived_at', null);
+  if (ancestorError) return { ok: false, reason: reasonOf(ancestorError) };
   for (const a of (Array.isArray(ancestors) ? ancestors : []).map(asRecord)) {
     const id = str(a?.clan_id);
     if (id) ancestorCount.set(id, (ancestorCount.get(id) ?? 0) + 1);
@@ -247,6 +263,7 @@ export async function myClans(): Promise<ApiResult<ClanSummary[]>> {
       role: isClanRole(r.role) ? r.role : 'member',
       ancestorCount: ancestorCount.get(clanId) ?? 0,
       memberCount: memberCount.get(clanId) ?? 0,
+      ancestorCap: capById.get(clanId) ?? ANCESTOR_CAP,
       // ⚠️ `clans.code` is not selected here on purpose: a member who is not a
       // head should not have the invite capability handed to them by a list
       // read. The invite surface asks for it explicitly.
@@ -257,21 +274,9 @@ export async function myClans(): Promise<ApiResult<ClanSummary[]>> {
 }
 
 /**
- * The invite code, fetched EXPLICITLY (SCRUM-50 · doc 07 §4.6; **rewritten for
- * SCRUM-86 on 2026-10-09**).
- *
- * ⚠️ AN RPC, NOT A TABLE READ. As of migration `0015`, `clans.code` is **no
- * longer granted** to `authenticated`, so `select('code')` fails with
- * `permission denied for column code`. `clan_invite_code` is the **only**
- * client-readable path to it, and the server owns the rule:
- * **elder and above** (SCRUM-86: *"limit link sharing to elder and above
- * seniority"*).
- *
- * ⚠️ The client check below is a UI convenience, never the boundary. This
- * function USED to be a table read that merely *withheld* the code from a
- * non-head, over a column any member could select directly — the shortcut
- * SCRUM-86 option C rejected as security theatre. The gate now lives in the
- * database, which is why this call can simply be made and trusted.
+ * The invite code, read through `clan_invite_code()` — the only client-readable path to
+ * `clans.code`, which is not granted to `authenticated` (SCRUM-50 · SCRUM-86). The database
+ * requires elder and above; the client check is a UI convenience, never the boundary.
  */
 export async function fetchClanCode(clanId: string): Promise<ApiResult<string>> {
   const { data, error } = await supabase().rpc('clan_invite_code', { p_clan_id: clanId });
@@ -340,15 +345,12 @@ export async function removeMember(clanId: string, userId: string): Promise<ApiR
 }
 
 /**
- * Leave a clan — the SCRUM-84 ramp (PM-answered 2026-10-08).
+ * Leave a clan (SCRUM-84). A member or elder just leaves. A sole head-power holder leaves by
+ * promoting: name who should lead next (`successorId`), or pass nothing and the server promotes
+ * the oldest elder by `joined_at`. The only refusal left is "no co-head, no elder, nobody
+ * named" — there is no candidate.
  *
- * A member or elder just leaves. A **sole head-power holder** leaves *by
- * promoting*: name who should lead next (`successorId`), or pass nothing and the
- * server promotes the **oldest elder by `joined_at`**. The only refusal left is
- * "no co-head, no elder, nobody named" — there is no candidate.
- *
- * ⚠️ Returns WHAT HAPPENED, not just success: the screen has to tell the family
- * who leads now, and whether the server chose for them.
+ * ⚠️ Returns WHAT HAPPENED: `was`, `successor` and whether the server chose for them.
  */
 export async function leaveClan(
   clanId: string,
@@ -437,7 +439,7 @@ export interface Ancestor {
   readonly surname: string;
   readonly givenName: string | null;
   readonly relationship: string | null;
-  /** 0..9, assigned by the server (`save_ancestor`). */
+  /** 0..99, assigned by the server (`save_ancestor`). */
   readonly slot: number;
 }
 
@@ -485,13 +487,12 @@ export async function clanAncestors(clanId: string): Promise<ApiResult<Ancestor[
 /**
  * Create or edit a tablet — `save_ancestor` (SCRUM-146 · SCRUM-168).
  *
- * ⚠️ **The client does not re-implement the ladder or the cap as the AUTHORITY.** The RPC checks
- * the ladder (`head · co_head · elder`), `ancestors_enforce_cap` checks the cap, and the RLS
- * policies check both again on a direct write. `canEditTablets()` exists so the app does not
- * *offer* an action that will be refused — it never decides that the action is allowed.
+ * ⚠️ The server is the authority: the RPC checks the ladder (`head · co_head · elder`),
+ * `ancestors_enforce_cap` checks the cap, and RLS checks both again on a direct write.
+ * `canEditTablets()` only keeps the app from offering an action that will be refused.
  *
- * ⚠️ `p_slot: null` on a create asks the server for the first free slot 0..9. Guessing a slot
- * here would collide with `ancestors_live_slot_uniq` the moment two devices add at once.
+ * ⚠️ `p_slot: null` on a create asks the server for the first free slot in 0..99 — guessing a slot
+ * here would collide with `ancestors_live_slot_uniq` when two devices add at once.
  */
 export async function saveAncestor(input: {
   readonly clanId: string;
@@ -530,12 +531,11 @@ export async function saveAncestor(input: {
 /**
  * Archive a tablet — a plain UPDATE, because `ancestors_update_elder` already grants it.
  *
- * ⚠️ **An UPDATE that matches NO ROWS is not a success.** RLS *filters* rather than raises, so a
- * plain member's archive returns zero rows and **no error** — an app that only checked `error`
- * would show "archived" over a tablet that is still on the altar. The empty result IS the
- * refusal, and `.select('id')` is what makes it observable.
+ * ⚠️ An UPDATE that matches no rows is not a success: RLS filters rather than raises, so a plain
+ * member's archive returns zero rows and no error. The empty result IS the refusal, and
+ * `.select('id')` makes it observable.
  *
- * ⚠️ Archiving is the ONLY removal path: a hard delete would break the ledger that a burn's
+ * ⚠️ Archiving is the only removal path: a hard delete would break the ledger that a burn's
  * `ancestor_id` points at, and the cap counts live rows (`archived_at is null`).
  */
 export async function archiveAncestor(

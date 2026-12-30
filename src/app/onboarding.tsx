@@ -38,6 +38,7 @@ import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NOTICE_VERSION, markReconsentAnswered, readConsent, recordConsent } from '@/lib/consent';
+import { syncTelemetryConsent } from '@/lib/telemetry';
 import { CLAN_FORK_ROUTE, INTRO_PANELS, ROOT_ROUTE, clampPanel, isLastPanel, nextPanel } from '@/lib/intro';
 import { markIntroSeen } from '@/lib/intro-seen';
 import { t } from '@/lib/i18n';
@@ -60,11 +61,8 @@ export default function OnboardingScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ reconsent?: string }>();
   /**
-   * ⚠️ SCRUM-152 RE-CONSENT (t_80f22dea — @compliance ruled Option A). The boot gate
-   * routes here with `?reconsent=1` when the stored consent is stale under a material
-   * notice change. Re-consent opens DIRECTLY on the notice phase — the panels are a
-   * first-run story, and replaying them to an existing user is noise. ⚠️ The screen
-   * still never decides WHEN it is shown: the boot gate does (SCRUM-169 discipline).
+   * ⚠️ SCRUM-152 — `?reconsent=1` opens the notice phase directly and skips the three intro
+   * panels. The boot gate decides when this screen is shown (SCRUM-169).
    */
   const isReconsent = params.reconsent === '1';
 
@@ -134,6 +132,7 @@ export default function OnboardingScreen() {
         recordConsent('analytics', analytics, NOTICE_VERSION),
       ]);
       setSaving(false);
+      void syncTelemetryConsent().catch(() => {});
       if (isReconsent) {
         /**
          * ⚠️ SCRUM-152: the fresh grant is recorded. Suppress the boot gate's
@@ -153,21 +152,11 @@ export default function OnboardingScreen() {
   }, [analytics, isReconsent, leave, router, saving]);
 
   /**
-   * ⚠️⚠️ **THE DECLINE PATH — SCRUM-152 Option A (@compliance ruling).** The notice
-   * is no longer a one-way gate. Declining appends `granted: false` for each asked
-   * kind under the CURRENT notice version and proceeds — ⚠️ the record is what a
-   * decline IS: the user saw this wording and declined it. UI-only for alpha;
-   * server-side enforcement of `granted` is a follow-up ticket.
-   *
-   * ⚠️ **A decline is a VERSION MATCH, so the gate will NOT re-prompt** — nagging
-   * until the user grants is consent under continued blocking, which PDPA wouldn't
-   * accept as freely given. Re-granting later is already possible: the settings
-   * analytics toggle appends a `granted: true` row, and a future ritual_data grant
-   * surface would append the same way.
-   *
-   * ⚠️ It never blocks on the RESULT (same best-effort rule as `finish`): a failed
-   * decline write costs an audit row, never the user's exit. The session-suppression
-   * flag is set even on failure, so root → notice → root is never a loop.
+   * ⚠️ The decline path (SCRUM-152): declining appends `granted: false` for each asked kind
+   * under the CURRENT notice version and proceeds — the record is what a decline IS. A decline
+   * is a version match, so the gate does not re-prompt; the settings analytics toggle can
+   * re-grant later. The write is best-effort: a failed decline costs an audit row, never the
+   * user's exit, and the session-suppression flag is set even on failure.
    */
   const decline = useCallback(() => {
     if (saving) return;
@@ -179,6 +168,7 @@ export default function OnboardingScreen() {
         recordConsent('analytics', false, NOTICE_VERSION),
       ]);
       setSaving(false);
+      void syncTelemetryConsent().catch(() => {});
       markReconsentAnswered();
       if (isReconsent) {
         router.replace(ROOT_ROUTE);

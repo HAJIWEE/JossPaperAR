@@ -1,43 +1,16 @@
 /**
- * tutorial.ts — the PURE rules of the first-run TUTORIAL (SCRUM-85).
+ * tutorial.ts — the pure rules of the first-run TUTORIAL (SCRUM-85).
  *
- * SCRUM-83's answer, verbatim: *"the first burn should be a tutorial, a demo to
- * the user. so no clan involved and no real points to contribute to any clan.
- * after the tutorial build the PATH C mentioned in the ticket."*
+ * ⚠️ The tutorial must not spend AI money: `TUTORIAL_CONSEQUENCES` states `capturesPhoto: false`
+ * as data so a gate asserts it. The first burn is a demo on a catalogue standard offering
+ * (`DEMO_ITEM_CODE`): `capture.tsx` renders no `<FullBleedCamera>` in demo mode, `/crop` is
+ * skipped, `preparing.tsx` keeps its `TUTORIAL_WAIT_MS` beat on the item hop, and `/burn` draws
+ * the catalogue art (SCRUM-216).
  *
- * So the first-run sequence is **tutorial → ACCOUNT → your family's altar**: the first burn demonstrates the
- * ritual, the account is created, and then the real create/join flow follows it.
- * ⚠️ **The account step is REQUIRED and is ADR-004 Amendment 1 (2026-11-01)** — it is a gate, not an offer.
+ * The first-run sequence is tutorial → ACCOUNT → your family's altar; the account step is required
+ * (ADR-004 Amendment 1).
  *
- * ── ⚠️ THE INVARIANT THAT MATTERS MOST ─────────────────────────────────────
- * **The tutorial must not spend AI money.** If the demo ran a real Path C
- * generation, every new user would cost ≈ US$0.09 — exactly the unmetered bill
- * doc 10 §6 put a ceiling on — and it would be INVISIBLE, because it happens
- * before any quota, clan or `app_config` budget row exists to catch it.
- * `TUTORIAL_CONSEQUENCES` states that as DATA so a gate asserts it rather than a
- * comment promising it.
- *
- * ── ⚠️⚠️ AND THE RULING THAT HARDENS IT: THE FIRST BURN IS **JUST A DEMO**, ON A **STANDARD OFFERING**
- * Owner, 2026-11-01: *"the FIRST BURN should be JUST A DEMO and use standard offerings to prevent cost
- * runoff from people just doing the demo and not signing up after."*
- *
- * ⚠️ **WHY "STANDARD OFFERING" IS A COST RULE AND NOT A STYLE CHOICE.** A demo that photographs the room
- * produces a real local file and pushes it through `/crop` → `/preparing` → `/burn`. Today that is free
- * because FOUR screens each branch on `demo` and skip the upload and the generation — ⚠️ **but that is a
- * CHAIN of four guards, not a wall.** One of them falling through is the ≈US$0.09-per-user bill this file
- * exists to prevent, and it would be spent on users who **never sign up** — the exact runoff named above.
- * ⚠️ **A demo that never takes a photo has NOTHING TO SEND**, so the guarantee stops depending on four
- * `if (demo)` branches agreeing with each other.
- *
- * ✅ **BUILT — SCRUM-216 (2026-11-07).** The camera is GONE from the demo: `capture.tsx` renders no
- * `<FullBleedCamera>` in demo mode and offers the catalogue's `DEMO_ITEM_CODE` instead, `/crop` is
- * skipped entirely (there is no photo to frame), `preparing.tsx` keeps its `TUTORIAL_WAIT_MS` beat on the
- * item hop, and `burn.tsx` draws the catalogue art (its `demoOffering` / photo block is deleted).
- * ⚠️ **`capturesPhoto: false` now rides `TUTORIAL_CONSEQUENCES`** — the flag and the behaviour landed
- * TOGETHER, so the gate can no longer pass while the code does the opposite.
- *
- * PURE on purpose: no React, no storage, no network — so `check:lib` can hold
- * the rule without a device.
+ * Pure: no React, no storage, no network — so `check:lib` can hold the rule without a device.
  */
 
 import { computeAward } from '../domain/award.ts';

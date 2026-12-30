@@ -34,13 +34,8 @@ export interface ConfirmCardProps {
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
   /**
-   * ⚠️ **AN OPTIONAL SECOND ACTION** (SCRUM-212 · the store's cash rail).
-   *
-   * ⚠️ It lives INSIDE the modal because the modal is what the user is looking at — a control rendered on the
-   * page behind the scrim cannot be seen or tapped, and that is exactly the defect this prop fixes: the store's
-   * `Buy for cash` was drawn on the screen underneath and was invisible on glass.
-   * ⚠️ Both are absent by default, so every existing caller is unchanged and there is no second button anywhere
-   * it is not wanted.
+   * Optional second action shown inside the modal, with an optional note under it (SCRUM-212, the
+   * store's cash rail). Absent by default, so existing callers are unchanged.
    */
   readonly secondaryLabel?: string;
   readonly secondaryTestID?: string;

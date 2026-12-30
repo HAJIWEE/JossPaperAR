@@ -124,7 +124,7 @@ One active `code` per clan (Head can re-roll it): **link · QR · copyable code*
 * A user may belong to **many clans**, with a **different role in each** (elder here, member there).
 * **Every quota and reward is per USER** — the existing caps (10 photo burns · 20 store burns / day — [[10-economy-spec]] §1) are shared across all of the user's clans; no clan multiplies them.
 * Consequence: **tribute is clan-scoped.** "Make an Offering" always resolves to *a chosen clan* — the button lives on the clan's altar/card, not in global chrome.
-> ⚠️ **Where the clan identity lives on Home — SETTLED by the S36 design pass (2026-10-09, `SCRUM-91` option A).** *"Home is clan-scoped"* is satisfied by a **header PILL**, not a card: the signed-off Home layout has **no free band** — **measured**, not assumed (rasterising all 35 layers returns exactly **one** empty rectangle on the board, the header row `x 230–486, y 180–280`) — so the control sits **between the app mark and the settings button**: `240,234` · **236×44** · r14 · the `btn · settings` treatment, carrying the clan name (shown **plain**, §2.1) + the viewer's **role chip** + an affordance that opens the clan surface. ⚠️ **This does not soften the rule above:** the pill says *which* altar and *how to switch*; **"Make an Offering" stays on the altar/card, never in the chrome.** Boards `EN · 1h` · `EN · 1h2` · `ZH · 1h` · `ZH · 1h2`, Penpot version **`S36 · Home clan pill (SCRUM-91 option A)`**; the build is **`SCRUM-92`** — its **own** ticket (`SCRUM-46` closed 2026-10-09; the Scope item was **transferred, not cut**). ✅ **The design is APPROVED (PM, 2026-10-09: *"looks good"*) — build from Penpot version `S36c`.** ⚠️ **The switcher already exists** in `clan/manage.tsx` — the pill **opens it** rather than duplicating it.
+> **The clan identity on Home is a header pill** — settled by the 2026-10-09 design pass (`SCRUM-91` option A). It shows the clan name (plain, §2.1) plus the viewer's role chip, and it **opens the existing clan switcher** (`clan/manage.tsx`). ⚠️ **The pill does not soften the rule above:** "Make an Offering" stays on the altar/card, never in the chrome. **Why a pill and not a card:** the signed-off Home layout has no free band — rasterising all 35 layers returns exactly one empty rectangle, the header row `x 230–486, y 180–280` — so the control sits between the app mark and the settings button (`240,234` · 236×44 · r14, the `btn · settings` treatment). Boards `EN · 1h` · `EN · 1h2` · `ZH · 1h` · `ZH · 1h2`, Penpot version `S36 · Home clan pill (SCRUM-91 option A)`; PM approved 2026-10-09; built in its own ticket `SCRUM-92` (`SCRUM-46` closed 2026-10-09 — the Scope item was transferred, not cut).
 
 * Anti-abuse limits (clans per user, joins per hour…) live in SCRUM-46 with the `rate_counters` pattern ([[11-integrity-posture]] §5).
 
@@ -156,7 +156,7 @@ One active `code` per clan (Head can re-roll it): **link · QR · copyable code*
 | Field | In the entry? | Notes |
 |---|---|---|
 | **Offering** | ✅ | the item / capture name |
-| **Clan** | ✅ | display name (+#suffix) — the entry's anchor |
+| **Clan** | ✅ | display name (plain — no suffix, §2.1) — the entry's anchor |
 | **User** | ✅ | who made the offering — visibility differs (§7.2) |
 | **Points** | ✅ | what that offering earned |
 | **Date** | ✅ | shown inside the rolling window |
@@ -178,9 +178,9 @@ One active `code` per clan (Head can re-roll it): **link · QR · copyable code*
 
 | # | Moment | EN | 中文 |
 |---|--------|----|------|
-| C1 | Fork screen title | *Your family's altar* | *您家族的祭坛* |
+| C1 | Fork screen title | *Your family's altar* | *您家族的神龛* |
 | C2 | Join card | *Join a Clan — a family member sent you a link? Enter the code.* | *加入宗族 — 家人发来了链接？输入邀请码。* |
-| C3 | Create card | *Create a Clan — start your family's altar.* | *创建宗族 — 建立您家族的祭坛。* |
+| C3 | Create card | *Create a Clan — start your family's altar.* | *创建宗族 — 建立您家族的神龛。* |
 | C4 | Create · name field | *Clan name* · hint 陈氏 · Tan Family | *宗族名称* · 例：陈氏 · 林氏 |
 | C5 | Create · confirm | *You will be the Clan Head.* | *您将成为族长。* |
 | C6 | Create · invite card | *Invite your family* | *邀请家人加入* |
@@ -194,10 +194,15 @@ One active `code` per clan (Head can re-roll it): **link · QR · copyable code*
 | C14 | Book · header | *Book of Tributes* | *供奉簿* |
 | C15 | Book · outside view | *A member made this offering.* | *由宗族成员供奉。* |
 | C16 | Book · window note | *Showing the last month.* | *仅显示最近一个月。* |
-| C17 | Delete clan (head) | *Delete this clan? Every member loses the altar and the Book of Tributes. This cannot be undone.* | *删除宗族？所有成员将失去祭坛与供奉簿，无法复原。* |
+| C17 | Delete clan (head) | *Delete this clan? Every member loses the altar and the Book of Tributes. This cannot be undone.* | *删除宗族？所有成员将失去神龛与供奉簿，无法复原。* |
 | C18 | Book · **empty** state | *No offerings yet. The first one will appear here.* | *尚无供奉。第一笔将显示在这里。* |
+| C19 | Clan settings · ancestor slots section title (SCRUM-47) | *Altar slots* | *神龛牌位* |
+| C20 | Clan settings · slots readout | *{live} of {cap} tablets in use* | *已奉 {live} / {cap} 座牌位* |
+| C21 | Clan settings · add a slot action | *Add a slot* | *添加牌位* |
+| C22 | Clan settings · at the 100 slot ceiling | *This clan holds the maximum of {cap} tablets.* | *本宗族已达上限 {cap} 座牌位。* |
+| C23 | Clan settings · add-slot unavailable note (Play billing not wired) | *Buying extra slots opens when Google Play billing goes live.* | *额外牌位购买将于 Google Play 结算上线后开放。* |
 
-**Terminology (ZH lock — confirm against the design row):** 宗族 clan · 族长 head · 长老 elder · 副族长 co-head · 成员 member · 供奉簿 Book of Tributes · 邀请码 invite code. *(供奉 already means "offering" in the shipped copy — [[10-economy-spec]] §4.)*
+**Terminology (ZH lock — confirm against the design row):** 宗族 clan · 族长 head · 长老 elder · 副族长 co-head · 成员 member · 供奉簿 Book of Tributes · 邀请码 invite code · 神龛 altar · 牌位 tablet. *(供奉 already means "offering" in the shipped copy — [[10-economy-spec]] §4.)*
 
 ### 8.1 · The three account-flow strings — ✅ RESOLVED 2026-11-08 (`SCRUM-217`)
 
@@ -206,13 +211,16 @@ now decided, so this section is the authority — ⚠️ **do not re-draft them.
 
 | # | String | Decision | Final copy |
 |---|--------|----------|------------|
-| 217.1 | **The clan-fork gate note** (`EN · 0e13` / `ZH · 0e13`, which now *state* the requirement instead of offering it) | ✅ **approved as drafted** | EN `An account and a clan are required to tend this altar together.` · ZH `需要账号与宗族，才能共同打理这座祭坛。` |
+| 217.1 | **The clan-fork gate note** (`EN · 0e13` / `ZH · 0e13`, which now *state* the requirement instead of offering it) | ✅ **approved as drafted** | EN `An account and a clan are required to tend this altar together.` · ZH `需要账号与宗族，才能共同打理这座神龛。` |
 | 217.2 | **The ZH privacy note** on the sign-up board | ✅ **generalised to 信息** | ZH `邮箱仅用于登录验证，不会用于广告或信息推送。` (EN unchanged: *Your email is only used to sign you in — never for ads or messages.*) |
 | 217.3 | **The ZH Google label** (phase 2) | ✅ **use Google's own multilingual button — never hand-word it** | ZH `使用 Google 账号登录` · EN `Sign in with Google` — **from Google's pre-approved assets**, see below |
 
 ⚠️ **217.1 replaces a signed-off string**, `A clan is required — every altar belongs to a family.` — so this is
 a change to an approved board, not a new string on a blank one. It is **board copy only**: the fork note is not
 in `src/` yet, so a search for it finding nothing is expected, not a bug.
+
+Term normalisation 2026-12-30 (`SCRUM-306`): the ZH quote above changed `祭坛` → `神龛` to match the ZH lock
+([[27-i18n-copy-rationale]] § Altar / tablet). The wording is unchanged; only the noun now matches the shipped ZH copy.
 
 ⚠️⚠️ **217.2 changed a PRIVACY CLAIM, and that is why it was not a wording nit.** The signed-off phone board said
 `手机号仅用于登录验证，不会用于广告或短信推送。` — *SMS* push. Carried to email it became `邮件推送` (*email* push),
@@ -245,7 +253,9 @@ thing this decision forbids. When phase 2 lands, the label comes from the asset 
 column is a **reference for the board**, not a string to paste into the app.
 
 
-> ✅ **RESOLVED 2026-10-10 (`SCRUM-95`) — SIMPLIFIED, and this table is now what the app ships.** PM: *"Simplified Chinese. Has a significant larger market."* The whole `zh` table in `src/lib/i18n.ts` moved at once (character conversion driven by **OpenCC's** traditional→simplified mapping, not a hand-typed list — the hand-typed first pass silently missed `來·碼·設·誠·邊·輸·線·內`), plus **two word-level fixes this table itself caught**: `連結` → **`链接`** (C2/C10) and `身分` → **`身份`**, because a character pass yields `连结`/`身分` — both wrong for a simplified reader. `check:lib` **section 15** now asserts that no shipping ZH string carries a traditional character, so the drift cannot return. ⚠️ **And a correction to my own `SCRUM-95` comment: I said the boards were simplified — they are *mostly*, and 7 strings are still traditional (`虔誠 · 擦邊 · 對準 · 鍾馗像`, with the simplified forms on *other* boards).** Filed as **`SCRUM-96`**; the Penpot plugin tab was unreachable, so that sweep is **incomplete** and says so. ⚠️ **Original note, kept for the record:** **CHARACTER-SET MISMATCH — measured 2026-10-08, and not silently resolved.** This table is typed in **SIMPLIFIED** (C2's *家人发来了链接？输入邀请码。*), but the shipped `src/lib/i18n.ts` is **TRADITIONAL** (*家人發來了連結？輸入邀請碼。*) — and the code is what the signed-off `ZH · 0e 宗族` boards were built from. The new SCRUM-46 copy was therefore written **traditional**, to match the app rather than this table. **Which character set the Singapore-diaspora audience should read is a product question for the PM** (Singapore is officially simplified, but its traditional-using families are a real segment) — a definitive answer means either a sweep of the i18n table or a correction here. Recorded so a future session does not copy this table into the app and silently half-translate it.
+> ✅ **RESOLVED — the app ships SIMPLIFIED Chinese (2026-10-10, `SCRUM-95`).** PM: *"Simplified Chinese. Has a significant larger market."* The `zh` table in `src/lib/i18n.ts` was converted with **OpenCC's** traditional→simplified mapping, then two word fixes were applied: `連結` → `链接` (C2/C10) and `身分` → `身份`. `check:lib` **§15** now fails any shipping ZH string that contains a traditional character.
+>
+> **History (kept for the record):** this table was typed in simplified while the shipped `i18n.ts` was traditional (the signed-off `ZH · 0e 宗族` boards were built from the code), and the first hand-typed conversion missed `來·碼·設·誠·邊·輸·線·內`. A later correction (`SCRUM-96`) found the boards were only *mostly* simplified — 7 strings still traditional (`虔誠 · 擦邊 · 對準 · 鍾馗像`) — and that sweep was left incomplete because the Penpot plugin tab was unreachable; it says so.
 
 ---
 
@@ -255,14 +265,14 @@ column is a **reference for the board**, not a string to paste into the app.
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `clans` | `id` uuid PK, `name`, `code`, `created_by`, `created_at`, `archived_at?`, `ancestor_cap` (default **10**) | `name` **not unique — duplicates are allowed and display plain** (§2.1); the **`id` UUID is the identity**. ⚠️ *(This row used to say "server composes `display_name` (suffix on collision)" — **withdrawn by SCRUM-48 rev 2**, 2026-10-02.)* `ancestor_cap` is raised later by **slot purchases** (monetization hook) |
+| `clans` | `id` uuid PK, `name`, `code`, `created_by`, `created_at`, `archived_at?`, `ancestor_cap` (default **10**) | `name` **not unique — duplicates are allowed and display plain** (§2.1); the **`id` UUID is the identity**. ⚠️ *(This row used to say "server composes `display_name` (suffix on collision)" — **withdrawn by SCRUM-48 rev 2**, 2026-10-02.)* `ancestor_cap` is raised by **slot purchases** (`slot_1` Play one-time product, SCRUM-47 — §10 item 8; CHECK `between 1 and 100`, server-owned, no client UPDATE path) |
 | `clan_members` | `clan_id`, `user_id`, `role` (`head`\|`co_head`\|`elder`\|`member`), `joined_at` | PK(`clan_id`,`user_id`); **≥1 head-power** enforced by a **`DEFERRABLE INITIALLY DEFERRED` constraint trigger** (migration `0012`), so it fires at COMMIT and never blocks a same-transaction succession |
 
 **Changed tables:**
 
 | Change | Detail |
 |---|---|
-| `ancestors` | gains `clan_id` **required** — no personal altars (§6); the old 4-cap becomes the **clan cap** = `clans.ancestor_cap` (default 10, slot purchases later) |
+| `ancestors` | gains `clan_id` **required** — no personal altars (§6); the old 4-cap becomes the **clan cap** = `clans.ancestor_cap` (default 10, raised by slot purchases — SCRUM-47); `slot` is 0..99 since SCRUM-47 (was 0..9, which capped the altar at ten regardless of `ancestor_cap`) |
 | `burns` | gains `clan_id` (**required**) — the burn is clan-scoped; `ancestor_id` stays nullable but is **not** part of the offering flow (07 Q3 now answered) |
 | `tributes` | gains `clan_id`; `visibility` default becomes `clan` (**members see all; non-members see the anonymised projection**); rolling 1-month window noted against [[13-privacy-and-retention]] §2; entry API shape = §7.1 (no image) |
 
@@ -277,6 +287,7 @@ column is a **reference for the board**, not a string to paste into the app.
 | 1 | ~~Offering scope~~ → ✅ **resolved (PM): clan-scoped** — no per-ancestor attribution; *"in real life no one specifies which ancestor"* (§6) | ~~PM~~ ✅ |
 | 2 | ~~Personal vs clan altars~~ → ✅ **resolved (PM): no non-clan altar** — the first-run fork is required (§4/§6) | ~~PM~~ ✅ |
 | 3 | ~~Ancestor cap~~ → ✅ **resolved (PM): cap 10**, extra slots monetized later (§6/§9) | ~~PM~~ ✅ |
+| 8 | ~~Purchasable ancestor slots~~ → ✅ **DECIDED (SCRUM-312, Done — Gwee Jia Han, 2026-12-29)**: Q1 = A **a `slot_1` Google Play one-time product** (`play_products.kind = 'slots'`, granted by `grant_play_purchase`); Q2 = A **a revocation lowers `ancestor_cap` back, floored at `max(10, live ancestor count)`** with `play_revocations.slots_reversed` recorded. The floor is evaluated **once, at revocation time**: when live ancestors already fill the post-reversal cap, `slots_reversed = 0` is recorded and the cap stays above 10 permanently — archiving tablets later does **not** re-apply the held reversal (owner decision 2026-12-30, SCRUM-47 Option 1 — doc 19 §12.72). **Buyer rule**: `head` or `co_head` of an active clan at purchase time (`not_clan_head` 42501 otherwise); a buyer with head power in several clans raises the **founder-first** one (`created_by`, then earliest `created_at`, then `id`); the raise is refused `slot_cap_reached` past 100. Built in SCRUM-47 (migrations `20261229220000` + `20261229240000`, copy C19–C23); the `grant_play_purchase` body carries every cash-rail gate in one latest definition (`purchase_revoked` · `cash_rail_closed` · `consumable`/`consumed` · slots — see doc 19 §12.72); the **Play Console product (SCRUM-292) and the client Play flow (SCRUM-286) are the remaining handoffs** — the settings action answers `clan.slotsNotOpen` until 286 lands. | ~~PM~~ ✅ built |
 | 4 | ~~Head-exit mechanic~~ → ✅ **resolved (PM, 2026-10-08 — SCRUM-84)**: a **HYBRID**, neither of the two I offered. **Prompt the leaving head to name a successor; if none is named, auto-promote the OLDEST ELDER by `joined_at`** (ties break on `user_id`, so it is deterministic). The successor becomes **co-head, not `head`** — §3 keeps `head` the founder's immutable fact. ⚠️ **SUPERSEDED the same day (migration `0014`): the successor INHERITS the departing rank** — *"hand over to a new head if no co-head, co-head if co-head already exists."* A departing **`head`** (no co-head) hands over to a new **`head`**; a departing **sole `co_head`** hands over to a `co_head`; a head who leaves a **co-head** behind promotes **nobody** — that co-head carries on. ⚠️ **§3's immutability is NARROWED, not dropped:** `clans.created_by` still records the founder and is never rewritten, but **headship now has a line of succession**, so a clan may have a `head` who did not found it. `set_member_role` still refuses `head` — succession is its only path. Refused only when there is **no co-head AND no elder AND nobody named**. Built in migrations `0013` + `0014`. | ~~PM~~ ✅ |
 | 5 | Book window — hide vs purge rows older than 1 month (13 §2 amendment) | build ticket (SCRUM-46) |
 | 6 | ~~ZH terminology lock~~ → ✅ **locked against the design row (SCRUM-48 Done 2026-10-02)**: **宗族 · 族长 · 长老 · 副族长 · 成员 · 供奉簿 · 邀请码** | ~~design row~~ ✅ |

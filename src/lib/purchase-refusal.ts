@@ -1,15 +1,12 @@
 /**
  * **THE REFUSAL CONTRACT** — typed reasons for a refused `purchase_item` (SCRUM-242).
  *
- * ⚠️⚠️ **THIS MODULE IMPORTS NOTHING, ON PURPOSE.** It is the pure half of the refusal path, so both the
- * API layer (`offerings-api.ts`, which loads the Supabase client) and the gate runner (`checks/run.ts`,
- * which runs under plain Node) can use it. ⚠️ Importing `offerings-api` from a check pulls in
- * `react-native-url-polyfill` and **crashes the whole suite** — measured 2026-11-21 — which is exactly why
- * the parser lives here rather than beside the RPC call.
+ * ⚠️ Imports nothing, on purpose: both the API layer (`offerings-api.ts`) and the gate runner
+ * (`checks/run.ts`, plain Node) use it — importing `offerings-api` from a check pulls in
+ * `react-native-url-polyfill` and crashes the suite.
  *
- * ⚠️ **The server types the reason; the client never parses prose.** `purchase_item` puts JSON in Postgres
- * `DETAIL`, PostgREST returns it as `error.details`, and this reads `refusal` out of it. A reworded `raise`
- * therefore cannot silently degrade the copy — the failure mode of matching the message text (option A).
+ * The server types the reason in Postgres `DETAIL` JSON (`error.details`); the client reads
+ * `refusal` out of it and never parses prose.
  */
 
 /** The reason a purchase was refused, as the SERVER states it. */
@@ -31,10 +28,9 @@ export const REFUSAL_KINDS = [
 /**
  * The typed refusal in `DETAIL`, or `null` when there is none.
  *
- * ⚠️ **`null` is a real answer, not a failure**: an UNEXPECTED error (a dropped connection, a constraint
- * nobody anticipated) carries no detail, and the UI must fall back to its own generic copy rather than
- * printing a database message. ⚠️ Anything malformed — bad JSON, an unknown kind, a missing number — is also
- * `null`, because a half-understood refusal is worse than an honest "that did not work".
+ * ⚠️ `null` is a real answer: an unexpected error carries no detail, and the UI falls back to its own
+ * generic copy rather than printing a database message. Malformed input (bad JSON, unknown kind,
+ * missing number) is also `null`.
  */
 export function parseRefusal(details: unknown): PurchaseRefusal | null {
   if (typeof details !== 'string' || details.trim().length === 0) return null;

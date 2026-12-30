@@ -6,33 +6,18 @@
  * `check:lib` (which imports `i18n-js` and therefore needs `npm ci`): the two
  * defects it guards both shipped to `main` precisely because nothing could fail.
  *
- * WHAT IT GUARDS — two real defects, found 2026-10-06 while continuing the slice:
+ * WHAT IT GUARDS — three invariants, each a defect that once shipped:
  *
- *   ① **The capture id was dropped between screens.** `burn.tsx` read no route
- *      params at all, so `confirm` pushed to `/reward` without `captureId`;
- *      `reward.tsx` refused with a generic `bad_params`, and the **last screen of
- *      the slice could never show a receipt**. Nothing in the type system
- *      objected, because expo-router params are an untyped string bag.
- *
- *   ② **A non-2xx answer was reported as a FAILED GENERATION.**
- *      `requestCartoonize` returned `{ kind: 'ok', jobId: 'x',
- *      events: [{ type: 'GENERATION_FAILED' }] }` for every `!res.ok` — a fake
- *      job id, and rule ②'s event, contradicting its own comment that the capture
- *      was NOT spent. A 500 or an exhausted daily quota would have told the player
- *      to photograph a *new* offering. `isTransportCode` existed for this and was
- *      never called.
- *
- *   ③ **The preparing screen could spin FOREVER** (found 2026-10-17). It handled
- *      STYLED / BUDGET_PARKED / GENERATION_FAILED and nothing else, so a
- *      `CART_DRAFT` answer — a job that already exists and is still running —
- *      left `phase` at `{ kind: 'working' }` with no poll, no timeout and no
- *      error. `probeVerdict` replaced that branch; §6 pins its contract, which is
- *      that every outcome RESOLVES and that `'again'` is only ever returned while
- *      a bound remains.
+ *   ① **Every route hop carries the capture id.** Route params are an untyped string bag, so a
+ *      dropped `captureId` refused with `bad_params` and the slice could show no receipt.
+ *   ② **A non-2xx answer is never reported as a FAILED GENERATION.** `outcomeFromHttpFailure`
+ *      returns a transport outcome; `isTransportCode` distinguishes it.
+ *   ③ **Every outcome resolves** — `probeVerdict` never leaves the screen spinning, and `'again'`
+ *      is only returned while a bound remains.
  *
  * ⚠️ FAULT-TEST IT: delete the `captureId` from a `toRewardParams` call, or make
- * `outcomeFromHttpFailure` return GENERATION_FAILED, or make `probeVerdict`'s
- * CART_DRAFT arm return `'again'` unconditionally — and confirm it goes RED.
+ * `outcomeFromHttpFailure` return GENERATION_FAILED, or make `probeVerdict`'s CART_DRAFT arm
+ * return `'again'` unconditionally — and confirm it goes RED.
  */
 
 import { readBurnParams, readCropParams, readItemBurnParams, readRewardParams, toBurnParams, toCropParams, toItemBurnParams, toPreparingParams, toRewardParams } from '../route-params.ts';

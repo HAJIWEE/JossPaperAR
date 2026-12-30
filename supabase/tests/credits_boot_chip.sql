@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
--- THE CREDITS CHIP — its two gates, pinned (kanban t_6095c40f)
+-- THE CREDITS CHIP — the `home_summary()` / `credits_visible()` gates and NULL ≠ 0, pinned
 --
 -- The chip renders at boot from ONE call (`home_summary()`) behind ONE gate
 -- (`credits_visible()`), with the frontend contract: omitted/NULL ⇒ render
@@ -83,7 +83,7 @@
 -- writes app_config must restore it — a rollback IS the restore).
 --
 -- ⚠️ The fixtures are inserted as the SUPERUSER (the ledger is append-only and no
--- client role may write it), and TAGGED synthetic: actor = 'test:t_6095c40f',
+-- client role may write it), and TAGGED synthetic: actor = 'test:credits-boot-chip',
 -- ref_type = 'test_fixture' — if a run dies between insert and teardown, the
 -- residue in the append-only ledger is greppable as non-financial rather than
 -- sitting there looking like a real money movement. The assertions run as

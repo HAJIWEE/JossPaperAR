@@ -17,7 +17,8 @@
 -- purge existed (`slice_schema.sql:171`).
 --
 -- ⚠️ So the product retained everything forever while promising it did not. That
--- is a storage-limitation breach (PDPA retention limitation; GDPR Art. 5(1)(e))
+-- is a storage-limitation breach (Singapore PDPA — Personal Data Protection Act — retention
+-- limitation; GDPR Art. 5(1)(e))
 -- and it makes a live public statement false — the class of mismatch Play's Data
 -- Safety review treats as a misdeclaration.
 --

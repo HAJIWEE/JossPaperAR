@@ -120,7 +120,7 @@
 
 ### 4.1 The unit, and why it is not hours
 
-This project's real unit is the **focused session** — one AI-assisted work block (~2–4 h of PM attention). It is measurable: **S1 → S26 happened in 11 calendar days** (2026-09-22 → 2026-10-02), i.e. **≈ 2.4 sessions/day** during the *design* phase.
+This project's real unit is the **focused session** — one AI-assisted work block (~2–4 h of PM attention). It is measurable: **26 working sessions took place in 11 calendar days** (2026-09-22 → 2026-10-02), i.e. **≈ 2.4 sessions/day** during the *design* phase.
 
 Two honest caveats before reading the table:
 
@@ -213,7 +213,7 @@ Two honest caveats before reading the table:
 | R11 | **Cultural misstep lands after code is frozen** | 2 | 5 | consultation planned **before** the family alpha is public (doc 16); pre-decided change policy; copy edits land in one pass | review surfaces a change that touches data model, not copy | **PM** (SCRUM-49) |
 | R12 | **Play compliance / legal long-tail** (fee vs floor · Data Safety · ToS · trademark · model terms) | 3 | 2 | awareness-only ticket SCRUM-43; `targetSdk` follows Play's rules automatically in Expo | submission blocked on the Data Safety form | **PM** |
 
-**The two risks to watch hardest:** **R6 (first build)** — it is the only one that can move every date on its own — and **R8/R9**, which are *one PM action each* yet currently gate the critical path and monetization respectively.
+**The two risks to watch hardest:** **R6 (first build)** — the only one that can move every date on its own — and **R9** (the unanswered ad posture, one PM decision).
 
 ---
 ## 7 · Testing & validation plan  *(deliverable 6)*
@@ -270,7 +270,7 @@ The prototype's habit is the standard: **behaviour is checked by a machine that 
 | D7 | **Clan head-exit mechanic** + altar display at cap 10 (doc 15 §10) | blocks two SCRUM-46 behaviours | two calls |
 | D8 | **Ratify ADR-004/006** when their records land | they are already-decided; the records merely stop re-litigation | a read-through |
 
-**Everything else in this doc is decided.** No build work is waiting on a design question — the design is signed off, the specs are written, and the ADRs that matter are accepted.
+**Beyond the open calls in §8, every scope decision in this doc is closed.** The design is signed off, the specs are written, and the ADRs that matter are accepted.
 
 ---
 

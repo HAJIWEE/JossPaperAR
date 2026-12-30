@@ -4,6 +4,8 @@
 **Depends on:** [[ADRs/ADR-008-advertising-posture-never-inside-the-ritual|ADR-008]] (the accepted posture) · [[12-security-and-legal-scoping]] §B (the legal register — S9/D10) · [[10-economy-spec]] §1/§5 (the placement rule · revenue side) · [[16-cultural-consultation-and-ritual-review]] Q9 + §5 (the practitioner question, and the public pre-commitment)
 **Feeds:** `src/domain/adCategories.ts` · `src/domain/checks/ads.ts` (**`npm run check:ads`**) · ADR-008 clause D (wording drafted → §7.1) · [[12-security-and-legal-scoping]] §B.10 · the **ad SDK selection** (now unblocked) · SCRUM-49
 
+> **Current status (2026-10-25):** **SCRUM-63** and **SCRUM-107** are both `Done` — the five-class list is code plus a gate, and the Unity/Meta SDK read landed in §4.3.
+
 > **In one line:** three of the five blocked classes are compelled by **Singapore law** and one by a **regulator's directions** — but **alcohol is compelled by nothing except us**; the enforceable list is now machine-readable code with a fault-tested gate, so the SDK can be chosen against a contract instead of a prose intention.
 
 ---
@@ -179,11 +181,9 @@ It runs in the aggregate `npm run check` and as its own step in CI (`.github/wor
 
 **What it deliberately does *not* claim.** It is **not a runtime filter** — no impression can be filtered until an SDK exists (doc 19 §6.2 item 11 stays deferred, ADR-008). Layers 1 and 2 are the runtime controls; layer 3 is the *policy of record* that layers 1 and 2 are configured against, plus the review-time backstop. The check validates **the policy**, not the live auction — so the review center and a periodic audit are still required (→ §8).
 
-### 5.2 A check this doc said did not exist — and then found it did
+### 5.2 Two gates, not one
 
-SCRUM-63 §3 Q4 refers to *"`check:pathc` / `check:adrs`"*. When this research was done, **`check:adrs` did not exist in this worktree** (searched: no script, no file), so the ticket's premise looked wrong — and the gate was therefore named **`check:ads`**, for its subject rather than for ADR-008, to leave the `check:adrs` name free.
-
-**The ticket was right, and this checkout was behind.** `check:adrs` had already landed on `main` (`AppDesignConceptBoard/ADRs/check-adrs.js`, PR #16 / SCRUM-55 — 34 register-integrity checks) while this branch sat **17 commits behind**, so the search was correct for the tree I had and wrong about the repository. Both gates now run, side by side and without collision: `check:ads` (below) and `check:adrs` (the ADR register). The lesson worth keeping is the habit, not the naming — **verify against the repo, not just the checkout** — and this section was rewritten rather than left standing once the tree caught up.
+`check:ads` guards the ad denylist; `check:adrs` guards the ADR register (`AppDesignConceptBoard/ADRs/check-adrs.js`, 34 register-integrity checks, PR #16 / SCRUM-55). Both run in `npm run check` and CI. If a search disagrees with the repo, check a current branch before concluding.
 
 ---
 
@@ -233,7 +233,7 @@ The clause text below is kept as the **reference wording** — it is what ADR-00
 
 * ✅ **The ad SDK selection** — SCRUM-63's stated blocker. It can now be chosen against a **written list and a gate** rather than a prose intention.
 * ✅ **The A3 rewarded flow and the B caps** are untouched — they were already buildable (the placement rule and caps are now also asserted by `check:ads`).
-* ⛔ **Not** on the critical path: PR-4 / **SCRUM-53**. The MVP has **no ads at all**; nothing here is needed to ship the vertical slice.
+* ⛔ **Not** on the critical path: the ritual-screens PR (**SCRUM-53**). The MVP has **no ads at all**; nothing here is needed to ship the vertical slice.
 
 ---
 

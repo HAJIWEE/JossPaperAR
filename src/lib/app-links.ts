@@ -263,12 +263,9 @@ export function validateAasa(value: unknown, bundleId: string): string[] {
 //   `public/_redirects`  → the store fallback when the app is not installed
 //   `public/_headers`    → the response headers Google/Apple expect
 //
-// ⚠️ **LIVE FINDING, 2026-10-11.** This repo had NO Wrangler config, while the
-// current Cloudflare "Connect to Git" flow is **Workers Builds**, whose deploy
-// step runs `npx wrangler deploy`. With no config that command has no Worker and
-// no assets directory, so it publishes nothing and every `.well-known` URL 404s.
-// **A missing deploy config fails exactly as silently as a wrong one** — which
-// is why it is asserted here rather than left to a checklist.
+// A missing deploy config fails silently: with no `wrangler.jsonc`, `npx wrangler deploy`
+// (Cloudflare Workers Builds) has no assets directory and publishes nothing, so every
+// `.well-known` URL 404s. `validateWranglerConfig` asserts it.
 
 /** The Wrangler config, read by `npx wrangler deploy` (Workers Builds). */
 export const WRANGLER_FILE = 'wrangler.jsonc';

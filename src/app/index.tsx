@@ -126,7 +126,7 @@ export default function HomeShrine() {
   const screen = Dimensions.get('screen');
   /** Board px → device dp, contain-fit on BOTH axes. The ONE conversion on this screen. */
   const s = homeFitScale(screen.width, screen.height);
-  const [clans, setClans] = useState<readonly PillClan[]>([]);
+  const [clans, setClans] = useState<readonly (PillClan & { readonly cap: number })[]>([]);
   /**
    * ⚠️ `null` = not asked yet. A failure is kept as a failure, **never** folded into a
    * zero — see `homePanels` (SCRUM-161).
@@ -172,12 +172,9 @@ export default function HomeShrine() {
         onMoveShouldSetPanResponder: shouldSwipe,
         onPanResponderRelease: (_e, g) => {
           /**
-           * ⚠️⚠️ **THE DIRECTION IS DECIDED NOW, NOT INSIDE A STATE UPDATER — the fix for "toggling thru the same 2 sets"**
-           * (owner, 2026-11-09). `setPage(fn)` runs `fn` LATER, and RN reuses and RESETS one `gestureState` per gesture, so
-           * reading `g.dx` in there read **0** every time: the direction was always −1, forward swipes clamped at the first
-           * tablet, and the carousel looked like it only ever swapped between two. Logged proof: `page 0 -> 0 of 6 dx=0`.
-           * ⚠️ `swipeStep`/`pageAfterSwipe` are pure and gate-tested, so the rule is testable instead of inferred from behaviour;
-           * this line only hands them a number that is still true at the moment of release.
+           * Decide the direction here, not inside a state updater: `setPage(fn)` runs `fn` later, and RN resets
+           * `gestureState` per gesture, so `g.dx` read inside it is 0. `swipeStep` / `pageAfterSwipe` are pure and
+           * gate-tested; this line only hands them a number still true at the moment of release.
            */
           const next = pageAfterSwipe(page, ancestors.length, g.dx, SWIPE_COMMIT);
           if (next !== page) setPage(next);
@@ -194,6 +191,8 @@ export default function HomeShrine() {
    * stops the shrine putting a button in front of someone who would be refused.
    */
   const mayEdit = canEditTablets(clans[0]?.role);
+  /** The active clan's server-side cap (`clans.ancestor_cap`); the free default when it has not loaded. */
+  const ancestorCap = clans[0]?.cap ?? ANCESTOR_CAP;
 
   /**
    * ── THE TABLET SHEET LIVES ON THIS SCREEN, NOT ON A ROUTE ──────────────────
@@ -280,9 +279,8 @@ export default function HomeShrine() {
   }, []);
 
   /**
-   * ⚠️ A local problem is caught BEFORE the round-trip, but the server still decides: a
-   * `42501` (a member) or the cap arrives as `result.reason` and is shown as-is. The two are
-   * different facts and the user can act on both — "something went wrong" would hide which.
+   * A local problem is caught BEFORE the round-trip; the server still decides — a `42501` or the
+   * cap arrives as `result.reason`, which the sheet shows as-is.
    */
   const submitSheet = useCallback(
     (form: AncestorForm) => {
@@ -356,7 +354,7 @@ export default function HomeShrine() {
         const mine = await myClans();
         const list = mine.ok ? mine.data : [];
         if (!cancelled) {
-          setClans(list.map((c) => ({ name: c.name, role: c.role })));
+          setClans(list.map((c) => ({ name: c.name, role: c.role, cap: c.ancestorCap })));
         }
         // ⚠️ The tablets belong to the ACTIVE clan — the same `list[0]` the pill shows, so the
         // two can never disagree about which clan the shrine is scoped to.
@@ -407,10 +405,9 @@ export default function HomeShrine() {
   /**
    * Equip a decoration into the slot whose picker is open.
    *
-   * ⚠️ **The server decides, and the screen then RE-READS** — it never patches its own state optimistically.
-   * `equip_decoration` checks ownership, the slot/category match and the one-set-per-category rule (S14k); a
-   * `42501`/`P0001` arrives as `result.reason` and is shown as-is, because "not owned" and "wrong slot" are
-   * different facts and the user can act on both.
+   * ⚠️ The server decides, and the screen then RE-READS — it never patches its own state optimistically.
+   * `equip_decoration` checks ownership, the slot/category match and the one-set-per-category rule; a
+   * `42501`/`P0001` arrives as `result.reason`, which the screen shows as-is.
    * ⚠️ The picker closes only on SUCCESS, so a refusal leaves the choice in front of them to change.
    */
   const pickSlot = useCallback((next: DecorationSlot) => {
@@ -534,15 +531,10 @@ export default function HomeShrine() {
       case 'altar': {
         const view = altarView(ancestors.length, page);
         /**
-         * ⚠️⚠️ **`SCRUM-225` IS ANSWERED** (owner, 2026-11-09): *"If that position is empty then show the Chip, else
-         * clicking on the decoration enters the customizing workflow too."*
-         *
-         * ⚠️ The chip's band (`28,214 224×22`) sits INSIDE the top decoration band — the lantern draws 37,210 52×66 and
-         * the couplets' 横批 125,213 141×40 — so the two cannot both own that space. The rule is therefore:
-         *   · nothing drawn through the band → the CHIP is the way in;
-         *   · something drawn there → it is hidden and **that piece** is the way in.
-         * ⚠️ While CUSTOMISING the chip is always shown, because it is also the way OUT and the decorations sit under
-         * the zones there (a hidden chip would strand the user in the mode).
+         * Show the customise chip only when the top decoration band is empty; while customising it is
+         * always shown, because it is also the way OUT. The chip's band (`28,214 224×22`) sits inside
+         * the top decoration band, so: nothing drawn through the band → the CHIP is the way in; something
+         * drawn there → it is hidden and that piece is the way in.
          */
         const plan = decor === null ? [] : drawPlan(decor.equipped);
         const showChip = customize || chipBandClear(plan, HOME_BANDS.templeChip);
@@ -610,16 +602,9 @@ export default function HomeShrine() {
               <AltarHalo />
             </View>
             {/**
-             * ⚠️⚠️ **THE PRINT GOES BEHIND THE ALTAR, ABOVE THE HALO** (owner, 2026-11-09: *"the background decoration Z
-             * layer needs to be pushed back as well as currently its in front of the altar"*).
-             *
-             * ⚠️ It used to mount after `home-shrine-base`, so a print that filled its zone painted OVER the table — a
-             * poster pasted on the altar instead of a backdrop behind it. ⚠️ Note the board's own order (`1e`) puts the
-             * print AFTER the table; harmless while the group was `190×161` and stopped at `y 528`, wrong once it filled
-             * the zone.
-             * ⚠️ **The overlap is gone at 70.4 %** (the print now ends at `y 513`, above the table at 588), so this is no
-             * longer a size fix — the order is kept on purpose: a backdrop belongs behind, the board (`1e`) puts the print
-             * behind the TABLET, and a future enlargement must not paste it on top of the altar again.
+             * The print mounts behind the altar, above the halo. It used to mount after `home-shrine-base`,
+             * which painted a full-zone print over the table; the board (`1e`) puts the print behind the
+             * tablet, so a future enlargement must not paste it on top of the altar again.
              */}
             {decor === null ? null : (
               <DecorBack
@@ -732,7 +717,7 @@ export default function HomeShrine() {
                 decorations and are consequently covered by a side banner — measured 2026-11-09, a tap on *next* opens the
                 customiser. A new control must not inherit that defect, so it paints on top *and* sits clear of every
                 decoration rect (asserted in `check:lib`, not just intended). */}
-            {!customize && view.kind === 'tablet' && mayEdit && !capReached(view.count) ? (
+            {!customize && view.kind === 'tablet' && mayEdit && !capReached(view.count, ancestorCap) ? (
               <>
                 {!view.hasPrev && view.count > 1 ? (
                   <Pressable
@@ -973,8 +958,8 @@ export default function HomeShrine() {
           busy={sheetBusy}
           problem={sheetIssue}
           blockedReason={
-            sheet.mode === 'add' && capReached(ancestors.length)
-              ? t('ancestor.capReached', { cap: String(ANCESTOR_CAP) })
+            sheet.mode === 'add' && capReached(ancestors.length, ancestorCap)
+              ? t('ancestor.capReached', { cap: String(ancestorCap) })
               : null
           }
           onSubmit={submitSheet}

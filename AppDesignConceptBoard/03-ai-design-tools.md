@@ -72,6 +72,8 @@ We need AI tools for **two distinct purposes**:
 | **3. Fine-tuned open model** (Stable Diffusion + LoRA) | Train custom style on joss paper examples | Full style control, own IP, can run locally | Requires GPU knowledge, hosting, slower iteration | GPU/hosting costs |
 | **4. Background removal + paper texture overlay** (cheap MVP) | Remove bg → apply joss paper filter/texture | Very cheap, instant, deterministic | Not truly "AI cartoon", limited wow-factor | Near-free |
 
+> **🔄 Superseded (2026-09-26):** the runtime search converged on **fal.ai as the platform** — every candidate below was evaluated there instead (Stability/OpenAI/OpenArt/Leonardo were never re-checked; ADR-001 already locks *hosted day one*). See the spike results immediately below.
+
 ### 🔍 Providers Identified So Far
 
 | Provider | Models/Products | API | Self-Host | Notes |
@@ -81,8 +83,6 @@ We need AI tools for **two distinct purposes**:
 | **OpenArt** | Aggregates multiple top models (GPT Image 2, Seedream 5, Nano Banana Pro, Flux 2) | ✅ (Platform w/ credits) | ❌ | 🆕 "OpenArt MCP" - generate images inside AI agents! Could test styles fast |
 | **Leonardo AI** | Fine control + custom model training | ✅ (paid tiers) | ❌ | Popular for game assets; blocked automated research - manual check needed |
 | **Midjourney** | Aesthetic leader | ❌ (no official API) | ❌ | Great for *our* moodboards, not runtime-useable |
-
-> **🔄 Superseded (2026-09-26):** the runtime search converged on **fal.ai as the platform** — every candidate below was evaluated there instead (Stability/OpenAI/OpenArt/Leonardo were never re-checked; ADR-001 already locks *hosted day one*). See the spike results immediately below.
 
 ### 🧪 Experiment Plan (Cheap & Fast) — ✅ EXECUTED 2026-09-26
 

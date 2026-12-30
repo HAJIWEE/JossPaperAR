@@ -21,12 +21,6 @@
  * numbers arrive with the art in **SCRUM-162**, and **SCRUM-163** freezes both and
  * adds the gate.
  *
- * ✅ **2026-10-31 — SCRUM-162 measured them, and the "944–1024" puzzle is solved.**
- * `clan-pill.ts`'s band list is not wrong: it is **page-absolute** (the board sits at
- * page `y 180`), while `HOME_BANDS` below is **board-relative**. Every figure
- * reconciles once converted — including the tab bar, `764 + 180 = 944`. Both frames
- * are now recorded, so nobody has to derive this a third time.
- *
  * ── THE ONE RULE THE ORDER ENCODES ──────────────────────────────────────────
  * ⚠️ **`cta` sits AFTER `altar` and BEFORE `footer`** — the offer is taken *at*
  * the altar, not from the chrome. S36 settled this by measurement: the header row

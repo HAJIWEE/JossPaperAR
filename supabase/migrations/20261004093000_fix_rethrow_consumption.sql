@@ -1,5 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════════════════
--- 0007 · `submit_burn` — the S9 RETHROW fix (found by the verification test)
+-- 0007 · `submit_burn` — the throw-again fix for spec rule S9 ('a miss returns the
+-- offering'), found by the verification test
 --
 -- 0004 shipped this function; `supabase/tests/pr3_verification.sql` then found
 -- a real defect in it, so this migration REPLACES the body. The design

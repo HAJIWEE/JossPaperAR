@@ -1,24 +1,6 @@
 /**
  * COPY CHECKS — `node src/lib/checks/copy.ts`
  *
- * ── WHY THIS EXISTS ─────────────────────────────────────────────────────────
- * A reviewer opened a screen marked 中文 and found **English labels on its buttons and
- * titles**. The cause was not a bad translation; it was copy that never went through
- * `t()` at all:
- *
- *   1. **Bilingual-by-construction.** Four sites rendered `{value.zh} {value.en}` — BOTH
- *      languages, in EVERY locale — so a 中文 panel showed English and an EN panel showed
- *      Chinese. `burn.tsx`, `reward.tsx` (twice) and `index.tsx`.
- *   2. **Hardcoded literals.** `burn.tsx` and `capture.tsx` did not import `t` at all:
- *      `开始 · Begin`, `上滑对准火心抛入 · Swipe up & aim…`, `确认 · Confirm`,
- *      `The camera is needed`, `Try again`, `Balance …` — 18 strings across four screens.
- *   3. **A silent English fallback.** A bilingual value with no `zh` degrades to English
- *      (`localized`), so `check:lib` section 15 asserts every domain value carries both.
- *
- * ⚠️ A SCREENSHOT CAUGHT THIS, NOT A GATE — which is why this file exists. The lesson is
- * the project's own: a check that cannot see the defect is not a check. `tsc` cannot see
- * copy, and `check:lib` only sees the message table, never the screens.
- *
  * ── WHAT IT ASSERTS ────────────────────────────────────────────────────────
  *   1. no `{x.zh} {x.en}` — the both-languages bug, matched exactly
  *   2. no user-visible literal in a JSX text node or a `label`/`title`/
@@ -27,15 +9,12 @@
  *      unsubstituted. ⚠️ **Rule 2 is structurally blind to this**: the string IS inside
  *      `t()`, which is exactly how `t('clan_preview')` shipped `[MISSING "%{NAME}" VALUE]`
  *      to a real player on glass while every gate stayed green.
- *   5. **SCRUM-254 — no key is DEAD COPY.** An unused key is a *claim that something is
- *      built*: `privacy.rawPhotoNote` (the N2 retention notice) was written, translated and
- *      never rendered, so its presence suggested the notice existed. ⚠️ And the obvious
- *      scan gets it WRONG in both directions — measured on this tree, 2026-11-30:
- *        · it flagged `band_bullseye`… which `reward.tsx` renders through
- *          `t(\`band_${band}\`)` — a TEMPLATE key, invisible to a quoted-literal scan;
- *        · it flagged `quota_spent` — a fixture `check:lib` asserts against;
- *      so this rule understands template prefixes, excludes the checks that *use* keys as
- *      fixtures, and carries an explicit ALLOW list with a reason per entry.
+ *   4. **SCRUM-162** — the shrine's type scales with the canvas: `fluidSize` is not imported
+ *      into `src/app/index.tsx` (the owner's proportional ruling).
+ *   5. **SCRUM-254 — no key is DEAD COPY.** An unused key is a claim that something is built
+ *      (`privacy.rawPhotoNote` was written, translated and never rendered). The scan understands
+ *      template prefixes (`t(\`band_${band}\`)`), excludes the checks that use keys as fixtures
+ *      (`quota_spent`), and carries an explicit ALLOW list with a reason per entry.
  *
  * ⚠️ Deliberately NOT flagged: `testID`/`style` values (not user-visible), `placeholder`
  * example text (`ABCDEFGH` is a code example, not copy), `accessibilityRole="button"`
@@ -302,7 +281,7 @@ if (dynamicKeys > 0) {
   console.log(`  – ${dynamicKeys} call site(s) use a dynamic key — NOT statically checkable`);
 }
 
-// ── 5 · the shrine's type scales WITH the canvas, not with `fluidSize` ──────
+// ── 4 · the shrine's type scales WITH the canvas, not with `fluidSize` ──────
 //
 // ⚠️ THE OWNER'S RULING, 2026-10-31 (SCRUM-162). The shrine is a **proportional**
 // composition: the whole 390×844 board scales uniformly, and that deliberately includes

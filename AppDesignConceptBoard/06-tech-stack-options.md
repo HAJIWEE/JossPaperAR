@@ -105,7 +105,7 @@ True cross-platform AR (ARCore+ARKit) with official **Linux editor** support.
 
 ---
 
-## 5 · Preliminary recommendation (for evaluation, not yet decided)
+## 5 · Recommendation (accepted: Option A, ADR-001)
 
 **Lean: Option A (Expo/React Native + Supabase + hosted AI)** — it maximises the two hard constraints (Fedora-only dev with cloud iOS; Cline's strongest language + MCP), satisfies cross-platform + responsive with one codebase, keeps MVP cost ≈ $0, and has a credible AR path (SceneView) that can mature after MVP. **Option C** is the strong fallback if we decide store presence/AR aren't needed for launch — it's the fastest and cheapest to validate the core loop. **Option B** if we judge UI polish/dart team familiarity more important than the TS/Cline advantage.
 
@@ -128,13 +128,7 @@ True cross-platform AR (ARCore+ARKit) with official **Linux editor** support.
 
 ---
 
-## 6 · Sources
-- [Cross-platform mobile 2026 deep dive](https://www.youngju.dev/blog/culture/2026-05-25-cross-platform-mobile-react-native-flutter-expo-capacitor-tauri-kotlin-mp-lynx-2026-deep-dive.en)
-- [iOS development without a Mac (2026)](https://vpsgona.com/en/blog/articles/ios-development-without-mac-2026.html) · [Expo pricing](https://expo.dev/pricing) · [Codemagic pricing](https://codemagic.io/pricing)
-- [rembg vs cloud bg-removal benchmark](https://ai-engine.net/blog/rembg-vs-cloud-background-removal-api)
-- [fal.ai Cartoonify ($0.04/img)](https://fal.ai/models/fal-ai/image-editing/cartoonify/llms.txt) · [cheap image API roundup 2026](https://apatero.com/blog/best-cheap-image-generation-api-2026)
-- [SceneView features (Flutter/RN/Web/AR)](https://sceneview.org/blog/feature-log/) · [SceneView on Google Play](https://play.google.com/store/apps/details?id=org.sceneview.app) · [Unity on Linux](https://docs.unity3d.com/Manual/linux.html)
-### Deep dive: the Option A "AR wrapper" concern, elaborated (2026-09-25)
+## 6 · Deep dive: the AR wrapper concern
 
 Checked the actual package — `@sceneview-sdk/react-native` v4.31.0, published Aug 2026 ([npm](https://www.npmjs.com/package/@sceneview-sdk/react-native)):
 
@@ -166,3 +160,11 @@ Remaining open: (3) style-D fidelity spike approval; (4) self-host GPU vs hosted
 - ~~(4) Self-host GPU vs hosted APIs?~~ → **Hosted APIs from day one** — rationale: guarantee deployment works from day 1; no GPU capex.
 
 **Cost tracking**: dedicated page started → [[project-costs]] (SGD, Mastercard-rate conversion rule for future AI, ClinePass US$9.99/mo logged).
+
+
+## 7 · Sources
+- [Cross-platform mobile 2026 deep dive](https://www.youngju.dev/blog/culture/2026-05-25-cross-platform-mobile-react-native-flutter-expo-capacitor-tauri-kotlin-mp-lynx-2026-deep-dive.en)
+- [iOS development without a Mac (2026)](https://vpsgona.com/en/blog/articles/ios-development-without-mac-2026.html) · [Expo pricing](https://expo.dev/pricing) · [Codemagic pricing](https://codemagic.io/pricing)
+- [rembg vs cloud bg-removal benchmark](https://ai-engine.net/blog/rembg-vs-cloud-background-removal-api)
+- [fal.ai Cartoonify ($0.04/img)](https://fal.ai/models/fal-ai/image-editing/cartoonify/llms.txt) · [cheap image API roundup 2026](https://apatero.com/blog/best-cheap-image-generation-api-2026)
+- [SceneView features (Flutter/RN/Web/AR)](https://sceneview.org/blog/feature-log/) · [SceneView on Google Play](https://play.google.com/store/apps/details?id=org.sceneview.app) · [Unity on Linux](https://docs.unity3d.com/Manual/linux.html)

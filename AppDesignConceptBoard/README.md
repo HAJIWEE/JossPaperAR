@@ -13,9 +13,9 @@ We are currently focused on **two parallel tracks** (SCRUM-6 & SCRUM-9):
 | Track | JIRA | Focus | Status |
 |-------|------|-------|--------|
 | 🖌️ **Look & Style** | SCRUM-6 | Research joss paper cartoon styles & visual elements | ✅ Style Locked (2026-09-24) |
-| 📱 **Flow & UX** | SCRUM-9 | Map core user flow & create wireframes | ✅ **Closed (S14)** — 43 boards signed off; remaining design rides SCRUM-28 ✅ · 29 ✅ · 31 · 33 · 34 · 35 · 36 · 37 · 38 |
+| 📱 **Flow & UX** | SCRUM-9 | Map core user flow & create wireframes | ✅ **Closed 2026-09-24** — 43 boards signed off; remaining design work is tracked in SCRUM-28, SCRUM-29, SCRUM-31, SCRUM-33, SCRUM-34, SCRUM-35, SCRUM-36, SCRUM-37 and SCRUM-38 |
 
-**Goal**: Get a feel of the **look, flow, and style** of the app *before* diving into technical implementation.
+**Goal**: Record the design research and visual references behind the Joss Paper AR app.
 
 ---
 
@@ -31,7 +31,7 @@ We are currently focused on **two parallel tracks** (SCRUM-6 & SCRUM-9):
 | [[05-concept-to-mvp-gap-analysis]] | Concept vs prototype vs real MVP: every fake, every missing feature, and the decisions architecture must close | ✅ Complete (Session 8) — the Session-9 brief |
 | [[06-tech-stack-options]] | Tech stack options for SCRUM-10 — Fedora 44 + Cline + low-cost + cross-platform constraints, 4 options compared, AI pipeline research | ✅ Decided (S16) — **Option A (Expo/RN + Supabase + hosted AI) leaned**, iOS deferred, spike approved, hosted APIs day one |
 | [[07-system-architecture]] | System architecture — service boundaries, the capture → cartoonize → burn → award → league API sketch, and the full data model (ledger, cohorts, quotas, grid cells) | ✅ v2 (Session 17) — **authoritative for the locked stack (ADR-001)** |
-| [[ADRs/README\|ADRs]] | Architecture decision records — the nine decisions from [[05-concept-to-mvp-gap-analysis]] §6; **ADR-001 locks Option A** (Expo/RN + Supabase + hosted AI) · **ADR-003 locks the AR mode** (non-AR AR) | 🔄 **5 accepted (ADR-001 · 002 · 003 · 005 · 007)** · open: ADR-004 · 006 · 008 |
+| [[ADRs/README\|ADRs]] | Architecture decision records — the nine decisions from [[05-concept-to-mvp-gap-analysis]] §6; **ADR-001 locks Option A** (Expo/RN + Supabase + hosted AI) · **ADR-003 locks the AR mode** (non-AR AR) | ✅ All eight accepted (ADR-001–ADR-008) |
 | [[08-style-d-spike-plan]] | Style-D spike — fal.ai candidate + pricing survey (2 paths, 15 endpoints priced), budget math vs US$10–20, test matrix | ✅ **Closed (S18)** — 133 runs ≈ US$4.49; ADR-002 accepted (Path C) |
 | [[09-economy-quick-check]] | Can ad revenue fund the pipeline? — unit economics vs published eCPM benchmarks, break-even identity, exposure-level scenarios | ✅ **Closed (S18)** — derivation + §7.7 price lock |
 | [[10-economy-spec]] | **SCRUM-18 deliverable** — economy, quota & AI-cost model: pricing, wallets, burn-limit rule (UX copy + backend), ceilings, stop rule | ✅ **Complete (S18)** — inputs locked at $1.80/1,000 (2026-12-28, SCRUM-291) · feeds ADR-006/008 |
@@ -51,6 +51,7 @@ We are currently focused on **two parallel tracks** (SCRUM-6 & SCRUM-9):
 | [[24-hosted-email-delivery-runbook]] | **The hosted email-delivery runbook (`SCRUM-215`)** — why the account's 6-digit codes need a custom SMTP · the two `{{ .Token }}` templates · `Secure email change` OFF · the Google Workspace SMTP routes · how to verify, and the **silence-not-error** failure mode | ⚠️ **Written 2026-11-07 — the code half is proven locally (Mailpit, both roads); the hosted Dashboard steps are NOT yet done** |
 | [[25-demo-run-script]] | **The demo run script (`SCRUM-202`, parent `SCRUM-157`)** — the ordered acceptance taps for a sprint run, each with the observable that decides pass/fail · the 中文 pass · ⚠️ **what the script CANNOT do from a desk** (steps 3–6 need a physical offering, ≈US$0.091/run) · every failure becomes its own ticket (`SCRUM-201`) | 📋 **The SCRIPT, not the result** — results live on SCRUM-200/201 with the build id. ⚠️ Renumbered 22→25 on 2026-11-29 (SCRUM-246): it collided with [[22-streak-spec]] and was unindexed |
 | [[26-consent-records-at-semantics]] | **consent_records.at — timestamp semantics & ordering (`t_bd995247`)** — why the consent audit timestamp moved from `now()` (transaction-start — frozen per txn, identical values, coin-flip tie-break) to `clock_timestamp()` (write time) · the measured flake (~2/5 under `psql -1`, + negative fault-test 6/8 red) · what newest-row ordering is and is NOT guaranteed · the `id desc` tie-break fallback (⚠️ **historical** — superseded 2026-12-27 by the deterministic `seq` tie-break) | ✅ Written 2026-12-27 — rationale home for migration `20261225130000` ([PR #126](https://github.com/HAJIWEE/JossPaperAR/pull/126), card `t_9578f3e3`); sibling [PR #128](https://github.com/HAJIWEE/JossPaperAR/pull/128) (card `t_e844167c`, merged `6b5ed34`) — deterministic `seq` tie-break now on main |
+| [[27-i18n-copy-rationale]] | **i18n copy rationale (`t_d1cc7ec7`, SCRUM-306 rework)** — the rationale home for `src/lib/i18n.ts` comments (now what-only): flat key table + parity check (set comparison, EN ↔ 中文) · `i18n-js` plain JS / Node-loadable for the parity check · `expo-localization` deliberately not imported (device tags passed in) · `localized()` read-at-call-time for `{en, zh}` values · the missing-translation fallback (must not silently pass, unreachable in practice) · why both locales are complete (no fallback UI) · wire annotations and the server's EN-prose note deliberately not shipped · copy provenance and per-screen copy decisions · the **SCRUM-306 ISO 24495-1:2023** plain-language copy standard | ✅ Written 2026-12-30 — [PR #175](https://github.com/HAJIWEE/JossPaperAR/pull/175) (head `scr306-clean-final`) |
 
 
 ---

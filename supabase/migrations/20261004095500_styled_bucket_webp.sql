@@ -10,7 +10,7 @@
 --   · 1K WebP →    50,900 bytes (49.7 KB)  ✓ 3× under the budget
 --
 -- same model, same prompt, same resolution — one output parameter. The budget is
--- the NFR; the CONTAINER was an assumption. WebP carries alpha (the sprite needs
+-- the non-functional requirement (NFR); the file format was an assumption. WebP carries alpha (the sprite needs
 -- it) and Android decodes it natively, so the bucket is widened to accept both
 -- rather than narrowing the pipeline. The alternative (keep PNG, add a
 -- resize/quantise stage) needs an image library the Deno Edge runtime does not

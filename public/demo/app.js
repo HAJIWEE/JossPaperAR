@@ -1,7 +1,6 @@
 /* ═══════════════════════════════════════════════════════════
-   JOSS PAPER AR · Prototype interactions (v2 · Session 4)
+   JOSS PAPER AR · Prototype interactions
    Exploratory mockup — NOT production code
-   v2: car offering, ancestral-tablet altar, toss that lands in the fire
    ═══════════════════════════════════════════════════════════ */
 const $  = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));

@@ -10,10 +10,8 @@
  * to `undefined`, `supabaseConfig()` falls back to `''`, and `build()` throws
  * *"Supabase is not configured"* — **at runtime, on the phone, after a GREEN build**.
  *
- * ⚠️ That is not hypothetical. It shipped once: build `bc92bdce` (2026-10-18) was
- * "finished" and its bundle contained **0** occurrences of the project ref
- * (doc 23 §B.3 records it). The app boots into an unconfigured shell and every
- * write fails — with a successful build log above it saying otherwise.
+ * ⚠️ An unconfigured bundle throws at runtime after a green build: the shipped build
+ * `bc92bdce` (2026-10-18) had 0 occurrences of the project ref in its bundle (doc 23 §B.3).
  *
  * ── TWO MODES, ON PURPOSE ───────────────────────────────────────────────────
  *   · **ON EAS** (`EAS_BUILD_PLATFORM` is set) → RUNS AS THE `eas-build-post-install`

@@ -1,5 +1,5 @@
 /**
- * PREPARING — the screen the wait is UI (doc 10 §4).
+ * PREPARING — the upload-and-generate wait screen (doc 10 §4).
  *
  * This is where the slice stops being four screens and starts being a pipeline:
  * the photo bytes go up under the id the capture screen already minted, the
@@ -92,18 +92,11 @@ export default function Preparing(): React.JSX.Element {
   const started = useRef(false);
 
   /**
-   * ⚠️ EVERY retryable failure now NAMES ITSELF IN THE LOG (S64).
-   *
-   * Added because a real failure on glass showed the player "This offering cannot be
-   * prepared" and left **no trace anywhere** — the `offline` phase covers five very
-   * different causes (no session · the row would not insert · the upload failed · a
-   * transport failure · the wait ran out), and four of them logged nothing. Diagnosing it
-   * meant reading the code and guessing, which is exactly what a log is for.
-   *
-   * ⚠️ The copy the player sees stays generic on purpose: `session_read_failed` is our
-   * vocabulary, not theirs, and the retry is the same button either way. The REASON is for
-   * us — `uploadFailureVerdict`'s two verdicts are the one place where the player is told
-   * apart (`ritual_busy` vs a retry), and that distinction is unaffected by this.
+   * ⚠️ Every retryable failure calls `logUploadFailure` with its cause. The `offline` phase
+   * covers five causes (no session · the row would not insert · the upload failed · a transport
+   * failure · the wait ran out), and four of them used to log nothing. The copy the player sees
+   * stays generic on purpose; `uploadFailureVerdict` is the one place the player is told apart
+   * (`ritual_busy` vs a retry).
    */
   const goOffline = useCallback((reason: string) => {
     console.warn('prepare_offline:', reason);
@@ -228,13 +221,10 @@ export default function Preparing(): React.JSX.Element {
       const outcome = await requestCartoonize(captureId);
       probes += 1;
 
-      // ⚠️ SCRUM-152 / t_900845eb — `consent_required` is a REFUSAL, not a retry.
-      // The orchestrator refused because `ritual_data` consent is not granted under
-      // the current notice version; re-asking fails identically, so the probe loop
-      // must NOT treat it as 'retriable'. Route to the re-consent notice — the same
-      // surface the boot gate uses (`?reconsent=1`). ⚠️ DORMANT until the backend
-      // flag `consent_enforcement_enabled` flips: until then the server never returns
-      // this code, so this branch is inert. Nothing was spent — the capture is intact.
+      // ⚠️ SCRUM-152 — `consent_required` is a REFUSAL, not a retry: re-asking fails
+      // identically, so route to the re-consent notice (`?reconsent=1`). Dormant until the
+      // backend flag `consent_enforcement_enabled` flips. Nothing was spent — the capture
+      // is intact.
       if (outcome.kind === 'transient' && isConsentRequired(outcome.reason)) {
         router.replace({ pathname: INTRO_ROUTE, params: { reconsent: '1' } });
         return;

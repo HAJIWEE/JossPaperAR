@@ -1,16 +1,10 @@
 /**
- * The navigation bar's destinations and its rules — **as data**, so a gate can assert the rules
- * against the REAL routes rather than a fixture that could quietly drift from the component.
+ * The navigation bar's destinations and its rules — as data, so a gate can assert them against the
+ * real routes. The bar derives the active tab from the path, so the "already on this tab" rule
+ * holds on every screen.
  *
- * ⚠️ **Why this is a module and not two lines inside `tab-bar.tsx`:** the bar used to take an
- * `active: string` PROP, supplied by its caller as a literal (`<TabBar active="shrine" …>`). That
- * made "which tab am I on?" a question the CALLER answered, and the caller was answering it for one
- * screen only — so the moment the bar appeared anywhere else, the answer would be wrong and the
- * no-op rule below would silently stop holding. ⚠️ **The bar now derives it from the path and takes
- * no such prop**, which is the difference between a shrine-specific fix and a global rule.
- *
- * ⚠️ This module is **dependency-free apart from `profile.ts`** (both pure), so `check:lib` can
- * import it without dragging React Native into the check runner.
+ * Dependency-free apart from `profile.ts` (both pure), so `check:lib` can import it without React
+ * Native.
  */
 
 import { PROFILE_ROUTE } from './profile.ts';
@@ -74,21 +68,9 @@ export function isSamePath(a: string, b: string): boolean {
 }
 
 /**
- * ⚠️⚠️ **THE NAV BAR'S ONE RULE — and it is GLOBAL, not shrine-specific** (owner's ruling,
- * 2026-11-01):
- *
- * > *"Tapping the tab you are already on should not re-render the page. This is common sense how the
- * > nav bar should work for all pages."*
- *
- * It was `router.push(tab.route)` **unconditionally**, so pressing the current tab pushed a **second
- * copy** of the route onto the stack: the screen re-mounted (a visible re-render) and the stack grew
- * **one duplicate entry per tap**. ⚠️ The `disabled` prop covered the other half of the problem
- * (`route === null`), which is why it read as *"Shrine is special"* rather than *"the handler never
- * checks where it is"*.
- *
- * ⚠️ **A rule about a PATH, not about a tab** — which is exactly why it lives here. Every tab is
- * covered by the same expression, so there is no per-tab branch to forget, and `check:lib` §27 walks
- * **every** `NAV_TABS` entry plus a cross-product of paths.
+ * Tapping the tab you are already on does not navigate (it must not push a second copy of the
+ * route, and the screen must not re-mount). A rule about a path, not about a tab: `check:lib` §27
+ * walks every `NAV_TABS` entry plus a cross-product of paths.
  */
 export function tabPressIsNoop(route: string | null, currentPath: string): boolean {
   // ⚠️ `null` is a tab with no screen yet. The Pressable is `disabled`, so the press cannot happen —

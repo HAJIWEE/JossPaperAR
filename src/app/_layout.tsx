@@ -13,28 +13,24 @@ import { Stack, router, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import * as Sentry from '@sentry/react-native';
 
 import { LocaleProvider } from '@/components/locale-provider';
 import { ACCOUNT_ROUTE } from '@/lib/account-flow';
 import { NOTICE_VERSION, readConsentRecords, wasReconsentAnswered } from '@/lib/consent';
 import { INTRO_ROUTE, ROOT_ROUTE, consentNeedsReprompt, shouldShowIntro } from '@/lib/intro';
+import { useFeatureFlags } from '@/lib/feature-flags-hook';
 import { readIntroSeen } from '@/lib/intro-seen';
 import { SIGN_IN_REQUIRED, ensureAnonymousSession } from '@/lib/session';
+import { syncTelemetryConsent } from '@/lib/telemetry';
 import { surface } from '@/theme/tokens';
 
 /**
- * ⚠️⚠️ **THE SPLASH IS HELD FROM MODULE SCOPE, NOT FROM A HOOK (SCRUM-172).**
- *
- * ⚠️ **THE FLASH THIS FIXES.** With no call here, `expo-splash-screen` auto-hides *"when your app
- * is ready"* — which is before the shrine's first frame is committed. Cold start therefore showed
- * a blank/scaffold frame and then the shrine. The ticket's acceptance is the opposite: the splash
- * visible **before any Home content, with no flash of the scaffold first**.
- *
- * ⚠️ **MODULE SCOPE IS THE SDK'S OWN INSTRUCTION**, verbatim: *"It is recommended to call this in
- * global scope without awaiting, rather than inside React components or hooks, because otherwise
- * this might be called too late, when the splash screen is already hidden."* Putting it in a
- * `useEffect` would reproduce the very flash it exists to prevent.
+ * ⚠️ Call `preventAutoHideAsync` at module scope, not inside a hook (SCRUM-172). The splash must
+ * stay up until the shrine's first frame commits, and the SDK requires the call in global scope
+ * because a `useEffect` can run after the splash has already hidden — the flash it exists to prevent.
  *
  * ⚠️ Not awaited, and the rejection is swallowed: a device where the native module misbehaves must
  * still boot. The splash is a **cover, never a gate**.
@@ -85,10 +81,9 @@ function useSplashCover(): void {
  * ⚠️ **Without (2) a sign-out would be a dead end**: `signOutAccount()` deliberately leaves the device with
  * no session, so every authenticated read would answer `42501` behind a shrine that still renders.
  *
- * ⚠️ **IT KEYS ON `SIGN_IN_REQUIRED` ALONE, and that is the whole discipline.** Every other failure — a
- * blip, a timeout, `not_configured`, a refused anonymous sign-in — must **NOT** bounce a signed-in user to
- * a sign-in wall. A network failure and a sign-out are not the same fact; treating one as the other turns a
- * bad signal into "you have been logged out", which is the worst copy in the app.
+ * ⚠️ **It keys on `SIGN_IN_REQUIRED` alone.** Every other failure — a blip, a timeout,
+ * `not_configured`, a refused anonymous sign-in — must **not** bounce a signed-in user to a sign-in
+ * wall: a network failure and a sign-out are not the same fact.
  *
  * ⚠️ **And it exempts `/account` itself** — otherwise the redirect would point at the screen it is already
  * on, which is a loop. The route is on `pathname` so the effect re-runs on every navigation: a signed-out
@@ -123,18 +118,15 @@ function useBootGate(): void {
         return;
       }
 
-      // ⚠️ SCRUM-152 RE-CONSENT GATE (t_80f22dea — @compliance ruled Option A,
-      // PDPA §20/§13: a material notice change requires re-notification). The
-      // intro is offered ONCE, so a device that already saw it would NEVER see
-      // n2 — the boot therefore compares the newest grant per kind against the
-      // current NOTICE_VERSION and re-shows the notice when stale. The decision
-      // is the pure `consentNeedsReprompt` (asserted by `check:lib`), only from
-      // the ROOT, and only after the intro decision — a deep link is never
-      // interrupted, and a first-run device gets its consent through the intro
-      // itself. ⚠️ A failed consent read degrades to "nothing known", which the
-      // gate classifies stale: show the notice once more, never proceed on a
-      // consent we cannot prove. ⚠️ No signed-in assumption — `consent_select_own`
-      // keys on `auth.uid()`, which an anonymous device has (ADR-004).
+      // Re-consent gate (SCRUM-152): re-shows the notice when a kind's newest grant is older
+      // than NOTICE_VERSION. Singapore's PDPA §20/§13 requires re-notification on a material
+      // notice change, and the intro is shown ONCE, so a device that already saw it would never
+      // see n2. The decision is the pure `consentNeedsReprompt` (asserted by `check:lib`), only
+      // from the ROOT and only after the intro decision — a deep link is never interrupted, and a
+      // first-run device gets its consent through the intro itself. ⚠️ A failed consent read
+      // degrades to "nothing known", which the gate classifies stale: show the notice once more,
+      // never proceed on a consent we cannot prove. ⚠️ No signed-in assumption —
+      // `consent_select_own` keys on `auth.uid()`, which an anonymous device has (ADR-004).
       if (pathname === ROOT_ROUTE && introSeen && !wasReconsentAnswered()) {
         const records = await readConsentRecords();
         if (!live) return;
@@ -149,30 +141,43 @@ function useBootGate(): void {
   }, [pathname]);
 }
 
+/** Re-check analytics consent on boot and on every foreground; Sentry init follows that answer. */
+function useTelemetryGate(): void {
+  useEffect(() => {
+    const sync = (): void => {
+      void syncTelemetryConsent().catch(() => {});
+    };
+    sync();
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') sync();
+    });
+    return () => subscription.remove();
+  }, []);
+}
+
 /**
  * The root navigator (doc 19 §7).
  *
  * Routes live in `src/app/` — every file there is a screen. Non-route code stays
  * OUTSIDE `src/app/` (components · theme · domain · features · lib), which is why
  * this file only wires providers and a `Stack`.
- *
- * Scaffold note (SCRUM-57): the route tree is deliberately tiny here. Home is a
- * shell that proves the theme bridge is live; the ritual routes (capture → burn →
- * reward) land with the slice (SCRUM-53, doc 19 §8 PR-4).
  */
-export default function RootLayout() {
+function RootLayout() {
   /**
    * ⚠️ ORDER IS LOAD-BEARING AND IS NOT COSMETIC: the splash cover is installed **first**, so the
    * identity gate — which fires `ensureAnonymousSession()` — can never be what the cover waits on.
    * They are two independent effects and neither can hold the other.
    */
   useSplashCover();
+  useTelemetryGate();
   /**
    * ⚠️ ONE gate, not two (SCRUM-169). The identity outcome and the intro are
    * decided together so they cannot race: a device that must sign in is never
    * also sent to the panels.
    */
   useBootGate();
+  /** Reads the server kill switches at launch and refreshes them on foreground resume. */
+  useFeatureFlags();
 
   return (
     <SafeAreaProvider>
@@ -209,3 +214,5 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+export default Sentry.wrap(RootLayout);

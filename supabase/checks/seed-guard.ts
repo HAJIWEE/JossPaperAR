@@ -1,22 +1,13 @@
 /**
  * THE SEED GUARD (SCRUM-199) — nothing seeds a database until this says yes.
  *
- * ⚠️⚠️ **WHY THIS EXISTS BEFORE THE SEED ITSELF.** `SCRUM-155` writes demo data —
- * a clan, ancestors, a Book, league rivals — and it is meant to run against the
- * **HOSTED** project, where there is no undo and the rows look exactly like real
- * ones. `supabase/seed.sql` is applied automatically only by `db reset` (local);
- * a hosted seed is a hand-run command, which is precisely the kind of command
- * that gets run against the wrong target at 1 a.m.
+ * ── WHAT IT ENFORCES ────────────────────────────────────────────────────────
+ * The target is decided by a pure function and the run is REFUSED unless it is one of:
+ *   · the local stack (`127.0.0.1:54322`, `localhost:54322`, `::1:54322`), or
+ *   · an explicit entry in `SEED_ALLOW_TARGETS` (comma-separated) that names the target
+ *     verbatim or the linked project ref.
  *
- * So the target is decided by a **pure function** and the run is REFUSED unless
- * it is one of:
- *   · the **local stack** (`127.0.0.1:54322`, `localhost:54322`, `::1:54322`), or
- *   · an explicit entry in `SEED_ALLOW_TARGETS` (comma-separated) that names the
- *     target verbatim or the linked project ref.
- *
- * ⚠️ **THE DEFAULT IS REFUSAL, including for an unknown target** — a guard that
- * allows anything it does not recognise is decoration. Using this guard is the
- * point of the ticket: *"fault-tested against the hosted project"*.
+ * ⚠️ The default is refusal, including for an unknown target.
  *
  * ── USAGE ───────────────────────────────────────────────────────────────────
  *   node supabase/checks/seed-guard.ts --target "postgresql://postgres:postgres@127.0.0.1:54322/postgres"

@@ -126,35 +126,18 @@ export function zoneFor(board: Rect, art: Rect, pad = 3): Rect {
 }
 
 /**
- * ⚠️⚠️ **THE PRINT HANGS FROM ITS ZONE'S TOP-CENTRE, AT `BACKGROUND_OVERSHOOT` OF THE ZONE** (owner, 2026-11-09:
- * *"shrink the background decoration size by 20% and bring it up another 10%"*, then *"maintain top center alignment but
- * reduce the background decoration another 20%"*).
- *
- * ⚠️ **THE ANCHOR IS THE LESSON, not the number.** Shrinking about the CENTRE moved the TOP EDGE every time the size
- * changed — the previous cut dropped it ~13 px while the body rose, which is exactly the drift *"maintain top center
- * alignment"* is asking to stop. So the top edge and the horizontal centre are now HELD, and a size change moves only the
- * width and the bottom edge.
- * ⚠️ That also **retires `BACKGROUND_LIFT`**: a lift exists to nudge a centred print, and an anchored one needs no nudge.
- * Removed rather than left at 0, so there is one way to position this print and not two that disagree.
- *
- * ⚠️ Provenance of the number, so the next cut has its history: `1.0` (the zone) → `1.1` (+10 %) → `0.88` (−20 %) →
- * `0.704` (another −20 %) → `0.8096` (+15 %) → **`0.68816`** (−15 %, i.e. `0.8096 × 0.85`).
+ * ⚠️ The print's size as a fraction of its zone, hung from the zone's top-centre: `0.68816`
+ * (−15 % from `0.8096`). The top edge and horizontal centre are held, so a size change moves only
+ * the width and the bottom edge. `BACKGROUND_LIFT` is removed, not zeroed — one way to position
+ * this print.
  */
 export const BACKGROUND_OVERSHOOT = 0.68816;
 
 /**
- * ⚠️ **WHERE THE BOX IS ALIGNED: its top edge, as a fraction of the ZONE's height above the zone's top** (`0.028` = `8.96`
- * board px). ⚠️ **A fraction of the ZONE, never of the print** — a fraction of the print moves the alignment edge every time
- * the size changes, which is the drift *"maintain top center alignment"* exists to stop.
- * ⚠️ Where `0.028` comes from, so it is a measurement and not a taste: an earlier *"bring it up another 10 %"* lifted the
- * 0.88 print by 10 % of its own height (`28.16`) from a centred position `35.2` below the zone's top, so `35.2 − 28.16 =
- * 8.96`, and `8.96 / 320 = 0.028` exactly.
- * ⚠️⚠️ **THIS IS THE ONLY VERTICAL CONTROL THERE IS — the box sits ON this edge, with no lift on top of it** (owner,
- * 2026-11-09: *"bring it down back 15% cos now its encroaching on the top banner"*). ⚠️ The `BACKGROUND_RAISE = 0.15` of the
- * previous commit is **deleted, not zeroed** — the same rule `BACKGROUND_LIFT` got: one way to position this print, not two
- * that disagree. What it did is recorded here instead: `38.86` board px up, putting the top at `240.2`, where the print
- * reached into the chip band (`a fault test at 0.30 proved the collision`). ⚠️ **Reversing the lift is what fixes the banner
- * overlap** — the −15 % size alone would have left the top `38.86` px too high.
+ * ⚠️ Where the box is aligned: its top edge, as a fraction of the ZONE's height above the zone's
+ * top (`0.028` = 8.96 board px). A fraction of the zone, never of the print. This is the only
+ * vertical control: the box sits on this edge, with no lift on top of it (`BACKGROUND_RAISE` is
+ * deleted, not zeroed).
  */
 export const BACKGROUND_TOP_OFFSET = 0.028;
 
@@ -288,8 +271,19 @@ export const CATEGORY_LABEL_KEY: Record<DecorationSlotCategory, string> = {
   background: 'decor.slotBackground',
 };
 
-/** The state a row is in. ⚠️ `unowned` is NOT the same fact as `owned` — one can be equipped tonight. */
+/** The state a row is in: `unowned` = not owned; `owned` = owned, not equipped; `equipped` = placed in its slot. */
 export type DecorState = 'equipped' | 'owned' | 'unowned';
+
+/** The two message keys an unowned row's state line can use. */
+export type NotOwnedStateKey = 'decor.stateNotOwned' | 'decor.stateNotOwnedPoints';
+
+/**
+ * The state-line message key for an unowned row: the cash-and-points line while the cash rail is
+ * open, the points-only line while it is closed.
+ */
+export function notOwnedStateKey(cashRail: boolean): NotOwnedStateKey {
+  return cashRail ? 'decor.stateNotOwned' : 'decor.stateNotOwnedPoints';
+}
 
 export interface DecorOption {
   readonly code: DecorationCode;
@@ -382,33 +376,17 @@ export function artVariantFor(code: DecorationCode, slot: DecorationSlot): 'crow
 const MIRRORED_SLOTS: ReadonlySet<DecorationSlot> = new Set<DecorationSlot>(['side_right']);
 
 /**
- * ⚠️⚠️ **WHERE A DECORATION ACTUALLY DRAWS — and it is not "the slot it is stored in".**
- *
- * ⚠️ **CORRECTED 2026-11-09 BY THE OWNER, who eyeballed the shrine** — and it is a composition fact that was not
- * written down anywhere: *"the Spring Couplets consist of a trio of objects as a set one for the top middle of the
- * shrine, one for the left of the shrine and one for the right of the shrine. Similarly the lanterns is also a pair
- * one for each side, The door Gods is also a trio one."*
+ * ⚠️ Where a decoration actually draws — not "the slot it is stored in".
  *
  * | set | pieces | slots |
  * |---|---|---|
- * | Spring Couplets | **3** — 横批 + a scroll each side | `top_middle` · `side_left` · `side_right` |
- * | Door Gods | **2** — one door leaf each side, **NO top piece** | `side_left` · `side_right` |
- * | Lanterns | **2** — one each side (the upper corners) | `top_left` · `top_right` |
+ * | Spring Couplets | 3 — 横批 + a scroll each side | `top_middle` · `side_left` · `side_right` |
+ * | Door Gods | 2 — one door leaf each side, no top piece (SCRUM-228) | `side_left` · `side_right` |
+ * | Lanterns | 2 — one each side (the upper corners) | `top_left` · `top_right` |
  * | Zhong Kui | 1 — the print behind the tablet | `background` |
  *
- * ⚠️ **The board corroborates the third couplet:** `EN · 1e` draws `decor · 横批 (top-middle) @125,213 141×40` —
- * 横批 *is* the horizontal banner of a couplet set. `1d` omits it, which is why the first pass read the set as a pair.
- * ⚠️ **`equip_decoration` stores ONE row per set** (S14k clears the other slot in the category), so this table is the
- * only place the pieces-per-set fact can live. ⚠️ Measured on glass 2026-11-09: with `lanterns` in `top_left` only one
- * corner lit — the defect that started this.
- *
- * ⚠️⚠️ **DOOR GODS WERE THE ONE INFERENCE HERE, AND THE OWNER HAS NOW SETTLED IT (SCRUM-228, 2026-11-09).**
- * They were given the couplets' three slots *by inference* — no board draws them on an altar, and the owner's earlier
- * *"The door Gods is also a trio one"* was the only evidence. Asked directly whether they own a top-middle band, the
- * answer was: **"No door god is a left right only, no top"** — i.e. a **PAIR**, which is also what a 门神 actually is
- * (they flank a doorway; no traditional 横批 carries them). ⚠️ So they now draw exactly like the lanterns and the
- * `top_middle` band is the **couplets' 横批 alone**. ⚠️ The borrowed banner was visibly wrong on glass: two PORTRAIT
- * panels stretched into a 162 × 46 band read as a squashed card (SCRUM-226's render evidence).
+ * ⚠️ `equip_decoration` stores one row per set (S14k clears the other slot in the category), so
+ * this table is the only place the pieces-per-set fact can live.
  */
 const SET_SLOTS: Record<DecorationCode, readonly DecorationSlot[]> = {
   /** a PAIR, one hanging each side — the upper corners (`1d` draws both) */

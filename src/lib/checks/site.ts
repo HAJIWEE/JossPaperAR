@@ -59,18 +59,12 @@ check('index.html names the Play package', index.includes('app.josspaperar'));
    URL — which is how this was missed the first time. Asserted BOTH ways. */
 check('index.html links the demo', index.includes('href="/demo/"'));
 
-/* ⚠️ SCRUM-119 — the DONATION surface (PayNow).
-   A payment QR is the one asset on this site where a silent swap is
-   indistinguishable from working: the page still renders, the alt text still
-   reads correctly, and the money goes to a different account. So the asset is
-   FROZEN BY HASH — and the hash failing is the point. It forces whoever changed
-   the QR to re-verify it, then update the hash AND the UEN stated on the page.
-   ⚠️ What is NOT asserted here: that the PNG encodes the UEN. This check is
-   deliberately dependency-free (Node strips the types) and a real QR decoder is
-   not available to it. The verified pair is therefore: the page STATES the UEN,
-   and the asset is byte-for-byte the file that was decoded and CRC-checked.
-   The decode for `2eec7dc5…` gave SG.PAYNOW · proxy type 2 (UEN) · 53533816C ·
-   amount editable · EMVCo CRC 4278 — validated, not assumed. */
+/* ⚠️ SCRUM-119 — the donation surface (PayNow): the QR asset is FROZEN BY HASH, so a changed asset
+   fails the check and forces re-verification of the image AND the UEN stated on the page.
+   ⚠️ What is NOT asserted here: that the PNG encodes the UEN — this check is dependency-free and
+   has no QR decoder. The verified pair: the page states the UEN, and the asset is byte-for-byte
+   the decoded, CRC-checked file (SG.PAYNOW · proxy type 2 (UEN) · 53533816C · amount editable ·
+   EMVCo CRC 4278). */
 const QR_FILE = 'public/paynow-qr.png';
 const QR_SHA256 = '2eec7dc517c5601b674bbcbcf6e6ba262768523c7ef8ab2ad9e642c55453ce91';
 const QR_UEN = '53533816C';
@@ -174,6 +168,27 @@ check(
 check(
   'positive control: ZH privacy.firstRun still names fal.ai (the check cannot pass by deletion)',
   zh.includes('fal.ai'),
+);
+
+/* Ancestor-name limit stated in privacy.html §1 (EN, and ZH when present),
+   compared against ANCESTOR_CAP read from src/lib/ancestor-sheet.ts. */
+const ancestorCap = /export const ANCESTOR_CAP = (\d+);/.exec(read('src/lib/ancestor-sheet.ts'))?.[1] ?? '';
+check(
+  'privacy.html states the ancestor-name limit the app enforces (ANCESTOR_CAP)',
+  ancestorCap !== '' && privacy.includes(`<strong>Ancestor names</strong> (optional, up to ${ancestorCap})`),
+  `ANCESTOR_CAP=${ancestorCap || 'unparsed'}`,
+);
+check(
+  '⚠️ privacy.html no longer states the altar display cap (4) as the ancestor-name limit',
+  !/<strong>Ancestor names<\/strong>[^<]*up to 4\b/.test(privacy),
+);
+check(
+  'privacy.html ZH ancestor-name line, when present, states the same limit',
+  !privacy.includes('先人姓名') || new RegExp(`先人姓名.{0,40}最多\\s*${ancestorCap}\\s*位`).test(privacy),
+);
+check(
+  '⚠️ privacy.html ZH ancestor-name line, when present, does not state 4',
+  !/先人姓名.{0,40}最多\s*4\s*位/.test(privacy),
 );
 
 // ─── TERMS OF SERVICE (public/terms.html) ─────────────────────────────────────

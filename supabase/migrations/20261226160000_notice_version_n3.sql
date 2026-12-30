@@ -1,5 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════════════════
---  NOTICE VERSION BUMP → n3-2026-12  (t_ed3d6fc6 · Option 2 lockstep)
+--  NOTICE VERSION BUMP → n3-2026-12  (t_ed3d6fc6; ship with the frontend NOTICE_VERSION
+--  constant — gate check:lib 34b asserts they agree)
 --
 --  WHY A MIGRATION, NOT A LIVE UPDATE: the policy version must live in the REPO
 --  so it is versioned, reviewable, and tied to the frontend NOTICE_VERSION by the

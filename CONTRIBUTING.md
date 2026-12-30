@@ -12,8 +12,8 @@ GitHub Issues are enabled but are *not* the tracker — file work in Jira and re
 ## 🌿 Branching
 
 - `main` is the protected default — never push to it directly; open a PR.
-- AI/Cline sessions work on `cline/<id>` branches (worktrees), then PR into `main`.
-- Branch names: `cline/<short-purpose>` or `feature/<short-purpose>`.
+- Work on a `josspaperar/<task-id>` branch in a per-task worktree, then open a PR into `main` (see `AGENTS.md` → 'Branching, workspaces and merging').
+- Branch names: `josspaperar/<task-id>` for kanban cards or `feature/<short-purpose>`.
 
 ## ✍️ Commits
 
@@ -44,7 +44,7 @@ npx expo-doctor                          # expect: 21/21 checks passed
 
 ```bash
 supabase db push            # apply migrations, then confirm: supabase migration list (no drift)
-npm run check:db            # the PR-3 SQL verification (supabase/tests/*.sql)
+npm run check:db            # run the SQL tests in supabase/tests/ against the hosted database
 ```
 
 `check:pathc`, `check:sql` and `check:db` are **dependency-free** and run in CI's design-system job; `check:lib` needs `node_modules` (it imports `i18n-js`) and runs in the app job. The full run is:
@@ -55,7 +55,7 @@ npm run check                            # runs all of the above, in order
 
 CI (`.github/workflows/ci.yml`) runs all of the above on every push/PR to `main`, so a red PR means one of them broke.
 
-**Both `src/**/checks/*.ts` scripts are fault-tested.** Before trusting a green run, corrupt a value and confirm it goes **red** — a harness that cannot fail is not a check (the retired prototype's guard-square rule). `check:domain` is the **acceptance test of the vertical slice**: *the four aim bands grade true*, not fps.
+**The check scripts under `src/**/checks/` are fault-tested.** Before trusting a green run, corrupt a value and confirm it goes **red** — a harness that cannot fail is not a check (the retired prototype's guard-square rule). `check:domain` is the **acceptance test of the vertical slice**: *the four aim bands grade true*, not fps.
 
 **Colour rule the lint enforces:** decorative brand tokens (`--gold`, `--cinnabar`, …) are for borders/fills only — text must use a `-text` token from `tokens.css`. New colour pairings must clear **WCAG AA 4.5:1 on every cream surface**.
 
@@ -67,8 +67,19 @@ When the real build stylesheet exists, point both checks at it: `--css=path/to/s
 
 - **ADRs** (`AppDesignConceptBoard/ADRs/`) — one record per architecture decision: context · decision · rejected alternatives · consequences. Accepting one updates the ADR register in `AppDesignConceptBoard/README.md`.
 - **Session log** lives in `completed-work-archive.md`, **newest first**; the live hand-off is `next-ai-context.md`; open work is `follow-up-items.md`. Keep those three in sync — nothing completed should linger in the open-work file.
-- **Specs** live as numbered docs in `AppDesignConceptBoard/` (01–21) and are authoritative over prototypes: the `prototype/` folder is **retired** — it is a spec, not code.
+- **Specs** live as numbered docs in `AppDesignConceptBoard/` (01–27) and are authoritative over prototypes: the `prototype/` folder is **retired** — it is a spec, not code.
 - **Costs** go in `project-costs.md` (SGD, one row per actual/commitment).
+
+### Documentation standards — ISO 24495-1:2023 plain language
+
+Every doc, comment and PR description follows the ISO 24495-1:2023 plain-language principles, so the intended reader can easily find, understand and use the information:
+
+- **Relevant** — know your reader and the question they need answered; include only what they need, and never hide what they must know.
+- **Findable** — lead with the most important message; use headings that say what comes next; put warnings before the action they protect.
+- **Understandable** — one term per concept, short sentences in the active voice, one topic per paragraph.
+- **Usable** — check the draft against these points before finishing, and end with what the reader must do next.
+
+Rule of thumb: if a sentence does not help the reader find, understand or use the information, cut it. Code comments still explain **what** only — rationale goes in the Markdown docs.
 
 ## 📱 Build conventions (ADR-001 — app scaffolded, single repo)
 
