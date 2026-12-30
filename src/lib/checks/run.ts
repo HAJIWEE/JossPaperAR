@@ -2144,6 +2144,8 @@ function localeChecks(): void {
     // missing 中文 string here would render the English key on a Chinese device.
     'settings.signOut', 'settings.signOutSub', 'settings.signOutTitle', 'settings.signOutBody',
     'settings.signOutConfirm', 'settings.signingOut', 'settings.signOutFailed',
+    // ⚠️ The analytics row's consent disclosure, asserted in §38.
+    'settings.analytics', 'settings.analyticsSub',
   ];
   const missingCopy = SETTINGS_KEYS.filter((k) => !keyInBothLocales(k));
   check(`every Settings string exists in BOTH locales (${SETTINGS_KEYS.length})`,
@@ -6434,6 +6436,22 @@ function telemetryChecks(): void {
   check(
     '⚠️ both EN and ZH first-run notices name Sentry and 30 days',
     enNotice.includes('Sentry') && enNotice.includes('30 days') && zhNotice.includes('Sentry') && zhNotice.includes('30 天'),
+  );
+  const enMessages = MESSAGES.en as unknown as Record<string, string>;
+  const zhMessages = MESSAGES.zh as unknown as Record<string, string>;
+  const enAnalyticsRow = `${enMessages['settings.analytics'] ?? ''} ${enMessages['settings.analyticsSub'] ?? ''}`;
+  const zhAnalyticsRow = `${zhMessages['settings.analytics'] ?? ''} ${zhMessages['settings.analyticsSub'] ?? ''}`;
+  check(
+    '⚠️ the Settings analytics row names crash reports AND Sentry (EN), negatives kept',
+    /crash/i.test(enAnalyticsRow) && /sentry/i.test(enAnalyticsRow)
+      && /photos/i.test(enAnalyticsRow) && /names/i.test(enAnalyticsRow) && /IDs/.test(enAnalyticsRow),
+    enAnalyticsRow,
+  );
+  check(
+    '⚠️ the Settings analytics row names 崩溃 AND Sentry (ZH), negatives kept',
+    zhAnalyticsRow.includes('崩溃') && zhAnalyticsRow.includes('Sentry')
+      && zhAnalyticsRow.includes('照片') && zhAnalyticsRow.includes('姓名'),
+    zhAnalyticsRow,
   );
   check('⚠️ no DSN or auth token literal in the telemetry sources',
     !/@sentry\.io|sentry\.io\/[0-9]|sntrys_|SENTRY_AUTH_TOKEN/.test(clean + telemetry));
