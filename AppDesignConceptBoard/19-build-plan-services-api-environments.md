@@ -2336,6 +2336,19 @@ one colour is one `app.json` line plus a rebuild.
 > `.easignore` is build-side; the account change is a docblock).
 
 
+### 12.51 · SCRUM-298 P3 findings batch (`t_5f1a32f0`): a comment-proof §38, a disabled sign-out row, and `logentry`/`fingerprint` verified scrubbed (2026-12-30)
+
+> ✅ **One roll-up card, one branch, one PR — 4 non-blocking P3 findings from the SCRUM-298 review gates.**
+>
+> **1 · `SettingRow` gains `disabled` (finding `t_12aa2ed4`, uiux-reviewer).** `src/app/settings.tsx`: `SettingRow` takes an optional `disabled?: boolean`; `inert = onPress === undefined || disabled` routes a disabled row to the existing inert `View` — `accessibilityState={{ disabled: true }}`, no chevron, no press feedback — and `settings-signout` passes `disabled={signingOut}`. Copy/i18n unchanged. §38 asserts both the inert rendering and the `disabled={signingOut}` prop.
+> **2 · §38 call-site assertions were comment-satisfiable (finding `t_53bbce0b`, security-engineer).** `telemetryChecks()` sliced RAW `settings.tsx` / `account.ts`, so `// resetTelemetryConsent() placeholder` satisfied the three identity-transition gates while the real call was deleted. Both sources now pass through `stripComments()` before slicing, and three new `callAfterGuard()` checks pin the call AFTER the `if (!result.ok)` / `if (error || !data?.user?.id)` guard with a `return` in between. Reproducing the security-engineer's fault (delete the real call, leave the comment) is now **RED** (2 of 1220).
+> **3 · `logentry` / `fingerprint` (finding `t_3184b29a`, security-engineer) — ALREADY FIXED on `main`** (`2cc7c0d`, `telemetry-scrub.ts:106-107`). Probe on the real module (`node --experimental-strip-types`): `logentry.message`/`formatted`/`params` and `fingerprint[]` come out as `[redacted-id]` / `[redacted-name]` / `[redacted-email]`. The §38 negative fixture now also carries `logentry.params`, so the params path is asserted (fault: `logentry` not scrubbed → RED, 1 of 1220).
+> **4 · Settings analytics row fit + negatives (finding `t_dcc5c14f`, uiux-reviewer).** `main@114a1e7` (#180 plain-language batch) already ships the shorter copy: EN `Share usage analytics` / `No photos, names or location`, ZH `分享使用数据` / `绝不含照片、姓名或位置` — the PR #178 copy it measured is no longer on `main`. Measured with PIL/FreeType (Roboto-Bold 15 / Roboto-Regular 11.5, Noto Sans CJK SC face @ 11.5) against the 228 px 360 dp text budget: EN label **148.1**, EN sub **150.1**, ZH label **90.0**, ZH sub **126.5** px → headroom **79.9 / 77.9 / 138.0 / 101.5** px (and the ZH sub still fits at font scale 1.15: 145.5 px). ⏳ **On-glass confirmation remains outstanding** — no Android phone attached (`adb devices` empty) and the local AVD is prohibited; the row is `numberOfLines={1}` and the numbers leave ≥ 77 px, so the `经 Sentry 发送 · 绝不含照片、姓名` fallback is not needed. The pre-existing 32 px switch hit area / font-scale truncation is raised to the PM as a **separate design-system card** (not in this PR).
+>
+> **Fault-tested red → green** (`node src/lib/checks/run.ts`, 1220 checks): drop `disabled={signingOut}` → 1 red · drop `|| disabled` from `inert` → 1 red · replace the prop with a JSX comment → 1 red (comment cannot satisfy) · delete `resetTelemetryConsent()` in `runSignOut` + `// resetTelemetryConsent() placeholder` → 2 red · move the call into the `!result.ok` branch → 1 red (placement) · stop scrubbing `logentry` → 1 red.
+>
+> **US$0.00** — no AI call, no dependency, no build.
+
 ### 12.50 · Two defects in the *sign-in* road: a 429 read as "broken", and every returning user sent back to the clan fork (2026-11-08)
 
 > ✅ **Found by the owner on the installed APK, minutes after the first build landed — and both are in the road the gates could not reach.**

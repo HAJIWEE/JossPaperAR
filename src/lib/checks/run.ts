@@ -6298,6 +6298,18 @@ function telemetryChecks(): void {
     const end = src.indexOf(endMark, start + startMark.length);
     return end === -1 ? '' : src.slice(start, end);
   };
+  const rowOf = (src: string, testID: string): string => {
+    const mark = src.indexOf(`testID="${testID}"`);
+    if (mark === -1) return '';
+    const start = src.lastIndexOf('<SettingRow', mark);
+    const end = src.indexOf('/>', mark);
+    return start === -1 || end === -1 ? '' : src.slice(start, end);
+  };
+  const callAfterGuard = (slice: string, guard: string, call: string): boolean => {
+    const guardAt = slice.indexOf(guard);
+    const callAt = slice.indexOf(call);
+    return guardAt > -1 && callAt > guardAt && slice.slice(guardAt, callAt).includes('return');
+  };
   check(
     '…Settings and onboarding re-apply consent after an answer change',
     settingsCode.includes('syncTelemetryConsent')
@@ -6315,6 +6327,26 @@ function telemetryChecks(): void {
   check('⚠️ sign-out re-evaluates the telemetry gate', signOutSlice.includes('resetTelemetryConsent'));
   check('⚠️ delete-everything re-evaluates the telemetry gate', deleteSlice.includes('resetTelemetryConsent'));
   check('⚠️ sign-in (OTP confirm) re-evaluates the telemetry gate', confirmSlice.includes('resetTelemetryConsent'));
+  check(
+    '⚠️ sign-out re-evaluates the telemetry gate only on the success path',
+    callAfterGuard(signOutSlice, 'if (!result.ok)', 'resetTelemetryConsent'),
+  );
+  check(
+    '⚠️ delete-everything re-evaluates the telemetry gate only on the success path',
+    callAfterGuard(deleteSlice, 'if (!result.ok)', 'resetTelemetryConsent'),
+  );
+  check(
+    '⚠️ sign-in (OTP confirm) re-evaluates the telemetry gate only on the verified path',
+    callAfterGuard(confirmSlice, 'if (error || !data?.user?.id)', 'resetTelemetryConsent'),
+  );
+  const settingRowSrc = sliceBetween(settingsSrc, 'function SettingRow(', 'function SectionHead(');
+  check(
+    '⚠️ a disabled SettingRow renders inert: no chevron, no press feedback, accessibilityState disabled',
+    settingRowSrc.includes('const inert = onPress === undefined || disabled;')
+      && settingRowSrc.includes('accessibilityState={{ disabled: true }}')
+      && settingRowSrc.includes('{trailing ?? (inert ? null :'),
+  );
+  check('⚠️ the sign-out row is disabled while signing out', rowOf(settingsSrc, 'settings-signout').includes('disabled={signingOut}'));
 
   const applyAt = telemetryCode.indexOf('export function applyTelemetryConsent');
   const stopSlice = stopAt > -1 && applyAt > stopAt ? telemetryCode.slice(stopAt, applyAt) : '';
@@ -6422,11 +6454,15 @@ function telemetryChecks(): void {
   check('positive control: span timing and trace linkage survive scrubbing',
     txDump.includes('"span_id":"b1"') && txDump.includes('"trace_id":"t1"') && txDump.includes('/capture'));
   const legacyFields = scrubCrashEvent({
-    logentry: { message: `crash ${CAPTURE_ID} Grandpa Tan`, formatted: `crash ${CAPTURE_ID} grandpa@example.com` },
+    logentry: {
+      message: `crash ${CAPTURE_ID} Grandpa Tan`,
+      formatted: `crash ${CAPTURE_ID} grandpa@example.com`,
+      params: [CAPTURE_ID, 'Grandpa Tan', 'grandpa@example.com'],
+    },
     fingerprint: [`message: ${CAPTURE_ID}`, 'Grandpa Tan'],
   });
   const legacyDump = JSON.stringify(legacyFields);
-  check('⚠️ NEGATIVE: logentry and fingerprint free-text fields are scrubbed',
+  check('⚠️ NEGATIVE: logentry (message/formatted/params) and fingerprint free-text fields are scrubbed',
     !legacyDump.includes(CAPTURE_ID) && !legacyDump.includes('Grandpa Tan') && !legacyDump.includes('grandpa@example.com'));
 
   const consentSrc = read('src/lib/consent.ts');

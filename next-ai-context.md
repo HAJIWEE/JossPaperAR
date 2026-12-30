@@ -194,7 +194,7 @@ tie-break (`t_e844167c`) — are **archived** at
 
 **Notice + privacy:** `NOTICE_VERSION` bumped `n4-2026-12` → `n5-2026-12` with migration `20261229250000_notice_version_n5.sql` (lockstep gate 34b); EN/ZH `privacy.firstRun` and `privacy.analyticsOptIn` now name Sentry, `de.sentry.io`, and 30-day retention; `public/privacy.html` §1/§2/§3/§4 updated (effective 29 December 2026) with the Sentry processor + transfer disclosure (Germany, 30 days, opt-in conditional) and crash/ANR retention row. Play Data Safety rows written in doc 23 §4b (handoff for SCRUM-290); doc 13 §1 row 15 / §2, doc 20 §7.2 updated.
 
-**Gates:** check:lib §38 added (version/plugin/metro/init/consent/scrub negatives/disclosure/identity-transition re-checks) — fault-tested red→green (`sendDefaultPii: true`, an unscrubbed ancestor key, a missing identity-transition re-check and unscrubbed `logentry`/`fingerprint` each go red). `npx tsc --noEmit` exit 0; `npm run check` exit 0.
+**Gates:** check:lib §38 added (version/plugin/metro/init/consent/scrub negatives/disclosure/identity-transition re-checks) — fault-tested red→green (`sendDefaultPii: true`, an unscrubbed ancestor key, a missing identity-transition re-check and unscrubbed `logentry`/`fingerprint` each go red). `npx tsc --noEmit` exit 0; `npm run check` exit 0. P3 batch `t_5f1a32f0`: §38 comment-stripped slices + placement gates; SettingRow `disabled` (doc 19 §12.51).
 
 **External handoffs (Sentry project settings, CLI cannot set):** 30-day retention (`Settings → Security & Privacy` / project retention), server-side IP strip ("Prevent Storing of IP Addresses"), Expo dashboard Sentry integration link — tracked in `follow-up-items.md` §2 rows 25–27 (Play Data Safety answers: row 28 → doc 23 §4b, SCRUM-290).
 
