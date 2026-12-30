@@ -274,6 +274,17 @@ export const CATEGORY_LABEL_KEY: Record<DecorationSlotCategory, string> = {
 /** The state a row is in: `unowned` = not owned; `owned` = owned, not equipped; `equipped` = placed in its slot. */
 export type DecorState = 'equipped' | 'owned' | 'unowned';
 
+/** The two message keys an unowned row's state line can use. */
+export type NotOwnedStateKey = 'decor.stateNotOwned' | 'decor.stateNotOwnedPoints';
+
+/**
+ * The state-line message key for an unowned row: the cash-and-points line while the cash rail is
+ * open, the points-only line while it is closed.
+ */
+export function notOwnedStateKey(cashRail: boolean): NotOwnedStateKey {
+  return cashRail ? 'decor.stateNotOwned' : 'decor.stateNotOwnedPoints';
+}
+
 export interface DecorOption {
   readonly code: DecorationCode;
   readonly decoration: Decoration;

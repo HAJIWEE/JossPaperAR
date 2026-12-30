@@ -20,7 +20,7 @@ li{margin:.3rem 0}
 a{color:var(--azurite-text)}
 footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--paper-edge);font-size:.85rem;color:var(--muted-text)}
 .lang-switch{display:flex;gap:.75rem;margin:1.25rem 0;font-size:.9rem}
-.lang-switch a{color:var(--azurite-text);text-decoration:none;border-bottom:1px solid transparent}
+.lang-switch a{display:inline-flex;align-items:center;min-height:44px;color:var(--azurite-text);text-decoration:none;border-bottom:1px solid transparent}
 html:has(#en:target) .lang-switch a[href="#en"],html:has(#zh:target) .lang-switch a[href="#zh"]{border-bottom-color:var(--cinnabar-text);font-weight:600}
 .lang-switch a:hover{border-bottom-color:var(--cinnabar-text)}
 section[lang]{margin-top:2.5rem;padding-top:2rem;border-top:2px solid var(--paper-edge)}
@@ -41,8 +41,8 @@ h1{font-size:1.4rem}
 <div class="card"><strong>In one line:</strong> a quiet family ritual companion - your photos stay yours, offerings are AI-stylised as-is, and there is no claim of spiritual efficacy.</div>
 
 <nav class="lang-switch" aria-label="Language switch">
-<a href="#en">English</a>
-<a href="#zh">中文</a>
+<a href="#en" lang="en" hreflang="en">English</a>
+<a href="#zh" lang="zh-Hans" hreflang="zh-Hans">中文</a>
 </nav>
 
 <section lang="en" id="en">
@@ -54,14 +54,14 @@ h1{font-size:1.4rem}
 
 <h2>3. Your account</h2>
 <ul>
-<li>You can use part of the App before signing in. Creating or joining a clan requires an account with an email address; we sign you in with a one-time code sent to that email.</li>
+<li>You can use part of the App before signing in. After the free demo, keeping your offerings and altars on any device needs an account with an email address. We sign you in with a one-time code sent to that email. If you sign out, you will need to sign in again.</li>
 <li>You are responsible for your email account and for activity under your account. Contact us if you believe someone else has accessed it.</li>
-<li><strong>Deleting your account:</strong> use the in-app Delete everything control (Settings), or email <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a> with the subject &ldquo;Delete my data&rdquo;. Deletion erases your account, your content and your consent records; you receive a confirmation count. It cannot be undone.</li>
+<li><strong>Deleting your account:</strong> use the in-app Delete everything control (Settings), or email <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a> with the subject &ldquo;Delete my data&rdquo;. Deletion erases your account, your content and your consent records. It cannot be undone.</li>
 <li>We may suspend or close accounts that break these Terms.</li>
 </ul>
 
 <h2>4. What the App does - and does not promise</h2>
-<p>Joss Paper AR is a family ritual companion. You photograph an offering; the App uses AI to turn it into a stylised sprite; you throw it into an AR fire. You can join a clan, keep a shared Book of Tributes, take part in a weekly league, and use offering points in the store.</p>
+<p>Joss Paper AR is a family ritual companion. You photograph an offering; the App uses AI to turn it into an ink-wash style picture; you throw it into an AR fire. You can join a clan, keep a shared Book of Tributes, take part in a weekly league, and use Tribute points in the store.</p>
 <p>The App is a digital ritual companion only. <strong>It makes no claim of spiritual or religious efficacy and does not promise that any offering is received, seen or accepted.</strong> It is not religious, legal, financial or medical advice.</p>
 
 <h2>5. Your content and licence</h2>
@@ -124,14 +124,14 @@ h1{font-size:1.4rem}
 
 <h2>3. 你的账户</h2>
 <ul>
-<li>登录前可使用本应用的部分功能。创建或加入宗亲需要绑定电子邮件地址的账户；我们会向该邮箱发送一次性验证码供你登录。</li>
+<li>登录前可使用本应用的部分功能。免费试玩结束后，要保留供品和牌位并在任何设备上使用，需要绑定电子邮件地址的账户。我们会向该邮箱发送一次性验证码供你登录。退出登录后需要重新登录。</li>
 <li>你须对自己的邮箱及账户下的行为负责。若认为账户被他人访问，请立即联系我们。</li>
-<li><strong>删除账户：</strong>在应用内&ldquo;设置&rdquo;中使用&ldquo;删除一切&rdquo;控件，或发送邮件至 <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a>（主题&ldquo;Delete my data&rdquo;）。删除会清除你的账户、内容与同意记录，并向你返回确认数量；删除后无法恢复。</li>
+<li><strong>删除账户：</strong>在应用内&ldquo;设置&rdquo;中使用&ldquo;删除全部&rdquo;控件，或发送邮件至 <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a>（主题&ldquo;Delete my data&rdquo;）。删除会清除你的账户、内容与同意记录；删除后无法恢复。</li>
 <li>对于违反本条款的账户，我们可予暂停或关闭。</li>
 </ul>
 
 <h2>4. 本应用的功能与承诺</h2>
-<p>Joss Paper AR 是一个家庭祭祀陪伴工具。你拍摄供品，应用使用 AI 将其转为风格化小像，再由你投入增强现实（AR）火盆。你可以创建或加入宗亲、查看共享的《供奉簿》、参与每周联盟，并在商店中使用供奉积分。</p>
+<p>Joss Paper AR 是一个家庭祭祀陪伴工具。你拍摄供品，应用使用 AI 将其转为水墨风格，再由你投入增强现实（AR）火盆。你可以创建或加入宗族、查看共享的《供奉簿》、参与每周联盟，并在商店中使用功德点。</p>
 <p>本应用仅为数字化祭祀陪伴工具。<strong>我们不宣称任何宗教或灵性效力，也不承诺任何供品会被接收、看见或接纳。</strong>本应用不构成宗教、法律、财务或医疗建议。</p>
 
 <h2>5. 你的内容与许可</h2>
@@ -150,10 +150,10 @@ h1{font-size:1.4rem}
 <li>我们可移除违反本条款或法律的内容。</li>
 </ul>
 
-<h2>7. 虚拟物品、积分与商店</h2>
+<h2>7. 虚拟物品、功德点与商店</h2>
 <ul>
-<li>供奉积分与商店物品仅为应用内功能，不具货币价值，不可兑换现金，亦不可在账户间转让。</li>
-<li>积分通过使用本应用获得。商店购买仅代表获得在应用内使用某数字物品的有限许可。</li>
+<li>功德点与商店物品仅为应用内功能，不具货币价值，不可兑换现金，亦不可在账户间转让。</li>
+<li>功德点通过使用本应用获得。商店购买仅代表获得在应用内使用某数字物品的有限许可。</li>
 <li>商店目前不提供付费（现金）购买。如日后增加付费功能，将通过 Google Play 结算处理，并适用 Google Play 的条款。</li>
 <li>为保持本应用的公平与可持续，我们可能调整经济设置（价格、奖励、配额）。</li>
 </ul>

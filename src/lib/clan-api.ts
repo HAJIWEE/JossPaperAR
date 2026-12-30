@@ -18,6 +18,7 @@
 
 import { normaliseClanCode } from './invites.ts';
 import { isValidClanName } from './clan-rules.ts';
+import { ANCESTOR_CAP } from './ancestor-sheet.ts';
 import { type ClanRole, isClanRole } from './clan-roles.ts';
 import { supabase } from './supabase.ts';
 
@@ -33,6 +34,8 @@ export interface ClanSummary {
   readonly role: ClanRole;
   readonly ancestorCount: number;
   readonly memberCount: number;
+  /** The clan's live-tablet ceiling — `clans.ancestor_cap`, raised by purchased slots (SCRUM-47). */
+  readonly ancestorCap: number;
   /**
    * The invite capability — returned by `create_clan` only, so the create
    * wizard's invite card (doc 15 §4.2 step 3) can show it without a second call.
@@ -97,12 +100,14 @@ function summaryOf(payload: unknown): ClanSummary | null {
   const name = str(r?.name);
   if (!clanId || !name) return null;
   const rawRole = r?.role;
+  const rawCap = num(r?.ancestor_cap);
   return {
     clanId,
     name,
     role: isClanRole(rawRole) ? rawRole : 'member',
     ancestorCount: num(r?.ancestor_count),
     memberCount: num(r?.member_count),
+    ancestorCap: rawCap > 0 ? rawCap : ANCESTOR_CAP,
     code: str(r?.code),
   };
 }
@@ -208,28 +213,39 @@ export async function myClans(): Promise<ApiResult<ClanSummary[]>> {
   if (ids.length === 0) return { ok: true, data: [] };
 
   // names — `clans_select_member` lets a member read their own clan's row
-  const { data: clans, error: clanError } = await supabase().from('clans').select('id, name').in('id', ids);
+  const { data: clans, error: clanError } = await supabase()
+    .from('clans')
+    .select('id, name, ancestor_cap')
+    .in('id', ids);
   if (clanError) return { ok: false, reason: reasonOf(clanError) };
   const nameById = new Map<string, string>();
+  const capById = new Map<string, number>();
   for (const c of (Array.isArray(clans) ? clans : []).map(asRecord)) {
     const id = str(c?.id);
     const name = str(c?.name);
     if (id && name) nameById.set(id, name);
+    const cap = num(c?.ancestor_cap);
+    if (id && cap > 0) capById.set(id, cap);
   }
 
   // counts — two grouped reads, not one per clan
   const memberCount = new Map<string, number>();
   const ancestorCount = new Map<string, number>();
-  const { data: members } = await supabase().from('clan_members').select('clan_id').in('clan_id', ids);
+  const { data: members, error: memberError } = await supabase()
+    .from('clan_members')
+    .select('clan_id')
+    .in('clan_id', ids);
+  if (memberError) return { ok: false, reason: reasonOf(memberError) };
   for (const m of (Array.isArray(members) ? members : []).map(asRecord)) {
     const id = str(m?.clan_id);
     if (id) memberCount.set(id, (memberCount.get(id) ?? 0) + 1);
   }
-  const { data: ancestors } = await supabase()
+  const { data: ancestors, error: ancestorError } = await supabase()
     .from('ancestors')
     .select('clan_id')
     .in('clan_id', ids)
     .is('archived_at', null);
+  if (ancestorError) return { ok: false, reason: reasonOf(ancestorError) };
   for (const a of (Array.isArray(ancestors) ? ancestors : []).map(asRecord)) {
     const id = str(a?.clan_id);
     if (id) ancestorCount.set(id, (ancestorCount.get(id) ?? 0) + 1);
@@ -247,6 +263,7 @@ export async function myClans(): Promise<ApiResult<ClanSummary[]>> {
       role: isClanRole(r.role) ? r.role : 'member',
       ancestorCount: ancestorCount.get(clanId) ?? 0,
       memberCount: memberCount.get(clanId) ?? 0,
+      ancestorCap: capById.get(clanId) ?? ANCESTOR_CAP,
       // ⚠️ `clans.code` is not selected here on purpose: a member who is not a
       // head should not have the invite capability handed to them by a list
       // read. The invite surface asks for it explicitly.
@@ -422,7 +439,7 @@ export interface Ancestor {
   readonly surname: string;
   readonly givenName: string | null;
   readonly relationship: string | null;
-  /** 0..9, assigned by the server (`save_ancestor`). */
+  /** 0..99, assigned by the server (`save_ancestor`). */
   readonly slot: number;
 }
 
@@ -474,7 +491,7 @@ export async function clanAncestors(clanId: string): Promise<ApiResult<Ancestor[
  * `ancestors_enforce_cap` checks the cap, and RLS checks both again on a direct write.
  * `canEditTablets()` only keeps the app from offering an action that will be refused.
  *
- * ⚠️ `p_slot: null` on a create asks the server for the first free slot 0..9 — guessing a slot
+ * ⚠️ `p_slot: null` on a create asks the server for the first free slot in 0..99 — guessing a slot
  * here would collide with `ancestors_live_slot_uniq` when two devices add at once.
  */
 export async function saveAncestor(input: {
