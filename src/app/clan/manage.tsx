@@ -85,7 +85,7 @@ export default function ClanManageScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   /** SCRUM-50 — the invite capability, fetched explicitly and never from a list read. */
   const [inviteCode, setInviteCode] = useState<string | null>(null);
-  /** Why the add-slot action cannot start — Play billing is not wired in this build. */
+  /** The add-slot notice message, or null when no notice is shown. */
   const [slotIssue, setSlotIssue] = useState<string | null>(null);
 
   /**

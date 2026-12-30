@@ -4745,6 +4745,19 @@ function ancestorSheetChecks(): void {
       && manageSrc.includes('<Text style={styles.note}>{slotIssue}</Text>')
       && manageSrc.includes('note: { color: text.inkSoft'));
 
+  // ── myClans() count reads answer an error like its other reads — never a silent 0 ──
+  const clanApiSrc = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '..', 'clan-api.ts'),
+    'utf8',
+  );
+  const countsAt = clanApiSrc.indexOf('// counts — two grouped reads');
+  const countsBlock = countsAt < 0 ? '' : clanApiSrc.slice(countsAt, clanApiSrc.indexOf('const out: ClanSummary[]'));
+  check('⚠️ myClans propagates a failed member/ancestor count read instead of folding it to 0',
+    /const \{ data: members, error: memberError \} =/.test(countsBlock)
+      && /^\s*if \(memberError\) return \{ ok: false, reason: reasonOf\(memberError\) \};/m.test(countsBlock)
+      && /const \{ data: ancestors, error: ancestorError \} =/.test(countsBlock)
+      && /^\s*if \(ancestorError\) return \{ ok: false, reason: reasonOf\(ancestorError\) \};/m.test(countsBlock));
+
   // ⚠️ THE DOC IS THE TABLE OF RECORD — the new slot copy must agree with doc 15 §8, both locales.
   const doc15 = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'AppDesignConceptBoard', '15-clan-model-and-book-of-tributes.md'),

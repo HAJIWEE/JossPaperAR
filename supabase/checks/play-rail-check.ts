@@ -24,6 +24,8 @@
  *       cash_rail_closed gate (after the replay branch + rail_closed_at)
  *   4c· the slots product (SCRUM-47) — kind `slots`, the cap-raise grant branch,
  *       the 100 ceiling, the buyer rule and the widened altar slot range
+ *   4d· the slots hardening (SCRUM-47) — the edit-path slot cap in
+ *       `save_ancestor` and the `for share` clan-row lock in `enforce_ancestor_cap`
  *   5 · config.toml declares verify-play-purchase with verify_jwt = true
  *   6 · positive controls — the detectors fire on a known-bad input
  */
@@ -643,8 +645,9 @@ check('the consolidated grant keeps PR #155\'s cash_rail_closed gate AFTER the r
     && grantFn.includes("'refusal', 'cash_rail_closed'")
     && grantFn.indexOf('select * into v_existing') < grantFn.indexOf("rail_closed_at('cash_rail_closed_at')")
     && grantFn.indexOf("rail_closed_at('cash_rail_closed_at')") < grantFn.indexOf('pg_advisory_xact_lock'));
+const hasConsumableReceiptKeys = (body: string): boolean => (body.match(/'consumable'/g) ?? []).length >= 3;
 check('the consolidated grant keeps PR #156\'s consumable / consumed receipt keys on every path',
-  (grantFn.match(/'consumable'/g) ?? []).length >= 3
+  hasConsumableReceiptKeys(grantFn)
     && (grantFn.match(/'consumed'/g) ?? []).length >= 3
     && grantFn.includes("'consumable',       v_existing.kind <> 'decoration'")
     && grantFn.includes("'consumed',         false"));
@@ -663,8 +666,12 @@ check('guard: the cash_rail_closed detector misses a gate placed before the repl
       && fake.indexOf('select * into v_existing') < fake.indexOf("rail_closed_at('cash_rail_closed_at')")
       && fake.indexOf("rail_closed_at('cash_rail_closed_at')") < fake.indexOf('pg_advisory_xact_lock'));
   })());
-check('guard: the consumable-receipt detector misses a body without the consumable key',
-  !((("select 1;").match(/'consumable'/g) ?? []).length >= 3));
+check('guard: the consumable-receipt detector misses a minimal grant body without the consumable key and hits one with three',
+  (() => {
+    const withoutKey = "select * into v_existing from public.play_purchases where purchase_token_digest = v_digest; if found then return jsonb_build_object('idempotent_replay', true, 'consumed', v_existing.consumed_at is not null); end if; return jsonb_build_object('granted', true, 'consumed', false);";
+    const withThreeKeys = "jsonb_build_object('consumable', v_product.consumable, 'consumed', false) || jsonb_build_object('consumable', v_existing.consumable, 'consumed', true) || jsonb_build_object('consumable', true)";
+    return !hasConsumableReceiptKeys(withoutKey) && hasConsumableReceiptKeys(withThreeKeys);
+  })());
 // ── the consume migration (SCRUM-285 follow-up) ─────────────────────────────
 check('consume migration: play_products.consumable is a generated (kind <> decoration) column',
   /add column consumable boolean not null generated always as \(kind <> 'decoration'\) stored/i.test(consumeMigration));
@@ -745,6 +752,36 @@ check('consume migration: rail_closed_at is re-declared and service_role-only, k
     && /grant execute on function public\.rail_closed_at\(text\) to service_role/.test(consumeMigration)
     && /'cash_rail_closed_at', 'null'::jsonb[\s\S]*?on conflict \(key\) do nothing/i.test(consumeMigration),
   'the closed-at gate needs rail_closed_at + the seeded knobs to resolve on a tree without 20261229170000');
+
+// ═══ 4d · the slots hardening — SCRUM-47 · 20261230120000_play_slots_hardening.sql
+section('4d · 20261230120000 — save_ancestor edit-path slot cap + enforce_ancestor_cap row lock');
+
+const hardenMig = read('supabase/migrations/20261230120000_play_slots_hardening.sql');
+const hardenSql = hardenMig.replace(/--.*$/gm, '');
+const hardenSaveAncestor = /create or replace function public\.save_ancestor\([\s\S]*?\n\$\$;/.exec(hardenSql)?.[0] ?? '';
+const hardenTriggerFn = /create or replace function public\.enforce_ancestor_cap\(\)[\s\S]*?\n\$\$;/.exec(hardenSql)?.[0] ?? '';
+
+const slotCapGuardCoversEdit = (body: string): boolean =>
+  body.includes('if p_ancestor_id is not null and v_slot is not null and v_slot >= v_cap then')
+    && body.includes("'altar slot % is at or above the clan altar cap (%)'");
+
+const triggerCapReadLocksClan = (body: string): boolean =>
+  /select ancestor_cap into cap\s+from public\.clans where id = new\.clan_id\s+for share;/.test(body);
+
+check('the hardening migration re-declares save_ancestor IN FULL and keeps the 0..99 search',
+  hardenSaveAncestor.length > 0 && hardenSaveAncestor.includes('generate_series(0, 99)')
+    && hardenSaveAncestor.includes('no altar slot is free in this clan'));
+check('⚠️ the edit-path cap guard refuses an explicit p_slot at or above the clan cap (not only the insert path)',
+  slotCapGuardCoversEdit(hardenSaveAncestor));
+check('the hardening migration re-declares enforce_ancestor_cap IN FULL with the live-count cap check',
+  hardenTriggerFn.length > 0 && hardenTriggerFn.includes('live_count >= cap')
+    && hardenTriggerFn.includes("using errcode = 'check_violation'"));
+check('⚠️ enforce_ancestor_cap reads clans.ancestor_cap FOR SHARE (serialises with record_play_revocation\'s FOR UPDATE)',
+  triggerCapReadLocksClan(hardenTriggerFn));
+check('guard: the edit-path cap-guard detector misses a body whose slot cap guard is insert-only',
+  !slotCapGuardCoversEdit("if p_ancestor_id is null and (v_slot is null or v_slot >= v_cap) then raise exception 'no altar slot is free in this clan' using errcode = 'P0001'; end if;"));
+check('guard: the FOR SHARE detector misses a cap read without a row lock',
+  !triggerCapReadLocksClan('select ancestor_cap into cap from public.clans where id = new.clan_id;'));
 
 // ═══ 5 · config.toml ════════════════════════════════════════════════════════
 section('5 · config.toml');

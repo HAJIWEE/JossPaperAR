@@ -34,6 +34,11 @@
 --        still returns its recorded receipt while closed
 --    S13 the carried consumable classification: slot_1 is consumable, receipts
 --        carry consumable / consumed, consumed_at stays null on the row
+--    S14 the hardening migration (`20261230120000`): an edit with an explicit
+--        `p_slot` at or above the clan cap is refused P0001 (the insert-only
+--        guard no longer leaks through the edit path), an edit with `p_slot`
+--        null keeps its slot, an explicit `p_slot` below the cap still moves the
+--        tablet, and `enforce_ancestor_cap` reads the cap FOR SHARE
 --
 --  HOW TO RUN (local):
 --    docker exec -i supabase_db_JossPaperAR_slots psql -U postgres -d postgres \
@@ -625,6 +630,81 @@ begin
   perform pg_temp.assert_true(v_row.consumed_at is null, 'S13e the slots purchase row has consumed_at null');
 end
 $s13$;
+
+-- ═══ S14 · the hardening migration — edit-path slot cap + clan-row lock ══════
+do $s14a$
+declare
+  v_a   uuid := 'e24700a0-0000-4000-8000-0000000000a0';
+  v_cap smallint;
+  v_def text;
+begin
+  update public.clans set ancestor_cap = 10 where id = v_a;
+  select ancestor_cap into v_cap from public.clans where id = v_a;
+  perform pg_temp.assert_true(v_cap = 10, 'S14a clan A is back at the free cap 10');
+
+  select pg_get_functiondef('public.enforce_ancestor_cap()'::regprocedure) into v_def;
+  perform pg_temp.assert_true(position('for share' in lower(v_def)) > 0,
+    'S14b enforce_ancestor_cap reads clans.ancestor_cap FOR SHARE');
+end
+$s14a$;
+
+do $s14b$
+declare
+  v_a     uuid := 'e24700a0-0000-4000-8000-0000000000a0';
+  v_tid   uuid;
+  v_r     jsonb;
+  v_ok    boolean;
+  v_state text;
+  v_slot  integer;
+begin
+  select id into v_tid from public.ancestors
+   where clan_id = v_a and slot = 0 and archived_at is null;
+  perform pg_temp.assert_true(v_tid is not null, 'S14c fixture: slot 0 holds a live tablet');
+
+  perform set_config('request.jwt.claims',
+    '{"sub":"e2470001-0000-4000-8000-000000000001","role":"authenticated"}', false);
+
+  -- edit path: an explicit p_slot at the cap (11 at cap 10) is refused P0001
+  set role authenticated;
+  begin
+    perform public.save_ancestor(v_a, 'Moved', null, null, 11::smallint, v_tid);
+    v_ok := false;
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    v_ok := v_state = 'P0001';
+  end;
+  reset role;
+  select slot into v_slot from public.ancestors where id = v_tid;
+  perform pg_temp.assert_true(v_ok, 'S14d an edit with p_slot 11 at cap 10 is refused P0001');
+  perform pg_temp.assert_true(v_slot = 0, 'S14e the refused edit left the tablet at slot 0');
+
+  -- edit path: p_slot null keeps the current slot
+  set role authenticated;
+  begin
+    v_r := public.save_ancestor(v_a, 'Renamed', null, null, null, v_tid);
+    v_ok := (v_r->>'slot')::int = 0 and v_r->>'surname' = 'Renamed';
+  exception when others then
+    v_ok := false;
+  end;
+  reset role;
+  perform pg_temp.assert_true(v_ok, 'S14f an edit with p_slot null keeps the slot and renames the tablet');
+
+  -- edit path: an explicit p_slot below the cap still moves the tablet
+  update public.ancestors set archived_at = now()
+   where clan_id = v_a and slot = 7 and archived_at is null;
+  set role authenticated;
+  begin
+    v_r := public.save_ancestor(v_a, 'Moved', null, null, 7::smallint, v_tid);
+    v_ok := (v_r->>'slot')::int = 7;
+  exception when others then
+    v_ok := false;
+  end;
+  reset role;
+  perform pg_temp.assert_true(v_ok, 'S14g an edit with p_slot 7 (below the cap) moves the tablet');
+  select slot into v_slot from public.ancestors where id = v_tid;
+  perform pg_temp.assert_true(v_slot = 7, 'S14h the moved tablet sits at slot 7');
+end
+$s14b$;
 
 -- ═══ TEARDOWN — no residue ══════════════════════════════════════════════════
 do $teardown$
