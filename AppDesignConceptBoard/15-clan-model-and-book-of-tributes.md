@@ -202,7 +202,7 @@ One active `code` per clan (Head can re-roll it): **link · QR · copyable code*
 | C22 | Clan settings · at the 100 slot ceiling | *This clan holds the maximum of {cap} tablets.* | *本宗族已达上限 {cap} 座牌位。* |
 | C23 | Clan settings · add-slot unavailable note (Play billing not wired) | *Buying extra slots opens when Google Play billing goes live.* | *额外牌位购买将于 Google Play 结算上线后开放。* |
 
-**Terminology (ZH lock — confirm against the design row):** 宗族 clan · 族长 head · 长老 elder · 副族长 co-head · 成员 member · 供奉簿 Book of Tributes · 邀请码 invite code. *(供奉 already means "offering" in the shipped copy — [[10-economy-spec]] §4.)*
+**Terminology (ZH lock — confirm against the design row):** 宗族 clan · 族长 head · 长老 elder · 副族长 co-head · 成员 member · 供奉簿 Book of Tributes · 邀请码 invite code · 神龛 altar · 牌位 tablet. *(供奉 already means "offering" in the shipped copy — [[10-economy-spec]] §4.)*
 
 ### 8.1 · The three account-flow strings — ✅ RESOLVED 2026-11-08 (`SCRUM-217`)
 
@@ -211,13 +211,16 @@ now decided, so this section is the authority — ⚠️ **do not re-draft them.
 
 | # | String | Decision | Final copy |
 |---|--------|----------|------------|
-| 217.1 | **The clan-fork gate note** (`EN · 0e13` / `ZH · 0e13`, which now *state* the requirement instead of offering it) | ✅ **approved as drafted** | EN `An account and a clan are required to tend this altar together.` · ZH `需要账号与宗族，才能共同打理这座祭坛。` |
+| 217.1 | **The clan-fork gate note** (`EN · 0e13` / `ZH · 0e13`, which now *state* the requirement instead of offering it) | ✅ **approved as drafted** | EN `An account and a clan are required to tend this altar together.` · ZH `需要账号与宗族，才能共同打理这座神龛。` |
 | 217.2 | **The ZH privacy note** on the sign-up board | ✅ **generalised to 信息** | ZH `邮箱仅用于登录验证，不会用于广告或信息推送。` (EN unchanged: *Your email is only used to sign you in — never for ads or messages.*) |
 | 217.3 | **The ZH Google label** (phase 2) | ✅ **use Google's own multilingual button — never hand-word it** | ZH `使用 Google 账号登录` · EN `Sign in with Google` — **from Google's pre-approved assets**, see below |
 
 ⚠️ **217.1 replaces a signed-off string**, `A clan is required — every altar belongs to a family.` — so this is
 a change to an approved board, not a new string on a blank one. It is **board copy only**: the fork note is not
 in `src/` yet, so a search for it finding nothing is expected, not a bug.
+
+Term normalisation 2026-12-30 (`SCRUM-306`): the ZH quote above changed `祭坛` → `神龛` to match the ZH lock
+([[27-i18n-copy-rationale]] § Altar / tablet). The wording is unchanged; only the noun now matches the shipped ZH copy.
 
 ⚠️⚠️ **217.2 changed a PRIVACY CLAIM, and that is why it was not a wording nit.** The signed-off phone board said
 `手机号仅用于登录验证，不会用于广告或短信推送。` — *SMS* push. Carried to email it became `邮件推送` (*email* push),
