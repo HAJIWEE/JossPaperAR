@@ -1938,7 +1938,7 @@ one colour is one `app.json` line plus a rebuild.
 > already be multilingual options."*
 >
 > **217.1 — the clan-fork gate note: approved as drafted** (`An account and a clan are required to tend this altar
-> together.` / `需要账号与宗族，才能共同打理这座祭坛。`). ⚠️ It **replaces a signed-off string**, so it is a change to an
+> together.` / `需要账号与宗族，才能共同打理这座神龛。`). ⚠️ It **replaces a signed-off string**, so it is a change to an
 > approved board. **Board copy only** — it is not in `src/`, and a search finding nothing there is expected.
 >
 > ⚠️⚠️ **217.2 — this one was not a wording nit.** The signed-off PHONE board promised 短信推送 (*SMS* push). Carried
