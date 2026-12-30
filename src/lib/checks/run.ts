@@ -3380,8 +3380,11 @@ function accountChecks(): void {
   check('⚠️⚠️ …and NO client file writes `display_label` — it is the league pseudonym, never a name',
     CLIENT_FILES.every((f) => {
       const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', f), 'utf8');
-      return !/display_label\s*:/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''));
+      return !/display_label\s*:/.test(codeOnly(src));
     }));
+  check('guard: the display_label gate reads code, so a URL literal on the line cannot hide a write',
+    /display_label\s*:/.test(codeOnly("const _u = 'https://x'; const _bad = { display_label: 'real name' };"))
+      && !/display_label\s*:/.test(codeOnly("const _u = 'https://x'; const _ok = { display_name: 'x' };")));
   check('⚠️ …and the PROFILE screen is user-scoped: the clan name/role block is gone from its header',
     !accountScreenSrc.includes('profile-clan')
       && !readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'app', 'profile.tsx'), 'utf8')
@@ -5479,11 +5482,11 @@ function edgeFunctionChecks(): void {
   // gate: reverting the real gate to `presented !== secretKey()` left the check GREEN
   // because the comment still named the helper. That is the exact failure class this
   // suite exists to catch — a check that cannot fail. Strip comments, then assert.
-  const code = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
-  const drainCode = code(drain);
-  const rollCode = code(roll);
-  const envCode = code(env);
+  const drainCode = codeOnly(drain);
+  const drainClean = stripComments(drain);
+  const rollCode = codeOnly(roll);
+  const envCode = codeOnly(env);
+  const envClean = stripComments(env);
 
   // ⚠️ BOTH scheduler gates. A gate written as `presented !== secretKey()` refuses a
   // caller holding the OTHER secret key, and on a hosted project both are set and
@@ -5505,11 +5508,16 @@ function edgeFunctionChecks(): void {
     narrow.length === 0,
     narrow.map((n) => `${n} does not call acceptsSecretKey(bearerToken(...))`).join(' · '),
   );
+  check(
+    'guard: the acceptsSecretKey gate does not see a quoted literal as a call',
+    !gate.test(codeOnly("let authorised = false; const _s = 'await acceptsSecretKey(presented)';"))
+      && gate.test(codeOnly('let authorised = await acceptsSecretKey(presented);')),
+  );
 
   check(
     'acceptsSecretKey() reads the new-style dict AND the legacy service-role key',
-    envCode.includes("dictValue(Deno.env.get('SUPABASE_SECRET_KEYS'), 'default')")
-      && envCode.includes("Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')")
+    envClean.includes("dictValue(Deno.env.get('SUPABASE_SECRET_KEYS'), 'default')")
+      && envClean.includes("Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')")
       && /export async function acceptsSecretKey\(presented: string \| null\): Promise<boolean>/.test(envCode),
   );
 
@@ -5519,7 +5527,7 @@ function edgeFunctionChecks(): void {
   // accept. So the scheduler presents a dedicated token, verified inside Postgres.
   check(
     'the drain also accepts its own Vault token, verified server-side',
-    drainCode.includes("rpc('purge_storage_token_ok'") && drainCode.includes('if (!authorised)'),
+    drainClean.includes("rpc('purge_storage_token_ok'") && drainCode.includes('if (!authorised)'),
   );
 
   // Reads the newest migration that defines public.purge_storage_token_ok(text).
@@ -5554,7 +5562,7 @@ function edgeFunctionChecks(): void {
   // Asserts SHA-256 digest compare on both sides; no string equality, no prefix test.
   check(
     '⚠️ the secret-key gate compares SHA-256 digests — no string equality, no prefix test',
-    /crypto\.subtle\.digest\('SHA-256'/.test(envCode)
+    /crypto\.subtle\.digest\('SHA-256'/.test(envClean)
       && /differing \|= a\[index\] \^ b\[index\]/.test(envCode)
       && !/key === presented/.test(envCode)
       && !/(startsWith|indexOf)\(presented/.test(envCode),
@@ -5581,7 +5589,7 @@ function edgeFunctionChecks(): void {
   check(
     'the drain gates the Vault-token RPC on a token-shaped bearer (SCRUM-275)',
     drainCode.includes('looksLikeVaultToken(presented)')
-      && drainCode.indexOf('looksLikeVaultToken(presented)') < drainCode.indexOf("rpc('purge_storage_token_ok'"),
+      && drainCode.indexOf('looksLikeVaultToken(presented)') < drainClean.indexOf("rpc('purge_storage_token_ok'"),
   );
 
   // Asserts the operator entries answer only through operatorJson/operatorFail.
@@ -5594,7 +5602,7 @@ function edgeFunctionChecks(): void {
     corsLeaks.length === 0,
     corsLeaks.join(' · '),
   );
-  const httpCode = code(read('supabase/functions/_shared/http.ts'));
+  const httpCode = codeOnly(read('supabase/functions/_shared/http.ts'));
   check(
     'operatorJson()/operatorFail() emit no CORS headers',
     /export function operatorJson[\s\S]*?json\(body, status, \{ cors: false \}\)/.test(httpCode)
@@ -5617,7 +5625,7 @@ function edgeFunctionChecks(): void {
   // that reads the work list, which is deliberately before the guard. The DELETE is
   // the LAST one — comparing the wrong one makes this assertion pass for the wrong
   // reason, or fail on correct code.
-  const dequeueAt = drainCode.lastIndexOf(".from('storage_purge_queue')");
+  const dequeueAt = drainClean.lastIndexOf(".from('storage_purge_queue')");
   check(
     '⚠️ queue rows are deleted only AFTER a successful remove() (a promise is kept, not forgotten)',
     guardAt >= 0 && dequeueAt > guardAt,
@@ -5652,12 +5660,8 @@ function edgeErrorSurfaceChecks(): void {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
   const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
 
-  // Strip comments before matching, so a doc comment naming the leak pattern
-  // cannot satisfy — or fail — the check.
-  const code = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
-
-  const http = code(read('supabase/functions/_shared/http.ts'));
+  // Source views for the gates below: comments stripped, literal contents blanked.
+  const http = codeOnly(read('supabase/functions/_shared/http.ts'));
   check(
     'logDetail() exists — the server-side-only logger the whole pattern depends on',
     /export function logDetail\(context: string, detail: unknown\): void/.test(http),
@@ -5716,9 +5720,9 @@ function edgeErrorSurfaceChecks(): void {
 
   const offenders: string[] = [];
   let scanned = 0;
-  const sources: [string, string][] = names.map((n) => [n, code(read(`supabase/functions/${n}/index.ts`))]);
+  const sources: [string, string][] = names.map((n) => [n, codeOnly(read(`supabase/functions/${n}/index.ts`))]);
   for (const shared of readdirSync(join(fnRoot, '_shared')).filter((f) => f.endsWith('.ts'))) {
-    sources.push([`_shared/${shared}`, code(read(`supabase/functions/_shared/${shared}`))]);
+    sources.push([`_shared/${shared}`, codeOnly(read(`supabase/functions/_shared/${shared}`))]);
   }
   for (const [name, src] of sources) {
     for (const args of failCalls(src)) {
@@ -5736,26 +5740,32 @@ function edgeErrorSurfaceChecks(): void {
   // (1) single-line:
   const singleLineLeak = "if (error) return fail('roll_failed', 500, error.message);";
   check('guard: the detector FIRES on the SCRUM-245 leak shape (positive control)',
-    failCalls(code(singleLineLeak)).some((a) => LEAK.test(a)));
+    failCalls(codeOnly(singleLineLeak)).some((a) => LEAK.test(a)));
   // (2) multi-line:
   const multiLineLeak = "return fail(\n  'generation_failed',\n  502,\n  error.message,\n);";
   check('guard: …and on the MULTI-LINE shape the line-grep missed',
-    failCalls(code(multiLineLeak)).some((a) => LEAK.test(a)));
+    failCalls(codeOnly(multiLineLeak)).some((a) => LEAK.test(a)));
   // (3) the safe shape must NOT fire:
   const safeShape = "logDetail('weekly-roll', error.message);\nreturn fail('roll_failed', 500);";
   check('guard: the safe shape (logDetail + stable code, no detail) does NOT fire',
-    !failCalls(code(safeShape)).some((a) => LEAK.test(a)));
+    !failCalls(codeOnly(safeShape)).some((a) => LEAK.test(a)));
+  // (4) a fail(...) written only as text inside a quoted literal is not a call:
+  check('guard: a fail(...) inside a quoted literal is not scanned',
+    !failCalls(codeOnly("const _s = \"fail('roll_failed', 500, error.message)\";")).some((a) => LEAK.test(a)));
 
   // weekly-roll: the `logDetail(` call precedes the `operatorFail('roll_failed'` answer.
-  const roll = code(read('supabase/functions/weekly-roll/index.ts'));
+  const rollRaw = read('supabase/functions/weekly-roll/index.ts');
+  const roll = codeOnly(rollRaw);
   const logAt = roll.indexOf('logDetail(');
-  const failAt = roll.indexOf("operatorFail('roll_failed'");
+  const failAt = [...rollRaw.matchAll(/operatorFail\(\s*'roll_failed'/g)]
+    .map((m) => m.index ?? -1)
+    .filter((at) => roll.startsWith('operatorFail(', at))[0] ?? -1;
   check('weekly-roll logs the RPC message server-side before answering roll_failed',
     logAt >= 0 && failAt > logAt,
     logAt < 0 ? 'no logDetail( call in weekly-roll' : `log@${logAt} fail@${failAt}`);
 
   // The orchestrator's job-row provider-message log must remain.
-  const orch = code(read('supabase/functions/cartoonize-orchestrator/index.ts'));
+  const orch = codeOnly(read('supabase/functions/cartoonize-orchestrator/index.ts'));
   check('the orchestrator still logs the provider message for the job row (doc 07 §5.3)',
     orch.includes('logDetail('));
 }
