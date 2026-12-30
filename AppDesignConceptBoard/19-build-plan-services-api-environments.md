@@ -568,6 +568,65 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.71 · Migration replay-safety (review Rule 2) — the five files are APPLIED, so no edit; the guard is a pre-apply check (SCRUM-47 finding `t_5bf3fc63` · roll-up `t_d54f835b`, 2026-12-30)
+
+**The finding** (code-reviewer on the pre-apply risk review `t_d86b4057`, 2026-12-30 11:09): Rule 2 of
+the migration-review checklist requires replay-safe statements (`drop … if exists`,
+`add column if not exists`, `create table if not exists`) so that a re-run of a file cannot abort
+mid-way. Fourteen bare sites in five **then-pending** Play-rail migrations violated it:
+
+| migration | bare sites |
+|---|---|
+| `20261229140000_play_purchase_grant.sql` | `create table public.play_products` (:101) · `create table public.play_purchases` (:143) |
+| `20261229160000_play_revocation.sql` | `create table public.play_revocations` (:116) |
+| `20261229190000_play_purchase_consume.sql` | `add column consumable` (:102) · `add column consumed_at` (:109) · `drop function public.begin_play_purchase(uuid, text)` (:159) |
+| `20261229220000_play_slots.sql` | `drop constraint play_products_grant_shape` (:173) · `play_products_kind_check` (:174) · `add column slots` (:177) · `drop constraint play_purchases_kind_check` (:200) · `add column slots_granted` (:203) · `add column clan_id` (:204) · `drop constraint ancestors_slot_check` (:214) |
+| `20261229240000_play_revocation_slots.sql` | `add column slots_reversed` (:60) |
+
+**Why no file was edited — the condition lapsed five minutes after the finding.** The apply card
+`t_a66fe632` (PM, after the `t_d86b4057` GO) ran `db push --yes --include-all --remote` at
+**2026-12-30T03:14:39Z** (11:14 SGT) — the finding was raised at 11:09 and the roll-up card was
+created at 11:35. All five files are now in the hosted ledger, and an applied migration is never
+edited: a change to executable SQL of an applied version goes in a **new** version number
+(`AGENTS.md:173`, `handover-prompt.md:108`; comment-only edits are the one exception, and these
+are not comment-only). Replay-safety is a property of a file that will still be applied — the
+ledger applies each version once (`supabase_migrations.schema_migrations.version` is the PK), so
+the guard has no effect on an already-recorded version, and retro-fitting `if exists` would edit
+five applied files for zero operative change.
+
+**The one pending file is already replay-safe.** `20261230130000_play_slots_edit_cap_lock.sql` is a
+single `create or replace function public.enforce_ancestor_cap()` (the only top-level statement in
+the file, :62) — no `drop`, no `add column`, no `create table`. So the pending set carries no
+Rule 2 gap today.
+
+**Convention recorded (settled).** Rule 2 is checked against the **pending** set before `db push`,
+not retro-applied to recorded versions. A migration that is applied is immutable; a defect found
+after apply is fixed forward.
+
+**Evidence (run in the roll-up worktree, 2026-12-30, `origin/main` `fcb1793`):**
+
+```
+$ npx supabase migration list --remote        # target yercgevebxvtzkgctfai · production
+total 77 pending 1
+PENDING 20261230130000 2026-12-30 13:00:00    # every other file, incl. the five above, is applied
+
+$ grep -nE '^(create|alter|drop|select|insert|update|revoke|grant|comment)' \
+    supabase/migrations/20261230130000_play_slots_edit_cap_lock.sql
+62:create or replace function public.enforce_ancestor_cap()
+
+$ git grep -nE 'add column (consumable|consumed_at|slots|slots_granted|clan_id|slots_reversed)|drop function public\.begin_play_purchase|drop constraint |^create table public\.play_' \
+    origin/main -- supabase/migrations | wc -l
+14                                            # the sites in the table above, unchanged
+```
+
+`t_a66fe632` metadata: `remote_after: 76`, `pending_after: 0`, `timestamp_utc:
+2026-12-30T03:14:39Z` (the 77th file, `20261230130000`, is the only one left pending).
+
+**Gap left open:** no local gate enforces Rule 2 (`npm run check:sql` checks version uniqueness and
+structure only). A pre-push replay-safety check scoped to pending files is a separate decision —
+nothing in the tree consumes the hosted ledger at check time, so a gate would need an explicit
+opt-out/allowlist for the 14 recorded sites.
+
 ### 12.68 · SettingRow — a 44 dp switch target around the 32 px pill, and row text that wraps at ×1.5 (SCRUM-298 follow-up · `t_421a6d8a`, 2026-12-30)
 
 **Scope.** PM decision on `t_66797b2a` (source finding: SCRUM-298 P3 `t_dcc5c14f`, uiux-reviewer, PR #178 review 6554217730 item 3 — **option (a): open a design-system card for `SettingRow`**). Both halves ship in ONE change set; no i18n copy changed.
