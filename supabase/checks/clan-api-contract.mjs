@@ -562,6 +562,7 @@ section('14 · the Play cash-rail RPCs (begin/grant/ack/consume · record_play_r
       p_product_type: null,
     }],
     ['play_voided_sweep_token_ok', { p_token: 'contract-probe-token-0001' }],
+    ['rail_closed_at', { p_key: 'cash_rail_closed_at' }],
   ];
   for (const [name, args] of calls) {
     const { data, error } = await A.client.rpc(name, args);
@@ -605,6 +606,29 @@ section('15 · clans.ancestor_cap — head-readable, client-unwritable');
 
   const cleanup = await D.client.rpc('delete_clan', { p_clan_id: slotClanId });
   check('delete_clan cleans up the slots probe clan', cleanup.error === null, cleanup.error?.message);
+}
+
+// ═══ 16 · client_feature_flags — the closed-at kill switches, client-readable (SCRUM-299)
+// ⚠️ The approved client (src/lib/feature-flags-api.ts) reads one row
+// { cash_rail_enabled, rewarded_ads_enabled } from a SECURITY DEFINER function and
+// app_config itself is never client-readable; both the field names and the grant
+// boundary are pinned here because there are no generated DB types to catch a drift.
+section('16 · client_feature_flags — one row, boolean fields, authenticated-only');
+{
+  const { data, error } = await A.client.rpc('client_feature_flags');
+  check('a signed-in client CAN read client_feature_flags', error === null, error?.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  check('client_feature_flags returns cash_rail_enabled as a boolean',
+    typeof row?.cash_rail_enabled === 'boolean', JSON.stringify(row));
+  check('client_feature_flags returns rewarded_ads_enabled as a boolean',
+    typeof row?.rewarded_ads_enabled === 'boolean', JSON.stringify(row));
+
+  const anon = createClient(URL, ANON, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const anonFlags = await anon.rpc('client_feature_flags');
+  check('an UNSIGNED client cannot read client_feature_flags', !!anonFlags.error,
+    'expected a permission error, but the call went through');
 }
 
 // ═══ RESULT ════════════════════════════════════════════════════════════════
