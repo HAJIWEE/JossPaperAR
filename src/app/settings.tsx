@@ -57,9 +57,9 @@ import { clearOnboarded } from '@/lib/onboarded';
 import { ScreenHud } from '@/components/screen-hud';
 import { t } from '@/lib/i18n';
 import { HUD, SETTINGS_ROW } from '@/lib/profile';
-import { brand, fontSize, onColorCream, radius, surface, text } from '@/theme/tokens';
+import { brand, fontSize, onColorCream, radius, surface, text, TOUCH_TARGET } from '@/theme/tokens';
 
-/** One Settings row. `onPress` omitted ⇒ the row is DISABLED, never a dead link. */
+/** One Settings row. `onPress` omitted or `disabled` ⇒ the row is DISABLED, never a dead link. */
 function SettingRow({
   labelKey,
   subKey,
@@ -67,6 +67,7 @@ function SettingRow({
   danger = false,
   trailing,
   dim = true,
+  disabled = false,
   testID,
 }: {
   labelKey: string;
@@ -76,18 +77,18 @@ function SettingRow({
   trailing?: React.ReactNode;
   /** ⚠️ `false` = the row is inert but NOT dimmed — it carries a live control (the switcher). */
   dim?: boolean;
+  /** Renders the row inert with `accessibilityState.disabled`, no chevron and no press feedback. */
+  disabled?: boolean;
   testID?: string;
 }) {
-  const inert = onPress === undefined;
+  const inert = onPress === undefined || disabled;
   const body = (
     <>
       <View style={styles.rowText}>
-        <Text numberOfLines={1} style={[styles.rowLabel, danger && styles.danger]}>
+        <Text numberOfLines={2} style={[styles.rowLabel, danger && styles.danger]}>
           {t(labelKey)}
         </Text>
-        <Text numberOfLines={1} style={styles.rowSub}>
-          {t(subKey)}
-        </Text>
+        <Text style={styles.rowSub}>{t(subKey)}</Text>
       </View>
       {trailing ?? (inert ? null : <Text style={styles.chev}>{'\u203A'}</Text>)}
     </>
@@ -305,11 +306,13 @@ export default function SettingsScreen() {
               accessibilityLabel={t('settings.analytics')}
               testID="settings-analytics-toggle"
               onPress={setAnalyticsConsent}
-              style={[styles.switch, analytics && styles.switchOn]}
+              style={({ pressed }) => [styles.switchTarget, pressed && styles.pressed]}
             >
-              <Text style={[styles.switchLabel, analytics && styles.switchLabelOn]}>
-                {t(analytics ? 'consent.on' : 'consent.off')}
-              </Text>
+              <View style={[styles.switchTrack, analytics && styles.switchTrackOn]}>
+                <Text style={[styles.switchLabel, analytics && styles.switchLabelOn]}>
+                  {t(analytics ? 'consent.on' : 'consent.off')}
+                </Text>
+              </View>
             </Pressable>
           }
         />
@@ -338,6 +341,7 @@ export default function SettingsScreen() {
           labelKey="settings.signOut"
           subKey="settings.signOutSub"
           testID="settings-signout"
+          disabled={signingOut}
           onPress={() => {
             if (signingOut) return;
             setSignOutProblem(null);
@@ -425,12 +429,18 @@ const styles = StyleSheet.create({
   rowSub: { color: text.inkSoft, fontSize: fontSize.caption.at390, marginTop: 2 },
   danger: { color: text.cinnabar },
   chev: { color: text.inkSoft, fontSize: 20, fontWeight: '700', width: 24, textAlign: 'center' },
+  /** The switch's tap target: a `TOUCH_TARGET` box around the visible track. */
+  switchTarget: {
+    minWidth: TOUCH_TARGET,
+    minHeight: TOUCH_TARGET,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   /**
-   * ⚠️ The consent toggle — the pill shape the app already uses (`radius.pill` geometry, expressed
-   * as a half-height radius so it stays a pill at any scale). `surface.paperDeep` is the OFF track,
-   * `brand.cinnabar` the ON fill, which is the same on/off language `LocaleToggle` speaks.
+   * The visible switch track — a 64×32 pill. `surface.paperDeep` is the OFF fill,
+   * `brand.cinnabar` the ON fill.
    */
-  switch: {
+  switchTrack: {
     minWidth: 64,
     minHeight: 32,
     borderRadius: 16,
@@ -439,7 +449,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: surface.paperDeep,
   },
-  switchOn: { backgroundColor: brand.cinnabar },
+  switchTrackOn: { backgroundColor: brand.cinnabar },
   switchLabel: { color: text.inkSoft, fontSize: fontSize.caption.at390, fontWeight: '700' },
   switchLabelOn: { color: onColorCream },
   problem: { color: brand.cinnabar, fontWeight: '700', marginTop: 8 },

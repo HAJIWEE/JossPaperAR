@@ -58,9 +58,9 @@ awaiting merge.
 | layer | state |
 |---|---|
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
-| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **68 migrations** · **30 tables, every one with RLS** |
+| **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **83 migrations** · **30 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **1146** client-library checks · **35** SQL test files · `npm run check` **0** (28 steps) · `tsc` **0** · `check:doctor` **20/21** local (react-dom deno-shadow; lockfile pins 19.2.3 — CI installs from the lock) · `check:buildenv` **6** · `check:cicoverage` **30** |
+| **Gates** | **1256** client-library checks · **46** SQL test files · `npm run check` **0** (30 steps) · `tsc` **0** · `check:doctor` **20/21** local (react-dom deno-shadow; lockfile pins 19.2.3 — CI installs from the lock) · `check:buildenv` **7** · `check:cicoverage` **33** |
 | **CI** | 4 jobs in `ci.yml` (design-system · app-checks · edge-functions · sql-suite) · ✅ **app-checks green — dependency audit at 13 baselined advisories** (SCRUM-249, 2026-12-27; re-confirmed 2026-12-29 by **SCRUM-308** — lockfile-only `node-forge` 1.4.4 → 1.6.0 cleared 7 newly published GHSAs, no baseline entry) · **SCRUM-272**: the five local-only gates now run on every PR — build-env · capture-size · sprite-render · seed-guard + `check:cicoverage` in design-system-checks; framing in app-checks **before** the audit (a failed step skips what follows it) — and `check:cicoverage` fails if any chain step is ever unnamed in CI again. Superseded audit-baseline history: `follow-up-items.md` row 15. |
 | **Proven on glass** | EAS build `8de806f2` on `HN…5386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
@@ -72,7 +72,7 @@ awaiting merge.
 - **League**: cohorts by tier, weekly roll on `pg_cron`, board scoped to **the caller's own cohort**.
 - **Economy**: 400 base × band (2.0 / 1.5 / 1.0) × ground decay (0.75) + 50 streak, **capped 1,650/burn**; 10 photo + 20 store burns/day; the daily AI stop-rule **queues, never fails**. The 10/20 split is now **test-proven not to drain each other** — `supabase/tests/daily_budget_separation.sql` (SCRUM-244, 2026-12-26).
 - **Store**: offerings **and** decorations, both priced from the catalogue server-side.
-- **Retention**: five nightly purges run (photo 7 d · cells 90 d · devices 90 d · flags 12 m · counters 24 h), and a **sixth job erases the bytes** at 03:50 UTC — the photo's *content* is deleted, not just its row (`SCRUM-267`). Since `SCRUM-300` the photo window also bounds an **abandoned `pending` capture**: 7 days after upload when no live job remains (a `queued` job counts as live only when it was created within the last 7 days — nothing advances a `queued` row server-side, so an older one is an abandoned request — and a `running` job only within `stale_job_grace()`; a fresh pending capture is kept, so retry remains possible) — closing the residual where a never-ready photo kept its bytes for ever. The **AI-abuse throttle's 2-day bucket purge** (`purge_ai_abuse_buckets`, 03:40 UTC) also runs nightly and is named in doc 13 §2/§11; the client-address disclosure is on `privacy.html` §1/§3 (`t_hostrefusal_ip`).
+- **Retention**: five nightly purges run (photo 7 d · cells 90 d · devices 90 d · flags 12 m · counters 24 h), and a **sixth job erases the bytes** at 03:50 UTC — the photo's *content* is deleted, not just its row (`SCRUM-267`). Since `SCRUM-300` the photo window also bounds an **abandoned `pending` capture**: 7 days after upload when no live job remains (a `queued` job counts as live only when it was created within the last 7 days — nothing advances a `queued` row server-side, so an older one is an abandoned request — and a `running` job only within `stale_job_grace()`; a fresh pending capture is kept, so retry remains possible) — closing the residual where a never-ready photo kept its bytes for ever. A capture's `storage_path` is pinned at the RLS boundary to `<auth.uid()>/<capture id>.jpg` and `purge_raw_captures()` only enqueues a path whose first segment is the row's own `user_id` (`t_74de0b12`), so a modified client cannot aim the drain at another user's photo. The window anchors on the **server-owned** `captures.created_at`: `authenticated` holds INSERT only on the four client-written columns (`id`, `user_id`, `storage_path`, `status`), so `created_at` falls back to the column default `now()` and a modified client cannot push its own capture's timestamp into the future (`20261229210000`, `t_dc5e616e`). The **AI-abuse throttle's 2-day bucket purge** (`purge_ai_abuse_buckets`, 03:40 UTC) also runs nightly and is named in doc 13 §2/§11; the client-address disclosure is on `privacy.html` §1/§3 (`t_hostrefusal_ip`).
 - **One-tap delete**: `delete_my_data()` erases the ledger, tablets, photos, profile and the `auth.users` row (email included) — and since `SCRUM-268` **enqueues the user's `captures/<uid>/` and `styled/<uid>/` storage objects into `storage_purge_queue` before the cascade**; the receipt reports `storage_queued` instead of `storage_note`, and the same nightly drain erases the bytes. Since `t_136fa5e5` (2026-12-27) the receipt's `counts` also enumerate the user's `couplet_inscriptions` row and the zero-row verification includes that table (`20261227150000`; asserted by D12/D13).
 - **Consent**: the first-run notice **asks** (doc 13 §5's N1–N4, EN + 中文) and records the answers
   through `record_consent()` — `first_run` and `ritual_data` on the acknowledge tap, `analytics`
@@ -98,13 +98,16 @@ awaiting merge.
   parses the two boolean fields the RPC returns (`FLAG_KEYS`), boolean-`true` only,
   fail-closed: absent/malformed/error ⇒ `false` (cash rail and rewarded-ad entry hidden — the same
   disabled state). The Store gates its cash chip, cash price pills and confirm cash action on
-  `cashRail`; the reward screen mounts its rewarded-ad entry seam inside `RewardedAdGate`
+  `cashRail`; the home `DecorSheet` gates an unowned row's state line the same way
+  (`decor.stateNotOwnedPoints` when the rail is off, `kanban t_c92be3ac`) and the Store's
+  Decorations intro carries no cash wording in either locale; the reward screen mounts its
+  rewarded-ad entry seam inside `RewardedAdGate`
   (`REWARDED_AD_ENTRY` stays `null` until SCRUM-141/142 supplies the card). App reads at launch, on
   screen/gate mount and on foreground resume — a server flip-off needs no app update and no deploy.
   Operator runbook: doc 23 §E; design record: doc 19 §12.67. **No migration ships here**: the
   server knob is PR #155's `20261229170000_cash_rail_closed_at.sql` (timestamp keys +
   `client_feature_flags()`; the grant gate is `20261229220000`'s) — the boolean `app_config`
-  keys are retired there. `check:lib` §44 (18 client checks) is the client gate.
+  keys are retired there. `check:lib` §44 (26 client checks) is the client gate.
 - **Operator-gate hardening + local key hygiene** (`SCRUM-275`, built 2026-12-27): the two
   `verify_jwt = false` gates (`weekly-roll`, `purge-storage`) now compare SHA-256 digests
   (`acceptsSecretKey()` async + migration `20261227190000_purge_storage_token_digest.sql`),
@@ -138,13 +141,27 @@ real uploaded object, which then vanished from `storage.objects`. Before that ru
 do not describe the *deletion audit trail* as done, because there is none (the queue row is deleted,
 which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
-### Consent notice n4-2026-12 — consent and notice work (2026-12-27, SCRUM-271 · SCRUM-152)
+### Dated change notes — older ones archived (2026-12-30)
 
-**Consent/notice complete:** NOTICE_VERSION bumped to `n4-2026-12`; migration `20261227170000` sets `app_config.current_notice_version` to `n4-2026-12` — a migration, not a live UPDATE, so the repo owns the value and gate 34b ties it to the client constant (the newest version-setting migration governs). `readConsentRecords` selects `id` and orders `at desc, id desc`, matching the server's newest-row predicate. `capture.tsx` gates the shutter on `consentReady`, set once after the async read: fresh → enabled, stale → redirect to `/onboarding?reconsent=1`. `settings.policies` opens the hosted privacy page. The dead `src/lib/i18n/en.ts`/`zh.ts` duplicates are deleted; every gate reads the live `src/lib/i18n.ts`.
+Four earlier §2 change notes — the 2026-12-27 consent notice (`n4-2026-12`, SCRUM-271 · SCRUM-152), the
+2026-12-29 SCRUM-285 cash-rail server note, its P3/P4 findings batch, and the 2026-12-27 consent `seq`
+tie-break (`t_e844167c`) — are **archived** at
+`archived_2026-11-29/next-ai-context-2026-12-30-dated-blocks.md`, moved there to hold this file under its
+60.0 KB ceiling (`check:docs`). Nothing was deleted.
 
-**Notice copy:** the EN/ZH first-run notices name the processor and country — `fal.ai (United States)` / `fal.ai（美国）` — plus the request-history storage disablement; the "does not train" claim is removed from `public/privacy.html` §4 and the live EN/ZH strings. The `privacy.html` effective date moves 29 November → 26 December 2026 (the card's condition — the SCRUM-268 storage-queue fix — merged as `f35c5fe`).
+### 2026-12-30 · SCRUM-306: privacy page ancestor-name limit corrected 4 → 10 + `check:site` cap gate (t_92fb5a0a)
 
-**Gates:** check:lib 1111/1111 (§34 consent-presence: `/reward` + `/preparing` route `consent_required` to the reconsent notice; §34b notice-version lockstep), check:site 63/63, `npm run check` 28 steps exit 0, `tsc --noEmit` exit 0. PR #115.
+⚠️ **The ancestor-name limit on the privacy page (corrected 2026-12-30, SCRUM-306 / `t_92fb5a0a`).**
+`public/privacy.html` §1 published "up to 4" — the altar's **display** cap — while the app enforces the
+**clan** cap (`clans.ancestor_cap` default **10**, `ANCESTOR_CAP` in `src/lib/ancestor-sheet.ts`, asserted by
+`check:lib`). The page now publishes "up to 10" and `check:site` reads `ANCESTOR_CAP` from the source and
+pins the EN and ZH sentences to it (fault-tested red at 4 and at a changed constant). ⚠️ **If SCRUM-47
+(PR #164) ships paid slots the cap rises to 100**: the published figure and that gate need a
+compliance-approved update in the same release (also row 36, `follow-up-items.md`).
+
+### 2026-12-30 · SCRUM-47: altar-slot cap guard trigger on direct `public.ancestors` writes (t_9ed332e2)
+
+`20261230140000_ancestor_slot_cap_guard.sql` + `20261230150000_ancestor_slot_cap_transitions.sql` — `enforce_ancestor_slot_cap()` + trigger `ancestors_slot_cap_guard`: INSERT, a changed slot, unarchive or clan change at slot ≥ `clans.ancestor_cap` → `P0001`, cap read `for share`. Own function so `enforce_ancestor_cap()` re-declarations cannot clobber it (#182). Tests `supabase/tests/ancestor_slot_cap.sql` (54 assertions); doc 19 §12.73.
 
 ### 2026-12-29 · SCRUM-309: the Play refund / revocation rail — RTDN receiver + `voidedpurchases.list` sweep (t_13930cc0)
 
@@ -156,28 +173,16 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
 ### 2026-12-29 · SCRUM-47: ancestor slots as a Play one-time product — the `slots` kind + cap-raise grant + revocation floor (t_9a01e1a7)
 
-**Built:** migrations `20261229220000_play_slots.sql` (`play_products.kind = 'slots'` + `slots` column + `slot_1` seeded; `play_purchases.slots_granted` + `clan_id`; `ancestors.slot` CHECK 0..9 → **0..99** and `save_ancestor` searching 0..99 — the old 10-value slot range would have made a raised cap inert; `grant_play_purchase` re-declared IN FULL as the **complete latest definition** — the `20261229190000` body (`purchase_revoked` 160000, `cash_rail_closed` 170000, `consumable`/`consumed` 190000) plus the slots branch — with `rail_closed_at`, the two `app_config` closed-at keys, `play_products.consumable` and `play_purchases.consumed_at` re-declared idempotently) and `20261229240000_play_revocation_slots.sql` (`play_revocations.slots_reversed`; `record_play_revocation` re-declared with the slots branch — extends SCRUM-309's `20261229160000`). **Rules:** buyer must be `head`/`co_head` of an active clan → `42501 not_clan_head` otherwise, founder-first when several; `P0001 slot_cap_reached` past 100; `P0001 cash_rail_closed` at/after `app_config.cash_rail_closed_at` (replay still answers); entitlement per clan (`play_purchases.clan_id`); revocation: `new_cap = greatest(cap - slots_granted, least(cap, greatest(10, live_ancestors)))`, `slots_reversed = cap - new_cap`. Refusal map: `not_clan_head` 403 · `slot_cap_reached` 409 · `cash_rail_closed` 409 in `_shared/playpurchase.ts`. Client: `src/lib/clan-slots.ts` mirrors (`FREE_ANCESTOR_CAP = ANCESTOR_CAP`), `ClanSummary.ancestorCap`, `capReached(live, cap)`, clan settings (head/co-head only) `live / cap` readout **from `clan.ancestorCount`** (no separate tablet read, no zero fallback) + `Add a slot` `GhostButton` (prints `clan.slotsNotOpen` in the neutral `inkSoft` note, cleared on load/clan switch — Play client flow is SCRUM-286), Home add-tablet follows the clan's cap; copy doc 15 §8 **C19–C23** (C23 EN: "opens when Google Play billing goes live").
-**Gates:** `npm run check` exit 0 (check:lib **1157/1157** — 4 new §23 readout/`GhostButton`/single-free-cap checks, fault-tested red→green; check:play **256/256** — main's consume/revocation sections + §4c, check:copy 23/23) · `tsc --noEmit` exit 0 · SQL **40/40 files** on the merged tree (main `c546984` = `20261229160000` + `20261229190000`, plus `220000`/`240000` in version order; isolated stack `JossPaperAR_slots`, ports 623xx): `play_slots.sql` 103/103, `play_revocation_slots.sql` 47/47, `play_purchase_grant.sql` 109/109, SCRUM-309's `play_revocation.sql` 139/139 **incl. R3g**, PR #156's `play_purchase_consume.sql` **102/102** after the A1b bump (the un-bumped main file fails at A1b, exit 3 — fault-tested) · `clan-api-contract.mjs` 148/148 (§15 + §14) · fault injections red→green (doc 19 §12.66).
-**⚠️ Hotspot → resolved by consolidation:** `grant_play_purchase` is re-declared by FOUR migrations (309/299/285-consume/47); `20261229220000` now carries every branch and sorts last, so a fresh `db reset` lands them all. **Migration versions are unique (`schema_migrations.version` is the PK):** the revocation migration is `20261229240000_play_revocation_slots.sql` — `20261229230000` belongs to open PR #161 (`20261229230000_captures_storage_path_pinned.sql`, SCRUM-300 follow-up); `npm run check:sql` now fails on a duplicated 14-digit version prefix. Merge lane: **#156 merged (`c546984`)** — this branch merged main and applied the `play_purchase_consume.sql` A1b 9 → 10 bump; next is PR #164's own review chain. See follow-up row 22 + doc 19 §12.66.
-**Revocation floor semantics (owner decision 2026-12-30, PR #164 P3 finding, card `t_f795ef65`):** the floor is evaluated **once, at revocation time** — a floor-held reversal records `slots_reversed = 0` and is **not** re-applied when tablets are archived later (the cap stays above 10 permanently). Wording corrected in doc 19 §12.66 "Revocation floor", doc 15 §10 row 8 and the `20261229240000` migration header (comment-only; non-comment SQL diff empty). PR #164 merged as `c7770f8`.
+**Built:** migrations `20261229220000_play_slots.sql` (`play_products.kind = 'slots'` + `slots` column + `slot_1` seeded; `play_purchases.slots_granted` + `clan_id`; `ancestors.slot` CHECK 0..9 → **0..99** and `save_ancestor` searching 0..99 — the old 10-value slot range would have made a raised cap inert; `grant_play_purchase` re-declared IN FULL as the **complete latest definition** — the `20261229190000` body (`purchase_revoked` 160000, `cash_rail_closed` 170000, `consumable`/`consumed` 190000) plus the slots branch — with `rail_closed_at`, the two `app_config` closed-at keys, `play_products.consumable` and `play_purchases.consumed_at` re-declared idempotently) and `20261229240000_play_revocation_slots.sql` (`play_revocations.slots_reversed`; `record_play_revocation` re-declared with the slots branch — extends SCRUM-309's `20261229160000`). **Rules:** buyer must be `head`/`co_head` of an active clan → `42501 not_clan_head` otherwise, founder-first when several; `P0001 slot_cap_reached` past 100; `P0001 cash_rail_closed` at/after `app_config.cash_rail_closed_at` (replay still answers); entitlement per clan (`play_purchases.clan_id`); revocation: `new_cap = greatest(cap - slots_granted, least(cap, greatest(10, live_ancestors)))`, `slots_reversed = cap - new_cap`. Refusal map: `not_clan_head` 403 · `slot_cap_reached` 409 · `cash_rail_closed` 409 in `_shared/playpurchase.ts`. Client: `src/lib/clan-slots.ts` mirrors (`FREE_ANCESTOR_CAP = ANCESTOR_CAP`), `ClanSummary.ancestorCap`, `capReached(live, cap)`, clan settings (head/co-head only) `live / cap` readout **from `clan.ancestorCount`** (no separate tablet read; a failed count read fails `myClans()`, so no false `0`) + `Add a slot` `GhostButton` (prints `clan.slotsNotOpen` in the neutral `inkSoft` note, cleared on load/clan switch — Play client flow is SCRUM-286), Home add-tablet follows the clan's cap; copy doc 15 §8 **C19–C23** (C23 EN: "opens when Google Play billing goes live").
+**Gates:** `npm run check` exit 0 (check:lib **1157/1157** — 4 new §23 readout/`GhostButton`/single-free-cap checks, fault-tested red→green; check:play **256/256** — main's consume/revocation sections + §4c, check:copy 23/23) · `tsc --noEmit` exit 0 · SQL **40/40 files** on the merged tree (main `c546984` = `20261229160000` + `20261229190000`, plus `220000`/`240000` in version order; isolated stack `JossPaperAR_slots`, ports 623xx): `play_slots.sql` 103/103, `play_revocation_slots.sql` 47/47, `play_purchase_grant.sql` 109/109, SCRUM-309's `play_revocation.sql` 139/139 **incl. R3g**, PR #156's `play_purchase_consume.sql` **102/102** after the A1b bump (the un-bumped main file fails at A1b, exit 3 — fault-tested) · `clan-api-contract.mjs` 148/148 (§15 + §14) · fault injections red→green (doc 19 §12.72).
+**⚠️ Hotspot → resolved by consolidation:** `grant_play_purchase` is re-declared by FOUR migrations (309/299/285-consume/47); `20261229220000` now carries every branch and sorts last, so a fresh `db reset` lands them all. **Migration versions are unique (`schema_migrations.version` is the PK):** the revocation migration is `20261229240000_play_revocation_slots.sql` — `20261229230000` belongs to open PR #161 (`20261229230000_captures_storage_path_pinned.sql`, SCRUM-300 follow-up); `npm run check:sql` now fails on a duplicated 14-digit version prefix. Merge lane: **#156 merged (`c546984`)** — this branch merged main and applied the `play_purchase_consume.sql` A1b 9 → 10 bump; next is PR #164's own review chain. See follow-up row 22 + doc 19 §12.72.
+**Revocation floor semantics (owner decision 2026-12-30, PR #164 P3 finding, card `t_f795ef65`):** the floor is evaluated **once, at revocation time** — a floor-held reversal records `slots_reversed = 0` and is **not** re-applied when tablets are archived later (the cap stays above 10 permanently). Wording corrected in doc 19 §12.72 "Revocation floor", doc 15 §10 row 8 and the `20261229240000` migration header (comment-only; non-comment SQL diff empty). PR #164 merged as `c7770f8`.
 
-### 2026-12-29 · SCRUM-285 P3/P4 findings batch — global Play API budget, composed_of guard, token-safe provider log (t_f5ee8cc7)
-
-**What changed (follow-up to `t_a568ad33`, one branch / one PR):** (1) `begin_play_purchase` now reserves **2 provider calls per allowed pre-flight** from `public.play_api_quota` via `play_api_quota_take()` against `app_config.daily_play_api_calls` (seeded **2000**/day ≈ 1,000 verified purchases; a missing/non-numeric knob reads 0 and **fails closed**), refusing with the existing `{allowed:false, refusal:'rate_limited'}` shape — the fix for the "per-user 6/min only, no project-wide budget" finding. (2) `grant_play_purchase` resolves bundle components with `coalesce(nullif(c.composed_of, '{}'::text[]), array[c.code])` — `purchase_item` parity, so an empty `composed_of` grants the item itself instead of `items_granted: []`. (3) the two provider-call `catch` blocks in `verify-play-purchase/index.ts` log `{ failure: 'network' }` instead of the raw error object (a Deno `fetch` `TypeError` carries the request URL — and the purchase token — into the operator log). Both RPCs are re-created in full in the new migration `20261229150000_play_purchase_budget_and_components.sql` — **the SCRUM-299 kill-switch migration (`t_8b66edca`) must re-derive from that body.**
-
-**Gates:** `npm run check` exit 0 (check:play 86/86 — new providers-log + 4b budget/component guards; check:lib 1128/1128; ci-coverage 33/33) · `npx tsc --noEmit` exit 0 · `supabase/tests/play_purchase_grant.sql` 109/109 on the local stack (`supabase db reset` applied both play migrations) · fault-tested red → green: NULL-only `coalesce` → B6b red, budget gate removed → C3b red, raw error object to `logDetail` → 2 check:play checks red. Docs: doc 19 §12.64 (new review-gate follow-ups subsection + corrected evidence figures).
-
-### 2026-12-29 · SCRUM-285: the cash-rail server — Play Developer API verification + idempotent grant (t_a568ad33)
-
-**Built (server half only):** migration `20261229140000_play_purchase_grant.sql` — `play_products` (the 14 product IDs of SCRUM-292 comment 10978 mapped to what each grants), `play_purchases` (one row per granted purchase, `purchase_token_digest` UNIQUE = the idempotency key; raw tokens never stored), and three SECURITY DEFINER, `service_role`-only RPCs: `begin_play_purchase` (server-catalogue check + 6/min rate limit, run BEFORE the provider call), `grant_play_purchase` (replay first → rate limit → product from `play_products` → claim the token → `credit`/`topup` ledger row OR inventory grant), `ack_play_purchase` (records `acknowledged_at`, idempotent). Edge Function `verify-play-purchase` (`verify_jwt = true`, body `{ purchaseToken, productId }`): JWT → pre-flight → `purchases.products.get` (package `app.josspaperar`) → purchased-state + `obfuscatedExternalAccountId` = caller check → grant → `purchases.products.acknowledge` after the grant → receipt; a failed ack returns `acknowledged: false` and a replay re-acks without re-granting. Pure helpers in `_shared/playpurchase.ts` (body/response parsing, verdict, refusal→HTTP map, RS256 service-account JWT). New gate `npm run check:play` (72 checks, in `npm run check` + CI) and SQL suite `supabase/tests/play_purchase_grant.sql` (88 assertions); `clan-api-contract.mjs` §14 asserts a signed-in client gets `42501` on all three RPCs.
-
-**Decisions to know:** credits bundles mint credits via ledger `credit`/`topup` (wallet invariant); an offering/decoration purchase writes **no** ledger row (none of the three currencies moves; `play_purchases` + `inventory` are the record — recorded in doc 19 §12.64, PM may want a non-balance audit row). The provider secret is `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (Edge secrets only; USER handoff — Play Console service account + `supabase secrets set`; doc 19 §12.64 has the exact steps and the live-token verification recipe). The client sibling (SCRUM-286 stage 2) must pass `setObfuscatedAccountId(auth.uid())` at purchase or the server refuses the token as `purchase_account_mismatch`.
-
-**Not done here (follow-up cards to pm-coordinator):** the SCRUM-299 kill switch check inside `grant_play_purchase` (owned by `t_e0fa5f4e`, in flight — its flag must be read in the same transaction as the grant) and the RTDN / `voidedpurchases.list` refund rail. **No Play credential is configured; migrations/functions were NOT deployed or pushed to hosted.**
-
-**Evidence:** `npm run check` exit 0 · `npx tsc --noEmit` exit 0 · `deno check --frozen-lockfile --node-modules-dir=auto */index.ts _shared/*.ts` exit 0 · SQL suite 88/88 and clan-api contract 137/137 on an **isolated** local stack (`JossPaperAR_cashrail`, ports 563xx — the shared stack was in use by a sibling card) · five fault injections red→green.
+**SCRUM-47 P3/P4 (`t_b956d13f`) + merge-lane fix (`t_c722744e`, PR #179):** `20261230120000` now declares ONLY `save_ancestor` (no `enforce_ancestor_cap` — the trigger body is `20261230130000`'s; hosted `db push` would otherwise apply 120000 after 130000 and revert the UPDATE slot rule). Both apply orders proved; `check:play` §4d guards it. See doc 19 §12.72.
 
 ### 2026-12-29 · SCRUM-285 follow-up: consume consumable Play purchases — `credits_*` + `offering_*` (t_6cbc641c)
+
+**Replay-resume budget charge — P3 finding `t_9b242833`, card `t_634ca23b` (2026-12-30):** `20261230160000_play_purchase_replay_budget.sql` re-creates **only** `begin_play_purchase(uuid, text, text)` (derived from `20261229190000`; `grant_play_purchase` is still `20261229220000_play_slots.sql`'s). A **settled** replay (consumable `consumed_at` set / decoration `acknowledged_at` set) stays free — no rate limit, no budget take, no provider call, `resume_allowed: true`. An **unsettled** replay charges `rate_limit_allow(p_actor, 'verify_play_purchase', 6)` then `play_api_quota_take(2)` and returns the recorded receipt with the new top-level gate field `resume_allowed: false` when either refuses (never a refusal — PR #156's rule). `verify-play-purchase/index.ts` computes `resumeAllowed = gate.resume_allowed !== false` and gates both provider call sites on it; no new response field. This closes the `t_333617cf` note below about a replay-resume provider call not being charged. Gates: `check:play` 298/298 (+22 checks, 4 positive controls, fault-tested red → green) · `supabase/tests/play_purchase_replay_budget.sql` 54 assertions · SQL suite 44/44 files. Recorded: doc 19 §12.66 "Replay-resume budget charge", follow-up row 21.
 
 **What changed (supersedes the `acknowledge`-only settlement above):** the Play cash rail now settles by product kind. Migration `20261229190000_play_purchase_consume.sql` adds `play_products.consumable` (generated: `kind <> 'decoration'`), `play_purchases.consumed_at`, `begin_play_purchase(uuid, text, text default null)` (the 2-arg form is dropped), `grant_play_purchase` receipts with `consumable`/`consumed`, and `consume_play_purchase(actor, token)` (SECURITY DEFINER, `service_role` only; sets `consumed_at` + `acknowledged_at`; refuses a decoration `22023 not_consumable`). The Edge Function `verify-play-purchase` now: `begin_play_purchase(…, token)` → **replay receipt first** (same account + product → recorded receipt, no rate limit, no provider call) → otherwise `purchases.products.get` → verdict → `grant_play_purchase` → `purchases.products.consume` for consumables (consuming also acknowledges) or `purchases.products.acknowledge` for decorations → record the timestamp through the matching RPC. Receipt adds `consumable`, `acknowledged`, `consumed`. `nextSettlementAction` (`_shared/playpurchase.ts`) is the pure decision; the three Developer API calls live there with an injectable fetch. Repeated same token after consume returns the recorded receipt (no second grant, no failure); a fresh token after consume grants again. Those are the two SQL assertions that prove the repurchase path.
 
@@ -189,16 +194,6 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
 **Round 3 — security-engineer P1 fixed (card `t_333617cf`, 2026-12-30):** a revoked/refunded token was answered `granted:true` (HTTP 200) instead of `409 purchase_revoked`, because this PR moves the replay answer into `begin_play_purchase` (replay-first, before the rate limit) and the Edge Function returns `receipt = gate.receipt` on that branch **without calling `grant_play_purchase`** — so `grant_play_purchase`'s `purchase_revoked` refusal never ran. Now `begin_play_purchase` in `20261229190000_play_purchase_consume.sql` computes the token digest and refuses a `play_revocations` row (`23514`, `detail.refusal = purchase_revoked`) **before** its replay branch (`playRefusalToHttp` → 409). `supabase/tests/play_purchase_consume.sql` section I extended to 102 assertions (I1c–I1e: `begin_play_purchase` refuses a granted-then-revoked token and returns **no receipt**; I1f: an ungranted revoked digest is refused at the pre-flight too); `check:play` gains a `begin_play_purchase` revoked-before-replay carry-forward check via a shared `revokedBeforeReplay(sql)` predicate + a positive control (233/233). Migration header, `comment on function begin_play_purchase` and the `verify-play-purchase` contract comment corrected. **Gates at the head:** `npm run check` exit 0 (`check:play` 233/233, `check:lib` 1128/1128) · `npx tsc --noEmit` exit 0 · `deno check --node-modules-dir=none */index.ts _shared/*.ts` exit 0 · SQL suite 38/38 files (`play_purchase_consume.sql` 102 assertions) on an isolated local stack (`JossPaperAR_333617cf`, ports 643xx) · `check:clanapi` 140/140 · fault-tested: remove the `begin_play_purchase` revocation gate → SQL I1c red; restore → green; the new `check:play` predicate is false on `02b09f8`'s migration and true on the resolved file.
 
-### 2026-12-27 · deterministic seq tie-break for consent newest-row ordering (t_e844167c)
-
-**The defect:** the newest-row reads — `record_consent()` and the `submit_burn` / `request_cartoonize` consent gates — ordered consent rows by `"at" desc, id desc`. `at` defaults to `now()`, the TRANSACTION timestamp (constant within one transaction), and `id` is a random uuid, so two same-(user, kind) rows written in ONE transaction tie-break randomly: "latest row wins" was a coin flip. Production exposure was LOW (one row per call, each its own transaction), but a future batch consent import would make the gate read an arbitrary row.
-
-**The fix (migration `20261227180000_consent_records_seq.sql`):** monotonic `seq bigint` (`nextval('consent_records_seq')`, sequence owned by the column) becomes the tie-break after `"at"`; the three readers now order `"at" desc, seq desc`. Existing rows backfill as `epoch_ms(at) + row_number() per (user, kind)`; the sequence advances past the highest backfilled value. The uuid primary key stays — it just left the ordering. The client mirror moved in lockstep (`src/lib/consent.ts` selects + orders `seq`; the check:lib gate that pinned `id` now pins `seq`, mutation-tested red→green).
-
-**Proof (isolated second stack — sibling tasks were sharing the main stack mid-run):** AC8 13/13 autocommit (12 original + new C8) · AC9 5/5 under `-1` · enforcement 22/22 incl. new E13 · full `check:db` green · `npm run check` green (1111/1111 check:lib). New tests C8/E13 write grant+withdrawal in ONE transaction — the tie was CI-invisible (CI runs autocommit, where each do-block is its own transaction). Fault injection with the OLD ordering: RED 3/6 runs per mode (C5+C8 under `-1`, C8 under autocommit, E13 under `-1`); coin-flip demo: uuid tie-break wrong 10/20, seq tie-break 0/20. Backfill proven on real rows (seq = base+1/base+2, idempotent re-run, sequence above max).
-
-⚠️ **Deploy ordering:** the app release must NOT ship before `db push` adds the column (missing column → records-read error → empty consent state → lockout). The migration is safe to push any time (old clients ignore the column). → §4. Sibling cards in the same area: `t_9578f3e3` (clock_timestamp cherry-pick — compatible, finer-grained `at`) and `t_d352dff9` (teardown — same test file; expect an end-of-file merge conflict).
-
 ### 2026-12-29 · SCRUM-298: opt-in Sentry crash/ANR telemetry (t_4b86031a)
 
 **What shipped:** `@sentry/react-native` `~7.11.0` (Expo SDK 57 resolver), `@sentry/react-native/expo` config plugin in `app.json` (`url: https://de.sentry.io/`, `organization: joss-paper-ar`, `project: joss-paper-ar`; auth from `SENTRY_AUTH_TOKEN` on EAS only — never inlined), `metro.config.js` with `getSentryExpoConfig`, root layout wrapped in `Sentry.wrap(RootLayout)`. Prepared from the current Expo guide (https://docs.expo.dev/guides/using-sentry/) and Sentry Expo guide (https://docs.sentry.io/platforms/react-native/guides/expo/, last_updated 2026-12-11), manual install path.
@@ -209,7 +204,7 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
 **Notice + privacy:** `NOTICE_VERSION` bumped `n4-2026-12` → `n5-2026-12` with migration `20261229250000_notice_version_n5.sql` (lockstep gate 34b); EN/ZH `privacy.firstRun` and `privacy.analyticsOptIn` now name Sentry, `de.sentry.io`, and 30-day retention; `public/privacy.html` §1/§2/§3/§4 updated (effective 29 December 2026) with the Sentry processor + transfer disclosure (Germany, 30 days, opt-in conditional) and crash/ANR retention row. Play Data Safety rows written in doc 23 §4b (handoff for SCRUM-290); doc 13 §1 row 15 / §2, doc 20 §7.2 updated.
 
-**Gates:** check:lib §38 added (version/plugin/metro/init/consent/scrub negatives/disclosure/identity-transition re-checks) — fault-tested red→green (`sendDefaultPii: true`, an unscrubbed ancestor key, a missing identity-transition re-check and unscrubbed `logentry`/`fingerprint` each go red). `npx tsc --noEmit` exit 0; `npm run check` exit 0.
+**Gates:** check:lib §38 added (version/plugin/metro/init/consent/scrub negatives/disclosure/identity-transition re-checks) — fault-tested red→green (`sendDefaultPii: true`, an unscrubbed ancestor key, a missing identity-transition re-check and unscrubbed `logentry`/`fingerprint` each go red). `npx tsc --noEmit` exit 0; `npm run check` exit 0. P3 batch `t_5f1a32f0`: §38 comment-stripped slices + placement gates; SettingRow `disabled` (doc 19 §12.51).
 
 **External handoffs (Sentry project settings, CLI cannot set):** 30-day retention (`Settings → Security & Privacy` / project retention), server-side IP strip ("Prevent Storing of IP Addresses"), Expo dashboard Sentry integration link — tracked in `follow-up-items.md` §2 rows 25–27 (Play Data Safety answers: row 28 → doc 23 §4b, SCRUM-290).
 
@@ -217,79 +212,21 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
 **Follow-up (2026-12-30, card `t_09beef1b`, finding `t_02793f2e`):** `stopTelemetry()` now bounds `Sentry.close()` with `Promise.race` at `CLOSE_TIMEOUT_MS = 2000` (the RN SDK `close()` takes no timeout argument — `ReactNativeClient.close()` calls `super.close()` with none, so core's `drain(undefined)` is unbounded); `runSignOut` holds `signingOut` through `resetTelemetryConsent()` → `clearCell()` → `router.replace(ACCOUNT_ROUTE)` and clears it after the replace, and the `settings-signout` row ignores presses while signing out — doc 13 §1 row 15 note, gates in `check:lib` §38.
 
-**Follow-up (2026-12-30, roll-up card `t_e643d8c6`, finding `t_246396a1`):** the §38 comment stripper now removes **trailing** `//` comments on code lines (`(^|[^:])\/\/.*$`, `://` in a URL preserved) and is applied to `telemetry.ts`, `settings.tsx` and `account.ts`, with a stripper positive-control check — a trailing-comment fault in `runSignOut` is RED 3/1220 (doc 19 §12.70).
+**Follow-up (2026-12-30, roll-up card `t_e643d8c6`, finding `t_246396a1`):** the §38 comment stripper was hardened to remove **trailing** `//` comments on code lines — superseded on rebase (card `t_60174afc`): PR #190/#195's shared `stripComments()`/`codeOnly()`/`callSites()` scanner (doc 19 §12.72 · §12.74, guard in §46) already does this and the §38 gates now read `codeOnly`, so the local regex was dropped (doc 19 §12.75).
 
 ---
 
-## 3 · The 2026-11-29 review, and Sprint 4
+## 3 · The 2026-11-29 review, and Sprint 4 — archived
 
-A full code · document · **penetration** · compliance review ran on 2026-11-29 and filed **23 tickets —
-SCRUM-245 … SCRUM-267** (register F1–F22; F18 was recorded but not ticketed). **One ticket was
-withdrawn**: SCRUM-255, re-measured with no defect found (record §11). Ticket status is read from Jira.
-The record is **[[review-2026-11-29]]** (coverage log · verified-clean tables · the register); the
-sections that carry each closing proof are §14 (SCRUM-262 to SCRUM-265) · §15 (SCRUM-256) · §16
-(SCRUM-250) · §17 (SCRUM-252, SCRUM-259, SCRUM-253) · §18 (SCRUM-251) · §22 (SCRUM-247) · §23
-(SCRUM-246) · §25 (SCRUM-249) · §26 (SCRUM-267) · §27 (SCRUM-258, SCRUM-266).
+The 2026-11-29 review record moved **verbatim** to `archived_2026-11-29/next-ai-context-2026-11-29.md` (its section *Moved from
+`next-ai-context.md` 2026-12-30*) when this file crossed the `check:docs` 60 KB
+ceiling on the PR #178 rebase. Nothing was deleted. The review record is
+**[[review-2026-11-29]]**; ticket status is read from Jira.
 
-**Sprint 4** (`SCRUM Sprint 4`, 2026-11-29 → 2026-12-16) carried 14 review tickets: SCRUM-246,
-SCRUM-247, SCRUM-249, SCRUM-250, SCRUM-251, SCRUM-253, SCRUM-254, SCRUM-257, SCRUM-258, SCRUM-259,
-SCRUM-260, SCRUM-261, SCRUM-266 and SCRUM-267.
-
-⚠️ **Correction (2026-12-26): the first count in this section was wrong.** It read "23 findings" and
-then "17 closed + 1 withdrawn + 13 open", which did not match the register. The review filed 23
-tickets; SCRUM-255 was withdrawn; ticket status comes from Jira, never from a summary. The correction
-that matters most is below: **SCRUM-245 was NOT closed on 2026-11-29 — the count above was wrong.** The
-review converted five of the six leak sites, but the merged commit (`9f0e2bf`) never carried the
-sixth (`weekly-roll`'s RPC error) **and no gate existed to notice** — the raw-error leak survived on
-`main` for a month until Sprint 5 re-filed it. A review claim without a gate is a claim that rots.
-Now actually closed: the fix, the `check:lib` §36 leak-class gate (fault-tested red → green), and a
-live A/B fault test on the local stack (a real Postgres `22007` leaked from the old code and was
-sanitised by the new one). See [[follow-up-items]] §3 and the branch `cline/245-raw-errors`.
-
-**`251` closed 2026-11-30.** The service landed on 2026-11-29 (INSERT revoked, `record_consent()` the
-only writer); the **UI half** landed the next day — onboarding asks doc 13 §5's notice and calls
-`recordConsent()` for every kind it asks about, and Settings can **withdraw** analytics as its own
-append-only row. `check:lib` §34 gained a **presence** check (a real caller exists), because the old
-absence check passed for a day on a feature that did not exist. **Proven on glass the same day**
-(`HN…5386`, Expo Go over Metro 8084): the notice renders EN + 中文, granting made Settings read
-**On** from the server, and withdrawing then re-entering Settings read **Off** — a fresh
-`readConsent()`, not a local flag.
-
-**`260` verified 2026-11-30 — nothing *could* prove it yet, so the build now fails closed.** `eas.json` has **no
-`env` block at all**, `.easignore` excludes `.env`, so a cloud build has no source for the two
-`EXPO_PUBLIC_SUPABASE_*` values except EAS's own environment — and the runbook's proof quotes the **`preview`**
-environment, because **`buildProfile: production` returns zero builds**: every Android build on the project is
-`preview`. The production route was never wrong; it was never *run*. ⚠️ The failure mode is the bad one — a **green
-build** shipping an APK that opens and cannot reach Supabase (measured on `bc92bdce`, 2026-10-18: bundle held **0**
-occurrences of the project ref). So the fix is not a doc: `eas-build-post-install` → `src/lib/checks/build-env.ts`
-**exits 1** when either value is absent, printing the resolved **host** and never the key; `check:buildenv` (**6**
-checks, inside `npm run check`) asserts the hook is still wired and that the guard covers every key
-`src/lib/supabase.ts` reads. ⚠️ **One assumption only the first production build settles**: that EAS exports
-*user* env vars to the hook — Expo's docs guarantee `EAS_BUILD_PLATFORM`, not user vars. If that is wrong the build
-fails **loudly**, which is one wasted attempt instead of a silent store release. Quota resets **2026-12-01**.
-
-**The one thing that breaks the most, in one line** — worth more than any ticket:
-
-> A `with check (user_id = auth.uid())` policy is an **identity** check, not a **rule** check.
-> Every rule that must hold belongs in the policy, in a trigger, or behind a `SECURITY DEFINER`
-> RPC over a table the client cannot write. **A rule that lives only in a `SECURITY INVOKER` RPC
-> is advisory.**
-
-That produced the critical finding: a forged `status='styled'` capture earned tribute with **no
-photo, no AI spend and no credit fee**. It is fixed and fault-tested — and it is the shape to look
-for whenever a new client-writable column appears.
-
-**Sprint 4** (`SCRUM Sprint 4`, 2026-11-29 → 2026-12-16) carried 14 tickets — the list is at the top of §3.
-
-⚠️ **PR #99 carries three commits and one of them is not review work:** `9f0e2bf` (the review's
-52 files) · `fa23b4f` (251's UI half) · `95fd0fe` (`chore(deps)` — the 8 Expo SDK 57 packages
-`expo-doctor` flags, one **patch** behind). That third commit exists because `App checks` went red on
-an untouched `package.json`/lockfile: the `SCRUM-120` treadmill, not a defect in the PR. ⚠️ **And it
-taught a new trap** — see `AGENTS.md` → the worktree's `expo install --check` lies (its `node_modules`
-is a Deno-cached tree, so it named `react-dom` while CI named eight Expo packages). Read the failing
-job's log; it is the only source of truth about what CI sees.
-
----
+> The one line worth keeping in view: a `with check (user_id = auth.uid())` policy is an
+> **identity** check, not a **rule** check. Every rule that must hold belongs in the policy,
+> in a trigger, or behind a `SECURITY DEFINER` RPC over a table the client cannot write.
+> **A rule that lives only in a `SECURITY INVOKER` RPC is advisory.**
 
 ## 4 · What needs YOU (PM)
 
@@ -390,7 +327,11 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
   '.[].number'` → `pulls/<n>/files` → `supabase/migrations/*.sql` for the in-flight ones (2026-12-30: #155
   `20261229170000`, #157 `20261229210000`, #161 `20261229230000`, and #158 to be renumbered to
   `20261229250000`). Take the lowest free slot above main's latest; when the migration supersedes a pending
-  one, see §4 for the ordering constraint.
+  one, see §4 for the ordering constraint. `check:sql` **rule 6** also fails a `client_feature_flags()`
+  definition that reads the boolean `app_config` keys and sorts at or after the closed-at definition — the
+  closed-at body must be the last one applied. When you renumber a migration carried on a stale branch, pick
+  a version BELOW the one that supersedes it: a renumbered file still executes when `db push` applies it, so
+  merge order matters as well as the number.
 - ⚠️ **Read `AGENTS.md` before touching a device or the hosted project** — the worktree/`.env`/8081-port
   traps there each cost a session once already.
 
@@ -400,7 +341,7 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 
 | what | where |
 |---|---|
-| **Every session S2→S84** | `archived_2026-11-29/next-ai-context-2026-11-29.md` (513 KB, intact) |
+| **Every session S2→S84** | `archived_2026-11-29/next-ai-context-2026-11-29.md` (513 KB, intact; also holds the 2026-12-30 moved §3) |
 | The old open-work list | `archived_2026-11-29/follow-up-items-2026-11-29.md` |
 | Session-1 concept + this review's predecessor | `archived_2026-11-29/brainstorming-session-1.md` · `project-summary.md` |
 | The review that produced Sprint 4 | `review-2026-11-29.md` |

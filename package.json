@@ -60,7 +60,7 @@
     "check:pathc": "node supabase/checks/pathc-check.ts",
     "check:clientaddr": "node supabase/checks/client-address-check.ts",
     "check:opgate": "node supabase/checks/operator-gate-check.ts",
-    "check:sql": "node supabase/checks/sql-structure.js",
+    "check:sql": "node supabase/checks/sql-structure.js && node supabase/checks/replay-safety.js",
     "check:rls": "node supabase/checks/rls-coverage.js",
     "check:docs": "node src/lib/checks/docs.ts",
     "check:actions": "node src/lib/checks/actions-pinned.ts",
