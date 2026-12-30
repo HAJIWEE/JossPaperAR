@@ -23,7 +23,8 @@
 --  What this migration does instead: the same rule is enforced inside
 --  `enforce_ancestor_cap()`, the BEFORE INSERT OR UPDATE trigger on
 --  `public.ancestors`, which already reads `clans.ancestor_cap` `for share`
---  (20261230120000_play_slots_hardening.sql). The trigger's FOR SHARE conflicts
+--  (re-declared in full below; merge-lane fix `t_c722744e` left PR #179's
+--  20261230120000 declaring only `save_ancestor`). The trigger's FOR SHARE conflicts
 --  with `record_play_revocation`'s FOR UPDATE, so an edit blocks until the
 --  cap-lowering transaction commits and then reads the NEW cap. The lock order
 --  is unchanged — the `ancestors` row lock first, then the `clans` row share
@@ -31,10 +32,11 @@
 --  writer of `public.ancestors`, not only the RPC.
 --
 --  ── WHAT ────────────────────────────────────────────────────────────────────
---   · public.enforce_ancestor_cap() — re-declared IN FULL. It carries the
---     `for share` on the `clans` read from 20261230120000_play_slots_hardening
---     (so this file is the complete latest body whether or not PR #179 merged
---     first) plus one new rule on the UPDATE path:
+--   · public.enforce_ancestor_cap() — re-declared IN FULL. It is the complete
+--     and only latest body of the trigger: the `for share` on the `clans` read
+--     is part of this file's own declaration (PR #179's
+--     20261230120000 no longer re-declares the trigger, merge-lane fix
+--     `t_c722744e`) plus one new rule on the UPDATE path:
 --       TG_OP = 'UPDATE' and the slot CHANGED and `new.slot >= cap`
 --         → `P0001 altar slot <n> is at or above the clan altar cap (<cap>)`
 --     A slot that does NOT change (a rename, `p_slot` null keeps the current
@@ -48,9 +50,9 @@
 --   from public / anon / authenticated / service_role since
 --   20261003091500_revoke_trigger_function.sql) and the `ancestors_enforce_cap`
 --   trigger binding. Version 20261230130000 sorts after
---   20261230120000_play_slots_hardening.sql (PR #179, the latest open-PR
---   prefix at the time of writing) and after 20261229240000, so it is the
---   latest definition of `enforce_ancestor_cap()`.
+--   20261230120000_play_slots_hardening.sql (which declares only
+--   `save_ancestor`) and after 20261229240000, so it is the latest definition
+--   of `enforce_ancestor_cap()` in any apply order.
 --   The RPC-level fast-fail guard in 20261230120000 (`p_ancestor_id` set and an
 --   explicit `p_slot >= v_cap` → the same message and errcode) is NOT
 --   re-declared here; it and this trigger rule raise the identical P0001.
