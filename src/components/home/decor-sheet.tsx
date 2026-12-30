@@ -28,10 +28,13 @@ import type { DecorationCode, DecorationSlot } from '@/domain/catalogue';
 import {
   CATEGORY_COPY,
   categoryOf,
+  notOwnedStateKey,
   optionsForSlot,
   sheetLayout,
   type DecorOption,
 } from '@/lib/decorate';
+import { cashRailVisible } from '@/lib/feature-flags';
+import { useFeatureFlags } from '@/lib/feature-flags-hook';
 import { localized, t } from '@/lib/i18n';
 import { brand, onColorCream, surface, text } from '@/theme/tokens';
 
@@ -40,12 +43,15 @@ function cashOf(cents: number | null): string {
   return cents === null ? '0.00' : (cents / 100).toFixed(2);
 }
 
-function stateLine(o: DecorOption): string {
+function stateLine(o: DecorOption, cashRail: boolean): string {
   if (o.state === 'equipped') return t('decor.stateEquipped');
   if (o.state === 'owned') return t('decor.stateOwned');
   /** ⚠️ ONE LINE, and shorthand keys — `check:copy` fails a `t()` split across lines, by design. */
   const cash = cashOf(o.decoration.cashPrice);
   const points = String(o.decoration.price ?? 0);
+  if (notOwnedStateKey(cashRail) === 'decor.stateNotOwnedPoints') {
+    return t('decor.stateNotOwnedPoints', { points });
+  }
   return t('decor.stateNotOwned', { cash, points });
 }
 
@@ -77,6 +83,8 @@ export function DecorSheet({
   const copy = CATEGORY_COPY[categoryOf(slot)];
   const options = optionsForSlot(slot, owned, equipped);
   const layout = sheetLayout(options.length);
+  const flags = useFeatureFlags();
+  const cashRail = cashRailVisible(flags);
   /** SCRUM-227 — the couplet text belongs to the SIDE category's picker. */
   const showInscribe = inscribe !== undefined && inscribe.available && categoryOf(slot) === 'side';
   /**
@@ -173,7 +181,7 @@ export function DecorSheet({
                       { fontSize: 11.5 * scale, color: o.state === 'unowned' ? text.inkSoft : text.gold },
                     ]}
                   >
-                    {stateLine(o)}
+                    {stateLine(o, cashRail)}
                   </Text>
                 </View>
                 <View

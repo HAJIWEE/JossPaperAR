@@ -902,6 +902,17 @@ ancestor-slots RPCs; verified on a local stack reset to this head's 74 migration
 here — PR #155's §15 drives `client_feature_flags` over real PostgREST. **US$0.00** — local node
 only; nothing deployed.
 
+**Follow-up — points-only copy when the cash rail is off (kanban `t_c92be3ac`, findings `t_dd56219b` · `t_28b0eabc`, 2026-12-30).**
+
+Two review findings on PR #150 asked for points-only copy while `cash_rail_enabled = false`. Their disposition:
+
+| surface | finding | outcome |
+|---|---|---|
+| Store → Decorations intro (`store-decor-intro` → `store.decorIntro`) | P2 `t_dd56219b` | **already points-only on `main`** — SCRUM-306's copy normalisation (#175, `0ba9681`) rewrote both locales to `'Decorations stay on your altar. Buy them with Tribute points.'` / `'装饰会留在你的神龛上，用功德点购买。'`, so the intro names no cash with the rail on *or* off. No second message key was added: it would be a byte-identical duplicate. `check:lib` §44 now fails if either locale's `store.decorIntro` contains `$`, `cash` or `现金`, or if the Decorations block stops rendering it. |
+| Home → `DecorSheet` unowned-row state line (`decor.stateNotOwned`) | P3 `t_28b0eabc` | **gated**: `DecorSheet` reads `useFeatureFlags()` → `cashRailVisible(flags)` (the shared snapshot + single-flight refresh, the same idiom as `store.tsx` and `rewarded-ad-gate.tsx`) and `notOwnedStateKey(cashRail)` in `src/lib/decorate.ts` picks `decor.stateNotOwnedPoints` when the rail is off and `decor.stateNotOwned` when it is on. New message `decor.stateNotOwnedPoints`: en `'Not owned · %{points} pts'`, zh `'未拥有 · %{points} 点'`. |
+
+Evidence: `npx tsc --noEmit` 0 · `npm run check` 0 (`check:lib` **1246**, §44 18 → **26** client checks; `check:copy` 23 over 392 keys) · fault-tested red→green on all three gates: `notOwnedStateKey` ignoring the flag → `flag off ⇒ the picker state line selects the points-only key` red; the pre-fix ungated `stateLine` → `the picker state line is gated on the cash rail` red; the old cash intro string restored → `the Store decorations intro names no cash in either locale` red; each restored → 1246/1246 green. **US$0.00** — local node only.
+
 ### 12.70 · SCRUM-47 — the altar-slot cap on the EDIT path enforced in the `ancestors_enforce_cap` trigger, under the clan-row `for share` lock (2026-12-30)
 
 **The finding (`t_fd9580ca`, security-engineer at gate `t_95c389b4` on PR #179, head `ce5282f`).** PR #179's `20261230120000_play_slots_hardening.sql` (card `t_b956d13f`) added the edit-path `v_slot >= v_cap` refusal to `save_ancestor` and made `enforce_ancestor_cap()` read `clans.ancestor_cap` `for share` — but `save_ancestor`'s own cap read stayed an unlocked `select`, so an edit with an explicit `p_slot` could compare against a cap a concurrent `record_play_revocation` (`for update` on the clan row) was lowering and land a tablet at a slot index at or above the new cap. Non-blocking P4: placement only, the `live_count >= cap` count cap still held, and the same state is reachable sequentially after any cap lowering.
@@ -1392,6 +1403,11 @@ The worker has no Play service-account credential — nothing was downloaded, re
 - **SCRUM-299 kill switch (`t_e0fa5f4e`, in flight)** — the server-side cash-rail gate belongs INSIDE
   `grant_play_purchase` (SCRUM-299 comment 10936: the flag read and the grant in one transaction). This migration does
   not read the flag; a follow-up card (`kanban_create` → pm-coordinator) wires the SCRUM-299 knob into the RPC.
+- **Client copy surfaces gated by `cash_rail_enabled` (`t_c92be3ac`, findings `t_dd56219b` · `t_28b0eabc`,
+  2026-12-30)** — two copy surfaces that quote a cash price are gated on the client flag, recorded in
+  §12.67: the home `DecorSheet` unowned-row state line switches to `decor.stateNotOwnedPoints` when the
+  rail is closed, and the Store's Decorations intro (§`store.decorIntro`) carries no cash wording in
+  either locale (SCRUM-306's copy normalisation already rewrote it points-only before this card).
 - **Refund / revocation** — RTDN (Cloud Pub/Sub push + OIDC verification) and the `voidedpurchases.list` sweep are not
   built. A cancelled/pending token is refused and grants nothing; what a refund does to spent credits is a policy
   question. Follow-up card to pm-coordinator.

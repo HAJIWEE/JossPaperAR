@@ -98,13 +98,16 @@ awaiting merge.
   parses the two boolean fields the RPC returns (`FLAG_KEYS`), boolean-`true` only,
   fail-closed: absent/malformed/error ⇒ `false` (cash rail and rewarded-ad entry hidden — the same
   disabled state). The Store gates its cash chip, cash price pills and confirm cash action on
-  `cashRail`; the reward screen mounts its rewarded-ad entry seam inside `RewardedAdGate`
+  `cashRail`; the home `DecorSheet` gates an unowned row's state line the same way
+  (`decor.stateNotOwnedPoints` when the rail is off, `kanban t_c92be3ac`) and the Store's
+  Decorations intro carries no cash wording in either locale; the reward screen mounts its
+  rewarded-ad entry seam inside `RewardedAdGate`
   (`REWARDED_AD_ENTRY` stays `null` until SCRUM-141/142 supplies the card). App reads at launch, on
   screen/gate mount and on foreground resume — a server flip-off needs no app update and no deploy.
   Operator runbook: doc 23 §E; design record: doc 19 §12.67. **No migration ships here**: the
   server knob is PR #155's `20261229170000_cash_rail_closed_at.sql` (timestamp keys +
   `client_feature_flags()`; the grant gate is `20261229220000`'s) — the boolean `app_config`
-  keys are retired there. `check:lib` §44 (18 client checks) is the client gate.
+  keys are retired there. `check:lib` §44 (26 client checks) is the client gate.
 - **Operator-gate hardening + local key hygiene** (`SCRUM-275`, built 2026-12-27): the two
   `verify_jwt = false` gates (`weekly-roll`, `purge-storage`) now compare SHA-256 digests
   (`acceptsSecretKey()` async + migration `20261227190000_purge_storage_token_digest.sql`),
