@@ -78,7 +78,15 @@
           "backgroundColor": "#1b1613"
         }
       ],
-      "expo-iap"
+      "expo-iap",
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://de.sentry.io/",
+          "organization": "joss-paper-ar",
+          "project": "joss-paper-ar"
+        }
+      ]
     ],
     "web": {
       "favicon": "./assets/favicon.png",

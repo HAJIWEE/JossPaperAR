@@ -177,6 +177,8 @@ Doc 12 §D8 still holds: the **single inventory from doc 13 §1** feeds all thre
 2. the **Play Data Safety form** ([[12-security-and-legal-scoping]] §B.5 hook 2 → **SCRUM-43 / SCRUM-19**), and
 3. the **GDPR Art. 13 disclosures** (if EEA-listed).
 
+⚠️ **Inventory addition (2026-12-29, SCRUM-298):** row 15 in [[13-privacy-and-retention]] §1 — **crash and ANR diagnostics** via Sentry (`de.sentry.io`, Germany), **opt-in** under the existing `analytics` consent kind, 30-day retention. The matching Play Data Safety answers (crash logs + diagnostics = Collected, optional/conditional, shared with Sentry, not ephemeral, 30 days) are in [[23-play-store-and-device-runbook]] §4b — handoff for SCRUM-290.
+
 ### 7.3 The two runbooks that make the policy real
 
 * **Breach** — doc 12 §D6: who decides, the **3-day PDPC** clock and the **72h GDPR** clock, where events are logged (*never* photo bytes or ancestor names — doc 12 §A.3 S7).
