@@ -622,6 +622,37 @@ ancestor-slots RPCs; verified on a local stack reset to this head's 74 migration
 here — PR #155's §15 drives `client_feature_flags` over real PostgREST. **US$0.00** — local node
 only; nothing deployed.
 
+### 12.69 · SCRUM-47 — the altar-slot cap on the EDIT path enforced in the `ancestors_enforce_cap` trigger, under the clan-row `for share` lock (2026-12-30)
+
+**The finding (`t_fd9580ca`, security-engineer at gate `t_95c389b4` on PR #179, head `ce5282f`).** PR #179's `20261230120000_play_slots_hardening.sql` (card `t_b956d13f`) added the edit-path `v_slot >= v_cap` refusal to `save_ancestor` and made `enforce_ancestor_cap()` read `clans.ancestor_cap` `for share` — but `save_ancestor`'s own cap read stayed an unlocked `select`, so an edit with an explicit `p_slot` could compare against a cap a concurrent `record_play_revocation` (`for update` on the clan row) was lowering and land a tablet at a slot index at or above the new cap. Non-blocking P4: placement only, the `live_count >= cap` count cap still held, and the same state is reachable sequentially after any cap lowering.
+
+**Disposition — the suggested `for share` inside `save_ancestor` was evaluated and NOT taken.** It would take the `clans` row lock BEFORE the `ancestors` row write, while `delete_my_data` (`20261227150000_delete_my_data_couplet_inscriptions.sql:120` deletes the founded clans' `ancestors` rows, `:135` deletes the `clans` rows) takes the two in the opposite order — a lock-order inversion and a deadlock cycle (one transaction holds the clan row and waits on a tablet row; the other holds that tablet row and waits on the clan row). `record_play_revocation` itself is harmless (it locks the clan row before touching anything else).
+
+**What landed instead — the rule is in the trigger, under the same `for share` read.** `supabase/migrations/20261230130000_play_slots_edit_cap_lock.sql` re-declares `public.enforce_ancestor_cap()` IN FULL: the `for share` on `clans.ancestor_cap` carried from `20261230120000` (so this file is the complete latest body whether or not PR #179 merged first) plus one new rule on the UPDATE path — `TG_OP = 'UPDATE'`, the slot CHANGED, `new.slot >= cap` → `P0001 altar slot <n> is at or above the clan altar cap (<cap>)`. Because the trigger's `for share` conflicts with `record_play_revocation`'s `for update`, an edit blocks until a cap-lowering transaction commits and then reads the NEW cap — the race is closed without changing the lock order the trigger has had since `20261230120000`. The rule now holds for every writer of `public.ancestors`, not only the RPC. `new.archived_at is not null` still returns early (archiving never trips the cap); `p_slot` null keeps the slot (`new.slot` is not distinct from `old.slot`), so a tablet at an index above a lowered cap can still be renamed; the insert path, the `live_count >= cap` count check (`23514`) and the `for share` read are unchanged. No table, column, constraint, index, trigger or ACL change. The RPC-level fast-fail guard in `20261230120000` is not re-declared — it raises the identical `P0001` message/errcode.
+
+| piece | file | what it does |
+|---|---|---|
+| migration | `supabase/migrations/20261230130000_play_slots_edit_cap_lock.sql` | `enforce_ancestor_cap()` re-declared IN FULL: `for share` cap read + the UPDATE-path slot rule (`TG_OP = 'UPDATE'`, changed slot ≥ cap → `P0001`) |
+| tests | `supabase/tests/play_slots_edit_cap.sql` (**19 assertions**, E1–E9) | function shape (`for share`, the `TG_OP = 'UPDATE'` spelling, the count check, `security definer`, the `ancestors_enforce_cap` trigger binding) · insert path places at slot 0 · an explicit `p_slot` at the cap → `P0001` and the slot is unchanged · `p_slot` below the cap moves · **a direct superuser `UPDATE` (RPC bypassed) to slot 10 at cap 10 → `P0001`** — the rule is in the trigger · a direct `INSERT` at the 10th live slot → `23514` · a tablet at slot 11 with the cap lowered to 11 can still be renamed (`p_slot` null) and can still move to slot 5 · archiving a tablet above the cap is allowed · teardown leaves no residue |
+| gate | `supabase/checks/play-rail-check.ts` §14 (+9 checks) | re-declared in full · the changed-slot rule · `for share` · count check + `check_violation` · archiving early return + missing-clan refusal · **the migration does NOT re-declare `save_ancestor`** (no clans-before-ancestors lock order) · 3 positive controls (insert-only guard missed; the lowercase `tg_op = 'update'` spelling missed; unlocked cap read missed) |
+| docs | this section · `follow-up-items.md` row 29 | pending `db push` note + the lock-order rationale |
+
+**Deploy ordering.** `20261230130000` joins the pending `supabase db push --linked` set with `20261229220000` / `20261229240000` / `20261230120000` (follow-up-items row 29).
+
+**Pre-existing deadlock class (recorded, not introduced here).** Since `20261230120000` made the trigger acquire the clan row `for share` AFTER the `ancestors` row lock, an `ancestors` UPDATE that holds a tablet row while a `delete_clan`-style path holds the `clans` row and cascades onto that tablet can deadlock; PostgreSQL aborts one of the two transactions (`40P01`), no data is corrupted. This migration keeps that same lock order (it does not add a second inversion) and changes nothing about that class.
+
+**Evidence.** `npm run check` **exit 0** (`check:sql` **76** migrations / 76 distinct versions; `check:docs` 12/12; `check:lib` 1215/1215; `check:play` **265/265** — §14 included); `npx tsc --noEmit` exit 0. Local stack `postgres` DB (main's 74 migrations; `20261230130000` applied by hand and the function restored to main's body afterwards): `supabase/tests/play_slots_edit_cap.sql` **19/19**; `bash supabase/checks/run-sql-tests.sh "postgresql://postgres:***@127.0.0.1:54322/postgres"` → **41/41 files PASS** (`play_slots.sql` 103/103, `play_revocation_slots.sql` 47/47).
+
+Two-session race probe (A: `BEGIN; UPDATE public.clans SET ancestor_cap = 11; SELECT pg_sleep(4); COMMIT`; B at t=1s: authenticated `save_ancestor(clan, 'Moved', p_slot => 11, p_ancestor_id => tablet)` at cap 12 → 11):
+
+| trigger body | session B | final state |
+|---|---|---|
+| main (`20261003085500`) | returned in **0 s**: `{"slot": 11, …}` | cap 11, tablet slot 11 — the finding reproduces |
+| `20261230130000` | **blocked 3 s**, then `P0001 altar slot 11 is at or above the clan altar cap (11)` | cap 11, tablet slot 5 |
+| fault variant — `for share`, slot rule removed | **blocked 3 s**, then `{"slot": 11, …}` | cap 11, tablet slot 11 |
+
+The third row is why the rule is in the trigger and not just the lock: the `for share` serialises, but only the changed-slot rule refuses. Fault tests red → green: main-state body → `play_slots_edit_cap.sql` red at `E1a`; rule-removed variant → red at `E1b`; restored → 19/19 green. **US$0.00** — local stack only.
+
 ### 12.66 · SCRUM-285 follow-up — consume Play purchases for consumable products (`credits_*` + `offering_*`) (2026-12-29)
 
 #### The symptom this fixes
