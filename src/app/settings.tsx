@@ -8,10 +8,9 @@
  *
  * ── ⚠️ EVERY ROW THAT IS NOT BUILT SAYS SO ──────────────────────────────────
  * The board draws a notifications toggle, an analytics toggle, an export row and a policies row.
- * ⚠️ **The analytics toggle is now LIVE (SCRUM-251)** — but it is a **consent record, not a data
- * pipeline**: switching it ON records the answer through `record_consent()`, and switching it OFF
- * records a **WITHDRAWAL** as a new append-only row (doc 13 §5: withdrawal must be as auditable as
- * granting). No analytics SDK exists, so the toggle still sends nothing anywhere.
+ * ⚠️ **The analytics toggle is LIVE (SCRUM-251)** — switching it ON records an `analytics` grant
+ * through `record_consent()`, and switching it OFF records a **WITHDRAWAL** as a new append-only
+ * row; both answers then call `syncTelemetryConsent()` to start or stop Sentry telemetry.
  * ⚠️ **The policies row is now LIVE (SCRUM-271)** — it opens the hosted privacy policy at
  * josspaperar.app/privacy, the page the Play listing and Data Safety declaration point at.
  * ⚠️ The remaining unbuilt rows — notifications, export — have nothing behind them, and ⚠️ a toggle that
@@ -58,7 +57,7 @@ import { clearOnboarded } from '@/lib/onboarded';
 import { ScreenHud } from '@/components/screen-hud';
 import { t } from '@/lib/i18n';
 import { HUD, SETTINGS_ROW } from '@/lib/profile';
-import { brand, fontSize, onColorCream, radius, surface, text } from '@/theme/tokens';
+import { brand, fontSize, onColorCream, radius, surface, text, TOUCH_TARGET } from '@/theme/tokens';
 
 /** One Settings row. `onPress` omitted ⇒ the row is DISABLED, never a dead link. */
 function SettingRow({
@@ -83,12 +82,10 @@ function SettingRow({
   const body = (
     <>
       <View style={styles.rowText}>
-        <Text numberOfLines={1} style={[styles.rowLabel, danger && styles.danger]}>
+        <Text numberOfLines={2} style={[styles.rowLabel, danger && styles.danger]}>
           {t(labelKey)}
         </Text>
-        <Text numberOfLines={1} style={styles.rowSub}>
-          {t(subKey)}
-        </Text>
+        <Text style={styles.rowSub}>{t(subKey)}</Text>
       </View>
       {trailing ?? (inert ? null : <Text style={styles.chev}>{'\u203A'}</Text>)}
     </>
@@ -247,8 +244,8 @@ export default function SettingsScreen() {
       setSignOutProblem(null);
 
       const result = await signOutAccount();
-      setSigningOut(false);
       if (!result.ok) {
+        setSigningOut(false);
         setSignOutProblem(t('settings.signOutFailed'));
         return;
       }
@@ -263,6 +260,7 @@ export default function SettingsScreen() {
       clearCell();
       /** ⚠️ The SIGN-IN WALL, not the shrine: the device is signed out and stays that way. */
       router.replace(ACCOUNT_ROUTE);
+      setSigningOut(false);
     })();
   }, []);
 
@@ -305,11 +303,13 @@ export default function SettingsScreen() {
               accessibilityLabel={t('settings.analytics')}
               testID="settings-analytics-toggle"
               onPress={setAnalyticsConsent}
-              style={[styles.switch, analytics && styles.switchOn]}
+              style={({ pressed }) => [styles.switchTarget, pressed && styles.pressed]}
             >
-              <Text style={[styles.switchLabel, analytics && styles.switchLabelOn]}>
-                {t(analytics ? 'consent.on' : 'consent.off')}
-              </Text>
+              <View style={[styles.switchTrack, analytics && styles.switchTrackOn]}>
+                <Text style={[styles.switchLabel, analytics && styles.switchLabelOn]}>
+                  {t(analytics ? 'consent.on' : 'consent.off')}
+                </Text>
+              </View>
             </Pressable>
           }
         />
@@ -339,6 +339,7 @@ export default function SettingsScreen() {
           subKey="settings.signOutSub"
           testID="settings-signout"
           onPress={() => {
+            if (signingOut) return;
             setSignOutProblem(null);
             setConfirmingSignOut(true);
           }}
@@ -424,12 +425,18 @@ const styles = StyleSheet.create({
   rowSub: { color: text.inkSoft, fontSize: fontSize.caption.at390, marginTop: 2 },
   danger: { color: text.cinnabar },
   chev: { color: text.inkSoft, fontSize: 20, fontWeight: '700', width: 24, textAlign: 'center' },
+  /** The switch's tap target: a `TOUCH_TARGET` box around the visible track. */
+  switchTarget: {
+    minWidth: TOUCH_TARGET,
+    minHeight: TOUCH_TARGET,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   /**
-   * ⚠️ The consent toggle — the pill shape the app already uses (`radius.pill` geometry, expressed
-   * as a half-height radius so it stays a pill at any scale). `surface.paperDeep` is the OFF track,
-   * `brand.cinnabar` the ON fill, which is the same on/off language `LocaleToggle` speaks.
+   * The visible switch track — a 64×32 pill. `surface.paperDeep` is the OFF fill,
+   * `brand.cinnabar` the ON fill.
    */
-  switch: {
+  switchTrack: {
     minWidth: 64,
     minHeight: 32,
     borderRadius: 16,
@@ -438,7 +445,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: surface.paperDeep,
   },
-  switchOn: { backgroundColor: brand.cinnabar },
+  switchTrackOn: { backgroundColor: brand.cinnabar },
   switchLabel: { color: text.inkSoft, fontSize: fontSize.caption.at390, fontWeight: '700' },
   switchLabelOn: { color: onColorCream },
   problem: { color: brand.cinnabar, fontWeight: '700', marginTop: 8 },

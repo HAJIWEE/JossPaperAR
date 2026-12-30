@@ -12,6 +12,7 @@ import {
 
 const PRODUCTION_TRACES_SAMPLE_RATE = 0.1;
 const DEVELOPMENT_TRACES_SAMPLE_RATE = 1.0;
+const CLOSE_TIMEOUT_MS = 2000;
 
 /** The Sentry DSN from the public Expo environment; empty string when unset. */
 export function telemetryDsn(): string {
@@ -46,11 +47,19 @@ export function initTelemetry(): boolean {
   return true;
 }
 
-/** Close the Sentry client so no future event is sent. Resolves once the client has closed. */
+/**
+ * Close the Sentry client so no future event is sent. Resolves when the client has closed or
+ * after `CLOSE_TIMEOUT_MS`, whichever comes first.
+ */
 export function stopTelemetry(): Promise<void> {
   if (!active) return Promise.resolve();
   active = false;
-  return Sentry.close().catch(() => {});
+  return Promise.race([
+    Sentry.close().catch(() => {}),
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, CLOSE_TIMEOUT_MS);
+    }),
+  ]);
 }
 
 /** Apply one consent snapshot: init on a fresh analytics grant, close on withdrawal. */

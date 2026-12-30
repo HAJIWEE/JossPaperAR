@@ -25,7 +25,11 @@
  *   4c· the slots product (SCRUM-47) — kind `slots`, the cap-raise grant branch,
  *       the 100 ceiling, the buyer rule and the widened altar slot range
  *   4d· the slots hardening (SCRUM-47) — the edit-path slot cap in
- *       `save_ancestor` and the `for share` clan-row lock in `enforce_ancestor_cap`
+ *       `save_ancestor`; the file re-declares ONLY save_ancestor and never
+ *       `enforce_ancestor_cap` (20261230130000 owns the latest trigger body)
+ *   4d· the client read (SCRUM-299/310) — client_feature_flags() derives both
+ *       booleans from rail_closed_at(), authenticated-only, and the file does not
+ *       re-declare the grant RPCs 20261229220000 defines
  *   5 · config.toml declares verify-play-purchase with verify_jwt = true
  *   6 · positive controls — the detectors fire on a known-bad input
  */
@@ -754,34 +758,83 @@ check('consume migration: rail_closed_at is re-declared and service_role-only, k
   'the closed-at gate needs rail_closed_at + the seeded knobs to resolve on a tree without 20261229170000');
 
 // ═══ 4d · the slots hardening — SCRUM-47 · 20261230120000_play_slots_hardening.sql
-section('4d · 20261230120000 — save_ancestor edit-path slot cap + enforce_ancestor_cap row lock');
+section('4d · 20261230120000 — save_ancestor edit-path slot cap (no enforce_ancestor_cap re-declaration)');
 
 const hardenMig = read('supabase/migrations/20261230120000_play_slots_hardening.sql');
 const hardenSql = hardenMig.replace(/--.*$/gm, '');
 const hardenSaveAncestor = /create or replace function public\.save_ancestor\([\s\S]*?\n\$\$;/.exec(hardenSql)?.[0] ?? '';
-const hardenTriggerFn = /create or replace function public\.enforce_ancestor_cap\(\)[\s\S]*?\n\$\$;/.exec(hardenSql)?.[0] ?? '';
 
 const slotCapGuardCoversEdit = (body: string): boolean =>
   body.includes('if p_ancestor_id is not null and v_slot is not null and v_slot >= v_cap then')
     && body.includes("'altar slot % is at or above the clan altar cap (%)'");
 
-const triggerCapReadLocksClan = (body: string): boolean =>
-  /select ancestor_cap into cap\s+from public\.clans where id = new\.clan_id\s+for share;/.test(body);
+const declaresAncestorCapTrigger = (sql: string): boolean =>
+  /function\s+public\.enforce_ancestor_cap\s*\(/i.test(sql);
 
 check('the hardening migration re-declares save_ancestor IN FULL and keeps the 0..99 search',
   hardenSaveAncestor.length > 0 && hardenSaveAncestor.includes('generate_series(0, 99)')
     && hardenSaveAncestor.includes('no altar slot is free in this clan'));
 check('⚠️ the edit-path cap guard refuses an explicit p_slot at or above the clan cap (not only the insert path)',
   slotCapGuardCoversEdit(hardenSaveAncestor));
-check('the hardening migration re-declares enforce_ancestor_cap IN FULL with the live-count cap check',
-  hardenTriggerFn.length > 0 && hardenTriggerFn.includes('live_count >= cap')
-    && hardenTriggerFn.includes("using errcode = 'check_violation'"));
-check('⚠️ enforce_ancestor_cap reads clans.ancestor_cap FOR SHARE (serialises with record_play_revocation\'s FOR UPDATE)',
-  triggerCapReadLocksClan(hardenTriggerFn));
+check('⚠️ the hardening migration does NOT declare enforce_ancestor_cap (a hosted db push applies 120000 after 130000)',
+  !declaresAncestorCapTrigger(hardenSql),
+  're-declaring enforce_ancestor_cap here reverts the 20261230130000 UPDATE-path slot rule on a hosted db push');
 check('guard: the edit-path cap-guard detector misses a body whose slot cap guard is insert-only',
   !slotCapGuardCoversEdit("if p_ancestor_id is null and (v_slot is null or v_slot >= v_cap) then raise exception 'no altar slot is free in this clan' using errcode = 'P0001'; end if;"));
-check('guard: the FOR SHARE detector misses a cap read without a row lock',
-  !triggerCapReadLocksClan('select ancestor_cap into cap from public.clans where id = new.clan_id;'));
+check('guard: the enforce_ancestor_cap re-declaration detector FIRES on a declaration and misses a save_ancestor-only body',
+  declaresAncestorCapTrigger("create or replace function public.enforce_ancestor_cap() returns trigger language plpgsql as $$ begin return new; end; $$;")
+    && !declaresAncestorCapTrigger("create or replace function public.save_ancestor() returns jsonb language plpgsql as $$ begin return null; end; $$;")
+    && !declaresAncestorCapTrigger("-- mentions public.enforce_ancestor_cap(\nselect 1;".replace(/--.*$/gm, '')));
+
+// ═══ 4d · the closed-at predicate + client read — 20261229170000_cash_rail_closed_at.sql
+section('4d · 20261229170000 — rail_closed_at + client_feature_flags, the client read of the closed-at knobs');
+
+const flagsMig = read('supabase/migrations/20261229170000_cash_rail_closed_at.sql');
+const flagsSql = flagsMig.replace(/--.*$/gm, '');
+const flagsFn =
+  /create or replace function public\.client_feature_flags\(\)[\s\S]*?\n\$\$;/.exec(flagsSql)?.[0] ?? '';
+
+check('the client read keeps its signature — returns table (cash_rail_enabled boolean, rewarded_ads_enabled boolean)',
+  /returns table \(cash_rail_enabled boolean, rewarded_ads_enabled boolean\)/i.test(flagsSql)
+    && flagsFn.length > 0);
+check('both booleans are derived from rail_closed_at() with DB now() (null or now() < closed_at)',
+  flagsFn.includes("public.rail_closed_at('cash_rail_closed_at')")
+    && flagsFn.includes("public.rail_closed_at('ads_closed_at')")
+    && flagsFn.includes('is null')
+    && flagsFn.includes('now() <'),
+  'the client read must be computed from the closed-at predicate, not from a stored boolean');
+check('client_feature_flags is SECURITY DEFINER and authenticated-only',
+  /create or replace function public\.client_feature_flags\(\)[\s\S]*?security definer/i.test(flagsSql)
+    && /revoke all on function public\.client_feature_flags\(\) from public/i.test(flagsSql)
+    && /revoke all on function public\.client_feature_flags\(\) from anon/i.test(flagsSql)
+    && /grant execute on function public\.client_feature_flags\(\) to authenticated/i.test(flagsSql));
+check('rail_closed_at is SECURITY DEFINER, service_role-only and fails closed on degenerate values',
+  /create or replace function public\.rail_closed_at\(p_key text\)[\s\S]*?security definer/i.test(flagsSql)
+    && /revoke all on function public\.rail_closed_at\(text\) from public/i.test(flagsSql)
+    && /revoke all on function public\.rail_closed_at\(text\) from authenticated/i.test(flagsSql)
+    && /grant execute on function public\.rail_closed_at\(text\) to service_role/i.test(flagsSql)
+    && /exception when others then\s*return now\(\);/i.test(flagsSql));
+check('the two knobs are seeded JSON null with on conflict do nothing (idempotent with 190000/220000)',
+  /'cash_rail_closed_at',\s*'null'::jsonb/.test(flagsSql)
+    && /'ads_closed_at',\s*'null'::jsonb/.test(flagsSql)
+    && /on conflict \(key\) do nothing/i.test(flagsSql));
+check('the retired boolean keys are deleted after preserving a closed state',
+  /delete from public\.app_config\s+where key in \('cash_rail_enabled', 'rewarded_ads_enabled'\)/i.test(flagsSql)
+    && /value is distinct from 'true'::jsonb/.test(flagsSql)
+    && /set value = to_jsonb\(now\(\)\)/.test(flagsSql));
+check('⚠️ the file does NOT re-declare grant_play_purchase / begin_play_purchase / ack_play_purchase',
+  !/function public\.grant_play_purchase/.test(flagsSql)
+    && !/function public\.begin_play_purchase/.test(flagsSql)
+    && !/function public\.ack_play_purchase/.test(flagsSql),
+  're-declaring the grant here would drop the branches 20261229220000 carries (purchase_revoked, consumable, slots)');
+check('guard: the client-read detector misses a body that does not read rail_closed_at', (() => {
+  const fake =
+    'create or replace function public.client_feature_flags() returns table (cash_rail_enabled boolean, rewarded_ads_enabled boolean) language sql stable security definer as $$ select true, true $$;';
+  return !(fake.includes("public.rail_closed_at('cash_rail_closed_at')")
+    && fake.includes("public.rail_closed_at('ads_closed_at')")
+    && fake.includes('is null')
+    && fake.includes('now() <'));
+})());
 
 // ═══ 5 · config.toml ════════════════════════════════════════════════════════
 section('5 · config.toml');
@@ -1372,6 +1425,50 @@ check('guard: the duplicated-fetchAccessToken detector FIRES on a local copy',
 const fakeMalformed400 = "return operatorFail('bad_envelope', 400);";
 check('guard: the malformed-payload detector FIRES when a malformed envelope answers 400',
   /operatorFail\('bad_(envelope|notification)', 400\)/.test(fakeMalformed400));
+
+// ═══ 14 · the edit-path slot cap in the trigger — 20261230130000 (t_c8c8535b) ═
+section('14 · 20261230130000 — the edit-path slot cap under the clan-row FOR SHARE lock');
+
+const editCapMig = read('supabase/migrations/20261230130000_play_slots_edit_cap_lock.sql');
+const editCapSql = editCapMig.replace(/--.*$/gm, '');
+const editCapTriggerFn =
+  /create or replace function public\.enforce_ancestor_cap\(\)[\s\S]*?\n\$\$;/.exec(editCapSql)?.[0] ?? '';
+
+const triggerReadsCapForShare = (body: string): boolean =>
+  /select ancestor_cap into cap\s+from public\.clans where id = new\.clan_id\s+for share;/.test(body);
+
+const triggerRefusesEditAboveCap = (body: string): boolean =>
+  body.includes("if tg_op = 'UPDATE' then")
+    && body.includes('if new.slot is distinct from old.slot and new.slot >= cap then')
+    && body.includes("'altar slot % is at or above the clan altar cap (%)'")
+    && body.includes("using errcode = 'P0001'");
+
+check('the edit-cap migration re-declares enforce_ancestor_cap IN FULL',
+  editCapTriggerFn.length > 0
+    && editCapTriggerFn.includes('create or replace function public.enforce_ancestor_cap()')
+    && editCapTriggerFn.includes('return new;'));
+check('⚠️ the trigger refuses a CHANGED slot at or above the clan cap (the race-closing rule)',
+  triggerRefusesEditAboveCap(editCapTriggerFn));
+check('⚠️ the trigger reads clans.ancestor_cap FOR SHARE (serialises with record_play_revocation)',
+  triggerReadsCapForShare(editCapTriggerFn));
+check('the trigger keeps the live_count >= cap count check and its check_violation errcode',
+  editCapTriggerFn.includes('if live_count >= cap then')
+    && editCapTriggerFn.includes("using errcode = 'check_violation'"));
+check('the trigger keeps the archiving early return and the missing-clan refusal',
+  editCapTriggerFn.includes('if new.archived_at is not null then')
+    && editCapTriggerFn.includes("raise exception 'clan % does not exist', new.clan_id;"));
+check('⚠️ the edit-cap migration does NOT re-declare save_ancestor (no clans-before-ancestors lock order)',
+  !/create or replace function public\.save_ancestor/i.test(editCapSql));
+check('guard: the edit-slot detector misses a guard that only covers the insert path',
+  !triggerRefusesEditAboveCap(
+    "if p_ancestor_id is null and (v_slot is null or v_slot >= v_cap) then\n"
+      + "  raise exception 'no altar slot is free in this clan' using errcode = 'P0001';\n"
+      + 'end if;'));
+check('guard: the edit-slot detector misses the lowercase tg_op spelling that never fires',
+  !triggerRefusesEditAboveCap(
+    editCapTriggerFn.replace("tg_op = 'UPDATE'", "tg_op = 'update'")));
+check('guard: the FOR SHARE detector misses a cap read without a row lock',
+  !triggerReadsCapForShare('select ancestor_cap into cap from public.clans where id = new.clan_id;'));
 
 // ── verdict ─────────────────────────────────────────────────────────────────
 console.log(`\n${'─'.repeat(64)}`);

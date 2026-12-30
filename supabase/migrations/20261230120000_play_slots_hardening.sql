@@ -1,29 +1,17 @@
--- ═══════════════════════════════════════════════════════════════════════════
---  ANCESTOR SLOTS HARDENING — the edit-path slot cap and the clan-row lock
+-- ═════════════════════════════════════════════════════════════════════════════
+--  ANCESTOR SLOTS HARDENING — the save_ancestor edit-path slot cap
 --  SCRUM-47 · Sprint 6 · kanban card t_b956d13f (PR #164 findings batch)
 --
 --  ── WHY ─────────────────────────────────────────────────────────────────────
---  Two low-severity notes the security-engineer raised on PR #164:
---
---  1 · `save_ancestor` (20261229220000_play_slots.sql) refused `v_slot >= v_cap`
---      ONLY inside `if p_ancestor_id is null` (the insert path). With the widened
---      0..99 slot range an elder+ could call the RPC directly with `p_ancestor_id`
---      set and `p_slot` above the clan cap (e.g. slot 99 at cap 10), moving a
---      live tablet to a slot index outside the paid range. The count cap still
---      held through `ancestors_enforce_cap`, so this is placement / data
---      quality, not a paid-lever bypass. Fixed: the cap range guard also covers
---      an explicit `p_slot` on edit.
---
---  2 · `enforce_ancestor_cap()` (20261003085500_slice_schema.sql) read
---      `clans.ancestor_cap` without a row lock. Until SCRUM-47 the cap only
---      rose, so the race was harmless; `record_play_revocation` now LOWERS it
---      (20261229240000_play_revocation_slots.sql) and already locks the clan
---      row `for update`. A concurrent insert that had read the old cap could
---      commit after the revocation lowered it (live 12 > cap 11 for that clan
---      until a tablet is archived; no row is destroyed, the next add is refused
---      until the clan is back under the cap). Fixed: the trigger reads the cap
---      `for share`, which conflicts with the revocation's UPDATE row lock, so
---      the two serialise on the clan row.
+--  A low-severity note the security-engineer raised on PR #164: `save_ancestor`
+--  (20261229220000_play_slots.sql) refused `v_slot >= v_cap` ONLY inside
+--  `if p_ancestor_id is null` (the insert path). With the widened 0..99 slot
+--  range an elder+ could call the RPC directly with `p_ancestor_id` set and
+--  `p_slot` above the clan cap (e.g. slot 99 at cap 10), moving a live tablet
+--  to a slot index outside the paid range. The count cap still held through
+--  `ancestors_enforce_cap`, so this is placement / data quality, not a
+--  paid-lever bypass. Fixed: the cap range guard also covers an explicit
+--  `p_slot` on edit.
 --
 --  ── WHAT ────────────────────────────────────────────────────────────────────
 --   · public.save_ancestor — re-declared IN FULL from the 20261229220000 body
@@ -34,22 +22,29 @@
 --               <n> is at or above the clan altar cap (<cap>)`; `p_slot` null
 --               keeps the current slot (a tablet already at an index above a
 --               lowered cap can still be renamed)
---   · public.enforce_ancestor_cap() — re-declared IN FULL from the
---     20261003085500 body with `for share` on the `clans` row read.
+--
+--  ── WHAT THIS FILE DOES NOT DECLARE ───────────────────────────────────────────
+--  The `ancestors_enforce_cap` trigger body is NOT re-declared here (finding
+--  t_c722744e, SCRUM-47). Its `for share` clan-row read and the UPDATE-path
+--  slot rule are delivered by the merged
+--  20261230130000_play_slots_edit_cap_lock.sql, which is the latest body of
+--  that trigger. A `supabase db push` to the hosted project applies pending
+--  migrations by version and 20261230130000 is already applied there, so a
+--  re-declaration in this file would be applied AFTER it and would revert the
+--  UPDATE-path slot rule. Declaring only `save_ancestor` here means this file
+--  cannot clobber the trigger in any apply order.
 --
 --  ── HOW / sequencing ────────────────────────────────────────────────────────
---  `create or replace function` keeps each function's existing ACL, comment and
---  the `ancestors_enforce_cap` trigger binding (the trigger names the function):
---  `enforce_ancestor_cap` stays revoked from anon / authenticated / service_role
---  / public (20261003091500_revoke_trigger_function.sql) and `save_ancestor`
---  keeps authenticated EXECUTE (20261004091500_rpc_app_surface.sql). No table,
---  column, constraint, index or row changes. Version 20261230120000 sorts after
---  20261229240000_play_revocation_slots.sql, so it is the latest body of both
---  functions.
+--  `create or replace function` keeps the function's existing ACL and comment:
+--  `save_ancestor` keeps authenticated EXECUTE
+--  (20261004091500_rpc_app_surface.sql). No table, column, constraint, index,
+--  trigger or row changes. Version 20261230120000 sorts after
+--  20261229240000_play_revocation_slots.sql, so it is the latest body of
+--  `save_ancestor`.
 --
 --  Verified by supabase/tests/play_slots.sql S14 and
 --  supabase/checks/play-rail-check.ts §4d.
--- ═══════════════════════════════════════════════════════════════════════════
+-- ═════════════════════════════════════════════════════════════════════════════
 
 -- ═══ 1 · save_ancestor — the slot cap applies to edit as well as create ════
 create or replace function public.save_ancestor(
@@ -148,42 +143,5 @@ begin
     'surname', v_row.surname, 'given_name', v_row.given_name,
     'relationship', v_row.relationship, 'slot', v_row.slot
   );
-end;
-$$;
-
--- ═══ 2 · enforce_ancestor_cap — lock the clan row against a cap change ══════
-create or replace function public.enforce_ancestor_cap()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  live_count int;
-  cap        smallint;
-begin
-  if new.archived_at is not null then
-    return new;                      -- archiving never trips the cap
-  end if;
-
-  select ancestor_cap into cap
-    from public.clans where id = new.clan_id
-     for share;
-  if cap is null then
-    raise exception 'clan % does not exist', new.clan_id;
-  end if;
-
-  select count(*) into live_count
-  from public.ancestors
-  where clan_id = new.clan_id
-    and archived_at is null
-    and id is distinct from new.id;   -- ignore the row being updated
-
-  if live_count >= cap then
-    raise exception 'clan % is at its ancestor cap (%)', new.clan_id, cap
-      using errcode = 'check_violation';
-  end if;
-
-  return new;
 end;
 $$;

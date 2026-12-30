@@ -38,7 +38,8 @@
 --        `p_slot` at or above the clan cap is refused P0001 (the insert-only
 --        guard no longer leaks through the edit path), an edit with `p_slot`
 --        null keeps its slot, an explicit `p_slot` below the cap still moves the
---        tablet, and `enforce_ancestor_cap` reads the cap FOR SHARE
+--        tablet, and the `ancestors_enforce_cap` trigger reads the cap FOR SHARE
+--        (the trigger body comes from `20261230130000_play_slots_edit_cap_lock.sql`)
 --
 --  HOW TO RUN (local):
 --    docker exec -i supabase_db_JossPaperAR_slots psql -U postgres -d postgres \
