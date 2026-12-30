@@ -577,6 +577,22 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.77 · SCRUM-306 follow-up — refusal-code precision: `tablet_not_in_clan` split out of `clan_not_found`, `clan.tooManyClans` next step, `not_permitted` 22023 rule (roll-up `t_c9f89d6c`, findings `t_a8ca46d0` + `t_c46307b3`) (2026-12-31)
+
+**Findings** (non-blocking, raised on PR #207 / head `19d6177`):
+1. uiux-reviewer `t_a8ca46d0` — `clan_not_found` merged `clan % does not exist` / `no such clan` with `tablet % is not in clan %` / `ancestor % does not belong to clan %`, so on Home the player was told *their clan* could not be found when the clan exists and the tablet had left the altar. `clan.tooManyClans` read awkwardly in EN ("You are already in the most clans allowed.") and named no next step.
+2. code-reviewer `t_c46307b3` — the `not_permitted` rule declared only SQLSTATE `42501`, but `a head cannot remove themselves — use leave_clan` is raised with `22023` (`20261008120000_clan_management_api.sql:281`), so that clause could never match (it degraded to `unknown` → `clan.fallback`). Plus a doc nit: doc 15's `### 8.2` heading sat above `### 8.1`.
+
+**What changed** (no server change — the raised sentences and SQLSTATEs were verified against the migrations):
+- `src/lib/clan-reason.ts` — new code `tablet_not_in_clan` (SQLSTATE `42501`); `clan_not_found` keeps only the clan-existence clauses. Both `CLAN_REFUSAL_KEY` and `HOME_SAVE_REFUSAL_KEY` map it to the new `ancestor.tabletNotOnAltar` key. New rule `{ code: 'not_permitted', sqlstates: ['22023'], pattern: /a head cannot remove themselves/ }`; the 42501 `not_permitted` rule keeps the other four clauses.
+- `src/lib/i18n.ts` — new EN/中文 key `ancestor.tabletNotOnAltar` (EN "That tablet is no longer on this altar — nothing was changed." / 中文「这座牌位已不在神龛上——没有任何改动。」); `clan.tooManyClans` reworded (EN "You have reached the most clans you can join — leave one to join another." / 中文「你加入的宗族已达上限——请先退出一个宗族再加入。」).
+- `src/lib/checks/run.ts` (§47) — the two tablet/ancestor classifier cases now expect `tablet_not_in_clan`; added `22023 → not_permitted`, `42501 → unknown` for the head-remove sentence, resolver checks for `tablet_not_in_clan` on both maps, and copy checks pinning the new `ancestor.tabletNotOnAltar` and `clan.tooManyClans` sentences in both locales.
+- Docs — doc 15 §8.2 moved below §8.1 (numeric order restored) with the three refinements recorded; doc 27 §5.4 bullet extended; `next-ai-context.md` note extended.
+
+**Not changed (note only, carried from `t_a8ca46d0`):** `clan.notClanHead` also covers `only an elder or above may share the invite code`, which overstates the rule for an elder-only action. It is not rendered today because `src/app/clan/manage.tsx` discards `fetchClanCode` failures; revisit if that error is ever surfaced.
+
+**Gates.** `npm run check` exit 0; `check:lib` green (see the PR evidence block for counts after the run). Fault-tested: restoring `clan_not_found` on the tablet cases, moving the head-remove clause back to 42501, and reverting either copy string each turns §47 red.
+
 ### 12.76 · SCRUM-306 — raw Postgres refusal text leaves the screen: stable codes from `clan-reason.ts` + mapped copy at every clan and Home render site (card `t_d052aac1`) (2026-12-30)
 
 **Finding.** security-engineer audit `t_56bb4d0f` (comment 394 §1 items 1–2) and uiux-reviewer finding F53: `reasonOf()` in `src/lib/clan-api.ts` (and its twin in `src/lib/decorations.ts:143`) returned `error.message`, so Postgres raise sentences (`not signed in`, `clan 3f2a… does not exist`, `the caller is not a member of this clan`, `only a clan head may re-roll the invite code`) reached the player's screen in English on the 中文 locale, and `clan/scan.tsx` rendered the camera module's `e.message`.
