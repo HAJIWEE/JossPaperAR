@@ -47,8 +47,6 @@ a{color:var(--azurite-text)}
   border:1px solid var(--paper-edge);border-radius:.75rem;padding:.5rem}
 .support-qr{display:block;padding:0;margin:0;border:0;background:none;cursor:zoom-in;border-radius:.75rem}
 .support-qr:focus-visible{outline:2px solid var(--gold-deep);outline-offset:3px}
-/* The enlarged view shows the SAME verified file at its native 400px, so there is
-   no upscaling to blur the modules. min(…,50vh) keeps it inside a short viewport. */
 .qr-zoom{max-width:min(94vw,30rem);border:1px solid var(--paper-edge);border-radius:.9rem;
   background:#FBF7EE;color:var(--ink);padding:1rem;text-align:center}
 .qr-zoom img{display:block;width:min(88vw,50vh,25rem);height:auto;margin:0 auto;background:#fff;
@@ -73,10 +71,10 @@ footer .gold{color:var(--gold-deep)}
   <h2>What we are building</h2>
   <ol>
     <li><strong>Capture</strong> — photograph an object of significance.</li>
-    <li><strong>Transform</strong> — the offering is rendered in a warm joss-paper art style.</li>
-    <li><strong>Lay it down</strong> — an AR fire appears; your throw sets the tribute. Tribute Points record the act for your family's altar.</li>
+    <li><strong>Transform</strong> — the offering is rendered in a warm ink-wash style.</li>
+    <li><strong>Lay it down</strong> — an AR fire appears; your throw sets the tribute. Tribute points record the act for your clan altar.</li>
   </ol>
-  <p class="small">No signup needed to begin. The app opens straight into the ritual; an optional account later keeps your altars across devices.</p>
+  <p class="small">Start with a free demo — no sign-up needed. To keep making offerings, and to keep your altars on any device, you create an account with your email.</p>
 
   <div class="card">
     <strong>Status</strong>
@@ -125,18 +123,12 @@ footer .gold{color:var(--gold-deep)}
   </div>
 </footer>
 <script>
-/* Progressive enhancement only — the QR is fully usable without this: the
-   thumbnail stays visible and scannable, so a donor is never blocked.
-   <dialog> is used rather than a hand-rolled div because it brings focus
-   trapping and Escape-to-close with it. */
 (function () {
   var dlg = document.getElementById('qr-enlarge');
   var openBtn = document.querySelector('[data-qr-open]');
   if (!dlg || !openBtn || typeof dlg.showModal !== 'function') return;
   openBtn.addEventListener('click', function () { dlg.showModal(); });
   dlg.querySelector('[data-qr-close]').addEventListener('click', function () { dlg.close(); });
-  /* Only a click on the BACKDROP dismisses it — checked against the dialog's own
-     box, so clicking its padding does not close it by surprise. */
   dlg.addEventListener('click', function (e) {
     if (e.target !== dlg) return;
     var r = dlg.getBoundingClientRect();

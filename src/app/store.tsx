@@ -30,6 +30,8 @@ import { ScreenHud } from '@/components/screen-hud';
 import { localized, t } from '@/lib/i18n';
 import { DecorationArt } from '@/components/decoration-art';
 import { fetchHomeSummary } from '@/lib/home-api';
+import { cashRailVisible } from '@/lib/feature-flags';
+import { useFeatureFlags } from '@/lib/feature-flags-hook';
 import { findDecoration, findOffering } from '@/domain/catalogue';
 import { collectedItemName } from '@/lib/collection';
 import { purchaseItem } from '@/lib/offerings-api';
@@ -95,7 +97,13 @@ function PricePill({
 }
 
 
-function DecorationsBlock({ onBuy }: { readonly onBuy: (code: string, price: number) => void }) {
+function DecorationsBlock({
+  onBuy,
+  cashRail,
+}: {
+  readonly onBuy: (code: string, price: number) => void;
+  readonly cashRail: boolean;
+}) {
   const { width } = useWindowDimensions();
   const s = width / DESIGN_REFERENCE_WIDTH;
   const { featured, more } = decorationList();
@@ -134,7 +142,7 @@ function DecorationsBlock({ onBuy }: { readonly onBuy: (code: string, price: num
         <Text style={[styles.featuredValue, { fontSize: 12 * s }]} numberOfLines={1}>{t('store.decorFeaturedValue')}</Text>
         {/* ⚠️ BOTH rails, as the board draws them — cash first, then points, right-aligned at the board's gap. */}
         <View style={[styles.pillRow, { marginTop: 6 * s, justifyContent: 'flex-end', gap: STORE.featuredPill.gap * s }]}>
-          {featuredCash === null ? null : (
+          {!cashRail || featuredCash === null ? null : (
             <PricePill label={t('store.cashPrice', { cash: featuredCash })} w={STORE.featuredPill.cashW} s={s} featured testID="store-decor-featured-cash" />
           )}
           <PricePill label={t('store.price', { points: String(featured.price) })} w={STORE.featuredPill.pointsW} s={s} featured testID="store-decor-featured-points" />
@@ -174,7 +182,7 @@ function DecorationsBlock({ onBuy }: { readonly onBuy: (code: string, price: num
             <Text style={[styles.meta, { fontSize: 10.5 * s }]} numberOfLines={1}>{t('store.decorPermanent')}</Text>
             {/* ⚠️ REAL PILLS — this row was bare `<Text>`, which is the defect the owner saw. */}
             <View style={[styles.pillRow, { marginTop: 6 * s, gap: STORE.pricePill.gap * s }]}>
-              {cash === null ? null : (
+              {!cashRail || cash === null ? null : (
                 <PricePill label={t('store.cashPrice', { cash })} w={STORE.pricePill.w} s={s} testID={`store-decor-${item.code}-cash`} />
               )}
               <PricePill label={t('store.price', { points: String(item.price) })} w={STORE.pricePill.w} s={s} testID={`store-decor-${item.code}-points`} />
@@ -190,6 +198,8 @@ function DecorationsBlock({ onBuy }: { readonly onBuy: (code: string, price: num
 
 export default function StoreScreen() {
   const s = scale();
+  const flags = useFeatureFlags();
+  const cashRail = cashRailVisible(flags);
   const [points, setPoints] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   /** ⚠️ The code awaiting confirmation, or `null`. One card, not one per item. */
@@ -267,7 +277,7 @@ export default function StoreScreen() {
    * price the catalogue does not have. ⚠️ The RAIL is still Play Billing (SCRUM-212); `store.cashNotOpen`, on the
    * secondary button, is the copy that says so.
    */
-  const buyingCash = cashText(buyingDecoration !== undefined ? buyingDecoration.cashPrice : buyingOffering !== undefined ? buyingOffering.cashPrice : null);
+  const buyingCash = cashRail ? cashText(buyingDecoration !== undefined ? buyingDecoration.cashPrice : buyingOffering !== undefined ? buyingOffering.cashPrice : null) : null;
   const buyCashLabel = t('store.buyCash');
   /** ⚠️ A decoration's name is the CATALOGUE's (`localized`), not the Collection's — it is never a collected item. */
   const buyingName = buying === null ? '' : buyingDecoration !== undefined ? localized(buyingDecoration.name) : collectedItemName(buying.code) ?? '';
@@ -317,14 +327,16 @@ export default function StoreScreen() {
                 screen could tell that a user would believe.
             */}
             <View style={styles.chips}>
-              <View
-                style={[styles.chip, { height: STORE.chip.h * s, borderRadius: STORE.chip.radius * s }]}
-                testID="store-cash-chip"
-              >
-                <Text style={[styles.chipText, { fontSize: 12 * s }]} numberOfLines={1}>
-                  {t('store.cashChip', { cash: (0).toFixed(2) })}
-                </Text>
-              </View>
+              {cashRail ? (
+                <View
+                  style={[styles.chip, { height: STORE.chip.h * s, borderRadius: STORE.chip.radius * s }]}
+                  testID="store-cash-chip"
+                >
+                  <Text style={[styles.chipText, { fontSize: 12 * s }]} numberOfLines={1}>
+                    {t('store.cashChip', { cash: (0).toFixed(2) })}
+                  </Text>
+                </View>
+              ) : null}
               <View
                 style={[styles.chip, { height: STORE.chip.h * s, borderRadius: STORE.chip.radius * s }]}
                 testID="store-points-chip"
@@ -455,7 +467,7 @@ export default function StoreScreen() {
                 single 68×24 pill (the small cards' size) with no cash rail at all.
               */}
               <View style={[styles.pillRow, { marginTop: 6 * s, justifyContent: 'flex-end', gap: STORE.featuredPill.gap * s }]}>
-                {cashText(featured.cashPrice) === null ? null : (
+                {!cashRail || cashText(featured.cashPrice) === null ? null : (
                   <PricePill label={t('store.cashPrice', { cash: cashText(featured.cashPrice) as string })} w={STORE.featuredPill.cashW} s={s} featured testID="store-featured-cash" />
                 )}
                 <PricePill label={t('store.price', { points: pointsPrice(featured) as string })} w={STORE.featuredPill.pointsW} s={s} featured testID="store-featured-points" />
@@ -495,7 +507,7 @@ export default function StoreScreen() {
                     with no cash layer, so `cashPrice` is `null` rather than a made-up number.
                   */}
                   <View style={[styles.pillRow, { marginTop: 6 * s, gap: STORE.pricePill.gap * s }]}>
-                    {cash === null ? null : (
+                    {!cashRail || cash === null ? null : (
                       <PricePill label={t('store.cashPrice', { cash })} w={STORE.pricePill.w} s={s} testID={`store-item-${item.code}-cash`} />
                     )}
                     {points === null ? null : (
@@ -511,7 +523,7 @@ export default function StoreScreen() {
               {t('store.note')}
             </Text>
             </>) : (
-              <DecorationsBlock onBuy={openBuy} />
+              <DecorationsBlock onBuy={openBuy} cashRail={cashRail} />
             )}
 
             <ConfirmCard
@@ -528,10 +540,10 @@ export default function StoreScreen() {
                * control nobody can see. `ConfirmCard` now takes a second action, so the layout is honest AND reachable.
                * ⚠️ It stays enabled and answers the truth on press: Play Billing is not in this build.
                */
-              secondaryLabel={buyCashLabel}
+              secondaryLabel={cashRail ? buyCashLabel : undefined}
               secondaryTestID="store-buy-cash"
               onSecondary={() => setBuyIssue(t('store.cashNotOpen'))}
-              secondaryNote={t('store.cashNotOpen')}
+              secondaryNote={cashRail ? t('store.cashNotOpen') : undefined}
             />
           </>
         )}

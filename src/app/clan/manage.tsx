@@ -37,7 +37,8 @@ import {
   leaveHintKey,
   promoteLabelKey,
 } from '@/lib/clan-flow';
-import { type ClanRole, type LeaveMember, canInvite, planLeave } from '@/lib/clan-roles';
+import { type ClanRole, type LeaveMember, canInvite, hasHeadPower, planLeave } from '@/lib/clan-roles';
+import { SLOT_CAP_MAX, slotBuyRefusal } from '@/lib/clan-slots';
 import { t } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 import { text } from '@/theme/tokens';
@@ -84,6 +85,8 @@ export default function ClanManageScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   /** SCRUM-50 — the invite capability, fetched explicitly and never from a list read. */
   const [inviteCode, setInviteCode] = useState<string | null>(null);
+  /** The add-slot notice message, or null when no notice is shown. */
+  const [slotIssue, setSlotIssue] = useState<string | null>(null);
 
   /**
    * THE CONFIRM (SCRUM-123, option A) — the ONE pending confirmation, if any.
@@ -107,6 +110,7 @@ export default function ClanManageScreen() {
   const load = useCallback(async () => {
     setBusy(true);
     setProblem(null);
+    setSlotIssue(null);
     const { data: userData } = await supabase().auth.getUser();
     setMe(userData?.user?.id ?? null);
 
@@ -316,6 +320,7 @@ export default function ClanManageScreen() {
               testID={`clan-switch-${i}`}
               onPress={() => {
                 setIndex(i);
+                setSlotIssue(null);
                 void reloadRoster(c.clanId);
               }}
               left={<Text style={styles.rowTitle}>{i === index ? `· ${c.name}` : c.name}</Text>}
@@ -323,6 +328,28 @@ export default function ClanManageScreen() {
             />
           ))
         : null}
+
+      {clan && hasHeadPower(clan.role) ? (
+        <>
+          <SectionTitle>{t('clan.slotsTitle')}</SectionTitle>
+          <Hint>
+            {t('clan.slotsCount', { live: String(clan.ancestorCount), cap: String(clan.ancestorCap) })}
+          </Hint>
+          {slotBuyRefusal(clan.role, clan.ancestorCap) === 'slot_cap_reached' ? (
+            <Hint>{t('clan.slotsMaxed', { cap: String(SLOT_CAP_MAX) })}</Hint>
+          ) : (
+            <GhostButton
+              testID="clan-add-slot"
+              label={t('clan.slotsAdd')}
+              onPress={() => {
+                setProblem(null);
+                setSlotIssue(t('clan.slotsNotOpen'));
+              }}
+            />
+          )}
+          {slotIssue ? <Text style={styles.note}>{slotIssue}</Text> : null}
+        </>
+      ) : null}
 
       {actions.includes('invite') ? (
         <>
@@ -492,4 +519,5 @@ const styles = StyleSheet.create({
   /** who leads now — a success line, so malachite (contrast-checked) not cinnabar */
   notice: { color: text.malachite, fontSize: 14, marginTop: 8 },
   problem: { color: text.cinnabar, fontSize: 14, marginTop: 8 },
+  note: { color: text.inkSoft, fontSize: 14, marginTop: 8 },
 });

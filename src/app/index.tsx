@@ -126,7 +126,7 @@ export default function HomeShrine() {
   const screen = Dimensions.get('screen');
   /** Board px → device dp, contain-fit on BOTH axes. The ONE conversion on this screen. */
   const s = homeFitScale(screen.width, screen.height);
-  const [clans, setClans] = useState<readonly PillClan[]>([]);
+  const [clans, setClans] = useState<readonly (PillClan & { readonly cap: number })[]>([]);
   /**
    * ⚠️ `null` = not asked yet. A failure is kept as a failure, **never** folded into a
    * zero — see `homePanels` (SCRUM-161).
@@ -191,6 +191,8 @@ export default function HomeShrine() {
    * stops the shrine putting a button in front of someone who would be refused.
    */
   const mayEdit = canEditTablets(clans[0]?.role);
+  /** The active clan's server-side cap (`clans.ancestor_cap`); the free default when it has not loaded. */
+  const ancestorCap = clans[0]?.cap ?? ANCESTOR_CAP;
 
   /**
    * ── THE TABLET SHEET LIVES ON THIS SCREEN, NOT ON A ROUTE ──────────────────
@@ -352,7 +354,7 @@ export default function HomeShrine() {
         const mine = await myClans();
         const list = mine.ok ? mine.data : [];
         if (!cancelled) {
-          setClans(list.map((c) => ({ name: c.name, role: c.role })));
+          setClans(list.map((c) => ({ name: c.name, role: c.role, cap: c.ancestorCap })));
         }
         // ⚠️ The tablets belong to the ACTIVE clan — the same `list[0]` the pill shows, so the
         // two can never disagree about which clan the shrine is scoped to.
@@ -715,7 +717,7 @@ export default function HomeShrine() {
                 decorations and are consequently covered by a side banner — measured 2026-11-09, a tap on *next* opens the
                 customiser. A new control must not inherit that defect, so it paints on top *and* sits clear of every
                 decoration rect (asserted in `check:lib`, not just intended). */}
-            {!customize && view.kind === 'tablet' && mayEdit && !capReached(view.count) ? (
+            {!customize && view.kind === 'tablet' && mayEdit && !capReached(view.count, ancestorCap) ? (
               <>
                 {!view.hasPrev && view.count > 1 ? (
                   <Pressable
@@ -956,8 +958,8 @@ export default function HomeShrine() {
           busy={sheetBusy}
           problem={sheetIssue}
           blockedReason={
-            sheet.mode === 'add' && capReached(ancestors.length)
-              ? t('ancestor.capReached', { cap: String(ANCESTOR_CAP) })
+            sheet.mode === 'add' && capReached(ancestors.length, ancestorCap)
+              ? t('ancestor.capReached', { cap: String(ancestorCap) })
               : null
           }
           onSubmit={submitSheet}
