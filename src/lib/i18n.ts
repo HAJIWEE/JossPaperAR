@@ -639,7 +639,7 @@ export const MESSAGES = {
 
     // ── privacy (doc 13 §5/§8, ADR-007) ───────────────────────────────────
     'privacy.firstRun':
-      "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — your photo is sent to our AI stylization provider fal.ai (United States) to render it. Our calls to fal.ai disable its request-history storage. If you turn on analytics, crash and error reports are sent to Sentry (de.sentry.io, Germany) and kept 30 days; they carry no photos, ancestor names, capture IDs, or account identifiers. Never sold, never in ads.",
+      "Your photos, your ancestors' names, and where you pay tribute stay in your account. We use them only to make your offering — your photo is sent to our AI stylization provider fal.ai (United States) to render it. Our calls to fal.ai disable its request-history storage. If you turn on analytics, crash and error reports are sent to Sentry (de.sentry.io, Germany) and kept 30 days; they carry no photos, ancestor names, photo identifiers, or account identifiers. Never sold, never in ads.",
     'privacy.rawPhotoNote':
       'Your original photo is deleted automatically a week after the offering is ready.',
     // ⚠️ NEW 2026-11-30 (SCRUM-251) — doc 13 §5's N3 and N4, verbatim, beside N1/N2 so the
@@ -1111,7 +1111,7 @@ export const MESSAGES = {
     'league.momentHeldBody': '功德点每周重置。',
 
     'privacy.firstRun':
-      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品——您的照片将交由 AI 风格化服务商 fal.ai（美国）处理以完成制作。我们对其的每次调用都会禁用其请求历史记录存储。若您开启数据分析，崩溃与错误报告将发送至 Sentry（de.sentry.io，德国）并保留 30 天；其中不含照片、先人姓名、拍摄编号或账户标识。我们绝不出售这些资料，绝不用于广告。',
+      '您的照片、先人姓名与祭拜位置只属于您的账号，仅用于制作供品——您的照片将交由 AI 风格化服务商 fal.ai（美国）处理以完成制作。我们对其的每次调用都会禁用其请求历史记录存储。若您开启数据分析，崩溃与错误报告将发送至 Sentry（de.sentry.io，德国）并保留 30 天；其中不含照片、先人姓名、照片编号或账户标识。我们绝不出售这些资料，绝不用于广告。',
     'privacy.rawPhotoNote': '供品完成后，您的原始照片将于一周内自动删除。',
     // ⚠️ 2026-11-30 新增（SCRUM-251）— doc 13 §5 的 N3 与 N4，与 N1／N2 放在一起。
     'privacy.ritualConsent': '此应用将记录您的祭拜供品。是否继续？',
