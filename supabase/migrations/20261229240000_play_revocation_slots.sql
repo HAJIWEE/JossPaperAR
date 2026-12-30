@@ -11,7 +11,7 @@
 --  fill the post-reversal cap the floor holds and `slots_reversed = 0` is
 --  recorded; archiving tablets later does NOT re-apply that held reversal, so
 --  the cap stays above 10 permanently (owner decision 2026-12-30, SCRUM-47 —
---  doc 19 §12.72). The reversal is recorded on the revocation row as
+--  doc 19 §12.75). The reversal is recorded on the revocation row as
 --  `play_revocations.slots_reversed` (the mirror of `credits_reversed` /
 --  `items_reversed`).
 --
