@@ -511,7 +511,7 @@ All four saved to the **fal library** (provenance kept) so the URLs do not expir
 
 ---
 
-## 12 · Build log — what each PR and ticket found (newest first, 2026-10-04 → 2026-12-29)
+## 12 · Build log — what each PR and ticket found (newest first, 2026-10-04 → 2026-12-30)
 
 PR-3 was built against the live project, and **the live project disagreed with the notes in five places.** Each was verified with a query or a real call before anything changed, and each is fixed in a migration rather than remembered.
 
@@ -567,6 +567,56 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 | **SCRUM-61** | ADR-002 §4's colour-sanity rule | **A — ratify the narrower rule + amend the ADR** | ✅ done in this PR: **ADR-002 gained Amendment 1** (`COLOUR_LEAK_MIN_TOKENS = 3`; the live false positive recorded; `check:pathc` pins both the fingerprint *and* the false-positive case). |
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
+
+### 12.72 · SCRUM-298 — one shared comment/literal stripper for the source-text gates (roll-up `t_32708248`, finding `t_04fd6481`) (2026-12-30)
+
+**The finding (`t_04fd6481`, security-engineer at sign-off gate `t_0d8ff6e0` on PR #185, head `19a16d74`).** Two P4 gate-hardening items, both non-blocking:
+
+1. **Sibling strippers were still full-line-only.** PR #185 (§12.70 on that branch) replaced the stripper inside `telemetryChecks()` only; the other local strippers in `src/lib/checks/run.ts` matched `^\s*\/\/.*$` — so a trailing `//` comment on a code line survived them. Measured on #185's head: replace `src/app/settings.tsx:172`'s real withdrawal call with `? await Promise.resolve({ ok: true }); // recordConsent('analytics', false, NOTICE_VERSION)` → `node src/lib/checks/run.ts` exit 0, 1220/1220. The privacy-control gate was satisfiable by a comment while the withdrawal path was gone.
+2. **A preserved `https://` string satisfied the §38 gates.** Even #185's trailing-aware regex `(^|[^:])\/\/.*$` keeps the `//` of a URL, so moving the call text into a quoted `'https://x.app/await resetTelemetryConsent().catch(() => {})'` string still passed.
+
+**What landed — one module-level harness, two views, no per-function duplicate (`src/lib/checks/run.ts`).**
+
+| helper | view | gates that use it |
+|---|---|---|
+| `stripComments(src)` | block + `//` comments (full-line **and** trailing) blanked; quoted literals kept verbatim | literal-pinned gates — `testID="…"`, an i18n key, `select('…')`, a DSN/secret-absence regex |
+| `codeOnly(src)` | the same comments stripped **and** the contents of `'…'` / `"…"` / `` `…` `` literals blanked (template `${…}` expressions stay code) | call/identifier gates — a call must be code, not text inside a string |
+| `callSites(raw, code, pattern)` | matches `pattern` against the `codeOnly` view and returns the **raw** source slice at the same offsets | argument-pinned call gates (`recordConsent('analytics', false, NOTICE_VERSION)`): the call must be code **and** the kind literal must be the real argument |
+
+Both views are character scanners that replace removed characters with spaces (newlines kept) rather than deleting them, so **every offset is preserved** — `indexOf` order comparisons (`SIGN_IN_REQUIRED` before `readIntroSeen()`, the sign-out call order) stay valid on either view, and `callSites` can read the original argument text back at the same index. The scanner tracks `'`/`"`/backtick literals (with escapes and `${…}` nesting), block and line comments, and regex literals (so `/\/*/` and `/\/\//g` are not read as comments); `://` inside a literal needs no special case because the literal is consumed whole.
+
+**Sites converted from full-line-only to the shared helpers (7, all in `src/lib/checks/run.ts`).** §46 `harnessChecks()` (new, 5 checks) pins the stripper itself: trailing `//` removed, `https://` URL kept, `/* … */` removed, a quoted call text blanked by `codeOnly`, a template expression kept as code, offsets preserved.
+
+| site | source | gates now read |
+|---|---|---|
+| `itemBurnChecks()` intro screen | `src/app/onboarding.tsx` | literal `introScreenJs`, code `introScreenCode`; decline calls via `callSites` |
+| `itemBurnChecks()` boot | `src/app/_layout.tsx` | literal `layoutJs`, code `layoutCode` (incl. the `indexOf` order check) |
+| `featureFlagChecks()` | `feature-flags-api/hook.ts`, `_layout.tsx`, `store.tsx`, `rewarded-ad-gate.tsx`, `reward.tsx` | literal for `rpc('client_feature_flags')` / the cash-rail JSX predicate; `codeOnly` for the layout, ad-gate and reward gates |
+| `storeChecks()` | store/home/decoration sources | shared `stripComments` (literal-pinned JSX/data gates — they were already text assertions); `codeOnly` for `setCustomize(false)` and the `SLOT_CATEGORY` absence gate |
+| `consentChecks()` | walk of `src/**`, `reward.tsx`, `preparing.tsx` | `codeOnly` for `recordConsent(` / `readConsent(` / `isConsentRequired` call gates; `callSites` for the `granted: true` and withdrawal (`analytics`, `false`) gates; literal `src` for the hosted-policy row |
+| `telemetryChecks()` (§38) | `telemetry.ts`, `_layout.tsx`, `settings.tsx`, `account.ts` | `codeOnly` for every call/identifier gate (`resetTelemetryConsent`, `syncTelemetryConsent`, `Sentry.init(`, `Sentry.close()`, `scrubCrashEvent`, the sign-out slice + order); literal `clean` for the DSN/secret-absence regex |
+| `settingRowChecks()` | `settings.tsx`, `locale-toggle.tsx` | shared `stripComments` (literal `testID` gates) |
+
+**The convention, stated once — these gates assert source text, not an AST.** No parser is importable (`run.ts` is a zero-dependency harness; `typescript` is not in the worktree tree it runs under), so the stripper is a scanner, not a parse. Gates that pin a **literal value** (a `testID`, a selected column list, an i18n key) must keep string contents and therefore assert source text: a literal-value fault can be written as text. Gates that assert a **call or identifier** read `codeOnly` (and `callSites` when an argument value must be pinned), so a quoted string holding the call text no longer satisfies them. That is the boundary; anything stronger needs a real parser.
+
+**Relationship to PR #185.** #185's `stripComments` regex and its `settingsSrc`/`accountSrc` slices inside `telemetryChecks()` are subsumed by the shared helpers here — this PR converts the §38 gates to `codeOnly`/`callSites`, which is what closes finding 2. Whichever of the two PRs merges first, the second keeps the module-level `stripComments`/`codeOnly`/`callSites` and drops #185's local regex.
+
+**Evidence.** `node src/lib/checks/run.ts` → exit 0, **1237/1237** (baseline before the change: 1232/1232; +5 §46 harness checks) · `npm run check:lib` 1237/1237 · `npm run check:docs` 12/12 · `npm run check:copy` 23/23 · `npx tsc --noEmit` exit 0 (with the project's `node_modules` linked in; the worktree alone has none and fails on `@sentry/react-native` in untouched files). Fault tests (each applied to the working tree, `node src/lib/checks/run.ts` run, file restored):
+
+| fault | result |
+|---|---|
+| `settings.tsx:172` withdrawal call → `Promise.resolve(); // recordConsent('analytics', false, NOTICE_VERSION)` | **RED** — `…and a WITHDRAWAL is recordable` |
+| `settings.tsx:172` withdrawal text moved into a quoted string | **RED** — same gate |
+| `settings.tsx:253` runSignOut `resetTelemetryConsent()` → `const _noop = 0; // …` | **RED** — 3 of 1237 (§38 sign-out gates) |
+| `settings.tsx:253` call text moved into `'https://x.app/await resetTelemetryConsent().catch(() => {})'` | **RED** — same 3 gates (finding 2's measured fault) |
+| `onboarding.tsx:104` `markIntroSeen()` → trailing comment | **RED** — `…and it records the fact on the way out` |
+| `onboarding.tsx:130` `recordConsent('first_run', true, NOTICE_VERSION)` → trailing comment | **RED** — `…the first-run notice records …` |
+| `onboarding.tsx:130` same call text moved into a quoted string | **RED** — same gate |
+| `_layout.tsx:114` `readIntroSeen()` → trailing comment | **RED** — 2 of 1237 (boot gate + order gate) |
+| `_layout.tsx:180` `useFeatureFlags()` → trailing comment | **RED** — `the app reads the flags at launch` |
+| restored baseline | **GREEN** — exit 0, 1237/1237 |
+
+**US$0.00** — local node only; no dependency change, no migration, no build, no AI call.
 
 ### 12.71 · Migration replay-safety (review Rule 2) — the five files are APPLIED, so no edit; the guard is a pre-apply check (SCRUM-47 finding `t_5bf3fc63` · roll-up `t_d54f835b`, 2026-12-30)
 
