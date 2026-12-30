@@ -823,6 +823,7 @@ Row height: the 44 dp target fits inside the 56 dp `minHeight` row, so rows stay
 | `npm run check` · `npm run check:clanapi` | exit 0 (all steps) · **153/153** |
 
 **Deploy ordering (re-measured 2026-12-30).** `npx supabase migration list --remote` → 3 pending: `20261230130000`, `20261230140000`, `20261230150000` (hosted has 76 of 79 local). All three ride the next `supabase db push --linked`, in version order. **US$0.00** — local stack only.
+
 ---
 
 ### 12.75 · SCRUM-298 — the §38 identity-transition gates now ignore a trailing `//` comment on a code line (roll-up `t_e643d8c6`, P4 finding `t_246396a1`) (2026-12-30)
