@@ -627,6 +627,20 @@ structure only). A pre-push replay-safety check scoped to pending files is a sep
 nothing in the tree consumes the hosted ledger at check time, so a gate would need an explicit
 opt-out/allowlist for the 14 recorded sites.
 
+**Gap closed — the gate exists (`t_f681a365` → `t_d28b9858`, 2026-12-30).**
+`supabase/checks/replay-safety.js` (zero dependencies, offline) runs inside `npm run check:sql`
+next to `sql-structure.js` and as its own CI step. Scope is a **version cutoff**:
+`REPLAY_SAFETY_FROM_VERSION = '20261230000000'` — every migration whose 14-digit prefix is `>=`
+the cutoff must be replay-safe, and every file below it is grandfathered (never flagged). On
+`origin/main` `5429b0d` that is 1 of 77 files checked (`20261230130000_play_slots_edit_cap_lock.sql`,
+clean) and 76 grandfathered. Flagged top-level statements: bare `create table`, `create [unique]
+index`, `alter table … add [column]`, `alter table … drop constraint`, `drop <object>`, `insert
+into [public.]app_config` without `on conflict`, `alter type … add value` — each reported as
+`file:line: replay-unsafe <class> — write: <fix>`. The cutoff was chosen over pending-only
+(needs the hosted `schema_migrations` ledger; `check:sql` is offline) and over a per-site
+allowlist (69 bare sites in 10 files on `origin/main` `5429b0d` is most of the history).
+Pending-only pre-push checking stays out of scope.
+
 ### 12.68 · SettingRow — a 44 dp switch target around the 32 px pill, and row text that wraps at ×1.5 (SCRUM-298 follow-up · `t_421a6d8a`, 2026-12-30)
 
 **Scope.** PM decision on `t_66797b2a` (source finding: SCRUM-298 P3 `t_dcc5c14f`, uiux-reviewer, PR #178 review 6554217730 item 3 — **option (a): open a design-system card for `SettingRow`**). Both halves ship in ONE change set; no i18n copy changed.
