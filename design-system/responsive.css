@@ -103,7 +103,10 @@
      WCAG 2.2 AA asks 24×24 px minimum; this app holds 44×44 as its own bar
      (40–50s hands — the prototype's shrine tablets measured 32 px wide).
      Where the artwork is smaller, grow the HIT area with an invisible rect,
-     never the drawing. Keep ≥8 px between separate targets. */
+     never the drawing. Keep ≥8 px between separate targets.
+     RN twin (doc 19 §12.68 · `check:lib` §45): a SettingRow's trailing control
+     keeps a TOUCH_TARGET (44 dp) Pressable box with the visible 32 px pill as
+     its child, and the row's label/sub wrap instead of truncating (N11). */
   --touch-target:44px;
   --touch-gap:8px;
 }

@@ -568,6 +568,57 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.68 · SettingRow — a 44 dp switch target around the 32 px pill, and row text that wraps at ×1.5 (SCRUM-298 follow-up · `t_421a6d8a`, 2026-12-30)
+
+**Scope.** PM decision on `t_66797b2a` (source finding: SCRUM-298 P3 `t_dcc5c14f`, uiux-reviewer, PR #178 review 6554217730 item 3 — **option (a): open a design-system card for `SettingRow`**). Both halves ship in ONE change set; no i18n copy changed.
+
+**The rule, recorded once.**
+
+- **A SettingRow's trailing control carries a `TOUCH_TARGET` (44 dp) Pressable box on both axes, with the visible pill as a child at its board geometry.** `hitSlop` is not the tool: React Native clips it to the parent's bounds, and LocaleToggle's Pressable parent is the 32 px track — so a slop inside the track is clipped. The existing app pattern (`capture.tsx` zoom pill: `ZOOM_PILL_SIZE = TOUCH_TARGET / 2` inside a 44 dp box) is the one followed.
+- **The row's text wraps; it never truncates.** The label is capped at `numberOfLines={2}`; the sub carries **no** `numberOfLines` (uncapped). `allowFontScaling={false}` is never set on SettingRow or LocaleToggle content copy — doc 14 **N11** honours system font scaling to **×1.5**. The row is `minHeight: SETTINGS_ROW.h` (56), so it grows with the wrapped text.
+
+**Item 1 — what changed.**
+
+| control | before | after |
+|---|---|---|
+| `settings-analytics-toggle` Pressable (`src/app/settings.tsx`) | visible + tap target were one 64×32 pill | Pressable `styles.switchTarget` (`minWidth`/`minHeight: TOUCH_TARGET`) wrapping `styles.switchTrack` — the unchanged 64×32 r16 pill — as its child |
+| `LocaleToggle` segments (`src/components/locale-toggle.tsx`) | each Pressable was the 28 px-tall chip inside the 32 px track | 118×44 `box` (hit box) with two 57×44 `segmentTarget` Pressables around the unchanged 57×28 chips; the 118×32 r16 track is an absolutely-positioned `pointerEvents="none"` background |
+| `src/app/account.tsx` | margins computed from a 32 px toggle | `TOGGLE_H = LOCALE_PILL.h`; margins subtract `TOGGLE_OVERHANG = (TOUCH_TARGET − LOCALE_PILL.h) / 2 = 6` dp so the visible track stays at `A.toggle.y` (424) and the privacy note at `A.privacy.y` (474) |
+
+⚠️ **LocaleToggle had the same defect** (28 px Pressable inside 32 px track) and was fixed in the same PR — it is rendered by both Settings (language row) and Account (`account-language`).
+
+Row height: the 44 dp target fits inside the 56 dp `minHeight` row, so rows stay 56 dp at ×1.0.
+
+**Item 2 — measured fit at the new geometry.** Budget = screen width − 40 (content padding) − 16 − 12 (row insets) − trailing width. Trailing: LocaleToggle 118 · analytics switch 64 · chevron 24 · inert row 0. Cells are line counts at ×1.0 / ×1.15 / ×1.5 (PIL/FreeType: Roboto-Bold 15, Roboto-Regular 11.5, Noto Sans CJK SC).
+
+| row | budget@360 | budget@390 | EN label@360 | EN label@390 | EN sub@360 | EN sub@390 | ZH label@360 | ZH label@390 | ZH sub@360 | ZH sub@390 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| language | 174 | 204 | 1/1/1 | 1/1/1 | 2/3/3 | 2/2/3 | 1/1/1 | 1/1/1 | 2/2/3 | 2/2/2 |
+| notifications (inert) | 292 | 322 | 1/1/2 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 |
+| retention (inert) | 292 | 322 | 1/1/1 | 1/1/1 | 1/1/2 | 1/1/2 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 |
+| analytics (switch) | 228 | 258 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 |
+| export (inert) | 292 | 322 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 |
+| deleteAll (chev) | 268 | 298 | 1/1/1 | 1/1/1 | 2/2/2 | 1/2/2 | 1/1/1 | 1/1/1 | 1/1/2 | 1/1/1 |
+| policies (chev) | 268 | 298 | 1/1/2 | 1/1/2 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 |
+| signOut (chev) | 268 | 298 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 |
+
+⚠️ **Why the sub is uncapped and not `numberOfLines={2}`.** The longest sub is the **language row's**, whose trailing LocaleToggle leaves only **174 dp** at 360 dp: `settings.languageSub` measures **312.7 px** at ×1.0, **359.4 px** at ×1.15 and **469.1 px** at ×1.5 (EN) — 2 / 3 / 3 lines. A 2-line cap would still truncate it at ×1.15. The label holds at 2 lines: the widest is `policies` EN 331.2 px @×1.5 against 268 dp → 2 lines, and it stays 2 lines at ×2.0 (Android's ceiling).
+
+**Item 3 — the gate.** `check:lib` §45 (`settingRowChecks()` in `src/lib/checks/run.ts`, 13 checks; total **1215 → 1228**): the analytics hit box is TOUCH_TARGET on both axes with the 64×32 r16 track as its child, LocaleToggle's box/segment targets are TOUCH_TARGET tall with LOCALE_PILL geometry intact, SettingRow's label is `numberOfLines={2}`, its sub has no line cap, `allowFontScaling` is absent from both slices, and the row uses `minHeight`. **Fault-tested red → green:**
+
+| fault | result |
+|---|---|
+| `switchTarget` back to `minWidth: 64, minHeight: 32` | 🔴 `the analytics switch hit box is TOUCH_TARGET (44 dp) on both axes` (1 of 1228) |
+| `rowSub` back to `numberOfLines={1}` | 🔴 `SettingRow's sub has NO line cap — it wraps to as many lines as ×1.5 needs` (1 of 1228) |
+| `allowFontScaling={false}` on the label | 🔴 that check + the label-wrap check (2 of 1228) |
+| LocaleToggle `segmentTarget` back to 28 px | 🔴 `LocaleToggle's box and both segment targets are TOUCH_TARGET tall` (1 of 1228) |
+| visible track changed to 44 px (`minHeight: 44`) | 🔴 `…and the visible track stays the board's 64×32 r16 pill` (1 of 1228) |
+| restored | 🟢 all 1228 pass |
+
+**Evidence.** `npx tsc --noEmit` 0 · `npm run check` 0 (30 steps; `check:lib` 1215 → **1228**; `check:docs` 12; `check:framing` 241; design-system contrast 157 / credits 13 / responsive 21) · **on glass: none** — `adb devices` empty, 2026-12-30 10:44; the outstanding /settings confirmation at 360/390 dp EN+ZH, ×1.0 and ×1.5 stays tracked on roll-up card `t_5f1a32f0` (finding item 1). **US$0.00** — local Node only.
+
+**Merge onto `origin/main` `b91e55b` (PR #155 / SCRUM-299).** §12.69 landed at the same doc-19 anchor as this section; the merge keeps **both** (§12.68 then §12.69). `follow-up-items.md` also had to stay under the `check:docs` 30 KB ceiling: this card's row was shortened and a stray `||`-prefixed row under §4 that duplicated the §3 `consent_records` scratch row verbatim was dropped (30,666 bytes after). Re-run on the merged tree: `npx tsc --noEmit` 0 · `npm run check` 0 (30 steps; `check:lib` **1228**, `check:docs` 12, `check:sql` 76/76, `check:play` 264) · PR CI green.
+
 ### 12.69 · SCRUM-299 — the cash-rail closed-at kill switch lands: `client_feature_flags()` reads the timestamp knobs (2026-12-30)
 
 **The finding** (P3, security-engineer on PR #150, card `t_6c15e6d4`, roll-up `t_542fef79`):
