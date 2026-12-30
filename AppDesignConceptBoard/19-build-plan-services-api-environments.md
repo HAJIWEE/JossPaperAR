@@ -513,6 +513,15 @@ All four saved to the **fal library** (provenance kept) so the URLs do not expir
 
 ## 12 · Build log — what each PR and ticket found (newest first, 2026-10-04 → 2026-12-30)
 
+> **Section numbering rule — first merge wins** (`SCRUM-299` finding, 2026-12-30). A new `§12.x`
+> section takes the next free number above the top of `§12` (the top of `§12` on `main` when the rule
+> was recorded was `§12.65`; it moves with every merge), and the number is
+> granted **when the pull request merges**, not when its branch is opened. If two or more open pull
+> requests claim the same number, the one that merges first keeps it. The others rebase onto `main`,
+> renumber their heading in place to the next free number above the merged top, and correct every
+> `doc 19 §12.x` cross-reference in the same push. Headings already repeating on `main` are left
+> as-is and are not renumbered retroactively.
+
 PR-3 was built against the live project, and **the live project disagreed with the notes in five places.** Each was verified with a query or a real call before anything changed, and each is fixed in a migration rather than remembered.
 
 | # | What the notes said | What the project actually said | What happened |
