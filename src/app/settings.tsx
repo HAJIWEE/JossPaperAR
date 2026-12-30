@@ -8,10 +8,9 @@
  *
  * ── ⚠️ EVERY ROW THAT IS NOT BUILT SAYS SO ──────────────────────────────────
  * The board draws a notifications toggle, an analytics toggle, an export row and a policies row.
- * ⚠️ **The analytics toggle is now LIVE (SCRUM-251)** — but it is a **consent record, not a data
- * pipeline**: switching it ON records the answer through `record_consent()`, and switching it OFF
- * records a **WITHDRAWAL** as a new append-only row (doc 13 §5: withdrawal must be as auditable as
- * granting). No analytics SDK exists, so the toggle still sends nothing anywhere.
+ * ⚠️ **The analytics toggle is LIVE (SCRUM-251)** — switching it ON records an `analytics` grant
+ * through `record_consent()`, and switching it OFF records a **WITHDRAWAL** as a new append-only
+ * row; both answers then call `syncTelemetryConsent()` to start or stop Sentry telemetry.
  * ⚠️ **The policies row is now LIVE (SCRUM-271)** — it opens the hosted privacy policy at
  * josspaperar.app/privacy, the page the Play listing and Data Safety declaration point at.
  * ⚠️ The remaining unbuilt rows — notifications, export — have nothing behind them, and ⚠️ a toggle that

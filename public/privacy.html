@@ -56,7 +56,7 @@ h1{font-size:1.4rem}
 <li><strong>Account records</strong> — tributes, points ledger, streaks, quotas, clan membership and consent records. Your account begins anonymously; an email is added only when you create or join a clan.</li>
 <li><strong>Device and session id</strong> — identifies this device before an account exists. No NRIC, phone, or contacts collected in-app.</li>
 <li><strong>Usage analytics</strong> — opt-in only, off by default; never photos, names, or location.</li>
-<li><strong>Crash and ANR diagnostics</strong> — opt-in only, collected with the analytics switch: error stack traces, breadcrumb events, device model, OS version and app version. Never photos, ancestor names, capture IDs, account email, or precise location.</li>
+<li><strong>Crash and 'Application Not Responding' (ANR) errors</strong> — opt-in only, collected with the analytics switch: error stack traces, breadcrumb events, device model, OS version and app version. Never photos, ancestor names, photo identifiers, account email, or precise location.</li>
 <li><strong>IP address</strong> — We keep your IP address for 2 days to prevent abuse (too many offerings from the same network). It is deleted automatically after 2 days.</li>
 </ul>
 <p><strong>Never collected:</strong> NRIC or ID documents, contact lists, precise GPS trails, payment cards (Google Play Billing handles purchases).</p>
@@ -77,7 +77,7 @@ h1{font-size:1.4rem}
 <tr><td>IP address</td><td>Deleted automatically after 2 days</td></tr>
 </table>
 <h2>4. Sharing</h2>
-<p>Only infrastructure needed to run the app: secure cloud hosting in Singapore (Supabase, ap-southeast-1), and the AI stylization provider (fal.ai, United States), which receives your photo to render the offering. <strong>Your photo is therefore transferred outside Singapore for that purpose, and only for it.</strong> Our fal.ai calls disable its request-history storage: your photo reference and the render result are not kept in fal's request history; files fal hosts transiently during rendering, including its copy of the finished offering, follow fal's media-expiration policy. Crash and ANR diagnostics are processed by Sentry (Functional Software, Inc., d/b/a Sentry, at de.sentry.io, Germany) only when you opt in to analytics: stack traces, breadcrumb events, device and app version are transferred outside Singapore for that purpose alone and kept 30 days. Sentry event payloads carry no photos, ancestor names, capture IDs, or account identifiers (default PII is disabled in the SDK), and IP addresses are stripped at Sentry ingestion. No ad SDKs receive personal data. Lawful requests handled under Singapore law.</p>
+<p>Only infrastructure needed to run the app: secure cloud hosting in Singapore (Supabase, ap-southeast-1), and the AI stylization provider (fal.ai, United States), which receives your photo to render the offering. <strong>Your photo is therefore transferred outside Singapore for that purpose, and only for it.</strong> Our fal.ai calls disable its request-history storage: your photo reference and the render result are not kept in fal's request history; files fal hosts transiently during rendering, including its copy of the finished offering, follow fal's media-expiration policy. Crash and ANR diagnostics are processed by Sentry (Functional Software, Inc., d/b/a Sentry, at de.sentry.io, Germany) only when you opt in to analytics: stack traces, breadcrumb events, device and app version are transferred outside Singapore for that purpose alone and kept 30 days. Sentry event payloads carry no photos, ancestor names, photo identifiers, or account identifiers (default PII is disabled in the SDK), and IP addresses are stripped at Sentry ingestion. No ad SDKs receive personal data. Lawful requests handled under Singapore law.</p>
 <h2>5. Your rights and deletion</h2>
 <p>Access, correction, or deletion any time. <strong>To delete everything:</strong> email <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a> with subject "Delete my data", or use the in-app Delete everything control. When you delete everything, we erase your server copies. This cannot be undone.</p>
 <h2>6. Children</h2>
@@ -103,7 +103,7 @@ h1{font-size:1.4rem}
 <li><strong>账号记录</strong>——供奉、功德点账本、连胜、配额、宗族成员身份和同意记录。你的账号以匿名方式开始；只有当你创建或加入宗族时才会添加邮箱。</li>
 <li><strong>设备和会话 id</strong>——在账号存在之前识别这台设备；不会收集身份证号、电话或通讯录。</li>
 <li><strong>使用分析</strong>——仅在你开启时收集，默认关闭；绝不会收集照片、姓名或位置。</li>
-<li><strong>崩溃与 ANR 诊断</strong>——仅在你开启数据分析时收集：错误堆栈轨迹、面包屑事件、设备型号、系统版本与应用版本。绝不含照片、先人姓名、拍摄编号、账号邮箱或精确位置。</li>
+<li><strong>崩溃与 ANR 诊断</strong>——仅在你开启数据分析时收集：错误堆栈轨迹、面包屑事件、设备型号、系统版本与应用版本。绝不含照片、先人姓名、照片编号、账号邮箱或精确位置。</li>
 <li><strong>IP 地址</strong>——我们会保留你的 IP 地址 2 天，以防止滥用（同一网络发出过多供奉）；2 天后自动删除。</li>
 </ul>
 <p><strong>绝不会收集：</strong>身份证号或身份证件、通讯录、精确 GPS 轨迹、支付卡（Google Play 结算处理购买）。</p>
@@ -124,7 +124,7 @@ h1{font-size:1.4rem}
 <tr><td>IP 地址</td><td>2 天后自动删除</td></tr>
 </table>
 <h2>4. 共享</h2>
-<p>运行应用所需的基础设施：新加坡的安全云托管（Supabase，ap-southeast-1），以及 AI 风格化服务商（fal.ai，美国）负责接收你的照片以生成供品。<strong>因此你的照片会为此目的而离开新加坡，且仅为此目的。</strong>我们要求 fal.ai 不保存请求及结果；渲染期间短暂保存的文件（包括完成的供品副本）按其媒体到期政策删除。崩溃与 ANR 诊断仅在你开启数据分析时交由 Sentry（Functional Software, Inc.，即 Sentry，de.sentry.io，德国）处理：堆栈轨迹、面包屑事件、设备与应用版本会为此目的传输至新加坡境外，并保留 30 天。Sentry 事件负载不含照片、先人姓名、拍摄编号或账户标识（SDK 已禁用默认 PII），IP 地址在 Sentry 接收时被剥离。广告 SDK 不会接收个人资料。新加坡法律要求时依法处理。</p>
+<p>运行应用所需的基础设施：新加坡的安全云托管（Supabase，ap-southeast-1），以及 AI 风格化服务商（fal.ai，美国）负责接收你的照片以生成供品。<strong>因此你的照片会为此目的而离开新加坡，且仅为此目的。</strong>我们要求 fal.ai 不保存请求及结果；渲染期间短暂保存的文件（包括完成的供品副本）按其媒体到期政策删除。崩溃与 ANR 诊断仅在你开启数据分析时交由 Sentry（Functional Software, Inc.，即 Sentry，de.sentry.io，德国）处理：堆栈轨迹、面包屑事件、设备与应用版本会为此目的传输至新加坡境外，并保留 30 天。Sentry 事件负载不含照片、先人姓名、照片编号或账户标识（SDK 已禁用默认 PII），IP 地址在 Sentry 接收时被剥离。广告 SDK 不会接收个人资料。新加坡法律要求时依法处理。</p>
 <h2>5. 你的权利与删除</h2>
 <p>随时访问、更正或删除。<strong>删除全部数据：</strong>电邮 <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a>，主题为"Delete my data"；或使用应用内的「删除全部」控件。删除后，我们会清除服务器上的副本；此操作无法撤销。</p>
 <h2>6. 儿童</h2>
