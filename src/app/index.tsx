@@ -61,6 +61,7 @@ import {
   saveAncestor,
   type Ancestor,
 } from '@/lib/clan-api';
+import { homeSaveRefusalKey } from '@/lib/clan-reason';
 import { PILL_X_ON_REFERENCE, type PillClan } from '@/lib/clan-pill';
 import { chipBandClear, drawPlan } from '@/lib/decorate';
 import type { CoupletInscription } from '@/lib/couplet-inscription';
@@ -246,6 +247,12 @@ export default function HomeShrine() {
     }
   }, []);
 
+  /** The localised copy for a server refusal code from the ancestor or decoration API. */
+  const homeSaveProblem = useCallback(
+    (reason: string): string => t(homeSaveRefusalKey(reason), { cap: String(ancestorCap) }),
+    [ancestorCap],
+  );
+
   /**
    * Open the tablet sheet. `ancestorId = null` → ADD.
    *
@@ -279,8 +286,8 @@ export default function HomeShrine() {
   }, []);
 
   /**
-   * A local problem is caught BEFORE the round-trip; the server still decides — a `42501` or the
-   * cap arrives as `result.reason`, which the sheet shows as-is.
+   * A local problem is caught BEFORE the round-trip; a server refusal arrives as a
+   * stable code and renders the localised copy from `homeSaveRefusalKey`.
    */
   const submitSheet = useCallback(
     (form: AncestorForm) => {
@@ -303,14 +310,14 @@ export default function HomeShrine() {
         });
         setSheetBusy(false);
         if (!result.ok) {
-          setSheetIssue(result.reason);
+          setSheetIssue(homeSaveProblem(result.reason));
           return;
         }
         await refreshTablets(activeClanId);
         closeSheet();
       })();
     },
-    [activeClanId, sheet?.ancestorId, problemText, refreshTablets, closeSheet],
+    [activeClanId, sheet?.ancestorId, problemText, homeSaveProblem, refreshTablets, closeSheet],
   );
 
   /**
@@ -332,7 +339,7 @@ export default function HomeShrine() {
             const result = await archiveAncestor(activeClanId, ancestorId);
             setSheetBusy(false);
             if (!result.ok) {
-              setSheetIssue(result.reason);
+              setSheetIssue(homeSaveProblem(result.reason));
               return;
             }
             await refreshTablets(activeClanId);
@@ -341,7 +348,7 @@ export default function HomeShrine() {
         },
       },
     ]);
-  }, [activeClanId, sheet?.ancestorId, refreshTablets, closeSheet]);
+  }, [activeClanId, sheet?.ancestorId, homeSaveProblem, refreshTablets, closeSheet]);
 
 
   // The pill must reflect a clan created or joined *after* Home first mounted, so
@@ -407,7 +414,7 @@ export default function HomeShrine() {
    *
    * ⚠️ The server decides, and the screen then RE-READS — it never patches its own state optimistically.
    * `equip_decoration` checks ownership, the slot/category match and the one-set-per-category rule; a
-   * `42501`/`P0001` arrives as `result.reason`, which the screen shows as-is.
+   * refusal arrives as a stable code and renders the localised copy from `homeSaveRefusalKey`.
    * ⚠️ The picker closes only on SUCCESS, so a refusal leaves the choice in front of them to change.
    */
   const pickSlot = useCallback((next: DecorationSlot) => {
@@ -427,20 +434,20 @@ export default function HomeShrine() {
         const result = await equipDecoration(slot, code);
         if (!result.ok) {
           setEquipBusy(false);
-          setDecorIssue(result.reason);
+          setDecorIssue(homeSaveProblem(result.reason));
           return;
         }
         const mine = await readMyDecorations();
         setEquipBusy(false);
         if (!mine.ok) {
-          setDecorIssue(mine.reason);
+          setDecorIssue(homeSaveProblem(mine.reason));
           return;
         }
         setDecor(mine.data);
         setDecorSlot(null);
       })();
     },
-    [decorSlot],
+    [decorSlot, homeSaveProblem],
   );
 
   /** SCRUM-227 — open the inscription editor from the side picker. */

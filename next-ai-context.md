@@ -159,6 +159,21 @@ pins the EN and ZH sentences to it (fault-tested red at 4 and at a changed const
 (PR #164) ships paid slots the cap rises to 100**: the published figure and that gate need a
 compliance-approved update in the same release (also row 36, `follow-up-items.md`).
 
+### 2026-12-30 · SCRUM-306: clan and Home refusals use stable codes, never raw Postgres text (t_d052aac1)
+
+`src/lib/clan-reason.ts` (import-free, mirrors `purchase-refusal.ts`) classifies a server
+error into the closed `CLAN_REFUSAL_CODES` union (`REFUSAL_RULES`: SQLSTATE + raised phrase,
+`unknown` fallback) and maps codes to i18n keys — `CLAN_REFUSAL_KEY` for the clan screens,
+`HOME_SAVE_REFUSAL_KEY` for the ancestor/decor sheets. `clan-api.ts` and `decorations.ts`
+`reasonOf()` return a code, never `error.message`; `create.tsx`, `manage.tsx`, `book.tsx`,
+`clan-join.tsx`, `scan.tsx` (camera `onMountError` → `invite.cameraUnavailable`) and
+`app/index.tsx` render localised copy. Fallbacks: `clan.fallback` (EN "That did not go through —
+nothing was changed. Please try again." / 中文「操作未完成——没有任何改动，请再试一次。」) and
+`home.saveFailed` (EN "That could not be saved — nothing was changed. Please try again." / 中文
+「未能保存——没有任何改动，请再试一次。」). `check:lib` §47 asserts the classifier, the maps,
+both locale tables (no raise sentence) and the render sites; fault-tested red → green. Decision,
+naming (`founder_protected`) and sibling-API notes: doc 19 §12.76. `follow-up-items.md` §3 row 91.
+
 ### 2026-12-30 · SCRUM-47: altar-slot cap guard trigger on direct `public.ancestors` writes (t_9ed332e2)
 
 `20261230140000_ancestor_slot_cap_guard.sql` + `20261230150000_ancestor_slot_cap_transitions.sql` — `enforce_ancestor_slot_cap()` + trigger `ancestors_slot_cap_guard`: INSERT, a changed slot, unarchive or clan change at slot ≥ `clans.ancestor_cap` → `P0001`, cap read `for share`. Own function so `enforce_ancestor_cap()` re-declarations cannot clobber it (#182). Tests `supabase/tests/ancestor_slot_cap.sql` (54 assertions); doc 19 §12.73.

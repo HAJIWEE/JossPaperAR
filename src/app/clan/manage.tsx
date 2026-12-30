@@ -28,6 +28,7 @@ import {
   renameClan,
   setMemberRole,
 } from '@/lib/clan-api';
+import { clanRefusalKey } from '@/lib/clan-reason';
 import {
   LEAVE_REFUSAL_KEY,
   LEAVE_RESULT_KEYS,
@@ -66,9 +67,8 @@ interface PendingConfirm {
  * cannot invite and a MEMBER cannot touch the tablets. A screen that asked
  * `role === 'head'` itself would be free to drift from the rule.
  *
- * ⚠️ Destructive actions confirm, and the leave refusal is passed through
- * VERBATIM: when the server says "promote a co-head first" the user should read
- * exactly that, not a generic failure.
+ * ⚠️ Destructive actions confirm. A refusal renders the localised copy for the
+ * refusal code (`clanRefusalKey`); no server message is shown.
  */
 export default function ClanManageScreen() {
   const [clans, setClans] = useState<ClanSummary[]>([]);
@@ -117,7 +117,7 @@ export default function ClanManageScreen() {
     const mine = await myClans();
     if (!mine.ok) {
       setBusy(false);
-      setProblem(mine.reason);
+      setProblem(t(clanRefusalKey(mine.reason)));
       return;
     }
     setClans(mine.data);
@@ -146,7 +146,7 @@ export default function ClanManageScreen() {
       setProblem(null);
       const result = await setMemberRole(clan.clanId, userId, role);
       if (!result.ok) {
-        setProblem(result.reason);
+        setProblem(t(clanRefusalKey(result.reason)));
         return;
       }
       await reloadRoster(clan.clanId);
@@ -164,7 +164,7 @@ export default function ClanManageScreen() {
         run: () => {
           void (async () => {
             const result = await removeMember(clan.clanId, userId);
-            if (!result.ok) setProblem(result.reason);
+            if (!result.ok) setProblem(t(clanRefusalKey(result.reason)));
             else await reloadRoster(clan.clanId);
           })();
         },
@@ -177,7 +177,7 @@ export default function ClanManageScreen() {
     if (!clan) return;
     const result = await renameClan(clan.clanId, newName);
     if (!result.ok) {
-      setProblem(result.reason);
+      setProblem(t(clanRefusalKey(result.reason)));
       return;
     }
     setRenaming(false);
@@ -189,17 +189,15 @@ export default function ClanManageScreen() {
    * Leave — the SCRUM-84 ramp, in the order the PM specified.
    *
    * ⚠️ The REFUSAL is decided by the pure mirror BEFORE the call, so what the user
-   * reads is OUR translated copy. The server's refusal is an English sentence
-   * (`42501`), and showing it to a 中文 reader mid-flow is exactly the bug the
-   * `LEAVE_REFUSAL_KEY` map exists to prevent. The server is still the authority —
-   * if it refuses anyway (a race), its reason is shown as a fallback.
+   * reads is OUR translated copy from `LEAVE_REFUSAL_KEY`. If the server refuses
+   * anyway (a race), its refusal code is mapped through `clanRefusalKey`.
    */
   const leaveNow = useCallback(
     async (successorId: string | null) => {
       if (!clan) return;
       const result = await leaveClan(clan.clanId, successorId);
       if (!result.ok) {
-        setProblem(result.reason);
+        setProblem(t(clanRefusalKey(result.reason)));
         return;
       }
       const { successor, autoPromoted } = result.data;
@@ -250,7 +248,7 @@ export default function ClanManageScreen() {
         void (async () => {
           const result = await deleteClan(clan.clanId);
           if (!result.ok) {
-            setProblem(result.reason);
+            setProblem(t(clanRefusalKey(result.reason)));
             return;
           }
           router.replace('/');

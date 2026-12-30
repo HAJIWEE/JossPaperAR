@@ -122,6 +122,18 @@ import {
 } from '../invite-flow.ts';
 import { LOCALES, MESSAGES, activeLocale, detectLocale, localized, messageKeys, setLocale, t } from '../i18n.ts';
 import {
+  CLAN_FALLBACK_KEY,
+  CLAN_REFUSAL_CODES,
+  CLAN_REFUSAL_KEY,
+  HOME_SAVE_FALLBACK_KEY,
+  HOME_SAVE_REFUSAL_KEY,
+  clanReasonOf,
+  clanRefusalKey,
+  homeSaveRefusalKey,
+  isClanRefusalCode,
+  type ClanRefusalCode,
+} from '../clan-reason.ts';
+import {
   LOCALE_KEY,
   LOCALE_LABELS,
   detectLocaleFromTags,
@@ -6060,6 +6072,265 @@ function coupletInscriptionChecks(): void {
 }
 
 /**
+ * 47 · CLAN AND HOME REFUSALS — stable codes, localised copy, no server prose (SCRUM-306).
+ *
+ * `clanReasonOf` must return a code from the closed union for every input, and the copy
+ * table must never carry a Postgres raise sentence. The screens map a code to an i18n key
+ * and render only localised text.
+ */
+function clanRefusalChecks(): void {
+  section('47 · Clan and Home refusals — stable codes and localised copy (SCRUM-306)');
+
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const readSrc = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+  const EN = MESSAGES.en as unknown as Record<string, string>;
+  const ZH = MESSAGES.zh as unknown as Record<string, string>;
+
+  // ── A · the classifier covers every code the card names ──
+  const REQUIRED_CODES = [
+    'not_signed_in',
+    'invalid_code',
+    'already_member',
+    'too_many_clans',
+    'too_many_joins',
+    'not_clan_head',
+    'not_member',
+    'clan_not_found',
+    'ancestor_cap',
+    'slot_taken',
+    'member_not_found',
+    'successor_self',
+    'leave_needs_successor',
+    'last_head',
+    'shrine_busy',
+    'unknown',
+  ];
+  check(
+    'the closed union covers every refusal code the card names',
+    REQUIRED_CODES.every((c) => (CLAN_REFUSAL_CODES as readonly string[]).includes(c)),
+    `missing: ${REQUIRED_CODES.filter((c) => !(CLAN_REFUSAL_CODES as readonly string[]).includes(c)).join(', ')}`,
+  );
+
+  const CASES: readonly [unknown, ClanRefusalCode][] = [
+    [{ message: 'not signed in', code: '42501' }, 'not_signed_in'],
+    [{ message: 'that invite code is not valid', code: '22023' }, 'invalid_code'],
+    [{ message: 'already a member of this clan', code: '23505' }, 'already_member'],
+    [{ message: 'a devotee may belong to at most 3 clans', code: '23514' }, 'too_many_clans'],
+    [{ message: 'too many clan joins in the last hour — try again later', code: '23514' }, 'too_many_joins'],
+    [{ message: 'only a clan head may re-roll the invite code', code: '42501' }, 'not_clan_head'],
+    [{ message: 'only an elder or above may share the invite code', code: '42501' }, 'not_clan_head'],
+    [{ message: 'the founding head cannot be removed', code: '42501' }, 'founder_protected'],
+    [{ message: "the founding head's role cannot be changed", code: '42501' }, 'founder_protected'],
+    [{ message: 'the caller is not a member of this clan', code: '42501' }, 'not_member'],
+    [{ message: 'the caller is not a member of clan 3f2a1b', code: '42501' }, 'not_member'],
+    [{ message: 'actor is not a member of clan 3f2a1b', code: '42501' }, 'not_member'],
+    [{ message: 'clan 3f2a1b does not exist', code: 'P0001' }, 'clan_not_found'],
+    [{ message: 'no such clan', code: '22023' }, 'clan_not_found'],
+    [{ message: 'tablet 9a is not in clan 3f2a', code: '42501' }, 'clan_not_found'],
+    [{ message: 'ancestor 9a does not belong to clan 3f2a', code: '42501' }, 'clan_not_found'],
+    [{ message: 'clan 3f2a is at its ancestor cap (10)', code: '23514' }, 'ancestor_cap'],
+    [{ message: 'altar slot 3 is already taken', code: '23505' }, 'slot_taken'],
+    [{ message: 'no altar slot is free in this clan', code: 'P0001' }, 'slot_taken'],
+    [{ message: 'that user is not a member of this clan', code: '22023' }, 'member_not_found'],
+    [{ message: 'the named successor is not a member of this clan', code: '22023' }, 'member_not_found'],
+    [{ message: 'a head cannot name themselves as successor', code: '22023' }, 'successor_self'],
+    [{ message: 'promote a co-head before you leave — a clan must keep a head', code: '42501' }, 'leave_needs_successor'],
+    [{ message: 'there is nobody to succeed you — name a successor, promote a co-head, or delete the clan', code: '42501' }, 'leave_needs_successor'],
+    [{ message: 'a clan must keep at least one head — promote a co-head first', code: '23514' }, 'last_head'],
+    [{ message: 'the shrine is busy — try again in a moment', code: 'P0001' }, 'shrine_busy'],
+    [{ message: 'decoration lanterns is not owned', code: '42501' }, 'decoration_not_owned'],
+    [{ message: 'decoration spring_couplets is a side piece — it cannot go in the top slot', code: '22023' }, 'decoration_wrong_slot'],
+    [{ message: 'members may not add or edit tablets', code: '42501' }, 'not_permitted'],
+  ];
+  for (const [error, expected] of CASES) {
+    const got = clanReasonOf(error);
+    check(
+      `clanReasonOf → ${expected}`,
+      got === expected && isClanRefusalCode(got),
+      `got ${got} for ${JSON.stringify(error)}`,
+    );
+  }
+
+  // ── B · unexpected objects and unreadable errors get a stable code, never a message ──
+  const UNREADABLE: readonly unknown[] = [
+    { message: 'ERROR: something unexpected', code: 'XX000' },
+    { message: 'not signed in' },
+    { message: 42, code: '42501' },
+    {},
+    null,
+    undefined,
+    'plain string',
+    17,
+    [],
+  ];
+  for (const error of UNREADABLE) {
+    const got = clanReasonOf(error);
+    check(
+      `an unreadable/unexpected error yields a closed code (${JSON.stringify(error)})`,
+      got === 'unknown' && (CLAN_REFUSAL_CODES as readonly string[]).includes(got),
+      `got ${got}`,
+    );
+  }
+  const rawMessage = 'the caller is not a member of this clan';
+  const classified = clanReasonOf({ message: rawMessage, code: '42501' });
+  check('⚠️ the classifier never returns the server message', classified !== rawMessage && (CLAN_REFUSAL_CODES as readonly string[]).includes(classified));
+  check('guard: the classifier can be told apart from a message pass-through', clanReasonOf({ message: 'not signed in', code: '42501' }) === 'not_signed_in');
+
+  // ── C · the maps and the copy keys ──
+  check(
+    'CLAN_REFUSAL_KEY maps every code and nothing else',
+    CLAN_REFUSAL_CODES.every((c) => CLAN_REFUSAL_KEY[c] !== undefined)
+      && Object.keys(CLAN_REFUSAL_KEY).length === CLAN_REFUSAL_CODES.length,
+  );
+  check('every CLAN_REFUSAL_KEY value exists in both locales', Object.values(CLAN_REFUSAL_KEY).every(keyInBothLocales));
+  check(
+    'HOME_SAVE_REFUSAL_KEY maps every code and nothing else',
+    CLAN_REFUSAL_CODES.every((c) => HOME_SAVE_REFUSAL_KEY[c] !== undefined)
+      && Object.keys(HOME_SAVE_REFUSAL_KEY).length === CLAN_REFUSAL_CODES.length,
+  );
+  check('every HOME_SAVE_REFUSAL_KEY value exists in both locales', Object.values(HOME_SAVE_REFUSAL_KEY).every(keyInBothLocales));
+  check('the fallback keys exist in both locales', keyInBothLocales(CLAN_FALLBACK_KEY) && keyInBothLocales(HOME_SAVE_FALLBACK_KEY));
+
+  check(
+    'the clan fallback copy is the card text (EN + 中文)',
+    EN[CLAN_FALLBACK_KEY] === 'That did not go through — nothing was changed. Please try again.'
+      && ZH[CLAN_FALLBACK_KEY] === '操作未完成——没有任何改动，请再试一次。',
+  );
+  check(
+    'the Home fallback copy is the card text (EN + 中文)',
+    EN[HOME_SAVE_FALLBACK_KEY] === 'That could not be saved — nothing was changed. Please try again.'
+      && ZH[HOME_SAVE_FALLBACK_KEY] === '未能保存——没有任何改动，请再试一次。',
+  );
+
+  check(
+    'clanRefusalKey maps codes, local reasons, and falls back to clan.fallback',
+    clanRefusalKey('shrine_busy') === 'clan.shrineBusy'
+      && clanRefusalKey('clan_name_invalid') === 'clan.nameRule'
+      && clanRefusalKey('not_authenticated') === 'clan.signInNeeded'
+      && clanRefusalKey('a future unknown reason') === 'clan.fallback',
+  );
+  check(
+    'homeSaveRefusalKey maps codes and falls back to home.saveFailed',
+    homeSaveRefusalKey('ancestor_cap') === 'ancestor.capReached'
+      && homeSaveRefusalKey('not_permitted') === 'ancestor.problemNotPermitted'
+      && homeSaveRefusalKey('a future unknown reason') === 'home.saveFailed',
+  );
+
+  // ── D · no MESSAGES value carries a server raise sentence ──
+  const SERVER_RAISE_SENTENCES = [
+    'not signed in',
+    'that invite code is not valid',
+    'a devotee may belong to at most',
+    'too many clan joins in the last hour',
+    'only a clan head may',
+    'only an elder or above may share the invite code',
+    'the founding head cannot be removed',
+    "the founding head's role cannot be changed",
+    'the caller is not a member of',
+    'actor is not a member of clan',
+    'clan % does not exist',
+    'no such clan',
+    'tablet % is not in clan %',
+    'ancestor % does not belong to clan %',
+    'clan % is at its ancestor cap',
+    'altar slot % is already taken',
+    'altar slot % is at or above the clan altar cap',
+    'no altar slot is free in this clan',
+    'that user is not a member of this clan',
+    'the named successor is not a member of this clan',
+    'a head cannot name themselves as successor',
+    'promote a co-head before you leave',
+    'there is nobody to succeed you',
+    'a clan must keep at least one head',
+    'the shrine is busy — try again in a moment',
+    'decoration % is not owned',
+    'decoration % is a % piece',
+    'members may not add or edit tablets',
+    'the buyer is not a head or co-head of a clan',
+    'the clan could not be deleted',
+    'the clan could not be renamed',
+    'head is not assignable',
+    'a head cannot remove themselves',
+    'clan name must be 2..20 characters',
+    'surname must be 1..20 characters',
+  ];
+  const raiseInMessages = [...Object.entries(EN), ...Object.entries(ZH)]
+    .filter(([, value]) => SERVER_RAISE_SENTENCES.some((sentence) => value.includes(sentence)))
+    .map(([key]) => key);
+  check(
+    'no MESSAGES value (EN or 中文) contains a server raise sentence',
+    raiseInMessages.length === 0,
+    raiseInMessages.slice(0, 8).join(', '),
+  );
+  check(
+    'guard: the raise-sentence detector fires on a raw Postgres sentence (positive control)',
+    SERVER_RAISE_SENTENCES.some((sentence) => `Error: ${sentence}`.includes(sentence)),
+  );
+
+  // ── E · the API layers never return error.message ──
+  const reasonOfReadsMessage = (src: string): boolean => {
+    const code = codeOnly(src);
+    const body = /function reasonOf\(error: unknown\): ClanRefusalCode \{[\s\S]*?\n\}/.exec(code);
+    return body === null || /\.message\b/.test(body[0]);
+  };
+  check(
+    '⚠️ clan-api.ts reasonOf returns ClanRefusalCode and reads no error.message',
+    !reasonOfReadsMessage(readSrc('src/lib/clan-api.ts')),
+  );
+  check(
+    '⚠️ decorations.ts reasonOf returns ClanRefusalCode and reads no error.message',
+    !reasonOfReadsMessage(readSrc('src/lib/decorations.ts')),
+  );
+  check(
+    'guard: the old message-returning reasonOf WOULD fail that check (positive control)',
+    reasonOfReadsMessage("function reasonOf(error: unknown): ClanRefusalCode {\n  return str(asRecord(error)?.message) ?? 'unknown';\n}"),
+  );
+  check('clan-api.ts has no `clan_request_failed` server-message fallback', !readSrc('src/lib/clan-api.ts').includes('clan_request_failed'));
+
+  // ── F · no screen renders a raw reason or module message ──
+  const UI_FILES = [
+    'src/app/clan/create.tsx',
+    'src/app/clan/manage.tsx',
+    'src/app/clan/book.tsx',
+    'src/components/clan-join.tsx',
+    'src/app/clan/scan.tsx',
+    'src/app/index.tsx',
+    'src/components/home/ancestor-sheet.tsx',
+    'src/components/home/decor-sheet.tsx',
+  ];
+  const RAW_REASON_SETTER = /set(?:Problem|SheetIssue|DecorIssue|JoinError)\(\s*(?:result|mine|error|e)\.reason\s*\)/;
+  const MESSAGE_ACCESS = /\.message\b/;
+  const offenders = UI_FILES.filter((rel) => {
+    const code = codeOnly(readSrc(rel));
+    return RAW_REASON_SETTER.test(code) || MESSAGE_ACCESS.test(code);
+  });
+  check(
+    '⚠️ no clan or Home screen renders a raw result.reason or error.message',
+    offenders.length === 0,
+    offenders.join(', '),
+  );
+  check(
+    'guard: the raw-screen detector fires on the old shapes (positive control)',
+    RAW_REASON_SETTER.test('setProblem(result.reason);')
+      && MESSAGE_ACCESS.test('onMountError={(e) => setProblem(e.message)}'),
+  );
+  check(
+    'every clan render site maps its reason through clanRefusalKey',
+    ['src/app/clan/create.tsx', 'src/app/clan/manage.tsx', 'src/app/clan/book.tsx', 'src/components/clan-join.tsx']
+      .every((rel) => readSrc(rel).includes('clanRefusalKey(')),
+  );
+  const homeSrc = readSrc('src/app/index.tsx');
+  check(
+    'the Home screen maps ancestor and decor refusal reasons through homeSaveRefusalKey',
+    homeSrc.includes('homeSaveRefusalKey(') && (homeSrc.match(/homeSaveProblem\(/g)?.length ?? 0) >= 4,
+  );
+  check(
+    'the scanner shows the localised camera-unavailable copy',
+    readSrc('src/app/clan/scan.tsx').includes("t('invite.cameraUnavailable')"),
+  );
+}
+
+/**
  * 37 · STORAGE BUCKET CONFIG MATCHES THE APPLIED MIGRATIONS.
  *
  * `supabase/config.toml` declares the local-stack buckets and the applied
@@ -6742,6 +7013,7 @@ async function main(): Promise<void> {
   edgeFunctionChecks();
   edgeErrorSurfaceChecks();
   coupletInscriptionChecks();
+  clanRefusalChecks();
   storageBucketConfigChecks();
   harnessChecks();
 
