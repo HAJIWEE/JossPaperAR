@@ -21,7 +21,7 @@ export const MESSAGES = {
     'ritual_busy': 'The altar is busy — your offering will be ready shortly.',
     'ritual.cannotPrepare': 'This offering cannot be prepared.',
     // ── the /preparing screen's copy, per phase ───────────────────────────
-    'ritual.spentBody': 'This photo cannot be used. Please take a new one.',
+    'ritual.spentBody': 'This photo cannot be used for an offering. Please take a new one.',
     'ritual.offlineTitle': 'The offering could not reach the altar.',
     'ritual.offlineBody': 'Nothing has been used — your offering is safe.',
     'common.retry': 'Try again',
@@ -35,10 +35,10 @@ export const MESSAGES = {
     'common.cancel': 'Cancel',
     'capture.cameraNeeded': 'The camera is needed',
     'capture.cameraWhy':
-      'The offering is what you want to burn. Nothing leaves your phone without your permission.',
+      'The offering is what you want to burn. Nothing leaves your phone without your permission to photograph it.',
     // ── permanently denied state ──────────────────────────────────────────
     'capture.cameraBlockedWhy':
-      'Camera access is off for this app. Turn Camera on in Settings to photograph your offering.',
+      'Camera access is off for this app, so it cannot ask again. Turn Camera on in Settings to photograph your offering.',
     'capture.cameraBlockedCta': 'Open Settings',
     // ── three intro panels ────────────────────────────────────────────────
     'intro.p1.e1': 'BURIED',
