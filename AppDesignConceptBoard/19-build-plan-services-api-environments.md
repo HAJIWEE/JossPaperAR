@@ -568,6 +568,129 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.68 · SettingRow — a 44 dp switch target around the 32 px pill, and row text that wraps at ×1.5 (SCRUM-298 follow-up · `t_421a6d8a`, 2026-12-30)
+
+**Scope.** PM decision on `t_66797b2a` (source finding: SCRUM-298 P3 `t_dcc5c14f`, uiux-reviewer, PR #178 review 6554217730 item 3 — **option (a): open a design-system card for `SettingRow`**). Both halves ship in ONE change set; no i18n copy changed.
+
+**The rule, recorded once.**
+
+- **A SettingRow's trailing control carries a `TOUCH_TARGET` (44 dp) Pressable box on both axes, with the visible pill as a child at its board geometry.** `hitSlop` is not the tool: React Native clips it to the parent's bounds, and LocaleToggle's Pressable parent is the 32 px track — so a slop inside the track is clipped. The existing app pattern (`capture.tsx` zoom pill: `ZOOM_PILL_SIZE = TOUCH_TARGET / 2` inside a 44 dp box) is the one followed.
+- **The row's text wraps; it never truncates.** The label is capped at `numberOfLines={2}`; the sub carries **no** `numberOfLines` (uncapped). `allowFontScaling={false}` is never set on SettingRow or LocaleToggle content copy — doc 14 **N11** honours system font scaling to **×1.5**. The row is `minHeight: SETTINGS_ROW.h` (56), so it grows with the wrapped text.
+
+**Item 1 — what changed.**
+
+| control | before | after |
+|---|---|---|
+| `settings-analytics-toggle` Pressable (`src/app/settings.tsx`) | visible + tap target were one 64×32 pill | Pressable `styles.switchTarget` (`minWidth`/`minHeight: TOUCH_TARGET`) wrapping `styles.switchTrack` — the unchanged 64×32 r16 pill — as its child |
+| `LocaleToggle` segments (`src/components/locale-toggle.tsx`) | each Pressable was the 28 px-tall chip inside the 32 px track | 118×44 `box` (hit box) with two 57×44 `segmentTarget` Pressables around the unchanged 57×28 chips; the 118×32 r16 track is an absolutely-positioned `pointerEvents="none"` background |
+| `src/app/account.tsx` | margins computed from a 32 px toggle | `TOGGLE_H = LOCALE_PILL.h`; margins subtract `TOGGLE_OVERHANG = (TOUCH_TARGET − LOCALE_PILL.h) / 2 = 6` dp so the visible track stays at `A.toggle.y` (424) and the privacy note at `A.privacy.y` (474) |
+
+⚠️ **LocaleToggle had the same defect** (28 px Pressable inside 32 px track) and was fixed in the same PR — it is rendered by both Settings (language row) and Account (`account-language`).
+
+Row height: the 44 dp target fits inside the 56 dp `minHeight` row, so rows stay 56 dp at ×1.0.
+
+**Item 2 — measured fit at the new geometry.** Budget = screen width − 40 (content padding) − 16 − 12 (row insets) − trailing width. Trailing: LocaleToggle 118 · analytics switch 64 · chevron 24 · inert row 0. Cells are line counts at ×1.0 / ×1.15 / ×1.5 (PIL/FreeType: Roboto-Bold 15, Roboto-Regular 11.5, Noto Sans CJK SC).
+
+| row | budget@360 | budget@390 | EN label@360 | EN label@390 | EN sub@360 | EN sub@390 | ZH label@360 | ZH label@390 | ZH sub@360 | ZH sub@390 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| language | 174 | 204 | 1/1/1 | 1/1/1 | 2/3/3 | 2/2/3 | 1/1/1 | 1/1/1 | 2/2/3 | 2/2/2 |
+| notifications (inert) | 292 | 322 | 1/1/2 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 |
+| retention (inert) | 292 | 322 | 1/1/1 | 1/1/1 | 1/1/2 | 1/1/2 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 |
+| analytics (switch) | 228 | 258 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 |
+| export (inert) | 292 | 322 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 |
+| deleteAll (chev) | 268 | 298 | 1/1/1 | 1/1/1 | 2/2/2 | 1/2/2 | 1/1/1 | 1/1/1 | 1/1/2 | 1/1/1 |
+| policies (chev) | 268 | 298 | 1/1/2 | 1/1/2 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 |
+| signOut (chev) | 268 | 298 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 |
+
+⚠️ **Why the sub is uncapped and not `numberOfLines={2}`.** The longest sub is the **language row's**, whose trailing LocaleToggle leaves only **174 dp** at 360 dp: `settings.languageSub` measures **312.7 px** at ×1.0, **359.4 px** at ×1.15 and **469.1 px** at ×1.5 (EN) — 2 / 3 / 3 lines. A 2-line cap would still truncate it at ×1.15. The label holds at 2 lines: the widest is `policies` EN 331.2 px @×1.5 against 268 dp → 2 lines, and it stays 2 lines at ×2.0 (Android's ceiling).
+
+**Item 3 — the gate.** `check:lib` §45 (`settingRowChecks()` in `src/lib/checks/run.ts`, 13 checks; total **1215 → 1228**): the analytics hit box is TOUCH_TARGET on both axes with the 64×32 r16 track as its child, LocaleToggle's box/segment targets are TOUCH_TARGET tall with LOCALE_PILL geometry intact, SettingRow's label is `numberOfLines={2}`, its sub has no line cap, `allowFontScaling` is absent from both slices, and the row uses `minHeight`. **Fault-tested red → green:**
+
+| fault | result |
+|---|---|
+| `switchTarget` back to `minWidth: 64, minHeight: 32` | 🔴 `the analytics switch hit box is TOUCH_TARGET (44 dp) on both axes` (1 of 1228) |
+| `rowSub` back to `numberOfLines={1}` | 🔴 `SettingRow's sub has NO line cap — it wraps to as many lines as ×1.5 needs` (1 of 1228) |
+| `allowFontScaling={false}` on the label | 🔴 that check + the label-wrap check (2 of 1228) |
+| LocaleToggle `segmentTarget` back to 28 px | 🔴 `LocaleToggle's box and both segment targets are TOUCH_TARGET tall` (1 of 1228) |
+| visible track changed to 44 px (`minHeight: 44`) | 🔴 `…and the visible track stays the board's 64×32 r16 pill` (1 of 1228) |
+| restored | 🟢 all 1228 pass |
+
+**Evidence.** `npx tsc --noEmit` 0 · `npm run check` 0 (30 steps; `check:lib` 1215 → **1228**; `check:docs` 12; `check:framing` 241; design-system contrast 157 / credits 13 / responsive 21) · **on glass: none** — `adb devices` empty, 2026-12-30 10:44; the outstanding /settings confirmation at 360/390 dp EN+ZH, ×1.0 and ×1.5 stays tracked on roll-up card `t_5f1a32f0` (finding item 1). **US$0.00** — local Node only.
+
+**Merge onto `origin/main` `b91e55b` (PR #155 / SCRUM-299).** §12.69 landed at the same doc-19 anchor as this section; the merge keeps **both** (§12.68 then §12.69). `follow-up-items.md` also had to stay under the `check:docs` 30 KB ceiling: this card's row was shortened and a stray `||`-prefixed row under §4 that duplicated the §3 `consent_records` scratch row verbatim was dropped (30,666 bytes after). Re-run on the merged tree: `npx tsc --noEmit` 0 · `npm run check` 0 (30 steps; `check:lib` **1228**, `check:docs` 12, `check:sql` 76/76, `check:play` 264) · PR CI green.
+
+### 12.69 · SCRUM-299 — the cash-rail closed-at kill switch lands: `client_feature_flags()` reads the timestamp knobs (2026-12-30)
+
+**The finding** (P3, security-engineer on PR #150, card `t_6c15e6d4`, roll-up `t_542fef79`):
+the `client_feature_flags()` kill switches were an advisory UI gate only. That was accurate when
+raised, but SCRUM-285 landed the server cash-rail path the same day and `grant_play_purchase` read
+no flag, so flipping the switch off would have been cosmetic for a modified or stale client.
+
+**The authoritative knob shape** (PM decision on SCRUM-299 Jira comments 10936 / 10940 / 11000,
+recorded in SCRUM-310): a timestamp, not the booleans PR #150's draft migration defined. A boolean
+cannot express the SCRUM-299 comment 10930 acceptance criterion — a token issued BEFORE the flip is
+still verified and granted, a token bought AT OR AFTER the flip is refused with a stable code.
+`purchase_time >= closed_at` can. The boolean keys `cash_rail_enabled` / `rewarded_ads_enabled` are
+retired.
+
+**How it landed — the rebase (card `t_01c05f38`, PR #155).** The approved head carried four pieces
+inside its `20261229170000_cash_rail_closed_at.sql`: the two knob seeds, `rail_closed_at()`,
+`client_feature_flags()`, and a `grant_play_purchase` re-declaration derived from the
+`20261229150000` body. While the merge queue was stalled, PR #156
+(`20261229190000_play_purchase_consume.sql`) and PR #164 (`20261229220000_play_slots.sql`) merged
+first and carried the closed-at gate forward — `20261229220000` is now the complete latest
+`grant_play_purchase` (purchase_revoked before the replay branch, cash_rail_closed after it,
+consumable/consumed, slots). Per the merge-order rule in §12.66 the PR rebased onto `origin/main`
+and re-derived: the grant re-declaration is **dropped** (re-declaring an older body here would drop
+`20261229160000`'s `purchase_revoked` until `20261229190000` restored it), and the file keeps the
+knobs, the boolean-key retirement, `rail_closed_at()` and the one function nothing else in the tree
+defines — `client_feature_flags()`. The 14-digit version `20261229170000` is free on `main` (the
+gap between `20261229160000` and `20261229190000`) and is the version the docs and the
+`20261229190000` / `20261229220000` headers already cite.
+
+**Where each piece lives on the merged tree:**
+
+| piece | defined in |
+|---|---|
+| `app_config.cash_rail_closed_at` / `ads_closed_at` — JSON `null` = open, ISO-8601 = closed from that instant, seeded `on conflict (key) do nothing` | `20261229190000`, re-declared `20261229220000`, re-seeded idempotently `20261229170000` |
+| `public.rail_closed_at(p_key text)` — SECURITY DEFINER, `service_role`-only, never raises (JSON null → NULL; ISO-8601 → that timestamptz; absent/non-string/unparseable → `now()`) | `20261229170000` — byte-identical to the `20261229190000` / `20261229220000` re-declarations, so whichever file runs last defines the same thing |
+| the `cash_rail_closed` gate inside `grant_play_purchase` — `v_closed_at := public.rail_closed_at('cash_rail_closed_at')` AFTER the replay branch and BEFORE the advisory lock / rate limit; `p_purchase_time >= v_closed_at` → `P0001`, `detail.refusal = cash_rail_closed`, zero writes (equality is closed); a replay of an already-granted token still returns its recorded receipt | `20261229220000` (complete latest body) |
+| `public.client_feature_flags()` — the client read | `20261229170000` — the only definition in the tree |
+| `begin_play_purchase` reads NO knob (no pre-flight short-circuit) and `ack_play_purchase` is ungated | `20261229190000` / `20261229220000` |
+
+**The client read.** `client_feature_flags()` keeps its signature
+`returns table (cash_rail_enabled boolean, rewarded_ads_enabled boolean)` and derives both values
+with DB `now()`: `coalesce(closed_at is null or now() < closed_at, false)` for each knob. An absent
+row, a non-string value or an unparseable timestamp resolves through `rail_closed_at()` to `now()`,
+so every degenerate state reads `false` (fail closed) and never raises. EXECUTE is revoked from
+`public` / `anon` and granted to `authenticated` (the client reads it through its own session);
+`app_config` stays unreadable and unwritable by client roles. The approved client (§12.67) is
+unchanged.
+
+**Truth table — `client_feature_flags()`** (asserted in `supabase/tests/cash_rail_closed_at.sql`
+T1–T10): null → true; future ISO-8601 → true; at or before `now()` → false; row absent → false;
+malformed (`"yes"`, `1`, `{}`, `[]`, `true`, unparseable date) → false. Grant-side truth table:
+open → grant; `purchase_time < closed_at` → grant; `= closed_at` and `> closed_at` →
+`P0001 cash_rail_closed` with zero writes; replay on a closed rail → recorded receipt.
+
+**Operator flip** (Dashboard SQL editor / any service-role connection): close the cash rail with
+`update public.app_config set value = to_jsonb(now()), updated_at = now() where key =
+'cash_rail_closed_at';` and reopen with `set value = 'null'::jsonb`. `ads_closed_at` likewise.
+Deleting the row is also a kill (fail closed); `null` is the durable open state.
+
+**Rewarded ads** — no server path grants points or credits for a rewarded ad yet (SCRUM-141/142;
+`REWARDED_AD_ENTRY` is null). When it lands it must call `rail_closed_at('ads_closed_at')` before
+granting and refuse closed — follow-up row 29.
+
+**Evidence** (rebase `t_01c05f38`, `origin/main` `2cc7c0d`): `supabase/tests/cash_rail_closed_at.sql`
+66 assertions T1–T10 PASS on a fresh local stack (`supabase db reset` applied
+`20261229170000_cash_rail_closed_at.sql` between 160000 and 190000; 41/41 SQL test files pass) ·
+`npm run check` exit 0 (`check:sql` 76 migrations / 76 distinct versions · `check:docs` 12/12 ·
+`check:lib` 1215/1215 · `check:play` 264/264 incl. §4d) · `npx tsc --noEmit` exit 0 ·
+`clan-api-contract` 153/153 (§14 `rail_closed_at` service_role probe + §15 ancestor slots + §16
+`client_feature_flags` read / anon refusal) · fault-tested red→green (a `client_feature_flags()`
+body that does not read `rail_closed_at()` fails `check:play` §4d).
+
 ### 12.67 · SCRUM-299 — the client feature-flag read for the cash rail and rewarded ads (2026-12-29)
 
 **Scope — option (b) of finding `t_5a1d00ab`, card `t_cb07af35`.** This PR ships the **client half

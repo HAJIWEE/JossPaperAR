@@ -60,7 +60,7 @@ awaiting merge.
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
 | **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **68 migrations** · **30 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **1146** client-library checks · **35** SQL test files · `npm run check` **0** (28 steps) · `tsc` **0** · `check:doctor` **20/21** local (react-dom deno-shadow; lockfile pins 19.2.3 — CI installs from the lock) · `check:buildenv` **6** · `check:cicoverage` **30** |
+| **Gates** | **1228** client-library checks · **35** SQL test files · `npm run check` **0** (30 steps) · `tsc` **0** · `check:doctor` **20/21** local (react-dom deno-shadow; lockfile pins 19.2.3 — CI installs from the lock) · `check:buildenv` **6** · `check:cicoverage` **30** |
 | **CI** | 4 jobs in `ci.yml` (design-system · app-checks · edge-functions · sql-suite) · ✅ **app-checks green — dependency audit at 13 baselined advisories** (SCRUM-249, 2026-12-27; re-confirmed 2026-12-29 by **SCRUM-308** — lockfile-only `node-forge` 1.4.4 → 1.6.0 cleared 7 newly published GHSAs, no baseline entry) · **SCRUM-272**: the five local-only gates now run on every PR — build-env · capture-size · sprite-render · seed-guard + `check:cicoverage` in design-system-checks; framing in app-checks **before** the audit (a failed step skips what follows it) — and `check:cicoverage` fails if any chain step is ever unnamed in CI again. Superseded audit-baseline history: `follow-up-items.md` row 15. |
 | **Proven on glass** | EAS build `8de806f2` on `HN…5386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
@@ -102,8 +102,8 @@ awaiting merge.
   (`REWARDED_AD_ENTRY` stays `null` until SCRUM-141/142 supplies the card). App reads at launch, on
   screen/gate mount and on foreground resume — a server flip-off needs no app update and no deploy.
   Operator runbook: doc 23 §E; design record: doc 19 §12.67. **No migration ships here**: the
-  server knob is PR #155's `20261229170000_cash_rail_closed_at.sql` (timestamp keys + the
-  `client_feature_flags()` definition + the grant gate) — the boolean `app_config`
+  server knob is PR #155's `20261229170000_cash_rail_closed_at.sql` (timestamp keys +
+  `client_feature_flags()`; the grant gate is `20261229220000`'s) — the boolean `app_config`
   keys are retired there. `check:lib` §44 (18 client checks) is the client gate.
 - **Operator-gate hardening + local key hygiene** (`SCRUM-275`, built 2026-12-27): the two
   `verify_jwt = false` gates (`weekly-roll`, `purge-storage`) now compare SHA-256 digests
@@ -215,6 +215,8 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
 **On-device verification status:** the preview build `ca6b4e18` (commit `17306dc`, APK in the EAS artifact URL) contains the Sentry native libs and the DSN inlined from `EXPO_PUBLIC_SENTRY_DSN`; the live throw-and-arrive check could **not** be performed — no physical device attached and the local AVD is prohibited (qemu crash-loop / host freeze, PM directive 2026-12-29). The temporary `/sentry-test` trigger was removed after the build.
 
+**Follow-up (2026-12-30, card `t_09beef1b`, finding `t_02793f2e`):** `stopTelemetry()` now bounds `Sentry.close()` with `Promise.race` at `CLOSE_TIMEOUT_MS = 2000` (the RN SDK `close()` takes no timeout argument — `ReactNativeClient.close()` calls `super.close()` with none, so core's `drain(undefined)` is unbounded); `runSignOut` holds `signingOut` through `resetTelemetryConsent()` → `clearCell()` → `router.replace(ACCOUNT_ROUTE)` and clears it after the replace, and the `settings-signout` row ignores presses while signing out — doc 13 §1 row 15 note, gates in `check:lib` §38.
+
 ---
 
 ## 3 · The 2026-11-29 review, and Sprint 4
@@ -325,10 +327,10 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - **Decision B** — a credits chip was added to two **signed-off** Capture boards; confirm the change.
 - **Confirm the boot-flow wiring** — the file had `0b2 → 1a`, skipping `0b3 privacy notice`.
 - **Save a named Penpot version** — File → Version history, in the UI (the plugin API has no version endpoint).
-- ✅ **Schema-wide `TRUNCATE` privilege — RESOLVED (found via `SCRUM-273`, fixed via `t_12b38f21`).** SCRUM-273's devices probe proved `anon`/`authenticated` held `TRUNCATE` on 26 of 27 public tables (Supabase default `ALL` grant) and that **RLS does not gate `TRUNCATE`**. The schema-wide revoke **landed on main** as `20261226150000_revoke_client_truncate.sql` (t_12b38f21): TRUNCATE revoked from `anon`/`authenticated` on every public table + default privileges changed so future tables never re-inherit it. SCRUM-273's devices-specific revoke is kept as a replay-safe, self-contained gate. **No further action.**
-- ✅ **privacy.html effective date — updated 2026-12-29 (SCRUM-298).** The page now reads **Effective 29 December 2026** with the Sentry processor disclosure (§4), the crash/ANR rows (§1/§3) and the n5-2026-12 in-app notice (EN/ZH `privacy.firstRun` + `privacy.analyticsOptIn`) — the re-consent gate re-shows the notice to every existing device under n5.
+- ✅ **Schema-wide `TRUNCATE` privilege — RESOLVED (`t_12b38f21`, found via SCRUM-273).** `20261226150000_revoke_client_truncate.sql`: TRUNCATE revoked from `anon`/`authenticated` on every public table + default privileges changed; RLS does not gate TRUNCATE. **No further action.**
+- ✅ **privacy.html effective date — 29 December 2026 (SCRUM-298).** Sentry §4 disclosure, crash/ANR rows and the n5-2026-12 re-consent notice.
 - **Dependency audit (SCRUM-249)** — triaged 2026-12-27: 10/20 cleared by lockfile refresh, 10/20 accepted with revisit triggers; no CI red left.
-- ✅ **SCRUM-291 compliance sign-off — completed 2026-12-28.** Kanban gate `t_55fde5f3` (run 582) APPROVED at PR #142 head `20cd3e2a07694fd81c44108aa858bd566bd7e504`. Diff (7 files, +41 −33) is pricing config + economy docs only: no PII, no auth/RLS/policy/edge-function/secret path, no third-party processor change, doc 12 edits confined to §B.7 + register row B.7 + footer (B.5/B.8 untouched), no client-trust surface. CI 5/5 success (Workers Builds, Edge Functions, Design system checks, SQL suite, App checks); GitHub review submitted as COMMENTED (APPROVE rejected on owner-authored PR). Last required reviewer — implementation card `t_9fffd019` ready for PM to close.
+- ✅ **SCRUM-291 compliance sign-off — completed 2026-12-28** (gate `t_55fde5f3`, PR #142 head `20cd3e2a`): pricing config + economy docs only, no PII/auth/RLS/processor path, CI 5/5 green.
 - ✅ **PR #158 (SCRUM-298) — migration renumbered to `20261229250000_notice_version_n5.sql`; RESOLVED 2026-12-30 by rebase card `t_55d09161`** (finding `t_e71a07ed` · roll-up card `t_65ba902b`, 2026-12-30).
 - 🔀 **Deploy ordering — `db push` BEFORE the next app release (`t_e844167c`).** The consent records read now orders by the new `seq` column (`src/lib/consent.ts` + migration `20261227180000`); an app release shipped before the column exists errors the read → empty consent state → lockout. The migration is safe to push any time (older clients ignore the column). Sequence the three consent-area merges: this PR, `t_9578f3e3` (clock_timestamp cherry-pick), `t_d352dff9` (teardown — same test file).
 
