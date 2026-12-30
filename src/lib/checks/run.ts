@@ -310,6 +310,134 @@ function keyInBothLocales(key: string): boolean {
   return typeof en[key] === 'string' && typeof zh[key] === 'string';
 }
 
+/** Removes block comments and `//` comments (full-line and trailing); quoted literals are kept verbatim. */
+function stripComments(src: string): string {
+  return scanSource(src, false);
+}
+
+/** Removes the same comments and blanks the contents of quoted literals; every offset is preserved. */
+function codeOnly(src: string): string {
+  return scanSource(src, true);
+}
+
+/** Raw source text of each match of `pattern` against `code` (the `codeOnly` view of `raw`). */
+function callSites(raw: string, code: string, pattern: RegExp): string[] {
+  const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+  const sites: string[] = [];
+  for (const match of code.matchAll(new RegExp(pattern.source, flags))) {
+    const at = match.index ?? 0;
+    sites.push(raw.slice(at, at + match[0].length));
+  }
+  return sites;
+}
+
+/** Character scanner behind `stripComments` and `codeOnly`: comments become spaces, literals optionally do too. */
+function scanSource(src: string, blankLiterals: boolean): string {
+  const n = src.length;
+  const out: string[] = [];
+  let i = 0;
+  let prev = '';
+  let word = '';
+  const REGEX_AFTER_CHAR = '(,=:[!&|?;+-*%^~';
+  const REGEX_AFTER_WORD = /^(return|typeof|case|in|of|new|delete|void|instanceof|throw|yield|await|else|do)$/;
+
+  const blanks = (text: string): string => text.replace(/[^\n]/g, ' ');
+  const note = (ch: string): void => {
+    if (/\s/.test(ch)) return;
+    prev = ch;
+    word = /[A-Za-z0-9_$]/.test(ch) ? word + ch : '';
+  };
+
+  const stringBody = (quote: string): void => {
+    out.push(quote);
+    i += 1;
+    let body = '';
+    const flush = (): void => {
+      out.push(blankLiterals ? blanks(body) : body);
+      body = '';
+    };
+    while (i < n) {
+      const ch = src[i];
+      const next = src[i + 1];
+      if (ch === '\\') { body += src.slice(i, i + 2); i += 2; continue; }
+      if (ch === quote) { flush(); out.push(quote); i += 1; return; }
+      if (quote === '`' && ch === '$' && next === '{') {
+        flush();
+        out.push('${');
+        i += 2;
+        code(true);
+        out.push('}');
+        i += 1;
+        continue;
+      }
+      if (quote !== '`' && ch === '\n') { flush(); return; }
+      body += ch;
+      i += 1;
+    }
+    flush();
+  };
+
+  const regexLiteral = (): void => {
+    let j = i + 1;
+    let inClass = false;
+    while (j < n) {
+      const ch = src[j];
+      if (ch === '\\') { j += 2; continue; }
+      if (ch === '[') inClass = true;
+      else if (ch === ']') inClass = false;
+      else if (ch === '/' && !inClass) { j += 1; break; }
+      else if (ch === '\n') break;
+      j += 1;
+    }
+    while (j < n && /[A-Za-z]/.test(src[j])) j += 1;
+    out.push(src.slice(i, j));
+    note('/');
+    i = j;
+  };
+
+  const code = (inTemplateExpr: boolean): void => {
+    let depth = 0;
+    while (i < n) {
+      const ch = src[i];
+      const next = src[i + 1];
+      if (ch === '{') { depth += 1; out.push(ch); note(ch); i += 1; continue; }
+      if (ch === '}') {
+        if (inTemplateExpr) {
+          if (depth === 0) return;
+          depth -= 1;
+        }
+        out.push(ch); note(ch); i += 1; continue;
+      }
+      if (ch === '/' && next === '/') {
+        let j = i;
+        while (j < n && src[j] !== '\n') j += 1;
+        out.push(blanks(src.slice(i, j)));
+        i = j;
+        continue;
+      }
+      if (ch === '/' && next === '*') {
+        let j = i + 2;
+        while (j < n && !(src[j] === '*' && src[j + 1] === '/')) j += 1;
+        const stop = Math.min(n, j + 2);
+        out.push(blanks(src.slice(i, stop)));
+        i = stop;
+        continue;
+      }
+      if (ch === '/' && (prev === '' || REGEX_AFTER_CHAR.includes(prev) || REGEX_AFTER_WORD.test(word))) {
+        regexLiteral();
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === '`') { stringBody(ch); note(ch); continue; }
+      out.push(ch);
+      note(ch);
+      i += 1;
+    }
+  };
+
+  code(false);
+  return out.join('');
+}
+
 const stubUuid: UuidFactory = () => '00000000-1111-2222-3333-444444444444';
 
 // ── 1 · idempotency keys — the reason an offline replay is safe (doc 14 N6) ──
@@ -2535,20 +2663,19 @@ function itemBurnChecks(): void {
   // ⚠️ The screen must OFFER the skip on every panel, and record before it leaves.
   // ⚠️ STRIPPED, not raw: the first cut asserted on the raw text and my own docblock — which names
   // `readIntroSeen` while explaining that SCRUM-169 owns it — tripped the check. A gate must read
-  // CODE, not prose, or it punishes documentation. ⚠️ The stripper is INLINE on purpose: the
-  // `stripComments` helper in this file lives in another function's scope, and reaching for it threw
-  // `ReferenceError: stripComments is not defined` at runtime — which `tsc` did not catch.
-  const introScreenJs = readFileSync(join(PROJECT_ROOT, 'src/app/onboarding.tsx'), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^\s*\/\/.*$/gm, '');
+  // CODE, not prose, or it punishes documentation. Literal-pinned gates read `introScreenJs`;
+  // call/identifier gates read the literal-blanked `introScreenCode`.
+  const introScreenRaw = readFileSync(join(PROJECT_ROOT, 'src/app/onboarding.tsx'), 'utf8');
+  const introScreenJs = stripComments(introScreenRaw);
+  const introScreenCode = codeOnly(introScreenRaw);
   check('⚠️ …the screen renders a Skip control', introScreenJs.includes('testID="intro-skip"'));
-  check('⚠️ …and it records the fact on the way out', introScreenJs.includes('markIntroSeen()'));
+  check('⚠️ …and it records the fact on the way out', introScreenCode.includes('markIntroSeen()'));
   check('⚠️⚠️ …and it does NOT decide when it is shown — that is SCRUM-169',
-    !introScreenJs.includes('readIntroSeen'));
+    !introScreenCode.includes('readIntroSeen'));
   check('⚠️ SCRUM-152 …and the screen honours the re-consent param — notice phase first, never the panels',
-    introScreenJs.includes('params.reconsent') && introScreenJs.includes("isReconsent ? 'consent' : 'intro'"));
+    introScreenCode.includes('params.reconsent') && introScreenJs.includes("isReconsent ? 'consent' : 'intro'"));
   check('⚠️ SCRUM-152 …and a fresh re-consent grant suppresses the boot re-prompt in-session',
-    introScreenJs.includes('markReconsentAnswered()'));
+    introScreenCode.includes('markReconsentAnswered()'));
 
   /**
    * ⚠️ SCRUM-152 DECLINE PATH (Option A, @compliance ruling). The notice is no longer
@@ -2556,12 +2683,11 @@ function itemBurnChecks(): void {
    * CURRENT notice version, and the record is the whole point — a decline that writes
    * nothing is not a recorded refusal. Assert the false-branch calls and the button.
    */
-  const declineFalse = (kind: string): RegExp =>
-    new RegExp(`recordConsent\\(\\s*'${kind}'\\s*,\\s*false\\s*,\\s*NOTICE_VERSION\\s*\\)`);
+  const declineCalls = callSites(introScreenRaw, introScreenCode,
+    /recordConsent\(\s*'[^']*'\s*,\s*false\s*,\s*NOTICE_VERSION\s*\)/);
+  const declinesKind = (kind: string): boolean => declineCalls.some((site) => site.includes(`'${kind}'`));
   check('⚠️⚠️ SCRUM-152: declining records `granted: false` for all three asked kinds, with the version',
-    declineFalse('first_run').test(introScreenJs)
-      && declineFalse('ritual_data').test(introScreenJs)
-      && declineFalse('analytics').test(introScreenJs),
+    declinesKind('first_run') && declinesKind('ritual_data') && declinesKind('analytics'),
     'the decline path no longer records a false row for one of the kinds it asks about');
   check('⚠️ SCRUM-152: the notice renders a decline control',
     introScreenJs.includes('testID="consent-decline"'));
@@ -2582,17 +2708,18 @@ function itemBurnChecks(): void {
 
   // ⚠️ And the BOOT must actually use it — a pure function nobody calls is the
   // exact failure this ticket exists to prevent. Comments are STRIPPED so the
-  // docblock naming `readIntroSeen` cannot satisfy the check by itself.
-  const layoutJs = readFileSync(join(PROJECT_ROOT, 'src/app/_layout.tsx'), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^\s*\/\/.*$/gm, '');
+  // docblock naming `readIntroSeen` cannot satisfy the check by itself. Literal-pinned gates
+  // read `layoutJs`; call/identifier gates read the literal-blanked `layoutCode`.
+  const layoutRaw = readFileSync(join(PROJECT_ROOT, 'src/app/_layout.tsx'), 'utf8');
+  const layoutJs = stripComments(layoutRaw);
+  const layoutCode = codeOnly(layoutRaw);
   check('⚠️⚠️ …and the BOOT reads the flag, decides, and routes to the panels',
-    layoutJs.includes('readIntroSeen()')
-      && layoutJs.includes('shouldShowIntro(pathname, introSeen)')
-      && layoutJs.includes('router.replace(INTRO_ROUTE)'));
+    layoutCode.includes('readIntroSeen()')
+      && layoutCode.includes('shouldShowIntro(pathname, introSeen)')
+      && layoutCode.includes('router.replace(INTRO_ROUTE)'));
   check('⚠️ …and the flag is read AFTER the sign-in decision, never before it',
-    layoutJs.indexOf('SIGN_IN_REQUIRED') >= 0
-      && layoutJs.indexOf('SIGN_IN_REQUIRED') < layoutJs.indexOf('readIntroSeen()'));
+    layoutCode.indexOf('SIGN_IN_REQUIRED') >= 0
+      && layoutCode.indexOf('SIGN_IN_REQUIRED') < layoutCode.indexOf('readIntroSeen()'));
 
   /**
    * ⚠️⚠️ SCRUM-152 RE-CONSENT (t_80f22dea — @compliance ruled Option A, PDPA §20/§13).
@@ -2616,11 +2743,11 @@ function itemBurnChecks(): void {
     consentNeedsReprompt({ first_run: 'n2-2026-12', ritual_data: 'n2-2026-12', analytics: 'n2-2026-12', ads: 'n1-2026-11' }, 'n2-2026-12') === false);
 
   check('⚠️⚠️ …and the BOOT runs the re-consent gate — reads records, decides, routes with the param',
-    layoutJs.includes('readConsentRecords()')
-      && layoutJs.includes('consentNeedsReprompt(records.versions, NOTICE_VERSION)')
+    layoutCode.includes('readConsentRecords()')
+      && layoutCode.includes('consentNeedsReprompt(records.versions, NOTICE_VERSION)')
       && layoutJs.includes("params: { reconsent: '1' }"));
   check('⚠️ SCRUM-152 …and the re-consent gate is session-suppressed once answered (no offline loop)',
-    layoutJs.includes('wasReconsentAnswered()'));
+    layoutCode.includes('wasReconsentAnswered()'));
 
   const reward = readItemRewardParams({ itemCode: 'house', offsetPx: '41.5', throwNumber: '2' });
   check('the item reward hop carries the code and the SAME accuracy/throw rules',
@@ -3422,8 +3549,6 @@ function accountChecks(): void {
 function featureFlagChecks(): void {
   section('44 · Client feature-flag read — cash rail + rewarded ads (SCRUM-299)');
   const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-  const strip = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
   // ── the pure fail-closed parser ────────────────────────────────────────────
   const BOTH_ON = parseFeatureFlags({ cash_rail_enabled: true, rewarded_ads_enabled: true });
@@ -3471,8 +3596,8 @@ function featureFlagChecks(): void {
       && rewardedAdsVisible({ cashRail: false, rewardedAds: true }) === true);
 
   // ── the RPC call and the response field names ──────────────────────────────
-  const API = strip(readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'feature-flags-api.ts'), 'utf8'));
-  const HOOK = strip(readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'feature-flags-hook.ts'), 'utf8'));
+  const API = stripComments(readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'feature-flags-api.ts'), 'utf8'));
+  const HOOK = stripComments(readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'feature-flags-hook.ts'), 'utf8'));
   check('the client calls the SQL function by its exact name and declares its two fields',
     API.includes("rpc('client_feature_flags')")
       && FLAG_KEYS.length === 2
@@ -3485,10 +3610,10 @@ function featureFlagChecks(): void {
       && HOOK.includes('AppState.addEventListener')
       && HOOK.includes("state === 'active'")
       && HOOK.includes('useEffect'));
-  const LAYOUT = strip(readFileSync(join(PROJECT_ROOT, 'src', 'app', '_layout.tsx'), 'utf8'));
+  const LAYOUT = codeOnly(readFileSync(join(PROJECT_ROOT, 'src', 'app', '_layout.tsx'), 'utf8'));
   check('the app reads the flags at launch', LAYOUT.includes('useFeatureFlags()'));
 
-  const STORE = strip(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'store.tsx'), 'utf8'));
+  const STORE = stripComments(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'store.tsx'), 'utf8'));
   const cashRailGateIntact = (src: string): boolean =>
     src.includes('useFeatureFlags()')
       && src.includes('cashRailVisible(flags)')
@@ -3503,7 +3628,7 @@ function featureFlagChecks(): void {
   check('⚠️ guard: an UNGATED cash rail source fails the same predicate',
     !cashRailGateIntact(STORE.replaceAll('!cashRail || ', '')));
 
-  const AD_GATE = strip(readFileSync(join(PROJECT_ROOT, 'src', 'components', 'rewarded-ad-gate.tsx'), 'utf8'));
+  const AD_GATE = codeOnly(readFileSync(join(PROJECT_ROOT, 'src', 'components', 'rewarded-ad-gate.tsx'), 'utf8'));
   const adGateIntact = (src: string): boolean =>
     src.includes('useFeatureFlags()')
       && src.includes('rewardedAdsVisible(flags)')
@@ -3513,7 +3638,7 @@ function featureFlagChecks(): void {
   check('⚠️ guard: a gate that ignored the flag fails the same predicate',
     !adGateIntact(AD_GATE.replace('rewardedAdsVisible(flags)', 'true')));
 
-  const REWARD = strip(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'reward.tsx'), 'utf8'));
+  const REWARD = codeOnly(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'reward.tsx'), 'utf8'));
   check('the reward screen mounts the rewarded-ad entry inside the gate',
     /<RewardedAdGate>[\s\S]{0,200}?REWARDED_AD_ENTRY[\s\S]{0,200}?<\/RewardedAdGate>/.test(REWARD));
 }
@@ -3533,11 +3658,10 @@ function storeChecks(): void {
   /**
    * Cash rail rendered, payment not wired: required — the cash balance chip, the cash price beside
    * the points price, and `Buy for cash`; forbidden — any Play Billing call, or any claim that a
-   * purchase completed. Tapping `Buy for cash` says cash is not open yet. Asserted on
-   * comment-stripped code.
+   * purchase completed. Tapping `Buy for cash` says cash is not open yet. Asserted on the shared
+   * comment-stripped view (`stripComments`) and, for call/identifier gates, the literal-blanked
+   * view (`codeOnly`).
    */
-  const stripComments = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   /**
    * ⚠️️ **SHRINE CUSTOMISATION — THE HALF `tsc` CANNOT SEE** (SCRUM-204).
    *
@@ -4573,7 +4697,7 @@ function storeChecks(): void {
       return catcher > 0 && firstZone > catcher && src.includes('onPress={onExit}');
     })());
   check('⚠️ …and leaving the screen resets the mode (the CTA and tab bar paint above the catcher)',
-    stripComments(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'index.tsx'), 'utf8')).includes('setCustomize(false)'));
+    codeOnly(readFileSync(join(PROJECT_ROOT, 'src', 'app', 'index.tsx'), 'utf8')).includes('setCustomize(false)'));
 
   /**
    * ⚠️⚠️ **A SET'S PIECE IS NOT ALWAYS THE SET'S FACE.** The couplets' top-middle piece is the **横批 banner**, not the
@@ -4612,7 +4736,7 @@ function storeChecks(): void {
   const DECORATE_SRC = readFileSync(join(PROJECT_ROOT, 'src', 'lib', 'decorate.ts'), 'utf8');
   check('⚠️⚠️ `decorate.ts` IMPORTS SLOT_CATEGORY — it does not restate the slot→category map',
     /import\s*\{[\s\S]*?SLOT_CATEGORY[\s\S]*?\}\s*from\s*'\.\.\/domain\/catalogue\.ts'/.test(DECORATE_SRC)
-      && !/SLOT_CATEGORY\s*[:=]/.test(stripComments(DECORATE_SRC)));
+      && !/SLOT_CATEGORY\s*[:=]/.test(codeOnly(DECORATE_SRC)));
   check('⚠️ …and the altar hands the art a RECT, so a piece fills its measured box',
     readFileSync(join(PROJECT_ROOT, 'src', 'components', 'home', 'decor-layer.tsx'), 'utf8').includes('box={{')
       && readFileSync(join(PROJECT_ROOT, 'src', 'components', 'decoration-art.tsx'), 'utf8')
@@ -5065,41 +5189,47 @@ function consentChecks(): void {
   /**
    * Presence check: asserts a real screen calls `recordConsent()` with `NOTICE_VERSION`, for
    * `first_run` and `ritual_data`, and that a withdrawal (`granted: false`) is reachable from the
-   * UI. Comments are stripped before matching.
+   * UI. Comments are stripped; each entry carries the literal-kept `src` view (literal-pinned
+   * gates) and the literal-blanked `code` view (call/identifier gates, via `callSites`).
    */
-  const stripComments = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const screenCode = walk(join(ROOT, 'src'))
     .filter((file) => !file.endsWith('consent.ts'))
-    .map((file) => ({ file, src: stripComments(readFileSync(file, 'utf8')) }));
+    .map((file) => {
+      const raw = readFileSync(file, 'utf8');
+      return { file, raw, src: stripComments(raw), code: codeOnly(raw) };
+    });
 
-  const callers = screenCode.filter(({ src }) => /\brecordConsent\s*\(/.test(src));
+  const callers = screenCode.filter(({ code }) => /\brecordConsent\s*\(/.test(code));
   check(
     '⚠️⚠️ a REAL SCREEN calls recordConsent() — the consent module is not dead code',
     callers.length > 0,
     'no caller found: the service exists and the app would still record no consent',
   );
 
-  const sliceOf = (suffix: string): string =>
-    screenCode.find(({ file }) => file.endsWith(suffix))?.src ?? '';
-  const onboardingCode = sliceOf('src/app/onboarding.tsx');
-  const settingsCode = sliceOf('src/app/settings.tsx');
+  const EMPTY_SCREEN = { file: '', raw: '', src: '', code: '' };
+  const sliceOf = (suffix: string): { file: string; raw: string; src: string; code: string } =>
+    screenCode.find(({ file }) => file.endsWith(suffix)) ?? EMPTY_SCREEN;
+  const onboardingScreen = sliceOf('src/app/onboarding.tsx');
+  const settingsScreen = sliceOf('src/app/settings.tsx');
   check(
     '⚠️ guard: the screen slices are non-empty, or the assertions below prove nothing',
-    onboardingCode.length > 500 && settingsCode.length > 500,
-    `onboarding=${onboardingCode.length} settings=${settingsCode.length}`,
+    onboardingScreen.src.length > 500 && settingsScreen.src.length > 500,
+    `onboarding=${onboardingScreen.src.length} settings=${settingsScreen.src.length}`,
   );
 
-  const grantedCall = (kind: string): RegExp =>
-    new RegExp(`recordConsent\\(\\s*'${kind}'\\s*,\\s*true\\s*,\\s*NOTICE_VERSION\\s*\\)`);
+  const grantedCalls = callSites(onboardingScreen.raw, onboardingScreen.code,
+    /recordConsent\(\s*'[^']*'\s*,\s*true\s*,\s*NOTICE_VERSION\s*\)/);
+  const grantedKind = (kind: string): boolean => grantedCalls.some((site) => site.includes(`'${kind}'`));
   check(
     "⚠️ …the first-run notice records `first_run` and `ritual_data`, WITH the notice version",
-    grantedCall('first_run').test(onboardingCode) && grantedCall('ritual_data').test(onboardingCode),
+    grantedKind('first_run') && grantedKind('ritual_data'),
     'the onboarding notice no longer records one of the two kinds it asks about',
   );
+  const withdrawalCalls = callSites(settingsScreen.raw, settingsScreen.code,
+    /recordConsent\(\s*'[^']*'\s*,\s*false\s*,\s*NOTICE_VERSION\s*\)/);
   check(
     '⚠️⚠️ …and a WITHDRAWAL is recordable (`analytics`, `false`) — doc 13 §5',
-    /recordConsent\(\s*'analytics'\s*,\s*false\s*,\s*NOTICE_VERSION\s*\)/.test(settingsCode),
+    withdrawalCalls.some((site) => site.includes("'analytics'")),
     'the UI can grant but not withdraw — withdrawal must be as auditable as granting',
   );
 
@@ -5111,7 +5241,7 @@ function consentChecks(): void {
    */
   check(
     '⚠️ …and consent is OBSERVABLE — a real screen reads the state back (readConsent)',
-    /\breadConsent\s*\(/.test(settingsCode),
+    /\breadConsent\s*\(/.test(settingsScreen.code),
     'no screen reads consent state back — a consent the user cannot see is not observable',
   );
 
@@ -5172,8 +5302,8 @@ function consentChecks(): void {
    */
   check(
     '⚠️ SCRUM-152: the policies row opens the hosted privacy policy (not `settings.notBuilt`)',
-    settingsCode.includes('josspaperar.app/privacy') &&
-      !/labelKey="settings\.policies"[\s\S]{0,240}?settings\.notBuilt/.test(settingsCode),
+    settingsScreen.src.includes('josspaperar.app/privacy') &&
+      !/labelKey="settings\.policies"[\s\S]{0,240}?settings\.notBuilt/.test(settingsScreen.src),
     'the policies row is dead or does not name the hosted policy',
   );
 
@@ -5223,8 +5353,8 @@ function consentChecks(): void {
    * satisfy the check by itself. ⚠️ DORMANT until the backend flag flips, but the
    * wiring must be present and pinned now.
    */
-  const rewardJs = stripComments(read('src/app/reward.tsx'));
-  const preparingJs = stripComments(read('src/app/preparing.tsx'));
+  const rewardJs = codeOnly(read('src/app/reward.tsx'));
+  const preparingJs = codeOnly(read('src/app/preparing.tsx'));
   check(
     '⚠️ SCRUM-152: the burn screen (/reward) routes consent_required to the re-consent notice, not a retry',
     rewardJs.includes('isConsentRequired') && rewardJs.includes('reconsent'),
@@ -6055,54 +6185,58 @@ function telemetryChecks(): void {
   check('metro.config.js wires the Sentry Expo serializer (getSentryExpoConfig)', metro.includes('getSentryExpoConfig'));
 
   const telemetry = read('src/lib/telemetry.ts');
-  const clean = telemetry.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const clean = stripComments(telemetry);
+  const telemetryCode = codeOnly(telemetry);
   check(
     '⚠️ the DSN comes only from EXPO_PUBLIC_SENTRY_DSN',
-    clean.includes('process.env.EXPO_PUBLIC_SENTRY_DSN') && !/@[a-z0-9-]+\.ingest|https:\/\/[0-9a-f]{20,}@/i.test(clean),
+    telemetryCode.includes('process.env.EXPO_PUBLIC_SENTRY_DSN') && !/@[a-z0-9-]+\.ingest|https:\/\/[0-9a-f]{20,}@/i.test(clean),
   );
-  check('⚠️ sendDefaultPii is false', /sendDefaultPii:\s*false/.test(clean));
+  check('⚠️ sendDefaultPii is false', /sendDefaultPii:\s*false/.test(telemetryCode));
   check(
     '⚠️ beforeSend and beforeBreadcrumb scrub crash payloads',
-    /beforeSend:\s*/.test(clean) && /beforeBreadcrumb:\s*/.test(clean)
-      && clean.includes('scrubCrashEvent') && clean.includes('scrubCrashBreadcrumb'),
+    /beforeSend:\s*/.test(telemetryCode) && /beforeBreadcrumb:\s*/.test(telemetryCode)
+      && telemetryCode.includes('scrubCrashEvent') && telemetryCode.includes('scrubCrashBreadcrumb'),
   );
   check(
     'tracing is 0.1 in production and 1.0 in development',
-    /PRODUCTION_TRACES_SAMPLE_RATE = 0\.1/.test(clean)
-      && /DEVELOPMENT_TRACES_SAMPLE_RATE = 1\.0/.test(clean)
-      && /tracesSampleRate:/.test(clean),
+    /PRODUCTION_TRACES_SAMPLE_RATE = 0\.1/.test(telemetryCode)
+      && /DEVELOPMENT_TRACES_SAMPLE_RATE = 1\.0/.test(telemetryCode)
+      && /tracesSampleRate:/.test(telemetryCode),
   );
   check(
     '⚠️ Session Replay, Logs, Profiling and User Feedback are NOT enabled',
-    !/mobileReplayIntegration|feedbackIntegration|replaysSessionSampleRate|replaysOnErrorSampleRate|profilesSampleRate|enableLogs:\s*true|showFeedbackWidget/.test(clean)
-      && /enableLogs:\s*false/.test(clean),
+    !/mobileReplayIntegration|feedbackIntegration|replaysSessionSampleRate|replaysOnErrorSampleRate|profilesSampleRate|enableLogs:\s*true|showFeedbackWidget/.test(telemetryCode)
+      && /enableLogs:\s*false/.test(telemetryCode),
   );
   check(
     '⚠️ no user identity is attached (no setUser / user id / email)',
-    !/setUser\s*\(/.test(clean) && !/\buser:\s*\{/.test(clean) && !/\bemail\b/.test(clean),
+    !/setUser\s*\(/.test(telemetryCode) && !/\buser:\s*\{/.test(telemetryCode) && !/\bemail\b/.test(telemetryCode),
   );
 
   check(
     'telemetry reads the consent records and requires the current notice version',
-    clean.includes('readConsentRecords') && clean.includes('NOTICE_VERSION') && clean.includes('telemetryAllowed'),
+    telemetryCode.includes('readConsentRecords') && telemetryCode.includes('NOTICE_VERSION') && telemetryCode.includes('telemetryAllowed'),
   );
-  const initAt = clean.indexOf('export function initTelemetry');
-  const stopAt = clean.indexOf('export function stopTelemetry');
+  const initAt = telemetryCode.indexOf('export function initTelemetry');
+  const stopAt = telemetryCode.indexOf('export function stopTelemetry');
   check(
     '⚠️ Sentry.init is only reachable through initTelemetry()',
     initAt > -1 && stopAt > initAt
-      && clean.slice(initAt, stopAt).includes('Sentry.init(')
-      && !clean.slice(0, initAt).includes('Sentry.init('),
+      && telemetryCode.slice(initAt, stopAt).includes('Sentry.init(')
+      && !telemetryCode.slice(0, initAt).includes('Sentry.init('),
   );
-  check('withdrawal closes the client (Sentry.close via stopTelemetry)', clean.includes('Sentry.close()') && clean.includes('stopTelemetry'));
-  const layout = read('src/app/_layout.tsx');
+  check('withdrawal closes the client (Sentry.close via stopTelemetry)', telemetryCode.includes('Sentry.close()') && telemetryCode.includes('stopTelemetry'));
+  const layout = stripComments(read('src/app/_layout.tsx'));
+  const layoutCode = codeOnly(read('src/app/_layout.tsx'));
   check(
     '…the root layout re-checks consent on boot and foreground and wraps the app',
-    layout.includes('syncTelemetryConsent') && layout.includes("AppState.addEventListener('change'")
+    layoutCode.includes('syncTelemetryConsent') && layout.includes("AppState.addEventListener('change'")
       && layout.includes('export default Sentry.wrap(RootLayout)'),
   );
-  const settingsSrc = read('src/app/settings.tsx');
-  const accountSrc = read('src/lib/account.ts');
+  const settingsRaw = read('src/app/settings.tsx');
+  const settingsSrc = stripComments(settingsRaw);
+  const settingsCode = codeOnly(settingsRaw);
+  const accountCode = codeOnly(read('src/lib/account.ts'));
   const sliceBetween = (src: string, startMark: string, endMark: string): string => {
     const start = src.indexOf(startMark);
     if (start === -1) return '';
@@ -6111,30 +6245,30 @@ function telemetryChecks(): void {
   };
   check(
     '…Settings and onboarding re-apply consent after an answer change',
-    settingsSrc.includes('syncTelemetryConsent')
-      && read('src/app/onboarding.tsx').includes('syncTelemetryConsent'),
+    settingsCode.includes('syncTelemetryConsent')
+      && codeOnly(read('src/app/onboarding.tsx')).includes('syncTelemetryConsent'),
   );
-  const resetAt = clean.indexOf('export async function resetTelemetryConsent');
-  const resetBody = resetAt > -1 ? clean.slice(resetAt) : '';
+  const resetAt = telemetryCode.indexOf('export async function resetTelemetryConsent');
+  const resetBody = resetAt > -1 ? telemetryCode.slice(resetAt) : '';
   check(
     '⚠️ identity-change reset closes the client before re-reading consent (fail-closed)',
     resetBody.includes('await stopTelemetry()') && resetBody.includes('syncTelemetryConsent()'),
   );
-  const signOutSlice = sliceBetween(settingsSrc, 'const runSignOut = useCallback', '}, []);');
-  const deleteSlice = sliceBetween(settingsSrc, 'const runDelete = useCallback', '}, []);');
-  const confirmSlice = sliceBetween(accountSrc, 'export async function confirmAccountCode', 'export async function signOutAccount');
+  const signOutSlice = sliceBetween(settingsCode, 'const runSignOut = useCallback', '}, []);');
+  const deleteSlice = sliceBetween(settingsCode, 'const runDelete = useCallback', '}, []);');
+  const confirmSlice = sliceBetween(accountCode, 'export async function confirmAccountCode', 'export async function signOutAccount');
   check('⚠️ sign-out re-evaluates the telemetry gate', signOutSlice.includes('resetTelemetryConsent'));
   check('⚠️ delete-everything re-evaluates the telemetry gate', deleteSlice.includes('resetTelemetryConsent'));
   check('⚠️ sign-in (OTP confirm) re-evaluates the telemetry gate', confirmSlice.includes('resetTelemetryConsent'));
 
-  const applyAt = clean.indexOf('export function applyTelemetryConsent');
-  const stopSlice = stopAt > -1 && applyAt > stopAt ? clean.slice(stopAt, applyAt) : '';
+  const applyAt = telemetryCode.indexOf('export function applyTelemetryConsent');
+  const stopSlice = stopAt > -1 && applyAt > stopAt ? telemetryCode.slice(stopAt, applyAt) : '';
   check(
     '⚠️ the Sentry close await is bounded by a 2 s race (CLOSE_TIMEOUT_MS = 2000 · Promise.race in stopTelemetry)',
-    /const CLOSE_TIMEOUT_MS = 2000;/.test(clean)
+    /const CLOSE_TIMEOUT_MS = 2000;/.test(telemetryCode)
       && stopSlice.includes('Promise.race(')
       && stopSlice.includes('Sentry.close()'),
-    `CLOSE_TIMEOUT_MS=${/const CLOSE_TIMEOUT_MS = (\d+);/.exec(clean)?.[1] ?? 'none'} race=${stopSlice.includes('Promise.race(')} close=${stopSlice.includes('Sentry.close()')}`,
+    `CLOSE_TIMEOUT_MS=${/const CLOSE_TIMEOUT_MS = (\d+);/.exec(telemetryCode)?.[1] ?? 'none'} race=${stopSlice.includes('Promise.race(')} close=${stopSlice.includes('Sentry.close()')}`,
   );
   const signOutDoneAt = signOutSlice.indexOf('await signOutAccount()');
   const failIfAt = signOutSlice.indexOf('if (!result.ok)');
@@ -6274,8 +6408,6 @@ function settingRowChecks(): void {
   section('45 · SettingRow — 44 dp switch targets + font-scale-safe row text (N11 · SCRUM-298)');
 
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-  const stripComments = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const settingsSrc = stripComments(readFileSync(join(ROOT, 'src', 'app', 'settings.tsx'), 'utf8'));
   const localeSrc = stripComments(readFileSync(join(ROOT, 'src', 'components', 'locale-toggle.tsx'), 'utf8'));
 
@@ -6387,6 +6519,30 @@ function settingRowChecks(): void {
   );
 }
 
+/**
+ * §46 · Source-text harness — the comment/literal stripper every source-reading gate shares.
+ */
+function harnessChecks(): void {
+  section('46 · Source-text harness — comment and literal stripping (SCRUM-298 · t_32708248)');
+  const trailing = 'const real = 1;\n// resetTelemetryConsent()\nconst _noop = 0; // resetTelemetryConsent()\n';
+  const stripped = stripComments(trailing);
+  check('⚠️ guard: stripComments removes a full-line AND a trailing // comment on a code line',
+    !stripped.includes('resetTelemetryConsent') && stripped.includes('const _noop = 0;'));
+  const urlAndBlock = stripComments('const url = "https://josspaperar.app"; /* resetTelemetryConsent() */');
+  check('⚠️ guard: stripComments keeps a https:// URL literal and drops a /* block */ comment',
+    urlAndBlock.includes('https://josspaperar.app') && !urlAndBlock.includes('resetTelemetryConsent'));
+  check('⚠️ guard: codeOnly blanks a quoted call text, so a string literal cannot satisfy a call gate',
+    !codeOnly("const _s = 'https://x.app/await resetTelemetryConsent().catch(() => {})';").includes('resetTelemetryConsent')
+      && codeOnly('await resetTelemetryConsent().catch(() => {});').includes('resetTelemetryConsent()'));
+  const tplSrc = 'const s = `label ${flag ? recordConsent() : null} resetTelemetryConsent()`;';
+  check('⚠️ guard: codeOnly keeps a template-literal expression as code and blanks its text',
+    codeOnly(tplSrc).includes('recordConsent()') && !codeOnly(tplSrc).includes('resetTelemetryConsent()'));
+  const orderRaw = 'if (x) { return; } // readIntroSeen()\nconst y = 1;';
+  check('⚠️ guard: both views keep offsets, so indexOf ordering survives',
+    stripComments(orderRaw).indexOf('const y = 1;') === orderRaw.indexOf('const y = 1;')
+      && codeOnly(orderRaw).indexOf('const y = 1;') === orderRaw.indexOf('const y = 1;'));
+}
+
 async function main(): Promise<void> {
   await storageChecks();
   await drainChecks();
@@ -6480,6 +6636,7 @@ async function main(): Promise<void> {
   edgeErrorSurfaceChecks();
   coupletInscriptionChecks();
   storageBucketConfigChecks();
+  harnessChecks();
 
   check('guard: a 5-character key is NOT valid', !isValidIdempotencyKey('12345'));
   check('guard: junk is NOT a clan code', normaliseClanCode('not-a-code!!') === null);
