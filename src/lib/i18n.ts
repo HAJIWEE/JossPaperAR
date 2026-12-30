@@ -17,11 +17,11 @@ export const MESSAGES = {
   en: {
 
     // ── the ritual ────────────────────────────────────────────────────────
-    'ritual_preparing': 'The offering is being prepared…',
-    'ritual_busy': 'The altar is receiving many offerings — yours will be prepared shortly.',
+    'ritual_preparing': 'Preparing your offering…',
+    'ritual_busy': 'The altar is busy — your offering will be ready shortly.',
     'ritual.cannotPrepare': 'This offering cannot be prepared.',
     // ── the /preparing screen's copy, per phase ───────────────────────────
-    'ritual.spentBody': 'This photo cannot be used for an offering. Please take a new photo.',
+    'ritual.spentBody': 'This photo cannot be used. Please take a new one.',
     'ritual.offlineTitle': 'The offering could not reach the altar.',
     'ritual.offlineBody': 'Nothing has been used — your offering is safe.',
     'common.retry': 'Try again',
@@ -35,10 +35,10 @@ export const MESSAGES = {
     'common.cancel': 'Cancel',
     'capture.cameraNeeded': 'The camera is needed',
     'capture.cameraWhy':
-      'The offering is the object you would like to burn. Nothing leaves this phone without your permission to photograph it.',
+      'The offering is what you want to burn. Nothing leaves your phone without your permission.',
     // ── permanently denied state ──────────────────────────────────────────
     'capture.cameraBlockedWhy':
-      'Camera access is switched off for this app, so it cannot ask again. Turn Camera on in Settings to photograph your offering.',
+      'Camera access is off for this app. Turn Camera on in Settings to photograph your offering.',
     'capture.cameraBlockedCta': 'Open Settings',
     // ── three intro panels ────────────────────────────────────────────────
     'intro.p1.e1': 'BURIED',
@@ -51,7 +51,7 @@ export const MESSAGES = {
     'intro.p2.e2': 'INK-WASH STYLE',
     'intro.p2.title': 'Offer what matters to you.',
     'intro.p2.body':
-      "Photograph something meaningful — your home, a place, an object. It becomes an offering in the app's ink-wash style.",
+      'Photograph something meaningful — your home, a place, an object. It becomes an offering in ink-wash style.',
     'intro.p3.e1': 'THROW',
     'intro.p3.e2': 'BURN',
     'intro.p3.title': 'Aim, and let it burn.',
@@ -514,7 +514,7 @@ export const MESSAGES = {
     'intro.p3.e1': '投入',
     'intro.p3.e2': '焚烧',
     'intro.p3.title': '瞄准，投入火中。',
-    'intro.p3.body': '正中火心，功德更盛。每一次供奉，都被记下。',
+    'intro.p3.body': '把它投入火中——手稳者多得。每一次供奉都是致敬，每一次焚烧都有意义。',
     'intro.next': '下一步',
     'intro.skip': '跳过',
     'intro.start': '开始',
