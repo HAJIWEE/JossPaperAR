@@ -6229,9 +6229,9 @@ function clanRefusalChecks(): void {
       && ZH['ancestor.tabletNotOnAltar'] === '这座牌位已不在神龛上——没有任何改动。',
   );
   check(
-    'clan.tooManyClans names the next step (EN + 中文)',
-    EN['clan.tooManyClans'] === 'You have reached the most clans you can join — leave one to join another.'
-      && ZH['clan.tooManyClans'] === '你加入的宗族已达上限——请先退出一个宗族再加入。',
+    'clan.tooManyClans is door-neutral for create and join (EN + 中文)',
+    EN['clan.tooManyClans'] === 'You have reached the most clans you can belong to — leave one to create or join another.'
+      && ZH['clan.tooManyClans'] === '你所在的宗族已达上限——请先退出一个宗族，再创建或加入另一个。',
   );
 
   // ── D · no MESSAGES value carries a server raise sentence ──

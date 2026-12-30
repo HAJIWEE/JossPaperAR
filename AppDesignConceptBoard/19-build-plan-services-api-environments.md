@@ -577,6 +577,20 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.78 · SCRUM-306 follow-up — `clan.tooManyClans` made door-neutral: the create door was told "leave one to join another" (finding `t_57a4ead1` at gate `t_36a391fd` on PR #208, card `t_40f39fe7`) (2026-12-31)
+
+**Finding (P3, uiux-reviewer `t_57a4ead1`).** `too_many_clans` is raised by ONE trigger, `enforce_clan_member_limits` (`supabase/migrations/20261008120000_clan_management_api.sql:175`, *covers create_clan AND join_clan in one place*), and `clanRefusalKey('too_many_clans')` → `clan.tooManyClans` (`src/lib/clan-reason.ts`) is rendered at TWO doors: `src/components/clan-join.tsx` (join a clan) and `src/app/clan/create.tsx` (`setProblem(t(clanRefusalKey(result.reason)))`, create a clan). The §12.77 wording named only the join door — EN "You have reached the most clans you can join — leave one to join another." / 中文「你加入的宗族已达上限——请先退出一个宗族再加入。」 — so a player refused while **creating** a clan was told the cap was on clans they can *join* and to leave one *to join another*. Neither screen pre-checks the cap client-side, so the server raise is the only signal and the create door does show the sentence.
+
+**Decision (settled — door-neutral single key, not re-opened here).** One trigger, one code, one mapped key, ONE door-neutral sentence; a per-door split would need a per-door refusal map for a wording nuance. Final copy: EN "You have reached the most clans you can belong to — leave one to create or join another." / 中文「你所在的宗族已达上限——请先退出一个宗族，再创建或加入另一个。」 (centred on "belong to" — 所在的宗族 = the clans you are in — with the `——` double em dash and `，` in the second clause kept for consistency with the file's copy).
+
+**What changed.**
+- `src/lib/i18n.ts` — `clan.tooManyClans` EN line + 中文 line only; no other entry touched.
+- `src/lib/checks/run.ts` (§47) — the exact-string check now pins the door-neutral sentence in both locales, labelled `'clan.tooManyClans is door-neutral for create and join (EN + 中文)'` (same `&&` two-locale form).
+- Docs — doc 15 §8.2 bullet, doc 27 §5.4 bullet, this entry, §12.77 sentence, `next-ai-context.md` roll-up note.
+- Not changed: the server migration, `src/lib/clan-reason.ts` (classifier and maps), the key name `clan.tooManyClans`.
+
+**Gates.** `npx tsc --noEmit` exit 0; `npm run check` exit 0 (`check:lib` 1322/1322, `check:copy` 23/23, `check:docs` 12/12). Fault-tested red → green: reverting the EN string to the §12.77 join-only wording turned §47 red (`✗ 1 of 1322 client-library checks FAILED` — `clan.tooManyClans is door-neutral for create and join (EN + 中文)`, exit 1); the revert back turned it green (`✓ all 1322 client-library checks passed`, exit 0).
+
 ### 12.77 · SCRUM-306 follow-up — refusal-code precision: `tablet_not_in_clan` split out of `clan_not_found`, `clan.tooManyClans` next step, `not_permitted` 22023 rule (roll-up `t_c9f89d6c`, findings `t_a8ca46d0` + `t_c46307b3`) (2026-12-31)
 
 **Findings** (non-blocking, raised on PR #207 / head `19d6177`):
@@ -585,7 +599,7 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **What changed** (no server change — the raised sentences and SQLSTATEs were verified against the migrations):
 - `src/lib/clan-reason.ts` — new code `tablet_not_in_clan` (SQLSTATE `42501`); `clan_not_found` keeps only the clan-existence clauses. Both `CLAN_REFUSAL_KEY` and `HOME_SAVE_REFUSAL_KEY` map it to the new `ancestor.tabletNotOnAltar` key. New rule `{ code: 'not_permitted', sqlstates: ['22023'], pattern: /a head cannot remove themselves/ }`; the 42501 `not_permitted` rule keeps the other four clauses.
-- `src/lib/i18n.ts` — new EN/中文 key `ancestor.tabletNotOnAltar` (EN "That tablet is no longer on this altar — nothing was changed." / 中文「这座牌位已不在神龛上——没有任何改动。」); `clan.tooManyClans` reworded (EN "You have reached the most clans you can join — leave one to join another." / 中文「你加入的宗族已达上限——请先退出一个宗族再加入。」).
+- `src/lib/i18n.ts` — new EN/中文 key `ancestor.tabletNotOnAltar` (EN "That tablet is no longer on this altar — nothing was changed." / 中文「这座牌位已不在神龛上——没有任何改动。」); `clan.tooManyClans` reworded to name the next step — the wording was later made door-neutral in §12.78 (final: EN "You have reached the most clans you can belong to — leave one to create or join another." / 中文「你所在的宗族已达上限——请先退出一个宗族，再创建或加入另一个。」).
 - `src/lib/checks/run.ts` (§47) — the two tablet/ancestor classifier cases now expect `tablet_not_in_clan`; added `22023 → not_permitted`, `42501 → unknown` for the head-remove sentence, resolver checks for `tablet_not_in_clan` on both maps, and copy checks pinning the new `ancestor.tabletNotOnAltar` and `clan.tooManyClans` sentences in both locales.
 - Docs — doc 15 §8.2 moved below §8.1 (numeric order restored) with the three refinements recorded; doc 27 §5.4 bullet extended; `next-ai-context.md` note extended.
 

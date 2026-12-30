@@ -350,7 +350,7 @@ export const MESSAGES = {
     // ── clan refusals — stable codes rendered as localised copy ──
     'clan.fallback': 'That did not go through — nothing was changed. Please try again.',
     'clan.signInNeeded': 'Sign in to continue.',
-    'clan.tooManyClans': 'You have reached the most clans you can join — leave one to join another.',
+    'clan.tooManyClans': 'You have reached the most clans you can belong to — leave one to create or join another.',
     'clan.tooManyJoins': 'Too many joins in the last hour — please try again later.',
     'clan.notClanHead': 'Only a clan head can do that.',
     'clan.founderProtected': 'The clan founder cannot be removed or changed.',
@@ -824,7 +824,7 @@ export const MESSAGES = {
     // ── clan refusals — stable codes rendered as localised copy ──
     'clan.fallback': '操作未完成——没有任何改动，请再试一次。',
     'clan.signInNeeded': '请先登录后再继续。',
-    'clan.tooManyClans': '你加入的宗族已达上限——请先退出一个宗族再加入。',
+    'clan.tooManyClans': '你所在的宗族已达上限——请先退出一个宗族，再创建或加入另一个。',
     'clan.tooManyJoins': '过去一小时内加入次数过多——请稍后再试。',
     'clan.notClanHead': '只有族长可以这样做。',
     'clan.founderProtected': '宗族创建者无法被移出或更改。',

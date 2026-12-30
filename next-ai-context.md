@@ -175,8 +175,11 @@ both locale tables (no raise sentence) and the render sites; fault-tested red �
 naming (`founder_protected`) and sibling-API notes: doc 19 §12.76. `follow-up-items.md` §3 row 91.
 **Follow-up roll-up `t_c9f89d6c` (2026-12-31):** `tablet_not_in_clan` split out of `clan_not_found` →
 `ancestor.tabletNotOnAltar` (EN "That tablet is no longer on this altar — nothing was changed." / 中文
-「这座牌位已不在神龛上——没有任何改动。」); `clan.tooManyClans` names the next step; `not_permitted` gained
-a 22023 rule for `a head cannot remove themselves`; doc 15 §8.2 moved below §8.1. Doc 19 §12.77.
+「这座牌位已不在神龛上——没有任何改动。」); `clan.tooManyClans` is door-neutral (the same trigger raises
+`too_many_clans` for `create_clan` and `join_clan`) and names both doors — EN "You have reached the most
+clans you can belong to — leave one to create or join another." / 中文「你所在的宗族已达上限——请先退出一个宗族，再创建或加入另一个。」;
+`not_permitted` gained a 22023 rule for `a head cannot remove themselves`; doc 15 §8.2 moved below §8.1.
+Doc 19 §12.77–§12.78.
 
 ### 2026-12-30 · SCRUM-47: altar-slot cap guard trigger on direct `public.ancestors` writes (t_9ed332e2)
 
