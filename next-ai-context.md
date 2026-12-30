@@ -149,6 +149,16 @@ tie-break (`t_e844167c`) — are **archived** at
 `archived_2026-11-29/next-ai-context-2026-12-30-dated-blocks.md`, moved there to hold this file under its
 60.0 KB ceiling (`check:docs`). Nothing was deleted.
 
+### 2026-12-30 · SCRUM-306: privacy page ancestor-name limit corrected 4 → 10 + `check:site` cap gate (t_92fb5a0a)
+
+⚠️ **The ancestor-name limit on the privacy page (corrected 2026-12-30, SCRUM-306 / `t_92fb5a0a`).**
+`public/privacy.html` §1 published "up to 4" — the altar's **display** cap — while the app enforces the
+**clan** cap (`clans.ancestor_cap` default **10**, `ANCESTOR_CAP` in `src/lib/ancestor-sheet.ts`, asserted by
+`check:lib`). The page now publishes "up to 10" and `check:site` reads `ANCESTOR_CAP` from the source and
+pins the EN and ZH sentences to it (fault-tested red at 4 and at a changed constant). ⚠️ **If SCRUM-47
+(PR #164) ships paid slots the cap rises to 100**: the published figure and that gate need a
+compliance-approved update in the same release (also row 36, `follow-up-items.md`).
+
 ### 2026-12-30 · SCRUM-47: altar-slot cap guard trigger on direct `public.ancestors` writes (t_9ed332e2)
 
 `20261230140000_ancestor_slot_cap_guard.sql` + `20261230150000_ancestor_slot_cap_transitions.sql` — `enforce_ancestor_slot_cap()` + trigger `ancestors_slot_cap_guard`: INSERT, a changed slot, unarchive or clan change at slot ≥ `clans.ancestor_cap` → `P0001`, cap read `for share`. Own function so `enforce_ancestor_cap()` re-declarations cannot clobber it (#182). Tests `supabase/tests/ancestor_slot_cap.sql` (54 assertions); doc 19 §12.73.

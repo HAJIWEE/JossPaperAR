@@ -14,7 +14,7 @@
 |---|------|-----------|----------------|----------------|-----|
 | 1 | **Raw capture photo** | always (photo path) | Storage `captures/{uid}/` (private bucket) | owner only (signed URL) | the stylization input |
 | 2 | **Styled sprite** (AI output) | always | Storage `styled/{uid}/` | owner only | the offering — the product |
-| 3 | **Ancestor names** (up to 4) | optional | Postgres `ancestors` (RLS) | owner only | the digital tablets |
+| 3 | **Ancestor names** (up to 10 per clan — `clans.ancestor_cap`; ⚠️ corrected 2026-12-30: "up to 4" was the altar's **display** cap) | optional | Postgres `ancestors` (RLS) | owner only | the digital tablets |
 | 4 | **Coarse location** (geohash cell ≈4 blocks) | optional | `grid_cells` (no identity) · `cell_burns` (user+cell+day) | server only; value **hidden as UI** (S11) | new-ground multiplier + decay |
 | 5 | **Tribute record** (points, image ref, visibility `private` default) | always | `tributes` (RLS) | owner only unless shared | the Book of Tributes |
 | 6 | **Ledger / purchases / grants** | always | `ledger_events` (append-only) | server only | balances, the receipt trail |
@@ -258,5 +258,6 @@ unless `ALLOW_HOSTED_EXERCISE=1`.
 
 ---
 
+*Updated 2026-12-30 (**SCRUM-306** · kanban `t_92fb5a0a`) — **§1 row 3 corrected**: "up to 4" was the altar **display** cap; the ancestor-name collection limit is the **clan** cap (`clans.ancestor_cap` default **10**, `ANCESTOR_CAP` in `src/lib/ancestor-sheet.ts`), settled by SCRUM-22 / [[15-clan-model-and-book-of-tributes|doc 15]] §6. `public/privacy.html` §1 now publishes "up to 10" and `check:site` pins the page's EN sentence — and the ZH sentence, once present — to `ANCESTOR_CAP` (fault-tested red at 4 and at a changed constant). The ZH section added by SCRUM-306's plain-language PR (#160) states the same figure.*
 *Updated 2026-09-27 (**v1.1**, same session) — **§5 ZH copy converted traditional → simplified** to match the ZH design row (all 63 Penpot boards are simplified; this doc was the outlier) — applied verbatim to the new 0b3/1s3 boards (SCRUM-44)*
 *Created 2026-09-27 (Session 19) — SCRUM-19 deliverable: privacy & retention one-pager (§1–§8, §10) + data-deletion runbook (§9). Decision recorded as [[ADRs/ADR-007-privacy-minimal-windowed-one-tap|ADR-007]]; schema impact → [[07-system-architecture]] v2.5. Built on the §B.5 PDPA/GDPR design inputs (12) verified earlier this session.*
