@@ -41,6 +41,7 @@ import {
 } from '@/lib/account-flow';
 import { myClans } from '@/lib/clan-api';
 import { t } from '@/lib/i18n';
+import { LOCALE_PILL } from '@/lib/profile';
 import { TOUCH_TARGET, brand, fontSize, onColorCream, radius, space, surface, text } from '@/theme/tokens';
 
 /** Scale from the boards' 390 px reference — the idiom the Store and the picker use. */
@@ -207,7 +208,9 @@ export default function AccountScreen() {
 
   /** The board's vertical rhythm: the gap from one element's bottom to the next one's top. */
   const gap = (fromY: number, fromH: number, toY: number) => (toY - fromY - fromH) * s;
-  const TOGGLE_H = 32;
+  const TOGGLE_H = LOCALE_PILL.h;
+  /** The gap the LocaleToggle hit box adds above and below its visible track (dp). */
+  const TOGGLE_OVERHANG = (TOUCH_TARGET - LOCALE_PILL.h) / 2;
 
   return (
     <View style={styles.screen} testID="account-screen">
@@ -258,12 +261,12 @@ export default function AccountScreen() {
             <Text style={[styles.caption, { marginLeft: A.caption.x * s, marginTop: gap(A.field.y, A.field.h, A.caption.y), fontSize: fontSize.caption.at390 * s }]}>
               {t('account.languageCaption')}
             </Text>
-            <View style={{ marginLeft: A.caption.x * s, marginTop: gap(A.caption.y, A.caption.h, A.toggle.y) }}>
+            <View style={{ marginLeft: A.caption.x * s, marginTop: gap(A.caption.y, A.caption.h, A.toggle.y) - TOGGLE_OVERHANG }}>
               <LocaleToggle testID="account-language" />
             </View>
 
             {/* `note · privacy` */}
-            <Text style={[styles.privacy, { marginLeft: A.privacy.x * s, marginTop: gap(A.toggle.y, TOGGLE_H, A.privacy.y), width: A.privacy.w * s, fontSize: fontSize.caption.at390 * s }]} testID="account-privacy">
+            <Text style={[styles.privacy, { marginLeft: A.privacy.x * s, marginTop: gap(A.toggle.y, TOGGLE_H, A.privacy.y) - TOGGLE_OVERHANG, width: A.privacy.w * s, fontSize: fontSize.caption.at390 * s }]} testID="account-privacy">
               {t('account.privacy')}
             </Text>
           </>
