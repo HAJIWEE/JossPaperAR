@@ -204,10 +204,6 @@ One active `code` per clan (Head can re-roll it): **link · QR · copyable code*
 
 **Terminology (ZH lock — confirm against the design row):** 宗族 clan · 族长 head · 长老 elder · 副族长 co-head · 成员 member · 供奉簿 Book of Tributes · 邀请码 invite code · 神龛 altar · 牌位 tablet. *(供奉 already means "offering" in the shipped copy — [[10-economy-spec]] §4.)*
 
-### 8.2 · Refusal copy — stable codes, not server sentences (SCRUM-306)
-
-Clan and Home screens do not render a Postgres message. `src/lib/clan-reason.ts` classifies a server error into the closed `CLAN_REFUSAL_CODES` union and maps each code to an i18n key (`CLAN_REFUSAL_KEY` for the clan screens, `HOME_SAVE_REFUSAL_KEY` for the ancestor/decor sheets). An unmapped failure uses `clan.fallback` — EN "That did not go through — nothing was changed. Please try again." / 中文「操作未完成——没有任何改动，请再试一次。」— or `home.saveFailed` — EN "That could not be saved — nothing was changed. Please try again." / 中文「未能保存——没有任何改动，请再试一次。」. The rule table, copy keys and rationale: [[27-i18n-copy-rationale]] §5.4 and doc 19 §12.76.
-
 ### 8.1 · The three account-flow strings — ✅ RESOLVED 2026-11-08 (`SCRUM-217`)
 
 These blocked `SCRUM-215`: the copy lived only in a comment, and none of it was in this table. All three are
@@ -260,6 +256,14 @@ column is a **reference for the board**, not a string to paste into the app.
 > ✅ **RESOLVED — the app ships SIMPLIFIED Chinese (2026-10-10, `SCRUM-95`).** PM: *"Simplified Chinese. Has a significant larger market."* The `zh` table in `src/lib/i18n.ts` was converted with **OpenCC's** traditional→simplified mapping, then two word fixes were applied: `連結` → `链接` (C2/C10) and `身分` → `身份`. `check:lib` **§15** now fails any shipping ZH string that contains a traditional character.
 >
 > **History (kept for the record):** this table was typed in simplified while the shipped `i18n.ts` was traditional (the signed-off `ZH · 0e 宗族` boards were built from the code), and the first hand-typed conversion missed `來·碼·設·誠·邊·輸·線·內`. A later correction (`SCRUM-96`) found the boards were only *mostly* simplified — 7 strings still traditional (`虔誠 · 擦邊 · 對準 · 鍾馗像`) — and that sweep was left incomplete because the Penpot plugin tab was unreachable; it says so.
+
+### 8.2 · Refusal copy — stable codes, not server sentences (SCRUM-306)
+
+Clan and Home screens do not render a Postgres message. `src/lib/clan-reason.ts` classifies a server error into the closed `CLAN_REFUSAL_CODES` union and maps each code to an i18n key (`CLAN_REFUSAL_KEY` for the clan screens, `HOME_SAVE_REFUSAL_KEY` for the ancestor/decor sheets). An unmapped failure uses `clan.fallback` — EN "That did not go through — nothing was changed. Please try again." / 中文「操作未完成——没有任何改动，请再试一次。」— or `home.saveFailed` — EN "That could not be saved — nothing was changed. Please try again." / 中文「未能保存——没有任何改动，请再试一次。」. The rule table, copy keys and rationale: [[27-i18n-copy-rationale]] §5.4 and doc 19 §12.76.
+
+- **`tablet_not_in_clan`** (roll-up `t_c9f89d6c`) — `tablet % is not in clan %` and `ancestor % does not belong to clan %` (SQLSTATE 42501) are their own code, not `clan_not_found`: the clan exists and it is the tablet that left the altar. Both maps render `ancestor.tabletNotOnAltar` — EN "That tablet is no longer on this altar — nothing was changed." / 中文「这座牌位已不在神龛上——没有任何改动。」. `clan.notFound` is kept for the clan-screen `clan % does not exist` / `no such clan` cases.
+- **`clan.tooManyClans`** (roll-up `t_c9f89d6c`) names the next step, because leaving a clan frees a place: EN "You have reached the most clans you can join — leave one to join another." / 中文「你加入的宗族已达上限——请先退出一个宗族再加入。」.
+- **`not_permitted`** — `a head cannot remove themselves — use leave_clan` is raised with SQLSTATE **22023** (`20261008120000_clan_management_api.sql:281`), so it has its own `not_permitted` rule keyed on 22023; the 42501 rule keeps the other four clauses.
 
 ---
 

@@ -6126,8 +6126,8 @@ function clanRefusalChecks(): void {
     [{ message: 'actor is not a member of clan 3f2a1b', code: '42501' }, 'not_member'],
     [{ message: 'clan 3f2a1b does not exist', code: 'P0001' }, 'clan_not_found'],
     [{ message: 'no such clan', code: '22023' }, 'clan_not_found'],
-    [{ message: 'tablet 9a is not in clan 3f2a', code: '42501' }, 'clan_not_found'],
-    [{ message: 'ancestor 9a does not belong to clan 3f2a', code: '42501' }, 'clan_not_found'],
+    [{ message: 'tablet 9a is not in clan 3f2a', code: '42501' }, 'tablet_not_in_clan'],
+    [{ message: 'ancestor 9a does not belong to clan 3f2a', code: '42501' }, 'tablet_not_in_clan'],
     [{ message: 'clan 3f2a is at its ancestor cap (10)', code: '23514' }, 'ancestor_cap'],
     [{ message: 'altar slot 3 is already taken', code: '23505' }, 'slot_taken'],
     [{ message: 'no altar slot is free in this clan', code: 'P0001' }, 'slot_taken'],
@@ -6141,6 +6141,8 @@ function clanRefusalChecks(): void {
     [{ message: 'decoration lanterns is not owned', code: '42501' }, 'decoration_not_owned'],
     [{ message: 'decoration spring_couplets is a side piece — it cannot go in the top slot', code: '22023' }, 'decoration_wrong_slot'],
     [{ message: 'members may not add or edit tablets', code: '42501' }, 'not_permitted'],
+    [{ message: 'a head cannot remove themselves — use leave_clan', code: '22023' }, 'not_permitted'],
+    [{ message: 'a head cannot remove themselves — use leave_clan', code: '42501' }, 'unknown'],
   ];
   for (const [error, expected] of CASES) {
     const got = clanReasonOf(error);
@@ -6213,7 +6215,23 @@ function clanRefusalChecks(): void {
     'homeSaveRefusalKey maps codes and falls back to home.saveFailed',
     homeSaveRefusalKey('ancestor_cap') === 'ancestor.capReached'
       && homeSaveRefusalKey('not_permitted') === 'ancestor.problemNotPermitted'
+      && homeSaveRefusalKey('tablet_not_in_clan') === 'ancestor.tabletNotOnAltar'
       && homeSaveRefusalKey('a future unknown reason') === 'home.saveFailed',
+  );
+  check(
+    'clanRefusalKey maps tablet_not_in_clan to the tablet-left-altar copy',
+    clanRefusalKey('tablet_not_in_clan') === 'ancestor.tabletNotOnAltar'
+      && clanRefusalKey('clan_not_found') === 'clan.notFound',
+  );
+  check(
+    'the tablet-not-on-altar copy is the agreed sentence (EN + 中文)',
+    EN['ancestor.tabletNotOnAltar'] === 'That tablet is no longer on this altar — nothing was changed.'
+      && ZH['ancestor.tabletNotOnAltar'] === '这座牌位已不在神龛上——没有任何改动。',
+  );
+  check(
+    'clan.tooManyClans names the next step (EN + 中文)',
+    EN['clan.tooManyClans'] === 'You have reached the most clans you can join — leave one to join another.'
+      && ZH['clan.tooManyClans'] === '你加入的宗族已达上限——请先退出一个宗族再加入。',
   );
 
   // ── D · no MESSAGES value carries a server raise sentence ──

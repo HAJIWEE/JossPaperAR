@@ -322,6 +322,7 @@ export const MESSAGES = {
     'ancestor.capReached': 'The altar holds %{cap} tablets. Archive one to add another.',
     'ancestor.problemNotPermitted': 'Only an elder or above can change the altar.',
     'ancestor.slotTaken': 'There is no free altar slot — archive a tablet first.',
+    'ancestor.tabletNotOnAltar': 'That tablet is no longer on this altar — nothing was changed.',
     'ancestor.archiveConfirm': 'An archived tablet leaves the altar. This cannot be undone.',
     'home.altarFilledOne': 'One ancestor enshrined — swipe or tap a tablet to edit.',
     'home.altarFilled': '%{count} ancestors enshrined — swipe or tap a tablet to edit.',
@@ -349,7 +350,7 @@ export const MESSAGES = {
     // ── clan refusals — stable codes rendered as localised copy ──
     'clan.fallback': 'That did not go through — nothing was changed. Please try again.',
     'clan.signInNeeded': 'Sign in to continue.',
-    'clan.tooManyClans': 'You are already in the most clans allowed.',
+    'clan.tooManyClans': 'You have reached the most clans you can join — leave one to join another.',
     'clan.tooManyJoins': 'Too many joins in the last hour — please try again later.',
     'clan.notClanHead': 'Only a clan head can do that.',
     'clan.founderProtected': 'The clan founder cannot be removed or changed.',
@@ -795,6 +796,7 @@ export const MESSAGES = {
     'ancestor.capReached': '神龛已奉 %{cap} 座牌位 — 归档一座后可再添加',
     'ancestor.problemNotPermitted': '只有长老及以上可以更改神龛。',
     'ancestor.slotTaken': '神龛没有空位——请先归档一座牌位。',
+    'ancestor.tabletNotOnAltar': '这座牌位已不在神龛上——没有任何改动。',
     'ancestor.archiveConfirm': '归档后牌位将离开神龛，无法撤销。',
     'home.altarFilledOne': '已安奉 1 位祖先 — 滑动查看，轻点编辑',
     'home.altarFilled': '已安奉 %{count} 位祖先 — 滑动查看，轻点编辑',
@@ -822,7 +824,7 @@ export const MESSAGES = {
     // ── clan refusals — stable codes rendered as localised copy ──
     'clan.fallback': '操作未完成——没有任何改动，请再试一次。',
     'clan.signInNeeded': '请先登录后再继续。',
-    'clan.tooManyClans': '你加入的宗族已达上限。',
+    'clan.tooManyClans': '你加入的宗族已达上限——请先退出一个宗族再加入。',
     'clan.tooManyJoins': '过去一小时内加入次数过多——请稍后再试。',
     'clan.notClanHead': '只有族长可以这样做。',
     'clan.founderProtected': '宗族创建者无法被移出或更改。',
