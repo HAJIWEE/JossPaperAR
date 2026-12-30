@@ -695,15 +695,3 @@ The economy is **server-only by policy** — `burns` · `ledger_events` · `inve
   **non-burnable**, and a purchase grants **one of each component** — pinned by the new
   **`supabase/tests/purchase_bundle.sql` (B1–B5)**, fault-tested. ⚠️ **US$0.00 AI spend.**
 
----
-
-## Moved from `follow-up-items.md` 2026-12-30 (30 KB ceiling — rebase card `t_3fb08bc8`, PR #178)
-
-Two **settled** rows of §3 were moved here verbatim when the live file crossed the `check:docs`
-30 KB ceiling on the PR #178 rebase. Nothing was deleted.
-
-| was open | settled by |
-|---|---|
-| *"`consent_records` still granted UPDATE/DELETE to client roles"* | **SCRUM-281 (2026-12-27)** — finding `t_df4bc6e1` from security-engineer sign-off `t_aa81c416`. Migration `20261227221910_revoke_consent_update_delete.sql` revoked UPDATE/DELETE on `public.consent_records` from `public`/`anon`/`authenticated`; default privileges altered so future tables never re-inherit; test suite `consent_records_grants.sql` (10 assertions) proves privileges revoked while SELECT survives. PR #130. |
-| *"Settings rows truncate text and the switch/locale pills are 32 px tall"* | **`t_421a6d8a` (2026-12-30, SCRUM-298 follow-up)** — design-system rule in doc 19 §12.68: a SettingRow's trailing control holds a `TOUCH_TARGET` (44 dp) Pressable box around the unchanged 32 px pill (analytics switch + `LocaleToggle`; Account margins compensate the 6 dp overhang); row text wraps — label `numberOfLines={2}`, sub uncapped, never `allowFontScaling={false}`. Gate: `check:lib` §45. |
-

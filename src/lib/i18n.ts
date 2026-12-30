@@ -18,15 +18,15 @@ export const MESSAGES = {
 
     // ── the ritual ────────────────────────────────────────────────────────
     'ritual_preparing': 'The offering is being prepared…',
-    'ritual_busy': 'The shrine is receiving many offerings — yours will be prepared shortly.',
+    'ritual_busy': 'The altar is receiving many offerings — yours will be prepared shortly.',
     'ritual.cannotPrepare': 'This offering cannot be prepared.',
     // ── the /preparing screen's copy, per phase ───────────────────────────
     'ritual.spentBody': 'This photo cannot be used for an offering. Please take a new photo.',
-    'ritual.offlineTitle': 'The offering could not reach the shrine.',
+    'ritual.offlineTitle': 'The offering could not reach the altar.',
     'ritual.offlineBody': 'Nothing has been used — your offering is safe.',
     'common.retry': 'Try again',
     'common.recapture': 'Take a new photo',
-    'common.done': 'Return to the shrine',
+    'common.done': 'Return to the altar',
     'quota_spent': QUOTA_SPENT_COPY.en,
 
     // ── the RITUAL screens' copy (burn · capture · reward · Home) ────────────
@@ -48,10 +48,10 @@ export const MESSAGES = {
     'intro.p1.body':
       'Valuables were buried, then joss paper was burned. Here the same offering continues — nothing is consumed.',
     'intro.p2.e1': 'PHOTO',
-    'intro.p2.e2': 'JOSS STYLE',
+    'intro.p2.e2': 'INK-WASH STYLE',
     'intro.p2.title': 'Offer what matters to you.',
     'intro.p2.body':
-      "Photograph something meaningful — your home, a place, an object. It becomes an offering in the app's ink style.",
+      "Photograph something meaningful — your home, a place, an object. It becomes an offering in the app's ink-wash style.",
     'intro.p3.e1': 'THROW',
     'intro.p3.e2': 'BURN',
     'intro.p3.title': 'Aim, and let it burn.',
@@ -155,12 +155,12 @@ export const MESSAGES = {
     'inscribe.hint': 'Each scroll takes up to 7 characters · the top banner up to 4.',
     'inscribe.save': 'Save text',
     'inscribe.required': 'Every line needs its own text — please fill all three.',
-    'inscribe.rejected': 'The shrine cannot show these words — please change them.',
+    'inscribe.rejected': 'The altar cannot show these words — please change them.',
     'inscribe.tooLong': 'One line is too long — please shorten it.',
     'inscribe.unsupported': 'Those characters cannot be shown — please use Chinese characters, letters or numbers.',
     'inscribe.failed': 'The text could not be saved — please check your connection.',
     // ── tab bar labels ─────────────────────────────────────────────────
-    'nav.shrine': 'Shrine',
+    'nav.shrine': 'Altar',
     'nav.league': 'League',
     'nav.store': 'Store',
     'nav.profile': 'Profile',
@@ -214,7 +214,7 @@ export const MESSAGES = {
     // ── Store ──────────────────────────────────────────────────
     // ── The offerings picker ───────────────────────────
     'picker.title': 'Choose an offering',
-    'picker.note': 'Nothing to photograph? Choose a standard offering — it arrives already in joss style.',
+    'picker.note': 'Nothing to photograph? Choose a standard offering — it arrives already in ink-wash style.',
     'picker.base': 'base %{value}',
     'picker.owned': '×%{qty}',
     'picker.notOwned': 'Not owned',
@@ -247,15 +247,15 @@ export const MESSAGES = {
     'store.buyBodyBundle': '%{name} — %{points} Tribute points. It lands as one of each standard offering, ready to burn.',
     // ── decoration purchase confirm ──────────────────────────────────────
     'store.buyTitleDecoration': 'Buy this decoration?',
-    'store.buyBodyDecoration': '%{name} — %{points} Tribute points. It becomes yours to place on the shrine.',
+    'store.buyBodyDecoration': '%{name} — %{points} Tribute points. It becomes yours to place on the altar.',
     // ── cash-price purchase confirm ──────────────────────────────────────
     'store.buyBodyCash': '%{name} — %{points} Tribute points or $%{cash}. It lands in your offerings, ready to burn.',
     'store.buyBodyBundleCash': '%{name} — %{points} Tribute points or $%{cash}. It lands as one of each standard offering, ready to burn.',
-    'store.buyBodyDecorationCash': '%{name} — %{points} Tribute points or $%{cash}. It becomes yours to place on the shrine.',
+    'store.buyBodyDecorationCash': '%{name} — %{points} Tribute points or $%{cash}. It becomes yours to place on the altar.',
     // ── purchase refusals ────────────────────────────────────────────────
     'store.refused': 'That purchase could not be completed just now — please try again.',
     'store.refusedFunds': 'You need %{short} more Tribute points — this costs %{needed}, and your wallet has %{available}.',
-    'store.refusedBusy': 'The shrine is busy — try again in a moment.',
+    'store.refusedBusy': 'The altar is busy — try again in a moment.',
     'store.refusedUnknown': 'That item is not in the store.',
     'store.refusedUnpriced': 'That item has no price yet.',
     'store.refusedReplayed': 'That purchase has already gone through.',
@@ -337,7 +337,7 @@ export const MESSAGES = {
     'clan_welcome': 'Welcome to %{name}.',
     'clan.alreadyMember': 'You are already a member of this clan.',
     'clan.invalidCode': 'That invite code is not valid.',
-    'clan.unreachableCode': 'We could not reach the shrine. Your code is fine — try again.',
+    'clan.unreachableCode': 'We could not reach the altar. Your code is fine — try again.',
     'clan.inviteFamily': 'Invite your family',
     'clan.shareCode': 'Share code · Show QR · Copy link',
 
@@ -361,7 +361,7 @@ export const MESSAGES = {
     'invite.heldNoIdentity':
       'Invite %{code} is saved. We will take you to the clan once your account is ready.',
     'invite.heldOffline':
-      'Invite %{code} is saved. We could not reach the shrine — try again when you are back online.',
+      'Invite %{code} is saved. We could not reach the altar — try again when you are back online.',
     'invite.qrFailed': 'The QR could not be drawn — share the code instead.',
     'invite.qrUnavailable': 'The QR is unavailable — share the code instead.',
     'role_head': 'Clan Head',
@@ -420,7 +420,7 @@ export const MESSAGES = {
     'account.signupTitle': 'Create your account',
     'account.signupSub': 'Then straight to building your clan altar.',
     'account.signinTitle': 'Sign in or register new account',
-    'account.signinSub': 'Sign in to return to your shrine.',
+    'account.signinSub': 'Sign in to return to your altar.',
     'account.emailLabel': 'EMAIL',
     'account.emailPlaceholder': 'you@example.com',
     'account.languageCaption': 'LANGUAGE',
@@ -471,7 +471,7 @@ export const MESSAGES = {
     'league.momentHeldBody': 'Points reset every week.',
 
     'privacy.firstRun':
-      "Your photos, your ancestors' names and your approximate location stay in your account. We use them only to make your offering. Your photo is sent to our AI partner fal.ai (in the United States) to turn it into joss style. fal.ai does not keep a history of our requests. If you turn on analytics, crash and error reports go to Sentry (de.sentry.io, Germany) and are kept 30 days; they carry no photos, ancestor names, photo identifiers or account identifiers. We never sell your data or use it in ads.",
+      "Your photos, your ancestors' names and your approximate location stay in your account. We use them only to make your offering. Your photo is sent to our AI partner fal.ai (in the United States) to turn it into an ink-wash style picture. fal.ai does not keep a history of our requests. If you turn on analytics, crash and error reports go to Sentry (de.sentry.io, Germany) and are kept 30 days; they carry no photos, ancestor names, photo identifiers or account identifiers. We never sell your data or use it in ads.",
     'privacy.rawPhotoNote':
       'We delete your original photo automatically 7 days after your offering is made.',
     'privacy.ritualConsent': 'This app saves a record of your offerings. Continue?',
@@ -508,7 +508,7 @@ export const MESSAGES = {
     'intro.p1.title': '三千年的心意，\n未曾改变。',
     'intro.p1.body': '从前以珍宝陪葬，后来焚烧金纸；如今，同样的心意以光影延续，不消耗一物。',
     'intro.p2.e1': '拍摄',
-    'intro.p2.e2': '水墨成形',
+    'intro.p2.e2': '水墨风格',
     'intro.p2.title': '献上你在意之物。',
     'intro.p2.body': '拍下有意义的物品——家、地方、物件；它会化作水墨风格的供品。',
     'intro.p3.e1': '投入',
@@ -669,7 +669,7 @@ export const MESSAGES = {
     // ── 商店──────────────────────────────────────────────────────
     // ── 供品选择────────────────────────────────
     'picker.title': '选择供品',
-    'picker.note': '没有照片？选一份标准供品——它已经是金银纸的样子。',
+    'picker.note': '没有照片？选一份标准供品——它已经是水墨风格的样子。',
     'picker.base': '基础 %{value}',
     'picker.owned': '×%{qty}',
     'picker.notOwned': '未拥有',
@@ -794,7 +794,7 @@ export const MESSAGES = {
     'clan.shareCode': '分享邀请码 · 显示二维码 · 复制链接',
 
     // ── 宗族设置 · 先人牌位 ──
-    'clan.slotsTitle': '祭坛牌位',
+    'clan.slotsTitle': '神龛牌位',
     'clan.slotsCount': '已奉 %{live} / %{cap} 座牌位',
     'clan.slotsAdd': '添加牌位',
     'clan.slotsMaxed': '本宗族已达上限 %{cap} 座牌位。',
@@ -827,7 +827,7 @@ export const MESSAGES = {
     'clan.next': '继续',
     'clan.back': '返回',
     'clan.invite': '邀请家人',
-    'clan.placeFirstTablet': '安放第一块神主牌',
+    'clan.placeFirstTablet': '安放第一块牌位',
     'clan.offerTo': '向%{name}的先人供奉',
     'clan.manage': '成员',
     'clan.yourRole': '你的身份',
