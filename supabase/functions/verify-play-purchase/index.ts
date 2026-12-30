@@ -64,6 +64,7 @@ interface BeginGate {
   readonly refusal?: string;
   readonly replay?: boolean;
   readonly consumable?: boolean;
+  readonly resume_allowed?: boolean;
   readonly receipt?: Record<string, unknown>;
 }
 
@@ -116,6 +117,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
   }
   const consumable = gate.consumable === true;
   const replay = gate.replay === true && gate.receipt !== null && typeof gate.receipt === 'object';
+  const resumeAllowed = gate.resume_allowed !== false;
 
   let accessToken: string | null = null;
   const playTokenOrNull = async (): Promise<string | null> => {
@@ -206,7 +208,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
 
   let step = nextSettlementAction(settlementState());
 
-  if (replay && step !== 'none') {
+  if (replay && step !== 'none' && resumeAllowed) {
     // refresh the observed provider state before a resumed settlement step
     const resumeToken = await playTokenOrNull();
     if (resumeToken) {
@@ -228,7 +230,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
     step = nextSettlementAction(settlementState());
   }
 
-  if (step === 'consume' || step === 'acknowledge') {
+  if (resumeAllowed && (step === 'consume' || step === 'acknowledge')) {
     const providerToken = await playTokenOrNull();
     if (providerToken) {
       try {
