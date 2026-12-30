@@ -77,7 +77,21 @@ Fetched from **Google Play Console Help** on **2026-10-12**, verbatim:
 
 ⚠️ **What this does NOT settle:** `check:site` proves the **files** are correct — its own header states it does **not** prove the domain *serves* them. That half is the deploy + `curl`, also confirmed on 2026-10-16 (200, no redirect).
 
-**4b. ⚠️ The Data Safety form — the one answer that needs care.** Play asks whether data is **collected** and **shared**. The honest answer turns on **retention**, not on transport: photos do leave the device and reach the server and the AI provider for cartoonization, so the real question is whether they are **stored, and for how long**. ✅ **Answer it from [[13-privacy-and-retention]] and [[ADRs/ADR-007-privacy-minimal-windowed-one-tap|ADR-007]] (minimal, windowed), never from memory** — a wrong declaration here is the classic cause of a post-launch strike. ⚠️ Declare **only what the app actually does**, and treat `package.json` as the source of truth for that: at the time of writing there is **no analytics or crash-reporting SDK** installed.
+**4b. ⚠️ The Data Safety form — the one answer that needs care.** Play asks whether data is **collected** and **shared**. The honest answer turns on **retention**, not on transport: photos do leave the device and reach the server and the AI provider for cartoonization, so the real question is whether they are **stored, and for how long**. ✅ **Answer it from [[13-privacy-and-retention]] and [[ADRs/ADR-007-privacy-minimal-windowed-one-tap|ADR-007]] (minimal, windowed), never from memory** — a wrong declaration here is the classic cause of a post-launch strike. ⚠️ Declare **only what the app actually does**, and treat `package.json` as the source of truth for that: as of **2026-12-29** the app ships **`@sentry/react-native` `~7.11.0`** for crash/ANR telemetry (SCRUM-298), gated on the **`analytics`** consent kind (**opt-in, default OFF**). Exact Data Safety answers for the crash/diagnostics rows — handoff for **SCRUM-290**:
+
+| Data type / question | Answer |
+|---|---|
+| Crash logs | **Collected** |
+| Diagnostics (ANR, stack traces, device model, OS + app version, breadcrumbs) | **Collected** |
+| Collected optionally / conditionally | **Optional — conditional on the `analytics` consent.** Only collected while the user's latest `analytics` answer is `true` under the current notice version (`n5-2026-12`). Withdrawing analytics closes the SDK; users who decline send nothing and rely on **Play Vitals** only |
+| Is data processed ephemerally? | **No** — retained **30 days** in Sentry |
+| Is data shared with third parties? | **Yes** — Sentry (Functional Software, Inc.) is the processor; project `joss-paper-ar` at **`de.sentry.io`** (EU, Germany), transferred outside Singapore |
+| Purpose | **Analytics / App functionality** — finding and fixing crashes and ANRs |
+| Encrypted in transit | **Yes** (HTTPS) |
+| Users can request deletion | **Yes** — delete-everything control / contact email; plus the 30-day retention limit |
+| Data not collected by the SDK | Photos, ancestor names, capture IDs, account email, precise location, user id (`sendDefaultPii: false` + `beforeSend` scrub) |
+
+⚠️ **No other analytics SDK and no ad SDK is installed** — ads remain policy-only (ADR-008). The same answers are mirrored in `public/privacy.html` §1/§3/§4 and [[13-privacy-and-retention]] §1 row 15 / §2.
 
 **4c. Content rating.** The IARC questionnaire — answer it honestly for what ships: **ads are present** ([[21-ad-category-denylist]] · ADR-008), **user photos are captured**, and answer for any free text that can pass between clan members if the clan surface carries it.
 
@@ -283,7 +297,7 @@ adb install -r <the .apk>                                          # or open the
   ```
   ✅ **A dev/preview build CAN verify** — its signer is the **EAS** fingerprint that is *already* in `assetlinks.json` (`93:0E:A6:35:…:1E:CD:F4`, credential `yaUJGKPovo`; the retired `4B:D8:B2:…` October key is gone — SCRUM-269). The sideloaded Tier-F handset build verifies against the local test fingerprint `ED:5B:79:AC:…` (SCRUM-238). ⚠️ A **Play-signed** install is re-signed with **Google's** key and verifies against Play's **three fingerprints** (§A.4) — all in `assetlinks.json` since 2026-12-27 (#117); what is still pending is a **Play-distributed build** to verify on glass. This is how `SCRUM-88`'s cold-start clause and `SCRUM-108` get tested.
 - ⚠️ **Battery optimisation:** HyperOS kills backgrounded apps aggressively. If long sweeps keep dying mid-run, set the app to **no restrictions**.
-- ✅ **Nothing else.** The app ships no notification, analytics or crash SDK — so there is no other permission to reason about.
+- ✅ **No extra permissions.** The app ships no notification SDK and no ad SDK; `@sentry/react-native` (opt-in crash/ANR telemetry, SCRUM-298) declares no additional runtime permission — it rides on `INTERNET` and sends nothing unless analytics consent is granted.
 
 ### B.5 ⚠️ What the run must actually produce — the *why* of all of the above
 
@@ -416,6 +430,72 @@ TRACK 1 — Play (Part A)                        TRACK 2 — the phone (Part B)
 - **Choosing an ad SDK** — `SCRUM-107`, gated on the publisher-control read.
 - **The AR mechanic itself** — `SCRUM-13`, per ADR-003's non-AR approach.
 - ⚠️ **Carrying the invite code through an install** (deferred deep-linking) — §A.6: a recorded gap with **no ticket yet**.
+
+---
+
+## E · The kill switches — closing the cash rail or rewarded ads without an app update
+
+**What they are.** Two `app_config` timestamp keys (`SCRUM-299`). The server half is PR #155's
+migration `20261229170000_cash_rail_closed_at.sql` (PR #155's server design record); this release
+ships the client read only (doc 19 §12.67):
+
+| key | what it closes | open state |
+|---|---|---|
+| `cash_rail_closed_at` | the Store's **cash chip**, the cash price pills beside the points prices, the cash line in the buy-confirm body, and the confirm's **Buy for cash** action — and the server refuses any purchase bought at or after the instant (`409 cash_rail_closed`) | JSON `null` |
+| `ads_closed_at` | the post-ritual **rewarded-ad entry** on the reward screen (`SCRUM-141/142`) | JSON `null` |
+
+The app reads both through the authenticated `client_feature_flags()` RPC, which returns two
+booleans derived server-side from these timestamps with DB `now()` (closed when `now()` is at or past
+the instant).
+
+**Close the cash rail (Dashboard SQL editor or any `service_role` connection):**
+
+```sql
+update public.app_config set value = to_jsonb(now()), updated_at = now()
+ where key = 'cash_rail_closed_at';
+```
+
+**Close the rewarded-ad entry:**
+
+```sql
+update public.app_config set value = to_jsonb(now()), updated_at = now()
+ where key = 'ads_closed_at';
+```
+
+**Reopen either one:**
+
+```sql
+update public.app_config set value = 'null'::jsonb, updated_at = now()
+ where key = 'cash_rail_closed_at';     -- or 'ads_closed_at'
+```
+
+**Verify the server state:**
+
+```sql
+select key, value, updated_at from public.app_config
+ where key in ('cash_rail_closed_at', 'ads_closed_at');
+```
+
+⚠️ **Write the value — do not delete the row.** JSON `null` means open; an absent or malformed value
+fails closed (`rail_closed_at` resolves it to `now()`), but a deleted row is a non-durable kill: a
+fresh apply / `supabase db reset` re-seeds `null` from the migration. The timestamp is the instant
+of the flip, so a purchase bought before it is still verified and granted.
+
+**When the app sees the flip.** The client reads the flags on app launch, on mount of the Store
+screen / the rewarded-ad gate, and whenever the app returns to the foreground. A flip-off takes
+effect on the next launch, screen mount or foreground resume — **no app update and no deploy**.
+Fail-closed: an absent or unreadable row, or an RPC error, resolves to the disabled state (the
+same hidden control), never to a showing control and never to an error screen.
+
+**What the switch is, and is not.** The client read is an **advisory UI gate**, the same posture as
+`credits_visible` (`20261225120000_credits_visible_and_home_summary.sql`): it hides our shipped entry
+points. The authoritative boundary for the cash rail is the server gate inside `grant_play_purchase`
+(PR #155): a token bought at or after `cash_rail_closed_at` is refused `cash_rail_closed` before any
+write. Rewarded ads have **no
+server grant path yet** — when one lands it must call `rail_closed_at('ads_closed_at')` first
+(PR #155's follow-up note). Writes to `app_config` are `service_role`-only
+(`authenticated` holds no INSERT/UPDATE/DELETE/TRUNCATE and `app_config` has RLS on with no
+policies); `client_feature_flags()` is authenticated-only.
 
 ---
 

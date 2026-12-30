@@ -155,6 +155,7 @@ export default function ProfileScreen() {
       }
       if (key === 'too_long') {
         setProblem('profile.nameTooLong');
+        setProblemVars({ max: String(CHOSEN_NAME_MAX) });
         return;
       }
       setSaving(true);
