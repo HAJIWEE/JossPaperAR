@@ -824,6 +824,26 @@ Row height: the 44 dp target fits inside the 56 dp `minHeight` row, so rows stay
 
 **Deploy ordering (re-measured 2026-12-30).** `npx supabase migration list --remote` → 3 pending: `20261230130000`, `20261230140000`, `20261230150000` (hosted has 76 of 79 local). All three ride the next `supabase db push --linked`, in version order. **US$0.00** — local stack only.
 
+---
+
+### 12.75 · SCRUM-298 — the §38 identity-transition gates now ignore a trailing `//` comment on a code line (roll-up `t_e643d8c6`, P4 finding `t_246396a1`) (2026-12-30)
+
+> ⚠️ **Rebase note (card `t_60174afc`, 2026-12-30): the code half of this section was superseded on `main` before it merged.** PR #190 (roll-up `t_32708248`, §12.72) and its follow-up PR #195 (roll-up `t_05b387dd`, §12.74) landed the module-level `stripComments()` / `codeOnly()` / `callSites()` scanner and converted every §38 gate to `codeOnly`/`callSites`; §12.72 already states the in-merge rule — *"whichever of the two PRs merges first, the second keeps the module-level `stripComments`/`codeOnly`/`callSites` and drops #185's local regex"*. So on this rebase `src/lib/checks/run.ts` resolved to `main`'s side: the local `stripComments()` regex described below was dropped, and the finding is closed by §12.72 (guard in §46 `harnessChecks()`) and §12.74. The record below stays as the finding's history.
+
+> ✅ **One roll-up card, one branch, one PR — the single P4 finding raised by security-engineer at the SCRUM-298 P3 batch sign-off gate (card `t_24ef76c3`, PR #181).**
+>
+> **The finding.** `telemetryChecks()` stripped comments with `src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')`. The second pass matched **full-line** `//` comments only, so a trailing comment on a code line survived. Security-engineer's measured fault on PR #181's head `6228d877`: delete the real `await resetTelemetryConsent().catch(() => {});` in `runSignOut` and leave `const _noop = 0; // resetTelemetryConsent() placeholder` → `node src/lib/checks/run.ts` exit 0, 1220/1220.
+>
+> **The fix.** `telemetryChecks()` gains one `stripComments()`: block comments plus `(^|[^:])\/\/.*$` — full-line **and** trailing line comments are removed, while `://` inside a string URL survives. It is applied to all three sources the §38 gates read: `src/lib/telemetry.ts` (`clean`), `src/app/settings.tsx` and `src/lib/account.ts` (the identity-transition call-site slices). A §38 positive-control check asserts the stripper removes a trailing `// resetTelemetryConsent() placeholder` and keeps a `https://…` URL, so a regression in the stripper itself goes red.
+>
+> **Fault-tested red → green** (`node src/lib/checks/run.ts`, 1220 checks): trailing-comment fault in `runSignOut` (real call deleted, `const _noop = 0; // resetTelemetryConsent() placeholder` left) → exit 1, **3 of 1220 red** (`sign-out re-evaluates the telemetry gate`, `sign-out holds the busy state …`, `…failed sign-out still clears the busy state`). Restored → exit 0, 1220/1220. Baseline before the change: 1219/1219.
+>
+> ⚠️ **Relationship to PR #181 (`t_5f1a32f0`).** The three `callAfterGuard()` gates the finding names are added by PR #181, which is still open (not on `main`) at this head; on `main` the same three identity-transition checks read `settingsSrc`/`accountSrc` raw. This PR hardens the §38 comment stripper at the source-read level for all of them, so the trailing-comment fault is RED on `main` now, and the second of the two PRs to merge must keep this `stripComments()` (trailing-comment regex) rather than #181's full-line-only one.
+>
+> **Scope.** §38 `telemetryChecks()` only — the sibling local strippers in `storeChecks()` / `consentChecks()` and the inline onboarding/layout strips keep the older full-line-only pattern.
+>
+> **US$0.00** — no AI call, no dependency change, no build, no migration.
+
 ### 12.69 · SCRUM-299 — the cash-rail closed-at kill switch lands: `client_feature_flags()` reads the timestamp knobs (2026-12-30)
 
 **The finding** (P3, security-engineer on PR #150, card `t_6c15e6d4`, roll-up `t_542fef79`):
