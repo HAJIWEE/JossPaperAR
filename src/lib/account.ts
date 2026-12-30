@@ -21,6 +21,7 @@ import { ACCOUNT_MODES, NO_ANONYMOUS_SESSION, type AccountMode } from './account
 import { markOnboarded } from './onboarded.ts';
 import { reasonFromAuthError } from './session-map.ts';
 import { isConfigured, supabase } from './supabase.ts';
+import { resetTelemetryConsent } from './telemetry.ts';
 
 export type AccountResult = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
@@ -89,6 +90,8 @@ export async function confirmAccountCode(
      * confirmed — a failed code must not close the demo window.
      */
     await markOnboarded();
+    // The session now belongs to this account — re-evaluate the telemetry gate for it.
+    await resetTelemetryConsent().catch(() => {});
     return { ok: true };
   } catch {
     return { ok: false, reason: 'transport' };
