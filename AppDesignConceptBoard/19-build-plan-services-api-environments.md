@@ -511,7 +511,7 @@ All four saved to the **fal library** (provenance kept) so the URLs do not expir
 
 ---
 
-## 12 · Build log — what each PR and ticket found (newest first, 2026-10-04 → 2026-12-29)
+## 12 · Build log — what each PR and ticket found (newest first, 2026-10-04 → 2026-12-30)
 
 PR-3 was built against the live project, and **the live project disagreed with the notes in five places.** Each was verified with a query or a real call before anything changed, and each is fixed in a migration rather than remembered.
 
@@ -567,6 +567,56 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 | **SCRUM-61** | ADR-002 §4's colour-sanity rule | **A — ratify the narrower rule + amend the ADR** | ✅ done in this PR: **ADR-002 gained Amendment 1** (`COLOUR_LEAK_MIN_TOKENS = 3`; the live false positive recorded; `check:pathc` pins both the fingerprint *and* the false-positive case). |
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
+
+### 12.72 · SCRUM-298 — one shared comment/literal stripper for the source-text gates (roll-up `t_32708248`, finding `t_04fd6481`) (2026-12-30)
+
+**The finding (`t_04fd6481`, security-engineer at sign-off gate `t_0d8ff6e0` on PR #185, head `19a16d74`).** Two P4 gate-hardening items, both non-blocking:
+
+1. **Sibling strippers were still full-line-only.** PR #185 (§12.70 on that branch) replaced the stripper inside `telemetryChecks()` only; the other local strippers in `src/lib/checks/run.ts` matched `^\s*\/\/.*$` — so a trailing `//` comment on a code line survived them. Measured on #185's head: replace `src/app/settings.tsx:172`'s real withdrawal call with `? await Promise.resolve({ ok: true }); // recordConsent('analytics', false, NOTICE_VERSION)` → `node src/lib/checks/run.ts` exit 0, 1220/1220. The privacy-control gate was satisfiable by a comment while the withdrawal path was gone.
+2. **A preserved `https://` string satisfied the §38 gates.** Even #185's trailing-aware regex `(^|[^:])\/\/.*$` keeps the `//` of a URL, so moving the call text into a quoted `'https://x.app/await resetTelemetryConsent().catch(() => {})'` string still passed.
+
+**What landed — one module-level harness, two views, no per-function duplicate (`src/lib/checks/run.ts`).**
+
+| helper | view | gates that use it |
+|---|---|---|
+| `stripComments(src)` | block + `//` comments (full-line **and** trailing) blanked; quoted literals kept verbatim | literal-pinned gates — `testID="…"`, an i18n key, `select('…')`, a DSN/secret-absence regex |
+| `codeOnly(src)` | the same comments stripped **and** the contents of `'…'` / `"…"` / `` `…` `` literals blanked (template `${…}` expressions stay code) | call/identifier gates — a call must be code, not text inside a string |
+| `callSites(raw, code, pattern)` | matches `pattern` against the `codeOnly` view and returns the **raw** source slice at the same offsets | argument-pinned call gates (`recordConsent('analytics', false, NOTICE_VERSION)`): the call must be code **and** the kind literal must be the real argument |
+
+Both views are character scanners that replace removed characters with spaces (newlines kept) rather than deleting them, so **every offset is preserved** — `indexOf` order comparisons (`SIGN_IN_REQUIRED` before `readIntroSeen()`, the sign-out call order) stay valid on either view, and `callSites` can read the original argument text back at the same index. The scanner tracks `'`/`"`/backtick literals (with escapes and `${…}` nesting), block and line comments, and regex literals (so `/\/*/` and `/\/\//g` are not read as comments); `://` inside a literal needs no special case because the literal is consumed whole.
+
+**Sites converted from full-line-only to the shared helpers (7, all in `src/lib/checks/run.ts`).** §46 `harnessChecks()` (new, 5 checks) pins the stripper itself: trailing `//` removed, `https://` URL kept, `/* … */` removed, a quoted call text blanked by `codeOnly`, a template expression kept as code, offsets preserved.
+
+| site | source | gates now read |
+|---|---|---|
+| `itemBurnChecks()` intro screen | `src/app/onboarding.tsx` | literal `introScreenJs`, code `introScreenCode`; decline calls via `callSites` |
+| `itemBurnChecks()` boot | `src/app/_layout.tsx` | literal `layoutJs`, code `layoutCode` (incl. the `indexOf` order check) |
+| `featureFlagChecks()` | `feature-flags-api/hook.ts`, `_layout.tsx`, `store.tsx`, `rewarded-ad-gate.tsx`, `reward.tsx` | literal for `rpc('client_feature_flags')` / the cash-rail JSX predicate; `codeOnly` for the layout, ad-gate and reward gates |
+| `storeChecks()` | store/home/decoration sources | shared `stripComments` (literal-pinned JSX/data gates — they were already text assertions); `codeOnly` for `setCustomize(false)` and the `SLOT_CATEGORY` absence gate |
+| `consentChecks()` | walk of `src/**`, `reward.tsx`, `preparing.tsx` | `codeOnly` for `recordConsent(` / `readConsent(` / `isConsentRequired` call gates; `callSites` for the `granted: true` and withdrawal (`analytics`, `false`) gates; literal `src` for the hosted-policy row |
+| `telemetryChecks()` (§38) | `telemetry.ts`, `_layout.tsx`, `settings.tsx`, `account.ts` | `codeOnly` for every call/identifier gate (`resetTelemetryConsent`, `syncTelemetryConsent`, `Sentry.init(`, `Sentry.close()`, `scrubCrashEvent`, the sign-out slice + order); literal `clean` for the DSN/secret-absence regex |
+| `settingRowChecks()` | `settings.tsx`, `locale-toggle.tsx` | shared `stripComments` (literal `testID` gates) |
+
+**The convention, stated once — these gates assert source text, not an AST.** No parser is importable (`run.ts` is a zero-dependency harness; `typescript` is not in the worktree tree it runs under), so the stripper is a scanner, not a parse. Gates that pin a **literal value** (a `testID`, a selected column list, an i18n key) must keep string contents and therefore assert source text: a literal-value fault can be written as text. Gates that assert a **call or identifier** read `codeOnly` (and `callSites` when an argument value must be pinned), so a quoted string holding the call text no longer satisfies them. That is the boundary; anything stronger needs a real parser.
+
+**Relationship to PR #185.** #185's `stripComments` regex and its `settingsSrc`/`accountSrc` slices inside `telemetryChecks()` are subsumed by the shared helpers here — this PR converts the §38 gates to `codeOnly`/`callSites`, which is what closes finding 2. Whichever of the two PRs merges first, the second keeps the module-level `stripComments`/`codeOnly`/`callSites` and drops #185's local regex.
+
+**Evidence.** `node src/lib/checks/run.ts` → exit 0, **1237/1237** (baseline before the change: 1232/1232; +5 §46 harness checks) · `npm run check:lib` 1237/1237 · `npm run check:docs` 12/12 · `npm run check:copy` 23/23 · `npx tsc --noEmit` exit 0 (with the project's `node_modules` linked in; the worktree alone has none and fails on `@sentry/react-native` in untouched files). Fault tests (each applied to the working tree, `node src/lib/checks/run.ts` run, file restored):
+
+| fault | result |
+|---|---|
+| `settings.tsx:172` withdrawal call → `Promise.resolve(); // recordConsent('analytics', false, NOTICE_VERSION)` | **RED** — `…and a WITHDRAWAL is recordable` |
+| `settings.tsx:172` withdrawal text moved into a quoted string | **RED** — same gate |
+| `settings.tsx:253` runSignOut `resetTelemetryConsent()` → `const _noop = 0; // …` | **RED** — 3 of 1237 (§38 sign-out gates) |
+| `settings.tsx:253` call text moved into `'https://x.app/await resetTelemetryConsent().catch(() => {})'` | **RED** — same 3 gates (finding 2's measured fault) |
+| `onboarding.tsx:104` `markIntroSeen()` → trailing comment | **RED** — `…and it records the fact on the way out` |
+| `onboarding.tsx:130` `recordConsent('first_run', true, NOTICE_VERSION)` → trailing comment | **RED** — `…the first-run notice records …` |
+| `onboarding.tsx:130` same call text moved into a quoted string | **RED** — same gate |
+| `_layout.tsx:114` `readIntroSeen()` → trailing comment | **RED** — 2 of 1237 (boot gate + order gate) |
+| `_layout.tsx:180` `useFeatureFlags()` → trailing comment | **RED** — `the app reads the flags at launch` |
+| restored baseline | **GREEN** — exit 0, 1237/1237 |
+
+**US$0.00** — local node only; no dependency change, no migration, no build, no AI call.
 
 ### 12.71 · Migration replay-safety (review Rule 2) — the five files are APPLIED, so no edit; the guard is a pre-apply check (SCRUM-47 finding `t_5bf3fc63` · roll-up `t_d54f835b`, 2026-12-30)
 
@@ -678,7 +728,7 @@ Row height: the 44 dp target fits inside the 56 dp `minHeight` row, so rows stay
 
 **Merge onto `origin/main` `b91e55b` (PR #155 / SCRUM-299).** §12.69 landed at the same doc-19 anchor as this section; the merge keeps **both** (§12.68 then §12.69). `follow-up-items.md` also had to stay under the `check:docs` 30 KB ceiling: this card's row was shortened and a stray `||`-prefixed row under §4 that duplicated the §3 `consent_records` scratch row verbatim was dropped (30,666 bytes after). Re-run on the merged tree: `npx tsc --noEmit` 0 · `npm run check` 0 (30 steps; `check:lib` **1228**, `check:docs` 12, `check:sql` 76/76, `check:play` 264) · PR CI green.
 
-### 12.71 · SCRUM-47 — the altar-slot cap on DIRECT writes: a slot-index guard trigger for `public.ancestors` INSERT and a changed UPDATE slot (roll-up `t_9ed332e2`, P4 finding at gate `t_a11df579`) (2026-12-30)
+### 12.73 · SCRUM-47 — the altar-slot cap on DIRECT writes: a slot-index guard trigger for `public.ancestors` INSERT, a changed UPDATE slot, an unarchive and a clan change (roll-up `t_9ed332e2`, P4 findings at gate `t_a11df579` and on roll-up `t_302873f3`) (2026-12-30)
 
 **The finding** (P4, security-engineer at gate `t_a11df579` on PR #182 head `7a36f2e`, target card `t_c8c8535b`). `public.ancestors` is directly writable by an authenticated elder / head / co_head (RLS `ancestors_insert_elder` / `ancestors_update_elder`, `20261004091500_rpc_app_surface.sql`). The `save_ancestor` RPC refuses an insert at a slot at or above the clan cap (`p_ancestor_id is null and v_slot >= v_cap` → `P0001 no altar slot is free in this clan`), but the direct path is guarded only by the `live_count >= cap` count check: a direct `insert into public.ancestors (clan_id, surname, slot) values (<clan>, 'DirectHigh', 50)` at cap 10 with one live row passes it (`1 < 10`) and places a tablet at slot 50 while the clan cap is 10. **Measured on an isolated stack reset to `main`'s pre-#182 migrations (2026-12-30): the direct INSERT is ADMITTED, and a direct UPDATE moving a tablet to slot 10 at cap 10 is ADMITTED too** — the trigger layer carried no slot-index rule at all (the UPDATE-path rule is PR #182's `20261230130000`, merged as `fcb1793` while this card was in flight). P4 — placement / data-quality only: the count cap (`23514`) still holds, no row is destroyed, no paid lever is bypassed, the accepted post-lowering state (a live tablet at an index ≥ cap) is reachable sequentially after any cap lowering, and the app writes ancestors only through `save_ancestor` (`src/lib/clan-api.ts`), so this needs a hand-crafted PostgREST call by an elder of the clan.
 
@@ -709,6 +759,22 @@ Row height: the 44 dp target fits inside the 56 dp `minHeight` row, so rows stay
 | fault 3 — `0..99` range guard removed → `play_slots.sql` | red at **S8b** (slot 100 → `P0001` instead of `23514`) |
 
 **Deploy ordering.** `20261230140000` joins the pending `supabase db push --linked` set with `20261229220000` / `20261229240000` and PR #179's `20261230120000`. `20261230130000` merged first (`fcb1793`), so a hosted push of this file applies after it. ⚠️ PR #179's `20261230120000` carries an OLDER version than the merged `20261230130000` — applied on hosted after it, it strips the UPDATE-path slot rule from `enforce_ancestor_cap()` (measured above); flagged to pm-coordinator as a merge-lane finding (this card's guard trigger keeps the rule enforced either way). Version `20261230140000` is free on `main` (`20261230130000`) and on every open PR (in-flight prefixes 20261229210000, 20261229230000, 20261230120000). **US$0.00** — local stack only.
+
+**Heading renumber (§12.71 → §12.73, finding `t_529f3613`).** PR #187 (`f593687`, merged) already claims `### 12.71 · Migration replay-safety (review Rule 2) …` at line 571, and **§12.72 is claimed by two approved open PRs** — PR #179 (SCRUM-47 ancestor slots, head `bd2d90d`) and PR #190 (SCRUM-298 stripper) — so, first-merge-wins, this section takes **§12.73** and the `next-ai-context.md` pointer reads `doc 19 §12.73` (per security-engineer note on card `t_302873f3`). (The other duplicate `12.NN` headings on main — `12.12`, `12.14`, `12.32`, `12.33`, `12.41`, `12.47`, `12.64`, `12.66` — are pre-existing and out of scope.)
+
+**Follow-up — the unarchive and clan-change transitions (roll-up `t_302873f3`, P4 finding `t_718fc625`).** Code-reviewer at gate `t_074da465` (PR #188 head `e828bc5`) measured two one-statement direct-write paths that still placed a **live** tablet at a slot ≥ cap: (1) `insert into public.ancestors (clan_id, surname, slot, archived_at) values (<clan>, 'ArchHigh', 50, now())` is admitted by the `new.archived_at is not null` early return, then `update … set archived_at = null` keeps the slot so the changed-slot rule is never entered and the count cap sees `1 < 10`; (2) an elder of BOTH clans moves a live slot-50 tablet from a cap-100 clan into a cap-10 clan — `update … set clan_id = <cap-10 clan>` leaves the slot unchanged, so the same rule is skipped. `20261230150000_ancestor_slot_cap_transitions.sql` re-declares `enforce_ancestor_slot_cap()` IN FULL: the refusal now fires on INSERT, a changed slot, an unarchive (`old.archived_at is not null` and the new row is live) and a clan change (`new.clan_id is distinct from old.clan_id`), reading the NEW clan's cap `for share`. A plain rename above a lowered cap (slot, archived_at and clan_id unchanged) is still admitted, and `new.archived_at is not null` still returns early. `enforce_ancestor_cap()` is not re-declared (see the ordering constraint above). `supabase/tests/ancestor_slot_cap.sql` grows T1j/T1k (shape) and **T13–T16** (archived insert at slot 50 admitted → unarchive `P0001`, row stays archived; unarchive at slot 2 admitted; slot-50 cross-clan move `P0001`, row stays in the cap-100 clan; slot-3 cross-clan move admitted) — **43 → 54 assertions**.
+
+| follow-up probe (isolated stack `JossPaperAR_t302873f3`, fresh stack + `db reset`, 2026-12-30) | result |
+|---|---|
+| `supabase/tests/ancestor_slot_cap.sql` on the merged tree (main's 78 migrations + `20261230150000`) | **54/54** |
+| whole `supabase/tests/*.sql` suite | **43/43 files PASS** |
+| fault 1 — old body (`20261230140000`) re-applied | red at **T1j** |
+| fault 2 — unarchive + clan-change branches neutralised (`and false`) | red at **T13a** |
+| fault 3 — clan-change branch only neutralised | red at **T15a** |
+| restored `20261230150000` | 54/54 green |
+| `npm run check` · `npm run check:clanapi` | exit 0 (all steps) · **153/153** |
+
+**Deploy ordering (re-measured 2026-12-30).** `npx supabase migration list --remote` → 3 pending: `20261230130000`, `20261230140000`, `20261230150000` (hosted has 76 of 79 local). All three ride the next `supabase db push --linked`, in version order. **US$0.00** — local stack only.
 
 ### 12.69 · SCRUM-299 — the cash-rail closed-at kill switch lands: `client_feature_flags()` reads the timestamp knobs (2026-12-30)
 
@@ -1147,7 +1213,7 @@ branch**: a token with a `play_revocations` row raises `23514` / `refusal 'purch
 - The SCRUM-299 kill switch (`t_8b66edca`) must now re-derive `grant_play_purchase` from THIS migration's body (the 150000 body
   plus the `purchase_revoked` check).
 
-### 12.66 · SCRUM-47 — ancestor slots as a Play one-time product: the `slots` kind, the cap-raise grant branch, the altar slot range above 10 (2026-12-29)
+### 12.72 · SCRUM-47 — ancestor slots as a Play one-time product: the `slots` kind, the cap-raise grant branch, the altar slot range above 10 (2026-12-29)
 
 **The decision (SCRUM-312, Done — owner Gwee Jia Han, 2026-12-29, comment 11021).** Q1 = A: an ancestor slot is sold as a **Google Play one-time product** — a `play_products.kind = 'slots'` row (`slot_1` = +1 slot) granted by `grant_play_purchase()`. Q2 = A: a refunded / revoked slot purchase **lowers the clan's cap back, floored at `max(10, live ancestor count)`** — a clan never loses ancestors it already holds — and records `play_revocations.slots_reversed`.
 
@@ -1157,10 +1223,11 @@ branch**: a token with a `play_revocations` row raises `23514` / `refusal 'purch
 |---|---|---|
 | migration | `supabase/migrations/20261229220000_play_slots.sql` | `play_products.kind` CHECK gains `slots`; a `slots integer` column; `play_products_grant_shape` pins the slots shape; **`slot_1` (slots 1) seeded**; `play_purchases` gains `slots_granted` + `clan_id` (`on delete set null`) and its `kind` CHECK gains `slots`; **`ancestors.slot` CHECK 0..9 → 0..99**; `save_ancestor` searches 0..99 and refuses `P0001 no altar slot is free in this clan` at the cap; **`grant_play_purchase` re-declared IN FULL as the complete latest definition** — the `20261229190000` body (`purchase_revoked` 160000, `cash_rail_closed` 170000, `consumable`/`consumed` 190000) plus the slots branch — with the schema pieces it reads (`rail_closed_at`, the two `app_config` closed-at keys, `play_products.consumable`, `play_purchases.consumed_at`) re-declared idempotently |
 | migration | `supabase/migrations/20261229240000_play_revocation_slots.sql` | `play_revocations.slots_reversed integer not null default 0 check (>= 0)`; **`record_play_revocation` re-declared IN FULL** with the slots branch (extends `20261229160000_play_revocation.sql`, SCRUM-309) |
+| migration | `supabase/migrations/20261230120000_play_slots_hardening.sql` | `save_ancestor` re-declared IN FULL: the `v_slot >= v_cap` refusal now also covers an explicit `p_slot` on the EDIT path (`P0001 altar slot <n> is at or above the clan altar cap (<cap>)`). Declares **no** `enforce_ancestor_cap()` — the trigger's `for share` read and UPDATE-path slot rule come from merged `20261230130000_play_slots_edit_cap_lock.sql` (§12.70); merge-lane fix `t_c722744e` (see the findings-batch subsection below) |
 | refusal mapping | `supabase/functions/_shared/playpurchase.ts` | `playRefusalToHttp`: `not_clan_head` → **403**, `slot_cap_reached` → **409**, `cash_rail_closed` → **409** |
 | client rules | `src/lib/clan-slots.ts` (new) + `src/lib/ancestor-sheet.ts` | mirrors of `slot_1` / 1 slot / cap max 100; `capReached(live, cap)` and `slotsRemaining(live, cap)` now take the clan's `ancestor_cap` |
 | client data | `src/lib/clan-api.ts` | `ClanSummary.ancestorCap` from the `create_clan` / `join_clan` payload and `myClans()`'s `clans` select (`id, name, ancestor_cap`) |
-| UI | `src/app/clan/manage.tsx` · `src/app/index.tsx` | clan settings (head/co-head only): **`live / ancestor_cap` readout** from `clan.ancestorCount` (the count loaded with `ancestorCap` — no separate tablet read, no zero fallback) + **`Add a slot`** `GhostButton` (`clan.slotsMaxed` at the 100 ceiling; the not-open note is the neutral `inkSoft` style, cleared on load and clan switch); Home's add-tablet control and the sheet's cap note follow the clan's cap instead of the constant 10; copy doc 15 §8 **C19–C23** |
+| UI | `src/app/clan/manage.tsx` · `src/app/index.tsx` | clan settings (head/co-head only): **`live / ancestor_cap` readout** from `clan.ancestorCount` (the count loaded with `ancestorCap`; `myClans()` now fails the whole read when either count query errors, so a failed count never renders as a false `0` — no separate tablet read) + **`Add a slot`** `GhostButton` (`clan.slotsMaxed` at the 100 ceiling; the not-open note is the neutral `inkSoft` style, cleared on load and clan switch); Home's add-tablet control and the sheet's cap note follow the clan's cap instead of the constant 10; copy doc 15 §8 **C19–C23** |
 | tests | `supabase/tests/play_slots.sql` (**103 assertions**), `supabase/tests/play_revocation_slots.sql` (**47 assertions**) | catalogue shape · head/co-head buy · idempotent replay · `not_clan_head` (elder/member/clanless) · token reuse · founder-first across clans · the 100 ceiling · `save_ancestor` slot 10, cap refusal, freed index · privileges · revocation floor (live ancestors, cap below floor, 2-slot product, deleted clan, credits branch intact) · **S12 the carried `cash_rail_closed` gate** (refused at the closed instant with zero writes, pre-closed grant, replay still answers) · **S13 the carried consumable classification** (`slot_1` consumable, receipts carry `consumable`/`consumed`, `consumed_at` NULL) |
 | gates | `supabase/checks/play-rail-check.ts` §4c (+6 checks, **208 total** with SCRUM-309's sections), `supabase/checks/clan-api-contract.mjs` §15 (ancestor_cap head-readable / client-unwritable, play_products unreadable; **147 checks** with §14), `check:lib` §23 (+ cap-aware, clan-slots mirrors, doc 15 §8 C19–C23 ↔ i18n tie) | fault-tested red → green (below) |
 
@@ -1205,13 +1272,45 @@ branch**: a token with a `play_revocations` row raises `23514` / `refusal 'purch
 
 #### Review-gate follow-ups folded in (security-engineer round 3)
 
-- **P1 — migration version collision**: `20261229230000_play_revocation_slots.sql` shared version `20261229230000` with open PR #161's `20261229230000_captures_storage_path_pinned.sql` (SCRUM-300 follow-up) — `schema_migrations.version` is the PK, so only one could be recorded. Renamed to **`20261229240000_play_revocation_slots.sql`** (5 references updated: doc 15 §10 row 8, doc 19 §12.66, `next-ai-context.md`, `follow-up-items.md` row 23, `supabase/tests/play_revocation_slots.sql` header), and `npm run check:sql` now refuses two migration files sharing a 14-digit version prefix (fault-tested red → green).
+- **P1 — migration version collision**: `20261229230000_play_revocation_slots.sql` shared version `20261229230000` with open PR #161's `20261229230000_captures_storage_path_pinned.sql` (SCRUM-300 follow-up) — `schema_migrations.version` is the PK, so only one could be recorded. Renamed to **`20261229240000_play_revocation_slots.sql`** (5 references updated: doc 15 §10 row 8, doc 19 §12.72, `next-ai-context.md`, `follow-up-items.md` row 23, `supabase/tests/play_revocation_slots.sql` header), and `npm run check:sql` now refuses two migration files sharing a 14-digit version prefix (fault-tested red → green).
 - **Post-#156 merge (`c546984`)**: `origin/main` was merged into the branch — conflicts resolved in `follow-up-items.md` (main's row 21 + this card's rows 22–23) and `supabase/checks/play-rail-check.ts` (union: main's consume section + this card's §4c section and guards; check:play **256/256**); `supabase/tests/play_purchase_consume.sql` got the `t_1672fc96` A1b bump (**102/102**). Re-verified on the merged tree: `npm run check` exit 0, `tsc --noEmit` exit 0, SQL suite **40/40 files PASS**, `clan-api-contract.mjs` **148/148**, `check:sql` 74 migrations / 74 distinct versions.
 
 #### Review-gate follow-up folded in (code-reviewer P3, card `t_f795ef65`, owner decision 2026-12-30 — docs-only)
 
-- **One-shot revocation floor — wording corrected, no behaviour change.** `record_play_revocation` evaluates the floor once, at revocation time: when live ancestors already fill the post-reversal cap the floor holds and `slots_reversed = 0` is recorded, so a floor-held reversal is never re-applied when tablets are archived later (the cap stays above 10 permanently). Owner chose **Option 1** — accept the snapshot semantics and record them — so the "until tablets are archived" clause was removed from the `20261229240000_play_revocation_slots.sql` header (comment-only edit; diff of non-comment lines is empty, so the applied SQL is byte-identical), and the same sentence was added to this §12.66 "Revocation floor" bullet and doc 15 §10 row 8. Encoded by `supabase/tests/play_revocation_slots.sql` V3/V4 — no assertion or migration body changed.
+- **One-shot revocation floor — wording corrected, no behaviour change.** `record_play_revocation` evaluates the floor once, at revocation time: when live ancestors already fill the post-reversal cap the floor holds and `slots_reversed = 0` is recorded, so a floor-held reversal is never re-applied when tablets are archived later (the cap stays above 10 permanently). Owner chose **Option 1** — accept the snapshot semantics and record them — so the "until tablets are archived" clause was removed from the `20261229240000_play_revocation_slots.sql` header (comment-only edit; diff of non-comment lines is empty, so the applied SQL is byte-identical), and the same sentence was added to this §12.72 "Revocation floor" bullet and doc 15 §10 row 8. Encoded by `supabase/tests/play_revocation_slots.sql` V3/V4 — no assertion or migration body changed.
 - **Evidence:** `git diff origin/main -- supabase/migrations/20261229240000_play_revocation_slots.sql | grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' | grep -vcE '^[+-]--'` → `0` (comment-only); `git diff --stat origin/main` → doc 19, doc 15, `next-ai-context.md`, the migration header.
+
+#### Review-gate follow-ups folded in (SCRUM-47 P3/P4 findings batch, card `t_b956d13f`, 2026-12-30)
+
+- **Slots readout fold-to-zero closed** (`myClans()`, `src/lib/clan-api.ts`): both grouped count reads (`clan_members` and the live `ancestors` count) now destructure `error` and return `{ ok: false, reason: reasonOf(error) }` like the function's other reads — a failed count read fails the whole `myClans()` call, so the `live / cap` readout and the header count never state a false `0`. Guard: `check:lib` §23 ("myClans propagates a failed member/ancestor count read instead of folding it to 0").
+- **Comment standard**: `manage.tsx`'s `slotIssue` doc comment is what-only ("The add-slot notice message, or null when no notice is shown") — the Play-billing rationale stays here and in `follow-up-items.md` row 23. The stale `0..9` comments in `ancestor-sheet.ts` (the cap doc) and `clan-api.ts` (`Ancestor.slot`, `save_ancestor` doc) now say 0..99.
+- **Schema hardening — migration `20261230120000_play_slots_hardening.sql`** (re-declares `save_ancestor` IN FULL and nothing else; no table, column or trigger change; `create or replace function` keeps the existing ACL):
+  - `save_ancestor` — the `v_slot >= v_cap` refusal also covers an explicit `p_slot` on the EDIT path (`p_ancestor_id` set) → `P0001 altar slot <n> is at or above the clan altar cap (<cap>)`; `p_slot` null keeps the current slot. Previously an elder+ could move a live tablet to a slot index above the clan cap (e.g. slot 99 at cap 10) — placement, not a paid-lever bypass (the count cap trigger still held).
+  - The `ancestors_enforce_cap` trigger body is **not** re-declared here: it comes from merged `20261230130000_play_slots_edit_cap_lock.sql` (§12.70), which carries the `for share` clan-row read and the UPDATE-path slot rule. Merge-lane fix `t_c722744e` — see the subsection below.
+- **`play-rail-check.ts`**: new §4d (5 checks: `save_ancestor` re-declared in full, the edit-path guard, the regression guard that `20261230120000` declares no trigger re-declaration, plus 2 positive controls); the consumable-receipt detector is now the named predicate `hasConsumableReceiptKeys` with a realistic positive control (a minimal grant body WITHOUT the key → false; a body with three `'consumable'` keys → true). `check:play` **278/278**.
+- **`supabase/tests/play_slots.sql` S14** (8 assertions): edit with `p_slot` 11 at cap 10 → `P0001` and the slot is unchanged; edit with `p_slot` null keeps the slot; edit with `p_slot` 7 (below the cap) moves the tablet; `pg_get_functiondef('public.enforce_ancestor_cap()')` contains `for share` (the trigger body is `20261230130000`'s).
+- **Doc numbering**: this section was renumbered §12.66 → §12.68 after the PR #164 squash-merge collided with the SCRUM-285 follow-up's §12.66 (first-merge-wins), then §12.68 → **§12.72** when PR #183 merged its own §12.68 (`SettingRow` — a 44 dp switch target; main carries §12.65–§12.71) — first-merge-wins again; the cross-references in `next-ai-context.md`, doc 15 §10 row 8, this section's bullets and the two SCRUM-47 migration headers (`20261229220000`, `20261229240000`) were updated with each renumber. The missing blank line before `### 12.64 · SCRUM-285` was already fixed on main (PR #176).
+- **Evidence (card head `ce5282f`, before the merge-lane fix):** `npm run check` exit 0 (`check:lib` **1216/1216**, `check:play` **262/262**); `npx tsc --noEmit` exit 0; `npm run check:sql` **76 migrations / 76 distinct versions**; SQL suite **40/40 files PASS** on the local stack `postgres` DB with `20261230120000` applied (`play_slots.sql` **111/111**, `play_revocation_slots.sql` 47/47, `play_purchase_consume.sql` 102/102, `play_purchase_grant.sql` 109/109; the two function bodies restored to main's afterwards); fault-tested red → green: ancestor-count error branch commented out → `check:lib` red; edit-path guard weakened to insert-only → `check:play` §4d red + SQL **S14d** red; `for share` removed → `check:play` §4d red + SQL **S14b** red; restored → green.
+
+#### Merge-lane fix (finding `t_c722744e`, card `t_56508989`, 2026-12-30)
+
+**The hazard.** `20261230120000_play_slots_hardening.sql` re-declared `enforce_ancestor_cap()` IN FULL from the pre-#182 body (`for share` only, **no** UPDATE-path slot rule) as its §2, while merged `20261230130000_play_slots_edit_cap_lock.sql` (§12.70) declares the same function with both. `supabase db push` applies pending migrations **by version**: on the hosted project `20261230130000` is already applied, so PR #179's `20261230120000` would be applied **after** it and silently strip the UPDATE-path slot rule back out. A fresh `db reset` (120000 → 130000) hides it — the hosted path is the broken one. Measured on the local stack: old `20261230120000` applied after `20261230130000` → `position('altar slot' …) | position('for share' …)` = **`0|409`**, and `supabase/tests/play_slots_edit_cap.sql` → `✗ FAIL: E1b enforce_ancestor_cap carries the update-path slot rule` (exit 3).
+
+**The fix (PM decision, option (a) — the minimal reconcile).** Keep the version `20261230120000` (do not renumber). **Delete §2** — the second `create or replace function public.enforce_ancestor_cap() … $$;` and its banner. **Keep §1** (`save_ancestor` with the edit-path guard; it is still additive — main's latest `save_ancestor` is `20261229220000`, insert-path guard only). The migration header now records that the `ancestors_enforce_cap` trigger body is not re-declared here and that `20261230130000` owns the latest body; the file contains no `enforce_ancestor_cap` token at all. §12.70's note that the `for share` was "carried from `20261230120000`" is historical after this fix: the trigger's only declaring body is `20261230130000`. That file's header got a **comment-only** amendment (`git diff origin/main -- … | grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' | grep -vcE '^[+-]--'` → `0`); the executable SQL is byte-identical.
+
+**Gate retarget (`supabase/checks/play-rail-check.ts` §4d).** The old checks grepped `20261230120000` for the trigger body; they are now the two `save_ancestor` checks + their positive control, plus a **regression guard**: `20261230120000` must not declare `public.enforce_ancestor_cap(` — comment-stripped SQL, fault-tested (re-adding the declaration → `check:play` **1 of 278 FAILED**, restored → **278/278**). The file-level `for share` assertion is dropped (main's §14 already asserts `20261230130000`'s body).
+
+**Branch update.** `origin/main` was **merged** into PR #179's own head branch `josspaperar/t_b956d13f-roll-up-scrum-47-p3-findings-batch-5` (conflict: `supabase/checks/play-rail-check.ts` only — both sides kept: the 4d hardening section and main's 4d cash-rail section) and fast-forward pushed — no force-push, no `-v2` branch, one PR. All other touched files auto-merged.
+
+**Apply-order proofs (local stack `supabase_db_JossPaperAR`, Postgres 17).**
+
+| order | state | `position('altar slot' …)` / `position('for share' …)` | tests |
+|---|---|---|---|
+| fresh reset (120000 → 130000) | `npx supabase db reset --yes` applied 20261230120000 then 20261230130000 | `574\|355` | `play_slots.sql` **111/111**, `play_slots_edit_cap.sql` **19/19** |
+| hosted order (130000 applied, then 120000 piped with `psql -v ON_ERROR_STOP=1 -f -`) | new `20261230120000` on top of `20261230130000` | **`574\|355`** | `play_slots_edit_cap.sql` **19/19** (E1b ✓) |
+| fault: **old** `20261230120000` (PR head `ce5282f`) applied after `20261230130000` | reproduces the hazard | **`0\|409`** | `play_slots_edit_cap.sql` **FAIL E1b**, exit 3 |
+
+**Second merge (code-reviewer gate `t_2f79383a`, 2026-12-30).** `origin/main` moved to `f593687` (PR #187 rewrote `follow-up-items.md` row 23 and added row 31) while PR #183 had merged its own §12.68 (`SettingRow`) — so the branch merged `origin/main` again, keeping both sides: row 23 carries main's "were applied to hosted 2026-12-30 (`t_a66fe632`)" wording plus this branch's `20261230120000` clause, row 30 keeps this branch's wording, row 31 is main's. This section was renumbered §12.68 → **§12.72** (first-merge-wins) with every branch reference moved with it, and the `declaresAncestorCapTrigger` regression guard now also catches the unqualified `function enforce_ancestor_cap(` form (positive control added, fault-tested red → green).
 
 ### 12.64 · SCRUM-285 — the cash-rail server: Play Developer API verification + idempotent grant (2026-12-29)
 
@@ -1888,7 +1987,7 @@ one colour is one `app.json` line plus a rebuild.
 > already be multilingual options."*
 >
 > **217.1 — the clan-fork gate note: approved as drafted** (`An account and a clan are required to tend this altar
-> together.` / `需要账号与宗族，才能共同打理这座祭坛。`). ⚠️ It **replaces a signed-off string**, so it is a change to an
+> together.` / `需要账号与宗族，才能共同打理这座神龛。`). ⚠️ It **replaces a signed-off string**, so it is a change to an
 > approved board. **Board copy only** — it is not in `src/`, and a search finding nothing there is expected.
 >
 > ⚠️⚠️ **217.2 — this one was not a wording nit.** The signed-off PHONE board promised 短信推送 (*SMS* push). Carried

@@ -1,8 +1,10 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 --  ANCESTOR ALTAR SLOT CAP — the slot-index rule on DIRECT writes to
---  public.ancestors (INSERT and a changed UPDATE slot) (SCRUM-47, card t_9ed332e2)
+--  public.ancestors (INSERT, a changed UPDATE slot, an unarchive and a clan
+--  change) (SCRUM-47, cards t_9ed332e2 and t_302873f3)
 --
---  Proves `supabase/migrations/20261230140000_ancestor_slot_cap_guard.sql`
+--  Proves `supabase/migrations/20261230140000_ancestor_slot_cap_guard.sql` and
+--  `supabase/migrations/20261230150000_ancestor_slot_cap_transitions.sql`
 --  against a real database. Precondition: the seed applied (`supabase db reset`).
 --
 --    T1  shape — enforce_ancestor_slot_cap() exists, reads clans.ancestor_cap
@@ -30,6 +32,12 @@
 --    T11 archiving a tablet above the cap never trips the rule
 --    T12 the save_ancestor RPC path is unchanged: an explicit p_slot at the cap
 --        is refused P0001 `no altar slot is free in this clan`
+--    T13 archived insert at slot 50 (cap 10) is admitted, but the UNARCHIVE
+--        (slot unchanged) → P0001 and the row stays archived (finding t_718fc625)
+--    T14 unarchiving a tablet BELOW the cap is admitted (positive control)
+--    T15 a live tablet at slot 50 moved from a cap-100 clan into a cap-10 clan
+--        (clan changed, slot unchanged) → P0001 and it stays in the cap-100 clan
+--    T16 moving a tablet whose slot is BELOW the destination cap is admitted
 --
 --  HOW TO RUN (local):
 --    docker exec -i supabase_db_<stack> psql -U postgres -d postgres \
@@ -95,6 +103,10 @@ begin
     'T1a enforce_ancestor_slot_cap reads clans.ancestor_cap FOR SHARE');
   perform pg_temp.assert_true(position('new.slot >= cap' in v_def) > 0,
     'T1b the function carries the new.slot >= cap rule');
+  perform pg_temp.assert_true(position('old.archived_at is not null' in v_def) > 0,
+    'T1j the function carries the unarchive rule (old.archived_at is not null)');
+  perform pg_temp.assert_true(position('new.clan_id is distinct from old.clan_id' in v_def) > 0,
+    'T1k the function carries the clan-change rule (clan_id distinct)');
 
   select pg_get_triggerdef(t.oid) into v_trig
     from pg_trigger t
@@ -434,25 +446,162 @@ $t12$;
 
 reset role;
 
+-- ═══ T13–T16 · the unarchive and clan-change transitions (finding t_718fc625) ══
+do $t13setup$
+declare
+  v_head  uuid := 'e2510001-0000-4000-8000-000000000001';
+  v_elder uuid := 'e2510002-0000-4000-8000-000000000002';
+  v_cap10 uuid := 'e25100b0-0000-4000-8000-0000000000b0';
+  v_cap100 uuid := 'e25100c0-0000-4000-8000-0000000000c0';
+begin
+  delete from public.ancestors    where clan_id in (v_cap10, v_cap100);
+  delete from public.clan_members where clan_id in (v_cap10, v_cap100);
+  delete from public.clans        where id in (v_cap10, v_cap100);
+
+  insert into public.clans (id, name, code, created_by)
+  values
+    (v_cap10,  'Slot Cap Ten Clan',  'ASG9E2FH', v_head),
+    (v_cap100, 'Slot Cap High Clan', 'ASG9E2FJ', v_head);
+
+  insert into public.clan_members (clan_id, user_id, role) values
+    (v_cap10,  v_head,  'head'),
+    (v_cap10,  v_elder, 'elder'),
+    (v_cap100, v_head,  'head'),
+    (v_cap100, v_elder, 'elder');
+
+  update public.clans set ancestor_cap = 10  where id = v_cap10;
+  update public.clans set ancestor_cap = 100 where id = v_cap100;
+
+  insert into public.ancestors (clan_id, surname, slot) values
+    (v_cap100, 'Mover',    50),
+    (v_cap100, 'MoverLow',  3);
+
+  raise notice 'T13 setup: cap-10 clan + cap-100 clan, one elder in both, two live tablets in the cap-100 clan';
+end
+$t13setup$;
+
+set role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub":"e2510002-0000-4000-8000-000000000002","role":"authenticated"}', false);
+
+-- T13 · archived insert at slot 50 is admitted, the unarchive is refused
+do $t13$
+declare
+  v_cap10 uuid := 'e25100b0-0000-4000-8000-0000000000b0';
+  v_state text;
+  v_caught boolean := false;
+  v_msg   text;
+  v_arch  timestamptz;
+  v_live  bigint;
+begin
+  insert into public.ancestors (clan_id, surname, slot, archived_at)
+  values (v_cap10, 'ArchHigh', 50, now());
+
+  begin
+    update public.ancestors set archived_at = null
+     where clan_id = v_cap10 and surname = 'ArchHigh';
+  exception when others then
+    v_caught := true;
+    get stacked diagnostics v_state = returned_sqlstate, v_msg = message_text;
+  end;
+  perform pg_temp.assert_true(v_caught, 'T13a unarchiving a tablet at slot 50 (cap 10) is refused');
+  perform pg_temp.assert_true(v_state = 'P0001' and v_msg = 'altar slot 50 is at or above the clan altar cap (10)',
+    'T13b the unarchive refusal is P0001 with the altar-cap message');
+
+  select archived_at into v_arch from public.ancestors
+   where clan_id = v_cap10 and surname = 'ArchHigh';
+  perform pg_temp.assert_true(v_arch is not null, 'T13c the tablet stays archived');
+  select count(*) into v_live from public.ancestors
+   where clan_id = v_cap10 and archived_at is null;
+  perform pg_temp.assert_true(v_live = 0, 'T13d no live tablet was created in the cap-10 clan');
+end
+$t13$;
+
+-- T14 · positive control — unarchiving a tablet below the cap is admitted
+do $t14$
+declare
+  v_cap10 uuid := 'e25100b0-0000-4000-8000-0000000000b0';
+  v_arch  timestamptz;
+  v_slot  smallint;
+begin
+  insert into public.ancestors (clan_id, surname, slot, archived_at)
+  values (v_cap10, 'ArchLow', 2, now());
+
+  update public.ancestors set archived_at = null
+   where clan_id = v_cap10 and surname = 'ArchLow';
+
+  select archived_at, slot into v_arch, v_slot from public.ancestors
+   where clan_id = v_cap10 and surname = 'ArchLow';
+  perform pg_temp.assert_true(v_arch is null and v_slot = 2,
+    'T14a unarchiving at slot 2 (below cap 10) is admitted and the row is live');
+end
+$t14$;
+
+-- T15 · cross-clan move of a live tablet at slot 50 into the cap-10 clan
+do $t15$
+declare
+  v_cap10  uuid := 'e25100b0-0000-4000-8000-0000000000b0';
+  v_cap100 uuid := 'e25100c0-0000-4000-8000-0000000000c0';
+  v_state  text;
+  v_caught boolean := false;
+  v_msg    text;
+  v_clan   uuid;
+begin
+  begin
+    update public.ancestors set clan_id = v_cap10
+     where clan_id = v_cap100 and surname = 'Mover';
+  exception when others then
+    v_caught := true;
+    get stacked diagnostics v_state = returned_sqlstate, v_msg = message_text;
+  end;
+  perform pg_temp.assert_true(v_caught, 'T15a moving a slot-50 tablet into the cap-10 clan is refused');
+  perform pg_temp.assert_true(v_state = 'P0001' and v_msg = 'altar slot 50 is at or above the clan altar cap (10)',
+    'T15b the clan-change refusal is P0001 with the altar-cap message');
+
+  select clan_id into v_clan from public.ancestors where surname = 'Mover';
+  perform pg_temp.assert_true(v_clan = v_cap100, 'T15c the tablet stays in the cap-100 clan');
+end
+$t15$;
+
+-- T16 · positive control — a cross-clan move below the destination cap is admitted
+do $t16$
+declare
+  v_cap10  uuid := 'e25100b0-0000-4000-8000-0000000000b0';
+  v_cap100 uuid := 'e25100c0-0000-4000-8000-0000000000c0';
+  v_clan   uuid;
+begin
+  update public.ancestors set clan_id = v_cap10
+   where clan_id = v_cap100 and surname = 'MoverLow';
+
+  select clan_id into v_clan from public.ancestors where surname = 'MoverLow';
+  perform pg_temp.assert_true(v_clan = v_cap10,
+    'T16a moving a slot-3 tablet into the cap-10 clan is admitted');
+end
+$t16$;
+
+reset role;
+
 -- ═══ TEARDOWN — no residue ══════════════════════════════════════════════════
 do $teardown$
 declare
   v_head  uuid := 'e2510001-0000-4000-8000-000000000001';
   v_elder uuid := 'e2510002-0000-4000-8000-000000000002';
   v_clan  uuid := 'e25100a0-0000-4000-8000-0000000000a0';
+  v_cap10 uuid := 'e25100b0-0000-4000-8000-0000000000b0';
+  v_cap100 uuid := 'e25100c0-0000-4000-8000-0000000000c0';
   v_left  bigint;
 begin
-  delete from public.ancestors    where clan_id = v_clan;
-  delete from public.clan_members where clan_id = v_clan;
-  delete from public.clans        where id = v_clan;
+  delete from public.ancestors    where clan_id in (v_clan, v_cap10, v_cap100);
+  delete from public.clan_members where clan_id in (v_clan, v_cap10, v_cap100);
+  delete from public.clans        where id in (v_clan, v_cap10, v_cap100);
   delete from public.profiles     where user_id in (v_head, v_elder);
   delete from auth.users          where id in (v_head, v_elder);
 
-  select count(*) into v_left from public.ancestors where clan_id = v_clan;
+  select count(*) into v_left from public.ancestors where clan_id in (v_clan, v_cap10, v_cap100);
   perform pg_temp.assert_true(v_left = 0, 'teardown: no ancestors residue');
-  select count(*) into v_left from public.clan_members where clan_id = v_clan;
+  select count(*) into v_left from public.clan_members where clan_id in (v_clan, v_cap10, v_cap100);
   perform pg_temp.assert_true(v_left = 0, 'teardown: no clan_members residue');
-  select count(*) into v_left from public.clans where id = v_clan;
+  select count(*) into v_left from public.clans where id in (v_clan, v_cap10, v_cap100);
   perform pg_temp.assert_true(v_left = 0, 'teardown: no clans residue');
   select count(*) into v_left from public.profiles where user_id in (v_head, v_elder);
   perform pg_temp.assert_true(v_left = 0, 'teardown: no profiles residue');

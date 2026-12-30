@@ -231,16 +231,21 @@ export async function myClans(): Promise<ApiResult<ClanSummary[]>> {
   // counts — two grouped reads, not one per clan
   const memberCount = new Map<string, number>();
   const ancestorCount = new Map<string, number>();
-  const { data: members } = await supabase().from('clan_members').select('clan_id').in('clan_id', ids);
+  const { data: members, error: memberError } = await supabase()
+    .from('clan_members')
+    .select('clan_id')
+    .in('clan_id', ids);
+  if (memberError) return { ok: false, reason: reasonOf(memberError) };
   for (const m of (Array.isArray(members) ? members : []).map(asRecord)) {
     const id = str(m?.clan_id);
     if (id) memberCount.set(id, (memberCount.get(id) ?? 0) + 1);
   }
-  const { data: ancestors } = await supabase()
+  const { data: ancestors, error: ancestorError } = await supabase()
     .from('ancestors')
     .select('clan_id')
     .in('clan_id', ids)
     .is('archived_at', null);
+  if (ancestorError) return { ok: false, reason: reasonOf(ancestorError) };
   for (const a of (Array.isArray(ancestors) ? ancestors : []).map(asRecord)) {
     const id = str(a?.clan_id);
     if (id) ancestorCount.set(id, (ancestorCount.get(id) ?? 0) + 1);
@@ -434,7 +439,7 @@ export interface Ancestor {
   readonly surname: string;
   readonly givenName: string | null;
   readonly relationship: string | null;
-  /** 0..9, assigned by the server (`save_ancestor`). */
+  /** 0..99, assigned by the server (`save_ancestor`). */
   readonly slot: number;
 }
 
@@ -486,7 +491,7 @@ export async function clanAncestors(clanId: string): Promise<ApiResult<Ancestor[
  * `ancestors_enforce_cap` checks the cap, and RLS checks both again on a direct write.
  * `canEditTablets()` only keeps the app from offering an action that will be refused.
  *
- * ⚠️ `p_slot: null` on a create asks the server for the first free slot 0..9 — guessing a slot
+ * ⚠️ `p_slot: null` on a create asks the server for the first free slot in 0..99 — guessing a slot
  * here would collide with `ancestors_live_slot_uniq` when two devices add at once.
  */
 export async function saveAncestor(input: {

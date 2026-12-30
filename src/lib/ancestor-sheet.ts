@@ -20,8 +20,9 @@
  */
 
 /**
- * ⚠️ The CLAN cap, not the altar's display cap: `ancestors.sequence` keeps 10 live rows
- * (`slot 0..9`), while the altar shows three tablets and pages by one (see `altar.ts`).
+ * ⚠️ The CLAN cap, not the altar's display cap: a clan holds up to `clans.ancestor_cap` live
+ * `ancestors` rows (default 10; `slot` runs 0..99 once purchased slots raise the cap), while the
+ * altar shows three tablets and pages by one (see `altar.ts`).
  */
 export const ANCESTOR_CAP = 10;
 
