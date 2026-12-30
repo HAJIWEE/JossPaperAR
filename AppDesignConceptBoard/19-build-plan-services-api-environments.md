@@ -591,7 +591,7 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **Not changed (note only, carried from `t_a8ca46d0`):** `clan.notClanHead` also covers `only an elder or above may share the invite code`, which overstates the rule for an elder-only action. It is not rendered today because `src/app/clan/manage.tsx` discards `fetchClanCode` failures; revisit if that error is ever surfaced.
 
-**Gates.** `npm run check` exit 0; `check:lib` green (see the PR evidence block for counts after the run). Fault-tested: restoring `clan_not_found` on the tablet cases, moving the head-remove clause back to 42501, and reverting either copy string each turns §47 red.
+**Gates.** `npm run check` exit 0 (`check:lib` 1322/1322, +5 over the 1317 baseline; `check:copy` 23/23; `check:docs` 12/12). Fault-tested red → green: changing the tablet rule back to `clan_not_found`, moving the head-remove clause back to 42501, and reverting either copy string turned §47 red (6 of 1322 failures); the reverts turned it green.
 
 ### 12.76 · SCRUM-306 — raw Postgres refusal text leaves the screen: stable codes from `clan-reason.ts` + mapped copy at every clan and Home render site (card `t_d052aac1`) (2026-12-30)
 
