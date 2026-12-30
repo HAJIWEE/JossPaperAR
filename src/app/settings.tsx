@@ -247,8 +247,8 @@ export default function SettingsScreen() {
       setSignOutProblem(null);
 
       const result = await signOutAccount();
-      setSigningOut(false);
       if (!result.ok) {
+        setSigningOut(false);
         setSignOutProblem(t('settings.signOutFailed'));
         return;
       }
@@ -263,6 +263,7 @@ export default function SettingsScreen() {
       clearCell();
       /** ⚠️ The SIGN-IN WALL, not the shrine: the device is signed out and stays that way. */
       router.replace(ACCOUNT_ROUTE);
+      setSigningOut(false);
     })();
   }, []);
 
@@ -339,6 +340,7 @@ export default function SettingsScreen() {
           subKey="settings.signOutSub"
           testID="settings-signout"
           onPress={() => {
+            if (signingOut) return;
             setSignOutProblem(null);
             setConfirmingSignOut(true);
           }}
