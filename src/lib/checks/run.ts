@@ -6054,8 +6054,16 @@ function telemetryChecks(): void {
   const metro = existsSync(join(ROOT, 'metro.config.js')) ? read('metro.config.js') : '';
   check('metro.config.js wires the Sentry Expo serializer (getSentryExpoConfig)', metro.includes('getSentryExpoConfig'));
 
+  /** Strips block comments and `//` comments (full-line and trailing); `://` inside a string URL is kept. */
+  const stripComments = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  check(
+    '⚠️ guard: the comment-stripper removes a trailing // comment on a code line, and keeps https:// URLs',
+    !stripComments('const _noop = 0; // resetTelemetryConsent() placeholder').includes('resetTelemetryConsent')
+      && stripComments('const url = "https://josspaperar.app";').includes('https://josspaperar.app'),
+  );
   const telemetry = read('src/lib/telemetry.ts');
-  const clean = telemetry.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const clean = stripComments(telemetry);
   check(
     '⚠️ the DSN comes only from EXPO_PUBLIC_SENTRY_DSN',
     clean.includes('process.env.EXPO_PUBLIC_SENTRY_DSN') && !/@[a-z0-9-]+\.ingest|https:\/\/[0-9a-f]{20,}@/i.test(clean),
@@ -6101,8 +6109,8 @@ function telemetryChecks(): void {
     layout.includes('syncTelemetryConsent') && layout.includes("AppState.addEventListener('change'")
       && layout.includes('export default Sentry.wrap(RootLayout)'),
   );
-  const settingsSrc = read('src/app/settings.tsx');
-  const accountSrc = read('src/lib/account.ts');
+  const settingsSrc = stripComments(read('src/app/settings.tsx'));
+  const accountSrc = stripComments(read('src/lib/account.ts'));
   const sliceBetween = (src: string, startMark: string, endMark: string): string => {
     const start = src.indexOf(startMark);
     if (start === -1) return '';

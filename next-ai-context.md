@@ -217,6 +217,8 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
 **Follow-up (2026-12-30, card `t_09beef1b`, finding `t_02793f2e`):** `stopTelemetry()` now bounds `Sentry.close()` with `Promise.race` at `CLOSE_TIMEOUT_MS = 2000` (the RN SDK `close()` takes no timeout argument — `ReactNativeClient.close()` calls `super.close()` with none, so core's `drain(undefined)` is unbounded); `runSignOut` holds `signingOut` through `resetTelemetryConsent()` → `clearCell()` → `router.replace(ACCOUNT_ROUTE)` and clears it after the replace, and the `settings-signout` row ignores presses while signing out — doc 13 §1 row 15 note, gates in `check:lib` §38.
 
+**Follow-up (2026-12-30, roll-up card `t_e643d8c6`, finding `t_246396a1`):** the §38 comment stripper now removes **trailing** `//` comments on code lines (`(^|[^:])\/\/.*$`, `://` in a URL preserved) and is applied to `telemetry.ts`, `settings.tsx` and `account.ts`, with a stripper positive-control check — a trailing-comment fault in `runSignOut` is RED 3/1220 (doc 19 §12.70).
+
 ---
 
 ## 3 · The 2026-11-29 review, and Sprint 4
