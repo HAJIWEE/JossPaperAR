@@ -148,7 +148,7 @@ which is the correct trade — see `SCRUM-267`'s note on erasure proof).
 
 ### 2026-12-30 · SCRUM-47: altar-slot cap guard trigger on direct `public.ancestors` writes (t_9ed332e2)
 
-`20261230140000_ancestor_slot_cap_guard.sql` + `20261230150000_ancestor_slot_cap_transitions.sql` — `enforce_ancestor_slot_cap()` + trigger `ancestors_slot_cap_guard`: INSERT, a changed slot, unarchive or clan change at slot ≥ `clans.ancestor_cap` → `P0001`, cap read `for share`. Own function so `enforce_ancestor_cap()` re-declarations cannot clobber it (#182). Tests `supabase/tests/ancestor_slot_cap.sql` (54 assertions); doc 19 §12.72.
+`20261230140000_ancestor_slot_cap_guard.sql` + `20261230150000_ancestor_slot_cap_transitions.sql` — `enforce_ancestor_slot_cap()` + trigger `ancestors_slot_cap_guard`: INSERT, a changed slot, unarchive or clan change at slot ≥ `clans.ancestor_cap` → `P0001`, cap read `for share`. Own function so `enforce_ancestor_cap()` re-declarations cannot clobber it (#182). Tests `supabase/tests/ancestor_slot_cap.sql` (54 assertions); doc 19 §12.73.
 
 ### 2026-12-29 · SCRUM-309: the Play refund / revocation rail — RTDN receiver + `voidedpurchases.list` sweep (t_13930cc0)
 
