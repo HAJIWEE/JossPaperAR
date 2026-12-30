@@ -199,75 +199,17 @@ tie-break (`t_e844167c`) — are **archived** at
 
 ---
 
-## 3 · The 2026-11-29 review, and Sprint 4
+## 3 · The 2026-11-29 review, and Sprint 4 — archived
 
-A full code · document · **penetration** · compliance review ran on 2026-11-29 and filed **23 tickets —
-SCRUM-245 … SCRUM-267** (register F1–F22; F18 was recorded but not ticketed). **One ticket was
-withdrawn**: SCRUM-255, re-measured with no defect found (record §11). Ticket status is read from Jira.
-The record is **[[review-2026-11-29]]** (coverage log · verified-clean tables · the register); the
-sections that carry each closing proof are §14 (SCRUM-262 to SCRUM-265) · §15 (SCRUM-256) · §16
-(SCRUM-250) · §17 (SCRUM-252, SCRUM-259, SCRUM-253) · §18 (SCRUM-251) · §22 (SCRUM-247) · §23
-(SCRUM-246) · §25 (SCRUM-249) · §26 (SCRUM-267) · §27 (SCRUM-258, SCRUM-266).
+The 2026-11-29 review record moved **verbatim** to `archived_2026-11-29/next-ai-context-2026-11-29.md` (its section *Moved from
+`next-ai-context.md` 2026-12-30*) when this file crossed the `check:docs` 60 KB
+ceiling on the PR #178 rebase. Nothing was deleted. The review record is
+**[[review-2026-11-29]]**; ticket status is read from Jira.
 
-**Sprint 4** (`SCRUM Sprint 4`, 2026-11-29 → 2026-12-16) carried 14 review tickets: SCRUM-246,
-SCRUM-247, SCRUM-249, SCRUM-250, SCRUM-251, SCRUM-253, SCRUM-254, SCRUM-257, SCRUM-258, SCRUM-259,
-SCRUM-260, SCRUM-261, SCRUM-266 and SCRUM-267.
-
-⚠️ **Correction (2026-12-26): the first count in this section was wrong.** It read "23 findings" and
-then "17 closed + 1 withdrawn + 13 open", which did not match the register. The review filed 23
-tickets; SCRUM-255 was withdrawn; ticket status comes from Jira, never from a summary. The correction
-that matters most is below: **SCRUM-245 was NOT closed on 2026-11-29 — the count above was wrong.** The
-review converted five of the six leak sites, but the merged commit (`9f0e2bf`) never carried the
-sixth (`weekly-roll`'s RPC error) **and no gate existed to notice** — the raw-error leak survived on
-`main` for a month until Sprint 5 re-filed it. A review claim without a gate is a claim that rots.
-Now actually closed: the fix, the `check:lib` §36 leak-class gate (fault-tested red → green), and a
-live A/B fault test on the local stack (a real Postgres `22007` leaked from the old code and was
-sanitised by the new one). See [[follow-up-items]] §3 and the branch `cline/245-raw-errors`.
-
-**`251` closed 2026-11-30.** The service landed on 2026-11-29 (INSERT revoked, `record_consent()` the
-only writer); the **UI half** landed the next day — onboarding asks doc 13 §5's notice and calls
-`recordConsent()` for every kind it asks about, and Settings can **withdraw** analytics as its own
-append-only row. `check:lib` §34 gained a **presence** check (a real caller exists), because the old
-absence check passed for a day on a feature that did not exist. **Proven on glass the same day**
-(`HN…5386`, Expo Go over Metro 8084): the notice renders EN + 中文, granting made Settings read
-**On** from the server, and withdrawing then re-entering Settings read **Off** — a fresh
-`readConsent()`, not a local flag.
-
-**`260` verified 2026-11-30 — nothing *could* prove it yet, so the build now fails closed.** `eas.json` has **no
-`env` block at all**, `.easignore` excludes `.env`, so a cloud build has no source for the two
-`EXPO_PUBLIC_SUPABASE_*` values except EAS's own environment — and the runbook's proof quotes the **`preview`**
-environment, because **`buildProfile: production` returns zero builds**: every Android build on the project is
-`preview`. The production route was never wrong; it was never *run*. ⚠️ The failure mode is the bad one — a **green
-build** shipping an APK that opens and cannot reach Supabase (measured on `bc92bdce`, 2026-10-18: bundle held **0**
-occurrences of the project ref). So the fix is not a doc: `eas-build-post-install` → `src/lib/checks/build-env.ts`
-**exits 1** when either value is absent, printing the resolved **host** and never the key; `check:buildenv` (**6**
-checks, inside `npm run check`) asserts the hook is still wired and that the guard covers every key
-`src/lib/supabase.ts` reads. ⚠️ **One assumption only the first production build settles**: that EAS exports
-*user* env vars to the hook — Expo's docs guarantee `EAS_BUILD_PLATFORM`, not user vars. If that is wrong the build
-fails **loudly**, which is one wasted attempt instead of a silent store release. Quota resets **2026-12-01**.
-
-**The one thing that breaks the most, in one line** — worth more than any ticket:
-
-> A `with check (user_id = auth.uid())` policy is an **identity** check, not a **rule** check.
-> Every rule that must hold belongs in the policy, in a trigger, or behind a `SECURITY DEFINER`
-> RPC over a table the client cannot write. **A rule that lives only in a `SECURITY INVOKER` RPC
-> is advisory.**
-
-That produced the critical finding: a forged `status='styled'` capture earned tribute with **no
-photo, no AI spend and no credit fee**. It is fixed and fault-tested — and it is the shape to look
-for whenever a new client-writable column appears.
-
-**Sprint 4** (`SCRUM Sprint 4`, 2026-11-29 → 2026-12-16) carried 14 tickets — the list is at the top of §3.
-
-⚠️ **PR #99 carries three commits and one of them is not review work:** `9f0e2bf` (the review's
-52 files) · `fa23b4f` (251's UI half) · `95fd0fe` (`chore(deps)` — the 8 Expo SDK 57 packages
-`expo-doctor` flags, one **patch** behind). That third commit exists because `App checks` went red on
-an untouched `package.json`/lockfile: the `SCRUM-120` treadmill, not a defect in the PR. ⚠️ **And it
-taught a new trap** — see `AGENTS.md` → the worktree's `expo install --check` lies (its `node_modules`
-is a Deno-cached tree, so it named `react-dom` while CI named eight Expo packages). Read the failing
-job's log; it is the only source of truth about what CI sees.
-
----
+> The one line worth keeping in view: a `with check (user_id = auth.uid())` policy is an
+> **identity** check, not a **rule** check. Every rule that must hold belongs in the policy,
+> in a trigger, or behind a `SECURITY DEFINER` RPC over a table the client cannot write.
+> **A rule that lives only in a `SECURITY INVOKER` RPC is advisory.**
 
 ## 4 · What needs YOU (PM)
 
@@ -378,7 +320,7 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 
 | what | where |
 |---|---|
-| **Every session S2→S84** | `archived_2026-11-29/next-ai-context-2026-11-29.md` (513 KB, intact) |
+| **Every session S2→S84** | `archived_2026-11-29/next-ai-context-2026-11-29.md` (513 KB, intact; also holds the 2026-12-30 moved §3) |
 | The old open-work list | `archived_2026-11-29/follow-up-items-2026-11-29.md` |
 | Session-1 concept + this review's predecessor | `archived_2026-11-29/brainstorming-session-1.md` · `project-summary.md` |
 | The review that produced Sprint 4 | `review-2026-11-29.md` |
