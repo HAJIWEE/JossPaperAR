@@ -519,8 +519,8 @@ All four saved to the **fal library** (provenance kept) so the URLs do not expir
 > granted **when the pull request merges**, not when its branch is opened. If two or more open pull
 > requests claim the same number, the one that merges first keeps it. The others rebase onto `main`,
 > renumber their heading in place to the next free number above the merged top, and correct every
-> `doc 19 §12.x` cross-reference in the same push. The duplicated headings already on `main`
-> (`§12.14`, `§12.32`, `§12.33`, `§12.41`, `§12.47`, `§12.64` each appear twice) pre-date this rule.
+> `doc 19 §12.x` cross-reference in the same push. Headings already repeating on `main` are left
+> as-is and are not renumbered retroactively.
 
 PR-3 was built against the live project, and **the live project disagreed with the notes in five places.** Each was verified with a query or a real call before anything changed, and each is fixed in a migration rather than remembered.
 
