@@ -568,6 +568,78 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.69 · SCRUM-299 — the cash-rail closed-at kill switch lands: `client_feature_flags()` reads the timestamp knobs (2026-12-30)
+
+**The finding** (P3, security-engineer on PR #150, card `t_6c15e6d4`, roll-up `t_542fef79`):
+the `client_feature_flags()` kill switches were an advisory UI gate only. That was accurate when
+raised, but SCRUM-285 landed the server cash-rail path the same day and `grant_play_purchase` read
+no flag, so flipping the switch off would have been cosmetic for a modified or stale client.
+
+**The authoritative knob shape** (PM decision on SCRUM-299 Jira comments 10936 / 10940 / 11000,
+recorded in SCRUM-310): a timestamp, not the booleans PR #150's draft migration defined. A boolean
+cannot express the SCRUM-299 comment 10930 acceptance criterion — a token issued BEFORE the flip is
+still verified and granted, a token bought AT OR AFTER the flip is refused with a stable code.
+`purchase_time >= closed_at` can. The boolean keys `cash_rail_enabled` / `rewarded_ads_enabled` are
+retired.
+
+**How it landed — the rebase (card `t_01c05f38`, PR #155).** The approved head carried four pieces
+inside its `20261229170000_cash_rail_closed_at.sql`: the two knob seeds, `rail_closed_at()`,
+`client_feature_flags()`, and a `grant_play_purchase` re-declaration derived from the
+`20261229150000` body. While the merge queue was stalled, PR #156
+(`20261229190000_play_purchase_consume.sql`) and PR #164 (`20261229220000_play_slots.sql`) merged
+first and carried the closed-at gate forward — `20261229220000` is now the complete latest
+`grant_play_purchase` (purchase_revoked before the replay branch, cash_rail_closed after it,
+consumable/consumed, slots). Per the merge-order rule in §12.66 the PR rebased onto `origin/main`
+and re-derived: the grant re-declaration is **dropped** (re-declaring an older body here would drop
+`20261229160000`'s `purchase_revoked` until `20261229190000` restored it), and the file keeps the
+knobs, the boolean-key retirement, `rail_closed_at()` and the one function nothing else in the tree
+defines — `client_feature_flags()`. The 14-digit version `20261229170000` is free on `main` (the
+gap between `20261229160000` and `20261229190000`) and is the version the docs and the
+`20261229190000` / `20261229220000` headers already cite.
+
+**Where each piece lives on the merged tree:**
+
+| piece | defined in |
+|---|---|
+| `app_config.cash_rail_closed_at` / `ads_closed_at` — JSON `null` = open, ISO-8601 = closed from that instant, seeded `on conflict (key) do nothing` | `20261229190000`, re-declared `20261229220000`, re-seeded idempotently `20261229170000` |
+| `public.rail_closed_at(p_key text)` — SECURITY DEFINER, `service_role`-only, never raises (JSON null → NULL; ISO-8601 → that timestamptz; absent/non-string/unparseable → `now()`) | `20261229170000` — byte-identical to the `20261229190000` / `20261229220000` re-declarations, so whichever file runs last defines the same thing |
+| the `cash_rail_closed` gate inside `grant_play_purchase` — `v_closed_at := public.rail_closed_at('cash_rail_closed_at')` AFTER the replay branch and BEFORE the advisory lock / rate limit; `p_purchase_time >= v_closed_at` → `P0001`, `detail.refusal = cash_rail_closed`, zero writes (equality is closed); a replay of an already-granted token still returns its recorded receipt | `20261229220000` (complete latest body) |
+| `public.client_feature_flags()` — the client read | `20261229170000` — the only definition in the tree |
+| `begin_play_purchase` reads NO knob (no pre-flight short-circuit) and `ack_play_purchase` is ungated | `20261229190000` / `20261229220000` |
+
+**The client read.** `client_feature_flags()` keeps its signature
+`returns table (cash_rail_enabled boolean, rewarded_ads_enabled boolean)` and derives both values
+with DB `now()`: `coalesce(closed_at is null or now() < closed_at, false)` for each knob. An absent
+row, a non-string value or an unparseable timestamp resolves through `rail_closed_at()` to `now()`,
+so every degenerate state reads `false` (fail closed) and never raises. EXECUTE is revoked from
+`public` / `anon` and granted to `authenticated` (the client reads it through its own session);
+`app_config` stays unreadable and unwritable by client roles. The approved client (§12.67) is
+unchanged.
+
+**Truth table — `client_feature_flags()`** (asserted in `supabase/tests/cash_rail_closed_at.sql`
+T1–T10): null → true; future ISO-8601 → true; at or before `now()` → false; row absent → false;
+malformed (`"yes"`, `1`, `{}`, `[]`, `true`, unparseable date) → false. Grant-side truth table:
+open → grant; `purchase_time < closed_at` → grant; `= closed_at` and `> closed_at` →
+`P0001 cash_rail_closed` with zero writes; replay on a closed rail → recorded receipt.
+
+**Operator flip** (Dashboard SQL editor / any service-role connection): close the cash rail with
+`update public.app_config set value = to_jsonb(now()), updated_at = now() where key =
+'cash_rail_closed_at';` and reopen with `set value = 'null'::jsonb`. `ads_closed_at` likewise.
+Deleting the row is also a kill (fail closed); `null` is the durable open state.
+
+**Rewarded ads** — no server path grants points or credits for a rewarded ad yet (SCRUM-141/142;
+`REWARDED_AD_ENTRY` is null). When it lands it must call `rail_closed_at('ads_closed_at')` before
+granting and refuse closed — follow-up row 29.
+
+**Evidence** (rebase `t_01c05f38`, `origin/main` `2cc7c0d`): `supabase/tests/cash_rail_closed_at.sql`
+66 assertions T1–T10 PASS on a fresh local stack (`supabase db reset` applied
+`20261229170000_cash_rail_closed_at.sql` between 160000 and 190000; 41/41 SQL test files pass) ·
+`npm run check` exit 0 (`check:sql` 76 migrations / 76 distinct versions · `check:docs` 12/12 ·
+`check:lib` 1215/1215 · `check:play` 264/264 incl. §4d) · `npx tsc --noEmit` exit 0 ·
+`clan-api-contract` 153/153 (§14 `rail_closed_at` service_role probe + §15 ancestor slots + §16
+`client_feature_flags` read / anon refusal) · fault-tested red→green (a `client_feature_flags()`
+body that does not read `rail_closed_at()` fails `check:play` §4d).
+
 ### 12.67 · SCRUM-299 — the client feature-flag read for the cash rail and rewarded ads (2026-12-29)
 
 **Scope — option (b) of finding `t_5a1d00ab`, card `t_cb07af35`.** This PR ships the **client half
@@ -622,7 +694,7 @@ ancestor-slots RPCs; verified on a local stack reset to this head's 74 migration
 here — PR #155's §15 drives `client_feature_flags` over real PostgREST. **US$0.00** — local node
 only; nothing deployed.
 
-### 12.69 · SCRUM-47 — the altar-slot cap on the EDIT path enforced in the `ancestors_enforce_cap` trigger, under the clan-row `for share` lock (2026-12-30)
+### 12.70 · SCRUM-47 — the altar-slot cap on the EDIT path enforced in the `ancestors_enforce_cap` trigger, under the clan-row `for share` lock (2026-12-30)
 
 **The finding (`t_fd9580ca`, security-engineer at gate `t_95c389b4` on PR #179, head `ce5282f`).** PR #179's `20261230120000_play_slots_hardening.sql` (card `t_b956d13f`) added the edit-path `v_slot >= v_cap` refusal to `save_ancestor` and made `enforce_ancestor_cap()` read `clans.ancestor_cap` `for share` — but `save_ancestor`'s own cap read stayed an unlocked `select`, so an edit with an explicit `p_slot` could compare against a cap a concurrent `record_play_revocation` (`for update` on the clan row) was lowering and land a tablet at a slot index at or above the new cap. Non-blocking P4: placement only, the `live_count >= cap` count cap still held, and the same state is reachable sequentially after any cap lowering.
 
@@ -635,9 +707,11 @@ only; nothing deployed.
 | migration | `supabase/migrations/20261230130000_play_slots_edit_cap_lock.sql` | `enforce_ancestor_cap()` re-declared IN FULL: `for share` cap read + the UPDATE-path slot rule (`TG_OP = 'UPDATE'`, changed slot ≥ cap → `P0001`) |
 | tests | `supabase/tests/play_slots_edit_cap.sql` (**19 assertions**, E1–E9) | function shape (`for share`, the `TG_OP = 'UPDATE'` spelling, the count check, `security definer`, the `ancestors_enforce_cap` trigger binding) · insert path places at slot 0 · an explicit `p_slot` at the cap → `P0001` and the slot is unchanged · `p_slot` below the cap moves · **a direct superuser `UPDATE` (RPC bypassed) to slot 10 at cap 10 → `P0001`** — the rule is in the trigger · a direct `INSERT` at the 10th live slot → `23514` · a tablet at slot 11 with the cap lowered to 11 can still be renamed (`p_slot` null) and can still move to slot 5 · archiving a tablet above the cap is allowed · teardown leaves no residue |
 | gate | `supabase/checks/play-rail-check.ts` §14 (+9 checks) | re-declared in full · the changed-slot rule · `for share` · count check + `check_violation` · archiving early return + missing-clan refusal · **the migration does NOT re-declare `save_ancestor`** (no clans-before-ancestors lock order) · 3 positive controls (insert-only guard missed; the lowercase `tg_op = 'update'` spelling missed; unlocked cap read missed) |
-| docs | this section · `follow-up-items.md` row 29 | pending `db push` note + the lock-order rationale |
+| docs | this section · `follow-up-items.md` row 30 | pending `db push` note + the lock-order rationale |
 
-**Deploy ordering.** `20261230130000` joins the pending `supabase db push --linked` set with `20261229220000` / `20261229240000` / `20261230120000` (follow-up-items row 29).
+**Doc size ceiling (`check:docs`).** `follow-up-items.md` was 30,671 bytes on `origin/main` against a 30,720-byte (30.0 KB) ceiling — 49 bytes of headroom — so row 30 could not land without a trim. §1's Sprint-4 narrative (the 14-ticket list, the `251`/`257` table, the `267` and `260` paragraphs) moved to `archived_2026-11-29/follow-up-items-2026-12-30-sprint-4-narrative.md`, with a pointer left in §1; the file is now 29,610 bytes. History archived, never deleted, per `archived_2026-11-29/README.md`.
+
+**Deploy ordering.** `20261230130000` joins the pending `supabase db push --linked` set with `20261229220000` / `20261229240000` / `20261230120000` (follow-up-items row 30).
 
 **Pre-existing deadlock class (recorded, not introduced here).** Since `20261230120000` made the trigger acquire the clan row `for share` AFTER the `ancestors` row lock, an `ancestors` UPDATE that holds a tablet row while a `delete_clan`-style path holds the `clans` row and cascades onto that tablet can deadlock; PostgreSQL aborts one of the two transactions (`40P01`), no data is corrupted. This migration keeps that same lock order (it does not add a second inversion) and changes nothing about that class.
 

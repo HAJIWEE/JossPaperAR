@@ -24,6 +24,9 @@
  *       cash_rail_closed gate (after the replay branch + rail_closed_at)
  *   4c· the slots product (SCRUM-47) — kind `slots`, the cap-raise grant branch,
  *       the 100 ceiling, the buyer rule and the widened altar slot range
+ *   4d· the client read (SCRUM-299/310) — client_feature_flags() derives both
+ *       booleans from rail_closed_at(), authenticated-only, and the file does not
+ *       re-declare the grant RPCs 20261229220000 defines
  *   5 · config.toml declares verify-play-purchase with verify_jwt = true
  *   6 · positive controls — the detectors fire on a known-bad input
  */
@@ -745,6 +748,56 @@ check('consume migration: rail_closed_at is re-declared and service_role-only, k
     && /grant execute on function public\.rail_closed_at\(text\) to service_role/.test(consumeMigration)
     && /'cash_rail_closed_at', 'null'::jsonb[\s\S]*?on conflict \(key\) do nothing/i.test(consumeMigration),
   'the closed-at gate needs rail_closed_at + the seeded knobs to resolve on a tree without 20261229170000');
+
+// ═══ 4d · the closed-at predicate + client read — 20261229170000_cash_rail_closed_at.sql
+section('4d · 20261229170000 — rail_closed_at + client_feature_flags, the client read of the closed-at knobs');
+
+const flagsMig = read('supabase/migrations/20261229170000_cash_rail_closed_at.sql');
+const flagsSql = flagsMig.replace(/--.*$/gm, '');
+const flagsFn =
+  /create or replace function public\.client_feature_flags\(\)[\s\S]*?\n\$\$;/.exec(flagsSql)?.[0] ?? '';
+
+check('the client read keeps its signature — returns table (cash_rail_enabled boolean, rewarded_ads_enabled boolean)',
+  /returns table \(cash_rail_enabled boolean, rewarded_ads_enabled boolean\)/i.test(flagsSql)
+    && flagsFn.length > 0);
+check('both booleans are derived from rail_closed_at() with DB now() (null or now() < closed_at)',
+  flagsFn.includes("public.rail_closed_at('cash_rail_closed_at')")
+    && flagsFn.includes("public.rail_closed_at('ads_closed_at')")
+    && flagsFn.includes('is null')
+    && flagsFn.includes('now() <'),
+  'the client read must be computed from the closed-at predicate, not from a stored boolean');
+check('client_feature_flags is SECURITY DEFINER and authenticated-only',
+  /create or replace function public\.client_feature_flags\(\)[\s\S]*?security definer/i.test(flagsSql)
+    && /revoke all on function public\.client_feature_flags\(\) from public/i.test(flagsSql)
+    && /revoke all on function public\.client_feature_flags\(\) from anon/i.test(flagsSql)
+    && /grant execute on function public\.client_feature_flags\(\) to authenticated/i.test(flagsSql));
+check('rail_closed_at is SECURITY DEFINER, service_role-only and fails closed on degenerate values',
+  /create or replace function public\.rail_closed_at\(p_key text\)[\s\S]*?security definer/i.test(flagsSql)
+    && /revoke all on function public\.rail_closed_at\(text\) from public/i.test(flagsSql)
+    && /revoke all on function public\.rail_closed_at\(text\) from authenticated/i.test(flagsSql)
+    && /grant execute on function public\.rail_closed_at\(text\) to service_role/i.test(flagsSql)
+    && /exception when others then\s*return now\(\);/i.test(flagsSql));
+check('the two knobs are seeded JSON null with on conflict do nothing (idempotent with 190000/220000)',
+  /'cash_rail_closed_at',\s*'null'::jsonb/.test(flagsSql)
+    && /'ads_closed_at',\s*'null'::jsonb/.test(flagsSql)
+    && /on conflict \(key\) do nothing/i.test(flagsSql));
+check('the retired boolean keys are deleted after preserving a closed state',
+  /delete from public\.app_config\s+where key in \('cash_rail_enabled', 'rewarded_ads_enabled'\)/i.test(flagsSql)
+    && /value is distinct from 'true'::jsonb/.test(flagsSql)
+    && /set value = to_jsonb\(now\(\)\)/.test(flagsSql));
+check('⚠️ the file does NOT re-declare grant_play_purchase / begin_play_purchase / ack_play_purchase',
+  !/function public\.grant_play_purchase/.test(flagsSql)
+    && !/function public\.begin_play_purchase/.test(flagsSql)
+    && !/function public\.ack_play_purchase/.test(flagsSql),
+  're-declaring the grant here would drop the branches 20261229220000 carries (purchase_revoked, consumable, slots)');
+check('guard: the client-read detector misses a body that does not read rail_closed_at', (() => {
+  const fake =
+    'create or replace function public.client_feature_flags() returns table (cash_rail_enabled boolean, rewarded_ads_enabled boolean) language sql stable security definer as $$ select true, true $$;';
+  return !(fake.includes("public.rail_closed_at('cash_rail_closed_at')")
+    && fake.includes("public.rail_closed_at('ads_closed_at')")
+    && fake.includes('is null')
+    && fake.includes('now() <'));
+})());
 
 // ═══ 5 · config.toml ════════════════════════════════════════════════════════
 section('5 · config.toml');
