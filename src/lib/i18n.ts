@@ -245,11 +245,11 @@ export const MESSAGES = {
     'settings.notificationsSub': 'One nudge each evening · 8:00 PM',
     'settings.retention': 'Original photos',
     'settings.retentionSub': 'Auto-deleted 7 days after the offering is ready',
-    'settings.analytics': 'Share usage analytics',
+    'settings.analytics': 'Share analytics & crash reports',
     // ⚠️ AMENDED 2026-11-30 (SCRUM-251): the row is LIVE now — it records the answer
     // through `record_consent()`, and switching it OFF records a WITHDRAWAL. The sub used
     // to read "Off — we don't need it to run the app", which described the old inert row.
-    'settings.analyticsSub': 'No photos, names or location',
+    'settings.analyticsSub': 'Via Sentry · never photos, names or IDs',
     'settings.analyticsFailed': 'That change did not go through — nothing was recorded. Try again.',
     'settings.export': 'View or export my data',
     'settings.exportSub': 'A summary of everything we hold',
@@ -810,8 +810,8 @@ export const MESSAGES = {
     'settings.notificationsSub': '每晚提醒一次 · 20:00',
     'settings.retention': '原始照片',
     'settings.retentionSub': '供奉完成后 7 天自动删除',
-    'settings.analytics': '分享使用数据',
-    'settings.analyticsSub': '绝不含照片、姓名或位置',
+    'settings.analytics': '分享使用数据与崩溃报告',
+    'settings.analyticsSub': '经 Sentry 发送 · 绝不含照片、姓名或位置',
     'settings.analyticsFailed': '这次更改未能完成 — 没有记录任何内容。请重试。',
     'settings.export': '查看或导出我的数据',
     'settings.exportSub': '我们保存的全部内容摘要',
