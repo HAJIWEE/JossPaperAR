@@ -59,7 +59,7 @@ import { t } from '@/lib/i18n';
 import { HUD, SETTINGS_ROW } from '@/lib/profile';
 import { brand, fontSize, onColorCream, radius, surface, text } from '@/theme/tokens';
 
-/** One Settings row. `onPress` omitted ⇒ the row is DISABLED, never a dead link. */
+/** One Settings row. `onPress` omitted or `disabled` ⇒ the row is DISABLED, never a dead link. */
 function SettingRow({
   labelKey,
   subKey,
@@ -67,6 +67,7 @@ function SettingRow({
   danger = false,
   trailing,
   dim = true,
+  disabled = false,
   testID,
 }: {
   labelKey: string;
@@ -76,9 +77,11 @@ function SettingRow({
   trailing?: React.ReactNode;
   /** ⚠️ `false` = the row is inert but NOT dimmed — it carries a live control (the switcher). */
   dim?: boolean;
+  /** Renders the row inert with `accessibilityState.disabled`, no chevron and no press feedback. */
+  disabled?: boolean;
   testID?: string;
 }) {
-  const inert = onPress === undefined;
+  const inert = onPress === undefined || disabled;
   const body = (
     <>
       <View style={styles.rowText}>
@@ -337,6 +340,7 @@ export default function SettingsScreen() {
           labelKey="settings.signOut"
           subKey="settings.signOutSub"
           testID="settings-signout"
+          disabled={signingOut}
           onPress={() => {
             setSignOutProblem(null);
             setConfirmingSignOut(true);
