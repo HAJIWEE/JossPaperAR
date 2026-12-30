@@ -162,7 +162,7 @@ sentence; removed from both locales). `CLAN_REFUSAL_KEY`: `slot_taken` stays `cl
 the sheet uses the same function) and §47's `RAW_REASON_SETTER` now matches `setInscribeProblem`; a
 failed `readMyDecorations()` uses `homeReadRefusalKey` → new `home.readFailed` (EN "That could not be
 loaded. Please try again." / 中文「无法加载，请再试一次。」), `not_authenticated` → `clan.signInNeeded`.
-`check:lib` §47 extended and fault-tested red → green. Decision, tables and gates: doc 19 §12.77, doc 15
+`check:lib` §47 extended and fault-tested red → green. Decision, tables and gates: doc 19 §12.79, doc 15
 §8.2, doc 27 §5.4.
 
 ### 2026-12-30 · SCRUM-306: privacy page ancestor-name limit corrected 4 → 10 + `check:site` cap gate (t_92fb5a0a)
@@ -189,6 +189,13 @@ nothing was changed. Please try again." / 中文「操作未完成——没有�
 「未能保存——没有任何改动，请再试一次。」). `check:lib` §47 asserts the classifier, the maps,
 both locale tables (no raise sentence) and the render sites; fault-tested red → green. Decision,
 naming (`founder_protected`) and sibling-API notes: doc 19 §12.76. `follow-up-items.md` §3 row 91.
+**Follow-up roll-up `t_c9f89d6c` (2026-12-31):** `tablet_not_in_clan` split out of `clan_not_found` →
+`ancestor.tabletNotOnAltar` (EN "That tablet is no longer on this altar — nothing was changed." / 中文
+「这座牌位已不在神龛上——没有任何改动。」); `clan.tooManyClans` is door-neutral (the same trigger raises
+`too_many_clans` for `create_clan` and `join_clan`) and names both doors — EN "You have reached the most
+clans you can belong to — leave one to create or join another." / 中文「你所在的宗族已达上限——请先退出一个宗族，再创建或加入另一个。」;
+`not_permitted` gained a 22023 rule for `a head cannot remove themselves`; doc 15 §8.2 moved below §8.1.
+Doc 19 §12.77–§12.78.
 
 ### 2026-12-30 · SCRUM-47: altar-slot cap guard trigger on direct `public.ancestors` writes (t_9ed332e2)
 

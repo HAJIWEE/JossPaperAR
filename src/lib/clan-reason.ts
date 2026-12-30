@@ -19,6 +19,7 @@ export const CLAN_REFUSAL_CODES = [
   'founder_protected',
   'not_member',
   'clan_not_found',
+  'tablet_not_in_clan',
   'ancestor_cap',
   'slot_taken',
   'no_free_slot',
@@ -56,8 +57,9 @@ const REFUSAL_RULES: readonly RefusalRule[] = [
   {
     code: 'not_permitted',
     sqlstates: ['42501'],
-    pattern: /(members may not add or edit tablets|head is not assignable|a head cannot remove themselves|the clan could not be deleted|the clan could not be renamed)/,
+    pattern: /(members may not add or edit tablets|head is not assignable|the clan could not be deleted|the clan could not be renamed)/,
   },
+  { code: 'not_permitted', sqlstates: ['22023'], pattern: /a head cannot remove themselves/ },
   {
     code: 'not_member',
     sqlstates: ['42501'],
@@ -66,7 +68,12 @@ const REFUSAL_RULES: readonly RefusalRule[] = [
   {
     code: 'clan_not_found',
     sqlstates: ['42501', 'P0001', '22023'],
-    pattern: /(clan .+ does not exist|no such clan|tablet .+ is not in clan |ancestor .+ does not belong to clan )/,
+    pattern: /(clan .+ does not exist|no such clan)/,
+  },
+  {
+    code: 'tablet_not_in_clan',
+    sqlstates: ['42501'],
+    pattern: /(tablet .+ is not in clan |ancestor .+ does not belong to clan )/,
   },
   { code: 'ancestor_cap', sqlstates: ['23514'], pattern: /clan .+ is at its ancestor cap/ },
   { code: 'ancestor_cap', sqlstates: ['P0001'], pattern: /the clan is at the ancestor cap maximum/ },
@@ -136,6 +143,7 @@ export const CLAN_REFUSAL_KEY: Readonly<Record<ClanRefusalCode, string>> = {
   founder_protected: 'clan.founderProtected',
   not_member: 'clan.leaveNotMember',
   clan_not_found: 'clan.notFound',
+  tablet_not_in_clan: 'ancestor.tabletNotOnAltar',
   ancestor_cap: 'clan.ancestorCapReached',
   slot_taken: 'clan.slotTaken',
   no_free_slot: 'ancestor.noFreeSlot',
@@ -161,6 +169,7 @@ export const HOME_SAVE_REFUSAL_KEY: Readonly<Record<ClanRefusalCode, string>> = 
   founder_protected: 'home.saveFailed',
   not_member: 'clan.leaveNotMember',
   clan_not_found: 'clan.notFound',
+  tablet_not_in_clan: 'ancestor.tabletNotOnAltar',
   ancestor_cap: 'ancestor.capReached',
   slot_taken: 'ancestor.slotJustTaken',
   no_free_slot: 'ancestor.noFreeSlot',
