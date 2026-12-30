@@ -433,4 +433,70 @@ TRACK 1 — Play (Part A)                        TRACK 2 — the phone (Part B)
 
 ---
 
+## E · The kill switches — closing the cash rail or rewarded ads without an app update
+
+**What they are.** Two `app_config` timestamp keys (`SCRUM-299`). The server half is PR #155's
+migration `20261229170000_cash_rail_closed_at.sql` (PR #155's server design record); this release
+ships the client read only (doc 19 §12.67):
+
+| key | what it closes | open state |
+|---|---|---|
+| `cash_rail_closed_at` | the Store's **cash chip**, the cash price pills beside the points prices, the cash line in the buy-confirm body, and the confirm's **Buy for cash** action — and the server refuses any purchase bought at or after the instant (`409 cash_rail_closed`) | JSON `null` |
+| `ads_closed_at` | the post-ritual **rewarded-ad entry** on the reward screen (`SCRUM-141/142`) | JSON `null` |
+
+The app reads both through the authenticated `client_feature_flags()` RPC, which returns two
+booleans derived server-side from these timestamps with DB `now()` (closed when `now()` is at or past
+the instant).
+
+**Close the cash rail (Dashboard SQL editor or any `service_role` connection):**
+
+```sql
+update public.app_config set value = to_jsonb(now()), updated_at = now()
+ where key = 'cash_rail_closed_at';
+```
+
+**Close the rewarded-ad entry:**
+
+```sql
+update public.app_config set value = to_jsonb(now()), updated_at = now()
+ where key = 'ads_closed_at';
+```
+
+**Reopen either one:**
+
+```sql
+update public.app_config set value = 'null'::jsonb, updated_at = now()
+ where key = 'cash_rail_closed_at';     -- or 'ads_closed_at'
+```
+
+**Verify the server state:**
+
+```sql
+select key, value, updated_at from public.app_config
+ where key in ('cash_rail_closed_at', 'ads_closed_at');
+```
+
+⚠️ **Write the value — do not delete the row.** JSON `null` means open; an absent or malformed value
+fails closed (`rail_closed_at` resolves it to `now()`), but a deleted row is a non-durable kill: a
+fresh apply / `supabase db reset` re-seeds `null` from the migration. The timestamp is the instant
+of the flip, so a purchase bought before it is still verified and granted.
+
+**When the app sees the flip.** The client reads the flags on app launch, on mount of the Store
+screen / the rewarded-ad gate, and whenever the app returns to the foreground. A flip-off takes
+effect on the next launch, screen mount or foreground resume — **no app update and no deploy**.
+Fail-closed: an absent or unreadable row, or an RPC error, resolves to the disabled state (the
+same hidden control), never to a showing control and never to an error screen.
+
+**What the switch is, and is not.** The client read is an **advisory UI gate**, the same posture as
+`credits_visible` (`20261225120000_credits_visible_and_home_summary.sql`): it hides our shipped entry
+points. The authoritative boundary for the cash rail is the server gate inside `grant_play_purchase`
+(PR #155): a token bought at or after `cash_rail_closed_at` is refused `cash_rail_closed` before any
+write. Rewarded ads have **no
+server grant path yet** — when one lands it must call `rail_closed_at('ads_closed_at')` first
+(PR #155's follow-up note). Writes to `app_config` are `service_role`-only
+(`authenticated` holds no INSERT/UPDATE/DELETE/TRUNCATE and `app_config` has RLS on with no
+policies); `client_feature_flags()` is authenticated-only.
+
+---
+
 **⚠️ Provenance.** Every claim above is sourced either to a file in this repo (section named), to a Jira ticket, or to a primary web source fetched **2026-10-12** (**Google Play Console Help**: *App testing requirements for new personal developer accounts* · *Target API level requirements for Google Play apps*). ⚠️ **The items marked as measured — the missing `expo-dev-client`, the single fingerprint, the absent privacy page, the two env variables, `versionCode: None` — were run against this working tree on 2026-10-12**, not recalled. ⚠️ **One of those has since changed: the privacy page now EXISTS** — ✅ corrected in **§A.2 step 4a** on **2026-10-16**. The list records what was measured *on that date*, **not** the current state.
