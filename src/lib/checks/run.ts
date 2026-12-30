@@ -54,6 +54,7 @@ import {
   isInscriptionCharsetValid,
   normalizeInscription,
 } from '../couplet-inscription.ts';
+import { scrubCrashBreadcrumb, scrubCrashEvent, telemetryAllowed } from '../telemetry-scrub.ts';
 import { CASH_IS_READABLE, FEATURED_CODE, STORE, STORE_SWITCHER, STORE_TABS, baseMetaValue, cashText, pointsPrice, refusalCopy, storeList } from '../store.ts';
 import { FLAGS_OFF, FLAG_KEYS, cashRailVisible, flagOn, flagsFromResult, parseFeatureFlags, rewardedAdsVisible } from '../feature-flags.ts';
 /**
@@ -2484,7 +2485,7 @@ function itemBurnChecks(): void {
    */
   const layoutSrc = readFileSync(join(PROJECT_ROOT, 'src/app/_layout.tsx'), 'utf8');
   const preventAt = layoutSrc.indexOf('preventAutoHideAsync');
-  const rootFnAt = layoutSrc.indexOf('export default function RootLayout');
+  const rootFnAt = layoutSrc.indexOf('function RootLayout');
   check('⚠️ SCRUM-172: the splash is held at MODULE SCOPE, before RootLayout is even declared',
     preventAt > -1 && rootFnAt > -1 && preventAt < rootFnAt);
   // ⚠️ The docs: call it in global scope WITHOUT awaiting, or it lands after the splash already hid.
@@ -6022,6 +6023,208 @@ function storageBucketConfigChecks(): void {
   }
 }
 
+function telemetryChecks(): void {
+  section('38 · Crash/ANR telemetry — Sentry opt-in, scrubbed, and disclosed (SCRUM-298)');
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+
+  const pkg = JSON.parse(read('package.json')) as { dependencies?: Record<string, string> };
+  const sentryVersion = pkg.dependencies?.['@sentry/react-native'] ?? '';
+  check('@sentry/react-native is installed through the Expo resolver', /^~?7\.\d+\.\d+$/.test(sentryVersion), `found "${sentryVersion}"`);
+  check('package-lock.json pins @sentry/react-native', read('package-lock.json').includes('node_modules/@sentry/react-native'));
+
+  const appJson = JSON.parse(read('app.json')) as { expo?: { plugins?: unknown[] } };
+  const plugins = appJson.expo?.plugins ?? [];
+  const plugin = plugins.find((entry) => Array.isArray(entry) && entry[0] === '@sentry/react-native/expo') as
+    | [string, Record<string, unknown>]
+    | undefined;
+  check('app.json registers the @sentry/react-native/expo config plugin', plugin !== undefined);
+  const options = plugin?.[1] ?? {};
+  check(
+    '…configured for the EU org region, organization and project',
+    options.url === 'https://de.sentry.io/' && options.organization === 'joss-paper-ar' && options.project === 'joss-paper-ar',
+    JSON.stringify(options),
+  );
+  check(
+    '⚠️ no auth token or DSN is inlined in the plugin options',
+    !Object.keys(options).some((key) => /token|dsn|auth/i.test(key)) && !JSON.stringify(options).includes('@'),
+    JSON.stringify(options),
+  );
+
+  const metro = existsSync(join(ROOT, 'metro.config.js')) ? read('metro.config.js') : '';
+  check('metro.config.js wires the Sentry Expo serializer (getSentryExpoConfig)', metro.includes('getSentryExpoConfig'));
+
+  const telemetry = read('src/lib/telemetry.ts');
+  const clean = telemetry.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  check(
+    '⚠️ the DSN comes only from EXPO_PUBLIC_SENTRY_DSN',
+    clean.includes('process.env.EXPO_PUBLIC_SENTRY_DSN') && !/@[a-z0-9-]+\.ingest|https:\/\/[0-9a-f]{20,}@/i.test(clean),
+  );
+  check('⚠️ sendDefaultPii is false', /sendDefaultPii:\s*false/.test(clean));
+  check(
+    '⚠️ beforeSend and beforeBreadcrumb scrub crash payloads',
+    /beforeSend:\s*/.test(clean) && /beforeBreadcrumb:\s*/.test(clean)
+      && clean.includes('scrubCrashEvent') && clean.includes('scrubCrashBreadcrumb'),
+  );
+  check(
+    'tracing is 0.1 in production and 1.0 in development',
+    /PRODUCTION_TRACES_SAMPLE_RATE = 0\.1/.test(clean)
+      && /DEVELOPMENT_TRACES_SAMPLE_RATE = 1\.0/.test(clean)
+      && /tracesSampleRate:/.test(clean),
+  );
+  check(
+    '⚠️ Session Replay, Logs, Profiling and User Feedback are NOT enabled',
+    !/mobileReplayIntegration|feedbackIntegration|replaysSessionSampleRate|replaysOnErrorSampleRate|profilesSampleRate|enableLogs:\s*true|showFeedbackWidget/.test(clean)
+      && /enableLogs:\s*false/.test(clean),
+  );
+  check(
+    '⚠️ no user identity is attached (no setUser / user id / email)',
+    !/setUser\s*\(/.test(clean) && !/\buser:\s*\{/.test(clean) && !/\bemail\b/.test(clean),
+  );
+
+  check(
+    'telemetry reads the consent records and requires the current notice version',
+    clean.includes('readConsentRecords') && clean.includes('NOTICE_VERSION') && clean.includes('telemetryAllowed'),
+  );
+  const initAt = clean.indexOf('export function initTelemetry');
+  const stopAt = clean.indexOf('export function stopTelemetry');
+  check(
+    '⚠️ Sentry.init is only reachable through initTelemetry()',
+    initAt > -1 && stopAt > initAt
+      && clean.slice(initAt, stopAt).includes('Sentry.init(')
+      && !clean.slice(0, initAt).includes('Sentry.init('),
+  );
+  check('withdrawal closes the client (Sentry.close via stopTelemetry)', clean.includes('Sentry.close()') && clean.includes('stopTelemetry'));
+  const layout = read('src/app/_layout.tsx');
+  check(
+    '…the root layout re-checks consent on boot and foreground and wraps the app',
+    layout.includes('syncTelemetryConsent') && layout.includes("AppState.addEventListener('change'")
+      && layout.includes('export default Sentry.wrap(RootLayout)'),
+  );
+  const settingsSrc = read('src/app/settings.tsx');
+  const accountSrc = read('src/lib/account.ts');
+  const sliceBetween = (src: string, startMark: string, endMark: string): string => {
+    const start = src.indexOf(startMark);
+    if (start === -1) return '';
+    const end = src.indexOf(endMark, start + startMark.length);
+    return end === -1 ? '' : src.slice(start, end);
+  };
+  check(
+    '…Settings and onboarding re-apply consent after an answer change',
+    settingsSrc.includes('syncTelemetryConsent')
+      && read('src/app/onboarding.tsx').includes('syncTelemetryConsent'),
+  );
+  const resetAt = clean.indexOf('export async function resetTelemetryConsent');
+  const resetBody = resetAt > -1 ? clean.slice(resetAt) : '';
+  check(
+    '⚠️ identity-change reset closes the client before re-reading consent (fail-closed)',
+    resetBody.includes('await stopTelemetry()') && resetBody.includes('syncTelemetryConsent()'),
+  );
+  const signOutSlice = sliceBetween(settingsSrc, 'const runSignOut = useCallback', '}, []);');
+  const deleteSlice = sliceBetween(settingsSrc, 'const runDelete = useCallback', '}, []);');
+  const confirmSlice = sliceBetween(accountSrc, 'export async function confirmAccountCode', 'export async function signOutAccount');
+  check('⚠️ sign-out re-evaluates the telemetry gate', signOutSlice.includes('resetTelemetryConsent'));
+  check('⚠️ delete-everything re-evaluates the telemetry gate', deleteSlice.includes('resetTelemetryConsent'));
+  check('⚠️ sign-in (OTP confirm) re-evaluates the telemetry gate', confirmSlice.includes('resetTelemetryConsent'));
+
+  check('consent gate: fresh analytics grant → allowed', telemetryAllowed({ answers: { analytics: true }, versions: { analytics: 'n5-2026-12' } }, 'n5-2026-12'));
+  check('consent gate: analytics off → not allowed', telemetryAllowed({ answers: { analytics: false }, versions: { analytics: 'n5-2026-12' } }, 'n5-2026-12') === false);
+  check('consent gate: absent analytics → not allowed', telemetryAllowed({ answers: {}, versions: {} }, 'n5-2026-12') === false);
+  check('consent gate: stale notice version → not allowed', telemetryAllowed({ answers: { analytics: true }, versions: { analytics: 'n4-2026-12' } }, 'n5-2026-12') === false);
+
+  const CAPTURE_ID = '7d0a6c2e-2f5a-4b8f-9a61-3c9d51b0e4a2';
+  const dirty = {
+    event_id: 'abc123',
+    message: `Ancestor lookup failed for capture ${CAPTURE_ID} photo file:///data/capture.jpg`,
+    user: { id: 'user-1', email: 'grandson@example.com' },
+    request: { headers: { Authorization: 'Bearer abc.def.ghi' }, cookies: { a: 'b' } },
+    extra: { ancestorName: 'Grandpa Tan', captureId: CAPTURE_ID, contact: 'grandson@example.com', photoUri: 'file:///data/capture.jpg', safe: 'ok' },
+    tags: { ancestor_names: 'Grandpa Tan / Grandma Lim', capture_id: CAPTURE_ID, build: 'preview' },
+    contexts: { app: { app_version: '1.0.0' } },
+    breadcrumbs: [{ message: `opened ${CAPTURE_ID}`, data: { ancestorName: 'Grandma Lim', captureId: CAPTURE_ID, route: '/capture' } }],
+    exception: {
+      values: [{
+        type: 'Error',
+        value: `boom ${CAPTURE_ID} for grandpa@example.com`,
+        stacktrace: { frames: [{ filename: 'src/app/capture.tsx', function: 'Capture', lineno: 10 }] },
+      }],
+    },
+  };
+  const cleaned = scrubCrashEvent(dirty) as Record<string, unknown>;
+  const dumped = JSON.stringify(cleaned);
+  check('⚠️ NEGATIVE: crash payload carries no ancestor name', !dumped.includes('Grandpa Tan') && !dumped.includes('Grandma Lim'));
+  check('⚠️ NEGATIVE: crash payload carries no capture ID', !dumped.includes(CAPTURE_ID));
+  check(
+    '⚠️ NEGATIVE: crash payload carries no email / user / request / token / photo URI',
+    !dumped.includes('grandson@example.com') && !dumped.includes('grandpa@example.com') && !dumped.includes('Bearer')
+      && !dumped.includes('file://') && cleaned.user === undefined && cleaned.request === undefined,
+  );
+  check('positive control: stack frames survive scrubbing for symbolication',
+    dumped.includes('src/app/capture.tsx') && dumped.includes('"lineno":10'));
+  const crumb = scrubCrashBreadcrumb({ message: `open ${CAPTURE_ID}`, data: { ancestorName: 'Grandpa Tan', route: '/capture' } });
+  const crumbDump = JSON.stringify(crumb);
+  check('⚠️ NEGATIVE: breadcrumbs are scrubbed too',
+    !crumbDump.includes(CAPTURE_ID) && !crumbDump.includes('Grandpa Tan') && crumbDump.includes('/capture'));
+  const freeText = scrubCrashEvent({
+    message: `Failed to render offering for Grandpa Tan capture ${CAPTURE_ID}`,
+    breadcrumbs: [{ message: 'opened Grandma Lim profile' }],
+  });
+  const freeTextDump = JSON.stringify(freeText);
+  check('⚠️ NEGATIVE: free-text messages redact ancestor-name forms',
+    !freeTextDump.includes('Grandpa Tan') && !freeTextDump.includes('Grandma Lim') && !freeTextDump.includes(CAPTURE_ID));
+  const txDirty = {
+    type: 'transaction',
+    transaction: 'capture.upload',
+    spans: [{
+      span_id: 'b1',
+      trace_id: 't1',
+      description: `PUT https://proj.supabase.co/storage/v1/object/captures/user-9/${CAPTURE_ID}.jpg`,
+      data: {
+        url: `https://proj.supabase.co/storage/v1/object/captures/${CAPTURE_ID}.jpg`,
+        href: 'https://example.com/contact?token=abc',
+        email: 'grandson@example.com',
+        ancestorName: 'Grandpa Tan',
+        route: '/capture',
+      },
+      tags: { ancestorName: 'Grandpa Tan' },
+    }],
+  };
+  const txCleaned = scrubCrashEvent(txDirty) as Record<string, unknown>;
+  const txDump = JSON.stringify(txCleaned);
+  check('⚠️ NEGATIVE: transaction spans carry no capture ID / email / ancestor name',
+    !txDump.includes(CAPTURE_ID) && !txDump.includes('grandson@example.com') && !txDump.includes('Grandpa Tan'));
+  check('positive control: span timing and trace linkage survive scrubbing',
+    txDump.includes('"span_id":"b1"') && txDump.includes('"trace_id":"t1"') && txDump.includes('/capture'));
+  const legacyFields = scrubCrashEvent({
+    logentry: { message: `crash ${CAPTURE_ID} Grandpa Tan`, formatted: `crash ${CAPTURE_ID} grandpa@example.com` },
+    fingerprint: [`message: ${CAPTURE_ID}`, 'Grandpa Tan'],
+  });
+  const legacyDump = JSON.stringify(legacyFields);
+  check('⚠️ NEGATIVE: logentry and fingerprint free-text fields are scrubbed',
+    !legacyDump.includes(CAPTURE_ID) && !legacyDump.includes('Grandpa Tan') && !legacyDump.includes('grandpa@example.com'));
+
+  const consentSrc = read('src/lib/consent.ts');
+  check('NOTICE_VERSION bumped for the Sentry disclosure', consentSrc.includes("NOTICE_VERSION = 'n5-2026-12'"));
+  check('the n5 version-setting migration exists', existsSync(join(ROOT, 'supabase/migrations/20261229250000_notice_version_n5.sql')));
+  const privacy = read('public/privacy.html');
+  check(
+    '⚠️ privacy.html §4 names Sentry, de.sentry.io, the transfer and 30-day retention',
+    privacy.includes('Sentry') && privacy.includes('de.sentry.io') && privacy.includes('30 days')
+      && /transferred outside Singapore/.test(privacy) && /opt in to analytics/.test(privacy),
+  );
+  check('privacy.html declares crash/ANR diagnostics as opt-in only',
+    /Crash and ANR diagnostics/.test(privacy) && /opt-in only/.test(privacy));
+  const i18nSrc = read('src/lib/i18n.ts');
+  const enNotice = /'privacy\.firstRun':\s*\n?\s*"((?:[^"\\]|\\.)*)"/.exec(i18nSrc)?.[1] ?? '';
+  const zhNotice = /'privacy\.firstRun':\s*\n?\s*'((?:[^'\\]|\\.)*)'/.exec(i18nSrc)?.[1] ?? '';
+  check(
+    '⚠️ both EN and ZH first-run notices name Sentry and 30 days',
+    enNotice.includes('Sentry') && enNotice.includes('30 days') && zhNotice.includes('Sentry') && zhNotice.includes('30 天'),
+  );
+  check('⚠️ no DSN or auth token literal in the telemetry sources',
+    !/@sentry\.io|sentry\.io\/[0-9]|sntrys_|SENTRY_AUTH_TOKEN/.test(clean + telemetry));
+}
+
 async function main(): Promise<void> {
   await storageChecks();
   await drainChecks();
@@ -6109,6 +6312,7 @@ async function main(): Promise<void> {
   zhLiteralChecks();
   consentChecks();
   noticeVersionLockstepChecks();
+  telemetryChecks();
   edgeFunctionChecks();
   edgeErrorSurfaceChecks();
   coupletInscriptionChecks();

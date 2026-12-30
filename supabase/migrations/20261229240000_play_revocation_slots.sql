@@ -6,10 +6,14 @@
 --  ── WHY ─────────────────────────────────────────────────────────────────────
 --  SCRUM-312 (Done, owner Gwee Jia Han, 2026-12-29) settled Q2 = A: a refunded
 --  or revoked slot purchase lowers the clan's cap back, FLOORED at
---  max(10, live ancestor count) — a clan never loses ancestors it already holds
---  (with 12 live ancestors the cap stays 12 until tablets are archived). The
---  reversal is recorded on the revocation row as `play_revocations.slots_reversed`
---  (the mirror of `credits_reversed` / `items_reversed`).
+--  max(10, live ancestor count) — a clan never loses ancestors it already holds.
+--  The floor is evaluated ONCE, at revocation time: when live ancestors already
+--  fill the post-reversal cap the floor holds and `slots_reversed = 0` is
+--  recorded; archiving tablets later does NOT re-apply that held reversal, so
+--  the cap stays above 10 permanently (owner decision 2026-12-30, SCRUM-47 —
+--  doc 19 §12.66). The reversal is recorded on the revocation row as
+--  `play_revocations.slots_reversed` (the mirror of `credits_reversed` /
+--  `items_reversed`).
 --
 --  ⚠️ SEQUENCING: this file extends SCRUM-309's refund rail
 --  (`20261229160000_play_revocation.sql`: the `play_revocations` table and

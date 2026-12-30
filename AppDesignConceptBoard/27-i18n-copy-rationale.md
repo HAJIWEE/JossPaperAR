@@ -118,6 +118,7 @@ Domain modules (`domain/aim.ts`, `domain/catalogue.ts`, `domain/throw.ts`, leagu
 - **`public/terms.html` ZH §7 heading (finding 2):** `积分` → `功德点`, so the heading matches its own body and the ZH app table.
 - **`public/privacy.html` ZH section header (finding 3):** the Chinese section opens with its own `<h2>隐私政策 - Joss Paper AR</h2>`, a `生效日期` paragraph and a one-line card, mirroring the `terms.html` ZH section, so the heading outline carries a Chinese title and effective date.
 - **Language-switch accessibility (finding 5):** both `privacy.html` and `terms.html` give the switch anchors `lang` + `hreflang` (`中文` carries `lang="zh-Hans"` so it is not read with English phonetics) and `.lang-switch a` a `min-height:44px` inline-flex box.
+- **Merge of `origin/main` (SCRUM-298 Sentry telemetry, #158):** main's EN crash/ANR disclosure — the diagnostics bullet, the retention row, the §2 purpose sentence and the §4 Sentry transfer paragraph — is carried into the SCRUM-306 plain-language EN copy. The same four facts are mirrored in the 中文 privacy page (bullet, §2, retention row, §4) and the Sentry sentence is added to the 中文 `privacy.firstRun` notice, so both locales disclose the same facts; `privacy.analyticsOptIn` keeps main's Sentry wording in both locales.
 
 ## 7 · What the gates assert about this module
 

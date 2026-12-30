@@ -471,12 +471,12 @@ export const MESSAGES = {
     'league.momentHeldBody': 'Points reset every week.',
 
     'privacy.firstRun':
-      "Your photos, your ancestors' names and your approximate location stay in your account. We use them only to make your offering. Your photo is sent to our AI partner fal.ai (in the United States) to turn it into joss style. fal.ai does not keep a history of our requests. We never sell your data or use it in ads.",
+      "Your photos, your ancestors' names and your approximate location stay in your account. We use them only to make your offering. Your photo is sent to our AI partner fal.ai (in the United States) to turn it into joss style. fal.ai does not keep a history of our requests. If you turn on analytics, crash and error reports go to Sentry (de.sentry.io, Germany) and are kept 30 days; they carry no photos, ancestor names, capture IDs or account identifiers. We never sell your data or use it in ads.",
     'privacy.rawPhotoNote':
       'We delete your original photo automatically 7 days after your offering is made.',
     'privacy.ritualConsent': 'This app saves a record of your offerings. Continue?',
     'privacy.analyticsOptIn':
-      'Help us improve — share anonymous usage. Never your photos, names, or location.',
+      'Help us improve — share anonymous usage and crash diagnostics (via Sentry). Never your photos, names, location, or account identifiers.',
   },
   zh: {
 
@@ -913,10 +913,10 @@ export const MESSAGES = {
     'league.momentHeldBody': '功德点每周重置。',
 
     'privacy.firstRun':
-      '你的照片、先人姓名和大致位置只保存在你的账号中，仅用于制作供品。你的照片会发送给我们的 AI 合作伙伴 fal.ai（美国）来生成水墨供品。fal.ai 不会保存我们的请求记录。我们绝不会出售你的资料，也不会用于广告。',
+      '你的照片、先人姓名和大致位置只保存在你的账号中，仅用于制作供品。你的照片会发送给我们的 AI 合作伙伴 fal.ai（美国）来生成水墨供品。fal.ai 不会保存我们的请求记录。开启数据分析后，崩溃与错误报告会发送到 Sentry（de.sentry.io，德国）并保留 30 天；其中不含照片、先人姓名、拍摄编号或账户标识。我们绝不会出售你的资料，也不会用于广告。',
     'privacy.rawPhotoNote': '供品完成 7 天后，我们会自动删除你的原始照片。',
     'privacy.ritualConsent': '此应用会记录你的供奉。是否继续？',
-    'privacy.analyticsOptIn': '分享匿名使用情况以帮助改进 — 绝不包含照片、姓名或位置。',
+    'privacy.analyticsOptIn': '分享匿名使用情况与崩溃诊断（通过 Sentry）以帮助改进 — 绝不包含照片、姓名、位置或账户标识。',
   },
 } as const;
 
