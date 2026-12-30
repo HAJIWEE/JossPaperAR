@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { Body, GhostButton, Hint, PageTitle, Row, Screen, SectionTitle } from '@/components/clan-ui';
 import { type BookEntry, clanBook, myClans } from '@/lib/clan-api';
+import { clanRefusalKey } from '@/lib/clan-reason';
 import {
   BOOK_WINDOW_DAYS,
   bookProjection,
@@ -39,12 +40,12 @@ export default function ClanBookScreen() {
     if (!clanId) {
       const mine = await myClans();
       if (!mine.ok) {
-        setProblem(mine.reason);
+        setProblem(t(clanRefusalKey(mine.reason)));
         return;
       }
       const first = mine.data[0];
       if (!first) {
-        setProblem('clan_none');
+        setProblem(t('clan.noClan'));
         return;
       }
       clanId = first.clanId;
@@ -53,7 +54,7 @@ export default function ClanBookScreen() {
 
     const result = await clanBook(clanId);
     if (!result.ok) {
-      setProblem(result.reason);
+      setProblem(t(clanRefusalKey(result.reason)));
       return;
     }
     setEntries(result.data);

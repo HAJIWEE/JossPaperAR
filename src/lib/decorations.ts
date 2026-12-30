@@ -17,6 +17,7 @@
  */
 
 import type { ApiResult } from './clan-api.ts';
+import { type ClanRefusalCode, clanReasonOf } from './clan-reason.ts';
 import {
   DECORATIONS,
   DECORATION_SLOTS,
@@ -139,13 +140,9 @@ export async function equipDecoration(
   };
 }
 
-/** The same shape `clan-api.ts` uses — a stable reason, never a thrown error. */
-function reasonOf(error: unknown): string {
-  if (typeof error === 'object' && error !== null) {
-    const message = (error as { message?: unknown }).message;
-    if (typeof message === 'string' && message.length > 0) return message;
-  }
-  return 'request_failed';
+/** The stable refusal code for a server error; never the server's message. */
+function reasonOf(error: unknown): ClanRefusalCode {
+  return clanReasonOf(error);
 }
 
 /**

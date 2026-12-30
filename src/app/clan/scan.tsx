@@ -95,7 +95,7 @@ export default function ClanScanScreen() {
         // own packaging barcodes and report them as unreadable invites.
         barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
         onBarcodeScanned={onScanned}
-        onMountError={(e) => setProblem(e.message)}
+        onMountError={() => setProblem(t('invite.cameraUnavailable'))}
       />
 
       <View style={[styles.hud, { paddingTop: insets.top + space.lg }]} pointerEvents="box-none">

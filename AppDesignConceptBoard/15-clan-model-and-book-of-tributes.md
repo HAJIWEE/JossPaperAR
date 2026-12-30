@@ -204,6 +204,10 @@ One active `code` per clan (Head can re-roll it): **link · QR · copyable code*
 
 **Terminology (ZH lock — confirm against the design row):** 宗族 clan · 族长 head · 长老 elder · 副族长 co-head · 成员 member · 供奉簿 Book of Tributes · 邀请码 invite code · 神龛 altar · 牌位 tablet. *(供奉 already means "offering" in the shipped copy — [[10-economy-spec]] §4.)*
 
+### 8.2 · Refusal copy — stable codes, not server sentences (SCRUM-306)
+
+Clan and Home screens do not render a Postgres message. `src/lib/clan-reason.ts` classifies a server error into the closed `CLAN_REFUSAL_CODES` union and maps each code to an i18n key (`CLAN_REFUSAL_KEY` for the clan screens, `HOME_SAVE_REFUSAL_KEY` for the ancestor/decor sheets). An unmapped failure uses `clan.fallback` — EN "That did not go through — nothing was changed. Please try again." / 中文「操作未完成——没有任何改动，请再试一次。」— or `home.saveFailed` — EN "That could not be saved — nothing was changed. Please try again." / 中文「未能保存——没有任何改动，请再试一次。」. The rule table, copy keys and rationale: [[27-i18n-copy-rationale]] §5.4 and doc 19 §12.76.
+
 ### 8.1 · The three account-flow strings — ✅ RESOLVED 2026-11-08 (`SCRUM-217`)
 
 These blocked `SCRUM-215`: the copy lived only in a comment, and none of it was in this table. All three are

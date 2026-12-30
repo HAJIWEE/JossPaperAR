@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 
 import { Body, Field, GhostButton, Hint, PageTitle, PrimaryButton, Screen } from '@/components/clan-ui';
 import { type ClanPreview, joinClan, previewClan } from '@/lib/clan-api';
+import { clanRefusalKey } from '@/lib/clan-reason';
 import { PREVIEW_MESSAGE_KEY, previewArgs } from '@/lib/clan-flow';
 import { RESOLVE_MESSAGE_KEY, canJoin, resolveState } from '@/lib/invite-flow';
 import { normaliseClanCode } from '@/lib/invites';
@@ -90,7 +91,7 @@ export default function ClanJoin({ initialCode = null }: { initialCode?: string 
     const result = await joinClan(canonical);
     setJoining(false);
     if (!result.ok) {
-      setJoinError(result.reason);
+      setJoinError(t(clanRefusalKey(result.reason)));
       return;
     }
     // The invite has been APPLIED — stop offering it on every launch.

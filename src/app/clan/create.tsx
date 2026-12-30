@@ -15,6 +15,7 @@ import {
 } from '@/components/clan-ui';
 import { InviteCard } from '@/components/invite-qr';
 import { type ClanSummary, createClan } from '@/lib/clan-api';
+import { clanRefusalKey } from '@/lib/clan-reason';
 import {
   type CreateStep,
   canSubmitName,
@@ -67,7 +68,7 @@ export default function ClanCreateScreen() {
       const result = await createClan(name);
       setBusy(false);
       if (!result.ok) {
-        setProblem(result.reason);
+        setProblem(t(clanRefusalKey(result.reason)));
         return;
       }
       setCreated(result.data);

@@ -19,8 +19,11 @@
 import { normaliseClanCode } from './invites.ts';
 import { isValidClanName } from './clan-rules.ts';
 import { ANCESTOR_CAP } from './ancestor-sheet.ts';
+import { type ClanRefusalCode, clanReasonOf } from './clan-reason.ts';
 import { type ClanRole, isClanRole } from './clan-roles.ts';
 import { supabase } from './supabase.ts';
+
+export type { ClanRefusalCode } from './clan-reason.ts';
 
 /** Every call resolves — a thrown error on a clan screen is a dead end. */
 export type ApiResult<T> =
@@ -88,10 +91,9 @@ function num(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-/** Returns the server's error `message` verbatim, or `clan_request_failed`. */
-function reasonOf(error: unknown): string {
-  const record = asRecord(error);
-  return str(record?.message) ?? 'clan_request_failed';
+/** The stable refusal code for a server error; never the server's message. */
+function reasonOf(error: unknown): ClanRefusalCode {
+  return clanReasonOf(error);
 }
 
 function summaryOf(payload: unknown): ClanSummary | null {
@@ -515,7 +517,7 @@ export async function saveAncestor(input: {
   const row = asRecord(data);
   const id = str(row?.ancestor_id);
   const surname = str(row?.surname);
-  if (!id || !surname) return { ok: false, reason: 'clan_request_failed' };
+  if (!id || !surname) return { ok: false, reason: 'unknown' };
   return {
     ok: true,
     data: {
