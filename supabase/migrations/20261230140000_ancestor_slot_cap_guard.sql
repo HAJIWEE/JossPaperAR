@@ -27,18 +27,24 @@
 --  hand-crafted PostgREST call by an authenticated elder of the clan.
 --
 --  ⚠️ WHY ITS OWN FUNCTION AND NOT ANOTHER `create or replace` OF
---  `enforce_ancestor_cap()`: two in-flight migrations re-declare that function
---  IN FULL — 20261230120000_play_slots_hardening.sql (PR #179, the `for share`
---  cap read) and 20261230130000_play_slots_edit_cap_lock.sql (PR #182, the
---  UPDATE-path slot rule). A definition written here would be overwritten the
---  moment either of those files is applied AFTER this one — and `supabase db
---  push` applies pending migrations in version order, so an older pending
---  prefix lands after a newer applied one. A separate function and trigger is
---  order-independent: neither file's `create or replace` can remove it.
---  Once 20261230130000 lands, the UPDATE half of the rule is also enforced by
---  `enforce_ancestor_cap()` with the identical message and SQLSTATE; triggers
---  fire in name order (`ancestors_enforce_cap` before
---  `ancestors_slot_cap_guard`), so the two agree rather than conflict.
+--  `enforce_ancestor_cap()`: two migrations re-declare that function
+--  IN FULL — 20261230120000_play_slots_hardening.sql (PR #179, still open, the
+--  `for share` cap read) and 20261230130000_play_slots_edit_cap_lock.sql
+--  (PR #182, merged as fcb1793, the UPDATE-path slot rule). A definition
+--  written here would be overwritten the moment either of those files is
+--  applied AFTER this one — and `supabase db push` applies pending migrations
+--  in version order, so an older pending prefix lands after a newer applied
+--  one. That is not hypothetical: with 20261230130000 already applied, applying
+--  20261230120000 strips the UPDATE-path slot rule back out of
+--  `enforce_ancestor_cap()` (measured 2026-12-30 — PR #182's own suite
+--  supabase/tests/play_slots_edit_cap.sql goes red at E1b, while
+--  supabase/tests/ancestor_slot_cap.sql stays green on the separate trigger).
+--  A separate function and trigger is order-independent: no `create or replace`
+--  of `enforce_ancestor_cap()` can remove it. While 20261230130000 is the
+--  latest body the UPDATE half is also enforced there with the identical
+--  message and SQLSTATE; triggers fire in name order
+--  (`ancestors_enforce_cap` before `ancestors_slot_cap_guard`), so the two
+--  agree rather than conflict.
 --
 --  ── WHAT ────────────────────────────────────────────────────────────────────
 --   · public.enforce_ancestor_slot_cap() — BEFORE INSERT OR UPDATE trigger fn
@@ -63,13 +69,13 @@
 --
 --  ── WHEN / sequencing ───────────────────────────────────────────────────────
 --  Version 20261230140000 sorts after every migration on main
---  (20261229250000) and after the in-flight 20261230120000 (PR #179) and
---  20261230130000 (PR #182), so a fresh `db reset` lands it last. Lock order is
+--  (20261230130000) and after the pending 20261230120000 (PR #179), so a fresh
+--  `db reset` lands it last. Lock order is
 --  unchanged: the `ancestors` row lock first (BEFORE trigger on the row being
 --  written), then the `clans` row share lock — the order `enforce_ancestor_cap()`
 --  takes since 20261230120000.
 --
---  Verified by supabase/tests/ancestor_slot_cap.sql (T1–T12).
+--  Verified by supabase/tests/ancestor_slot_cap.sql (T1–T12, 43 assertions).
 -- ═══════════════════════════════════════════════════════════════════════════
 
 create or replace function public.enforce_ancestor_slot_cap()
