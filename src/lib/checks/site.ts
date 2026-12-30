@@ -170,6 +170,27 @@ check(
   zh.includes('fal.ai'),
 );
 
+/* Ancestor-name limit stated in privacy.html §1 (EN, and ZH when present),
+   compared against ANCESTOR_CAP read from src/lib/ancestor-sheet.ts. */
+const ancestorCap = /export const ANCESTOR_CAP = (\d+);/.exec(read('src/lib/ancestor-sheet.ts'))?.[1] ?? '';
+check(
+  'privacy.html states the ancestor-name limit the app enforces (ANCESTOR_CAP)',
+  ancestorCap !== '' && privacy.includes(`<strong>Ancestor names</strong> (optional, up to ${ancestorCap})`),
+  `ANCESTOR_CAP=${ancestorCap || 'unparsed'}`,
+);
+check(
+  '⚠️ privacy.html no longer states the altar display cap (4) as the ancestor-name limit',
+  !/<strong>Ancestor names<\/strong>[^<]*up to 4\b/.test(privacy),
+);
+check(
+  'privacy.html ZH ancestor-name line, when present, states the same limit',
+  !privacy.includes('先人姓名') || new RegExp(`先人姓名.{0,40}最多\\s*${ancestorCap}\\s*位`).test(privacy),
+);
+check(
+  '⚠️ privacy.html ZH ancestor-name line, when present, does not state 4',
+  !/先人姓名.{0,40}最多\s*4\s*位/.test(privacy),
+);
+
 // ─── TERMS OF SERVICE (public/terms.html) ─────────────────────────────────────
 const terms = read('public/terms.html');
 check('terms.html exists and is non-trivial', terms.length > 1000);

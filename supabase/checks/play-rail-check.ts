@@ -9,14 +9,27 @@
  *       as `offering_<code>`, every DECORATION as `decoration_<code>`
  *   2 · the pure verification helpers — purchase state, account binding,
  *       purchase-time parsing, request-body validation, refusal mapping,
- *       RS256 service-account JWT signing
- *   3 · the Edge Function wiring — catalogue/rate gate, grant RPC, ack AFTER
- *       the grant, no direct table writes, stable codes only, a thrown
+ *       RS256 service-account JWT signing, the settlement decision, and the
+ *       provider calls against a mocked fetch (consume vs acknowledge)
+ *   3 · the Edge Function wiring — catalogue/rate gate, grant RPC, replay
+ *       receipt, consume after the grant for consumables, acknowledge for
+ *       permanent unlocks, no direct table writes, stable codes only, a thrown
  *       provider call logs a stable failure label (never the raw error)
- *   4 · the migration — SECURITY DEFINER, service_role-only RPCs, RLS on both
- *       tables, UNIQUE purchase_token_digest, the ledger row is a credit topup
+ *   4 · the migrations — SECURITY DEFINER, service_role-only RPCs, RLS on both
+ *       tables, UNIQUE purchase_token_digest, the ledger row is a credit topup,
+ *       the consumable classification and the consumption timestamp
  *   4b· the follow-up migration — the project-wide daily Play API budget and
- *       the composed_of empty-array guard (purchase_item parity)
+ *       the composed_of empty-array guard (purchase_item parity), the
+ *       purchase_revoked gate (before the replay branch) and the
+ *       cash_rail_closed gate (after the replay branch + rail_closed_at)
+ *   4c· the slots product (SCRUM-47) — kind `slots`, the cap-raise grant branch,
+ *       the 100 ceiling, the buyer rule and the widened altar slot range
+ *   4d· the slots hardening (SCRUM-47) — the edit-path slot cap in
+ *       `save_ancestor`; the file re-declares ONLY save_ancestor and never
+ *       `enforce_ancestor_cap` (20261230130000 owns the latest trigger body)
+ *   4d· the client read (SCRUM-299/310) — client_feature_flags() derives both
+ *       booleans from rail_closed_at(), authenticated-only, and the file does not
+ *       re-declare the grant RPCs 20261229220000 defines
  *   5 · config.toml declares verify-play-purchase with verify_jwt = true
  *   6 · positive controls — the detectors fire on a known-bad input
  */
@@ -28,6 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { OFFERINGS, DECORATIONS } from '../../src/domain/catalogue.ts';
 import {
   ACK_STATE,
+  CONSUMPTION_STATE,
   ONE_TIME_NOTIFICATION,
   PLAY_API_BASE,
   PLAY_API_SCOPE,
@@ -38,11 +52,15 @@ import {
   PlayNotConfiguredError,
   VOIDED_SWEEP_MAX_RESULTS,
   VOIDED_SWEEP_WINDOW_MS,
+  acknowledgeProductPurchase,
   acknowledgeProductPurchaseUrl,
   classifyDeveloperNotification,
+  consumeProductPurchase,
+  consumeProductPurchaseUrl,
   decodeDeveloperNotification,
   fetchAccessToken,
   isoFromMillis,
+  nextSettlementAction,
   parsePlayPurchase,
   parsePubSubPush,
   parseServiceAccountCredential,
@@ -98,6 +116,7 @@ function section(title: string): void {
 const migration = read('supabase/migrations/20261229140000_play_purchase_grant.sql');
 const hardening = read('supabase/migrations/20261229150000_play_purchase_budget_and_components.sql');
 const hardeningSql = hardening.replace(/--.*$/gm, '');
+const consumeMigration = read('supabase/migrations/20261229190000_play_purchase_consume.sql');
 const edgeFn = stripComments(read('supabase/functions/verify-play-purchase/index.ts'));
 const config = read('supabase/config.toml');
 const appJson = JSON.parse(read('app.json')) as { expo?: { android?: { package?: string } } };
@@ -168,6 +187,7 @@ const basePurchase: PlayPurchase = {
   productId: 'credits_1000',
   purchaseState: PURCHASE_STATE.purchased,
   acknowledgementState: ACK_STATE.yetToBeAcknowledged,
+  consumptionState: CONSUMPTION_STATE.yetToBeConsumed,
   orderId: 'GPA.1234-5678-9012-34567',
   purchaseTimeMillis: 1798000000000,
   obfuscatedAccountId: ACTOR,
@@ -178,8 +198,13 @@ const okVerdict = verdictForPurchase(basePurchase, ACTOR, 'credits_1000');
 check('purchased + bound to the caller → allowed',
   okVerdict.ok && okVerdict.orderId === 'GPA.1234-5678-9012-34567'
     && okVerdict.purchaseTimeIso === new Date(1798000000000).toISOString()
-    && okVerdict.acknowledged === false,
+    && okVerdict.acknowledged === false && okVerdict.consumed === false,
   JSON.stringify(okVerdict));
+
+const consumedVerdict = verdictForPurchase(
+  { ...basePurchase, consumptionState: CONSUMPTION_STATE.consumed }, ACTOR, 'credits_1000');
+check('consumptionState 1 → consumed:true',
+  consumedVerdict.ok && consumedVerdict.consumed === true);
 
 const acked = verdictForPurchase({ ...basePurchase, acknowledgementState: ACK_STATE.acknowledged }, ACTOR, 'credits_1000');
 check('acknowledgementState 1 → acknowledged:true', acked.ok && acked.acknowledged === true);
@@ -237,6 +262,12 @@ check('parsePlayPurchase rejects a missing or invalid purchaseTimeMillis',
     && parsePlayPurchase({ ...rawResponse, purchaseTimeMillis: 'abc' }) === null);
 check('parsePlayPurchase rejects a missing purchaseState',
   parsePlayPurchase({ ...rawResponse, purchaseState: undefined }) === null);
+check('parsePlayPurchase reads consumptionState (1 = consumed)',
+  parsePlayPurchase({ ...rawResponse, consumptionState: 1 })?.consumptionState === 1);
+check('parsePlayPurchase defaults a missing consumptionState to yet-to-be-consumed',
+  parsed !== null && parsed.consumptionState === CONSUMPTION_STATE.yetToBeConsumed);
+check('CONSUMPTION_STATE is 0 yet-to-be-consumed / 1 consumed',
+  CONSUMPTION_STATE.yetToBeConsumed === 0 && CONSUMPTION_STATE.consumed === 1);
 
 const bodyOk = parseVerifyRequestBody({ purchaseToken: 'token-12345678', productId: 'credits_1000' });
 check('parseVerifyRequestBody accepts { purchaseToken, productId }',
@@ -256,11 +287,17 @@ check('playRefusalToHttp maps every refusal code',
   playRefusalToHttp('{"refusal":"unknown_product"}')?.code === 'unknown_product'
     && playRefusalToHttp('{"refusal":"purchase_token_reused"}')?.status === 409
     && playRefusalToHttp('{"refusal":"purchase_payload_mismatch"}')?.code === 'purchase_payload_mismatch'
+    && playRefusalToHttp('{"refusal":"not_consumable"}')?.status === 409
     && playRefusalToHttp('{"refusal":"rate_limited"}')?.status === 429
     && playRefusalToHttp('{"refusal":"not_signed_in"}')?.status === 403
     && playRefusalToHttp('{"refusal":"bad_purchase_token"}')?.status === 400);
 check('playRefusalToHttp returns null for junk/unknown refusals',
   playRefusalToHttp('not json') === null && playRefusalToHttp('{"refusal":"other"}') === null && playRefusalToHttp(null) === null);
+check('playRefusalToHttp maps the SCRUM-47 slot refusals (not_clan_head 403 · slot_cap_reached 409)',
+  playRefusalToHttp('{"refusal":"not_clan_head"}')?.code === 'not_clan_head'
+    && playRefusalToHttp('{"refusal":"not_clan_head"}')?.status === 403
+    && playRefusalToHttp('{"refusal":"slot_cap_reached"}')?.code === 'slot_cap_reached'
+    && playRefusalToHttp('{"refusal":"slot_cap_reached"}')?.status === 409);
 check('playApiStatusToHttp maps 404/400 → purchase_not_found, else play_unavailable',
   playApiStatusToHttp(404).code === 'purchase_not_found' && playApiStatusToHttp(400).status === 400
     && playApiStatusToHttp(500).code === 'play_unavailable' && playApiStatusToHttp(503).status === 502);
@@ -272,6 +309,75 @@ check('productPurchaseUrl encodes the path parameters',
   purchaseUrl);
 check('acknowledgeProductPurchaseUrl appends :acknowledge',
   acknowledgeProductPurchaseUrl(PLAY_PACKAGE_NAME, 'credits_1000', 'tok').endsWith('/tokens/tok:acknowledge'));
+check('consumeProductPurchaseUrl appends :consume',
+  consumeProductPurchaseUrl(PLAY_PACKAGE_NAME, 'credits_1000', tokenWithSpecials)
+    === `${PLAY_API_BASE}/applications/app.josspaperar/purchases/products/credits_1000/tokens/tok%2Fen%2Bwith%3Dchars:consume`,
+  consumeProductPurchaseUrl(PLAY_PACKAGE_NAME, 'credits_1000', tokenWithSpecials));
+
+// ── settlement decision: consume for consumables, acknowledge for permanent unlocks ──
+const settle = (
+  consumable: boolean,
+  recordedConsumed: boolean,
+  recordedAcknowledged: boolean,
+  observedConsumed: boolean,
+  observedAcknowledged: boolean,
+) => nextSettlementAction({
+  consumable, recordedConsumed, recordedAcknowledged, observedConsumed, observedAcknowledged,
+});
+check('settlement: a consumable not yet consumed → consume', settle(true, false, false, false, false) === 'consume');
+check('settlement: a consumable already consumed at the provider → mark_consumed',
+  settle(true, false, false, true, true) === 'mark_consumed');
+check('settlement: a consumable recorded as consumed → none (replay settles nothing)',
+  settle(true, true, true, false, false) === 'none');
+check('settlement: a consumable acknowledged but never consumed → consume',
+  settle(true, false, true, false, true) === 'consume');
+check('settlement: a decoration not yet acknowledged → acknowledge',
+  settle(false, false, false, false, false) === 'acknowledge');
+check('settlement: a decoration already acknowledged at the provider → mark_acknowledged',
+  settle(false, false, false, false, true) === 'mark_acknowledged');
+check('settlement: a decoration recorded as acknowledged → none',
+  settle(false, false, true, false, false) === 'none');
+
+// ── provider calls against a mock fetch (no real Play API) ──────────────────
+type FetchCall = { url: string; init?: RequestInit };
+const consumeCalls: FetchCall[] = [];
+const consumeOk = await consumeProductPurchase('access-token-1', 'credits_1000', 'token-abc', {
+  fetchImpl: async (url, init) => {
+    consumeCalls.push({ url, init });
+    return new Response(null, { status: 200 });
+  },
+});
+check('mock Google API: consumeProductPurchase POSTs the :consume URL with a bearer token and no body',
+  consumeCalls.length === 1
+    && consumeCalls[0].url === consumeProductPurchaseUrl(PLAY_PACKAGE_NAME, 'credits_1000', 'token-abc')
+    && consumeCalls[0].url.endsWith('/purchases/products/credits_1000/tokens/token-abc:consume')
+    && consumeCalls[0].init?.method === 'POST'
+    && (consumeCalls[0].init?.headers as Record<string, string> | undefined)?.Authorization === 'Bearer access-token-1'
+    && consumeCalls[0].init?.body === undefined
+    && consumeOk.ok === true && consumeOk.status === 200,
+  JSON.stringify({ call: consumeCalls[0], result: consumeOk }));
+
+const consumeFail = await consumeProductPurchase('access-token-1', 'credits_1000', 'token-abc', {
+  fetchImpl: async () => new Response('already consumed', { status: 400 }),
+});
+check('mock Google API: a non-2xx consume answer is ok:false with the provider detail',
+  consumeFail.ok === false && consumeFail.status === 400 && consumeFail.detail === 'already consumed',
+  JSON.stringify(consumeFail));
+
+const ackCalls: FetchCall[] = [];
+const ackOk = await acknowledgeProductPurchase('access-token-1', 'decoration_lanterns', 'token-xyz', {
+  fetchImpl: async (url, init) => {
+    ackCalls.push({ url, init });
+    return new Response(null, { status: 204 });
+  },
+});
+check('mock Google API: acknowledgeProductPurchase POSTs the :acknowledge URL with the {} body',
+  ackCalls.length === 1
+    && ackCalls[0].url === acknowledgeProductPurchaseUrl(PLAY_PACKAGE_NAME, 'decoration_lanterns', 'token-xyz')
+    && ackCalls[0].init?.method === 'POST'
+    && ackCalls[0].init?.body === '{}'
+    && ackOk.ok === true && ackOk.status === 204,
+  JSON.stringify({ call: ackCalls[0], result: ackOk }));
 
 // ── the RS256 service-account JWT round trip ────────────────────────────────
 function derToPem(der: ArrayBuffer): string {
@@ -331,19 +437,47 @@ if (credential) {
 // ═══ 3 · the Edge Function wiring ════════════════════════════════════════════
 section('3 · verify-play-purchase wiring');
 
-check('it calls begin_play_purchase, grant_play_purchase and ack_play_purchase',
+check('it calls begin_play_purchase, grant_play_purchase, consume_play_purchase and ack_play_purchase',
   edgeFn.includes("rpc('begin_play_purchase'")
     && edgeFn.includes("rpc('grant_play_purchase'")
+    && edgeFn.includes("rpc('consume_play_purchase'")
     && edgeFn.includes("rpc('ack_play_purchase'"));
 check('it calls begin_play_purchase BEFORE the Developer API lookup',
   edgeFn.indexOf("rpc('begin_play_purchase'") < edgeFn.indexOf('await fetchAccessToken()')
     && edgeFn.indexOf("rpc('begin_play_purchase'") < edgeFn.indexOf('await fetchProductPurchase('),
   'the catalogue/rate gate must run before any provider call');
-check('it grants BEFORE it acknowledges (ack only after the grant RPC)',
-  edgeFn.indexOf("rpc('grant_play_purchase'") < edgeFn.indexOf('await acknowledgePurchase(accessToken'),
-  'acknowledgePurchase(accessToken...) appears before the grant RPC');
-check('it acknowledges only after the grant succeeded (the error branch returns first)',
-  edgeFn.indexOf('if (grantError)') < edgeFn.indexOf('await acknowledgePurchase(accessToken'));
+check('it sends the purchase token to begin_play_purchase (the replay lookup)',
+  /p_purchase_token:\s*purchaseToken/.test(edgeFn) && edgeFn.includes('gate.replay'));
+check('a replayed token is answered from the recorded receipt before the grant RPC',
+  edgeFn.indexOf('if (replay)') > -1
+    && edgeFn.indexOf('if (replay)') < edgeFn.indexOf("rpc('grant_play_purchase'")
+    && /receipt = gate\.receipt/.test(edgeFn),
+  'the replay path must not call the grant RPC again');
+check('it grants BEFORE it settles with the provider (consume/ack only after the grant RPC)',
+  edgeFn.indexOf("rpc('grant_play_purchase'") < edgeFn.indexOf('await consumeProductPurchase(')
+    && edgeFn.indexOf("rpc('grant_play_purchase'") < edgeFn.indexOf('await acknowledgeProductPurchase('),
+  'a provider settlement call appears before the grant RPC');
+check('it settles only after the grant succeeded (the error branch returns first)',
+  edgeFn.indexOf('if (grantError)') < edgeFn.indexOf('await consumeProductPurchase(')
+    && edgeFn.indexOf('if (grantError)') < edgeFn.indexOf('await acknowledgeProductPurchase('));
+check('the consumable classification comes from the server product row',
+  edgeFn.includes('const consumable = gate.consumable === true'));
+check('the settlement step is decided by nextSettlementAction',
+  edgeFn.includes('nextSettlementAction(settlementState())'));
+check('it consumes a consumable and records the timestamp through consume_play_purchase',
+  edgeFn.includes('await consumeProductPurchase(') && edgeFn.includes("rpc('consume_play_purchase'"));
+check('it acknowledges a permanent unlock and records it through ack_play_purchase',
+  edgeFn.includes('await acknowledgeProductPurchase(') && edgeFn.includes("rpc('ack_play_purchase'"));
+check('it records consumption only after the consume call succeeded',
+  /if \(result\.ok\) \{\s*observed\.consumed = true;/.test(edgeFn),
+  'consumed must not be set without a successful provider answer');
+check('the receipt carries consumable / acknowledged / consumed',
+  edgeFn.includes('consumable,')
+    && edgeFn.includes('acknowledged: recordedAcknowledged || observed.acknowledged')
+    && edgeFn.includes('consumed: recordedConsumed || observed.consumed'));
+check('a failed settle still returns the receipt with acknowledged:false / consumed:false',
+  /acknowledged: recordedAcknowledged \|\| observed\.acknowledged/.test(edgeFn)
+    && /consumed: recordedConsumed \|\| observed\.consumed/.test(edgeFn));
 check('it writes no table directly — only the RPCs move money',
   !/\.from\(['"](ledger_events|inventory|play_purchases|play_products)['"]\)/.test(edgeFn),
   'a direct table write bypasses the grant transaction');
@@ -360,8 +494,6 @@ check('it sends the JWT-resolved user id as the grant actor',
   edgeFn.includes('p_actor: actorId') && edgeFn.includes('const actorId = authData.user.id'));
 check('it sends the server-verified purchaseTime to the grant RPC',
   edgeFn.includes('p_purchase_time: verdict.purchaseTimeIso'));
-check('acknowledged:false is returned with the grant receipt on an ack failure',
-  /acknowledged = true/.test(edgeFn) && /return json\(\{ \.\.\.base, acknowledged \}\)/.test(edgeFn));
 check('it reads the service-account credential through env.ts (the shared playpurchase helper)',
   read('supabase/functions/_shared/playpurchase.ts').includes("import { playServiceAccountJson } from './env.ts'")
     && read('supabase/functions/_shared/playpurchase.ts').includes('playServiceAccountJson;')
@@ -456,6 +588,337 @@ check('a bundle whose composed_of is the empty array grants the item itself',
     && !/coalesce\(c\.composed_of, array\[c\.code\]\)/.test(hardeningSql),
   'a NULL-only coalesce grants zero items for an empty composed_of array');
 
+// ═══ 4c · the slots product — SCRUM-47 · 20261229220000_play_slots.sql ═══════
+section('4c · 20261229220000 — the slots product kind + cap raise');
+
+const slotsMig = read('supabase/migrations/20261229220000_play_slots.sql');
+const slotsSql = slotsMig.replace(/--.*$/gm, '');
+const grantFn = /create or replace function public\.grant_play_purchase\([\s\S]*?\n\$\$;/.exec(slotsSql)?.[0] ?? '';
+const saveAncestorFn = /create or replace function public\.save_ancestor\([\s\S]*?\n\$\$;/.exec(slotsSql)?.[0] ?? '';
+
+check('the slot product is seeded — slot_1 = one ancestor slot',
+  /insert into public\.play_products \(product_id, kind, credits, item_code, slots\)[\s\S]{0,160}'slot_1', 'slots', null, null, 1/.test(slotsSql));
+check('play_products.kind gains slots and the grant_shape CHECK pins the slots shape',
+  /kind in \('credits', 'offering', 'decoration', 'slots'\)/.test(slotsSql)
+    && /kind = 'slots' and credits is null and item_code is null and slots is not null/.test(slotsSql));
+check('play_purchases records the slot entitlement — slots_granted and clan_id, kind gains slots',
+  /add column slots_granted integer not null default 0 check \(slots_granted >= 0\)/.test(slotsSql)
+    && /add column clan_id uuid references public\.clans \(id\) on delete set null/.test(slotsSql)
+    && /play_purchases_kind_check[\s\S]{0,120}'slots'/.test(slotsSql));
+check('⚠️ ancestors.slot widens past 9 — an 11th tablet could not be placed otherwise',
+  /add constraint ancestors_slot_check check \(slot between 0 and 99\)/.test(slotsSql)
+    && saveAncestorFn.includes('generate_series(0, 99)'));
+check('⚠️ save_ancestor still refuses at the clan cap with P0001 no altar slot is free',
+  saveAncestorFn.includes('no altar slot is free in this clan')
+    && saveAncestorFn.includes('v_slot >= v_cap'));
+check('grant_play_purchase is re-declared IN FULL with the slots branch',
+  grantFn.length > 0 && grantFn.includes("v_product.kind = 'slots'")
+    && grantFn.includes('update public.clans set ancestor_cap = v_new_cap'));
+check('the slots branch resolves the buyer clan as head/co_head, founder-first, and locks the row',
+  /m\.role in \('head', 'co_head'\)/.test(grantFn)
+    && /order by \(c\.created_by = v_uid\) desc, c\.created_at asc, c\.id asc/.test(grantFn)
+    && /for update of c/.test(grantFn));
+check('the 100 cap ceiling is refused with the named slot_cap_reached refusal',
+  /c_slot_cap_max constant integer := 100/.test(grantFn)
+    && /'refusal', 'slot_cap_reached'/.test(grantFn));
+check('a buyer without head power is refused not_clan_head 42501',
+  /errcode = '42501',\s*\n\s*detail = json_build_object\('refusal', 'not_clan_head'\)/.test(grantFn));
+check('replay is still checked before the rate limit, and the receipt is idempotent',
+  grantFn.indexOf('purchase_token_digest = v_digest') < grantFn.indexOf("rate_limit_allow(v_uid, 'grant_play_purchase'")
+    && (grantFn.match(/'idempotent_replay'/g) ?? []).length >= 3);
+check('the slots receipt carries slots_granted, clan_id and ancestor_cap (fresh + both replay paths)',
+  (grantFn.match(/'slots_granted'/g) ?? []).length >= 3
+    && (grantFn.match(/'clan_id'/g) ?? []).length >= 3
+    && (grantFn.match(/'ancestor_cap'/g) ?? []).length >= 3);
+check('the re-created grant keeps its service_role-only posture',
+  /revoke execute on function public\.grant_play_purchase\(uuid, text, text, text, timestamptz\)[\s\S]*?from public, anon, authenticated/i.test(slotsSql)
+    && /grant execute on function public\.grant_play_purchase\(uuid, text, text, text, timestamptz\)[\s\S]*?to service_role/i.test(slotsSql));
+check('the consolidated grant keeps SCRUM-309\'s purchase_revoked refusal BEFORE the replay branch',
+  grantFn.includes("'refusal', 'purchase_revoked'")
+    && grantFn.indexOf('play_revocations') >= 0
+    && grantFn.indexOf('play_revocations') < grantFn.indexOf('select * into v_existing'));
+check('guard: the purchase_revoked detector misses a body that only mentions the refusal text after replay',
+  (() => {
+    const fake = "select * into v_existing from public.play_purchases; if x then raise exception 'r' using errcode = '23514', detail = json_build_object('refusal', 'purchase_revoked')::text; end if; if exists (select 1 from public.play_revocations where purchase_token_digest = v_digest) then null; end if;";
+    return !(fake.includes("'refusal', 'purchase_revoked'")
+      && fake.indexOf('play_revocations') >= 0
+      && fake.indexOf('play_revocations') < fake.indexOf('select * into v_existing'));
+  })());
+check('the consolidated grant keeps PR #155\'s cash_rail_closed gate AFTER the replay branch and BEFORE the advisory lock',
+  grantFn.includes("v_closed_at := public.rail_closed_at('cash_rail_closed_at')")
+    && grantFn.includes("'refusal', 'cash_rail_closed'")
+    && grantFn.indexOf('select * into v_existing') < grantFn.indexOf("rail_closed_at('cash_rail_closed_at')")
+    && grantFn.indexOf("rail_closed_at('cash_rail_closed_at')") < grantFn.indexOf('pg_advisory_xact_lock'));
+const hasConsumableReceiptKeys = (body: string): boolean => (body.match(/'consumable'/g) ?? []).length >= 3;
+check('the consolidated grant keeps PR #156\'s consumable / consumed receipt keys on every path',
+  hasConsumableReceiptKeys(grantFn)
+    && (grantFn.match(/'consumed'/g) ?? []).length >= 3
+    && grantFn.includes("'consumable',       v_existing.kind <> 'decoration'")
+    && grantFn.includes("'consumed',         false"));
+check('the consolidated file re-declares the schema pieces the carried branches read, idempotently',
+  /create or replace function public\.rail_closed_at\(p_key text\)/.test(slotsSql)
+    && /insert into public\.app_config \(key, value\) values\s*\n\s*\('cash_rail_closed_at', 'null'::jsonb\),\s*\n\s*\('ads_closed_at', 'null'::jsonb\)\s*\non conflict \(key\) do nothing;/.test(slotsSql)
+    && /add column if not exists consumable boolean not null generated always as \(kind <> 'decoration'\) stored/.test(slotsSql)
+    && /add column if not exists consumed_at timestamptz/.test(slotsSql)
+    && /grant execute on function public\.rail_closed_at\(text\) to service_role/.test(slotsSql)
+    && /revoke all on function public\.rail_closed_at\(text\) from authenticated/.test(slotsSql));
+check('guard: the cash_rail_closed detector misses a gate placed before the replay branch',
+  (() => {
+    const fake = "v_closed_at := public.rail_closed_at('cash_rail_closed_at'); if v_closed_at is not null then raise exception 'c' using errcode = 'P0001', detail = json_build_object('refusal', 'cash_rail_closed')::text; end if; select * into v_existing from public.play_purchases; perform pg_advisory_xact_lock(1);";
+    return !(fake.includes("v_closed_at := public.rail_closed_at('cash_rail_closed_at')")
+      && fake.includes("'refusal', 'cash_rail_closed'")
+      && fake.indexOf('select * into v_existing') < fake.indexOf("rail_closed_at('cash_rail_closed_at')")
+      && fake.indexOf("rail_closed_at('cash_rail_closed_at')") < fake.indexOf('pg_advisory_xact_lock'));
+  })());
+check('guard: the consumable-receipt detector misses a minimal grant body without the consumable key and hits one with three',
+  (() => {
+    const withoutKey = "select * into v_existing from public.play_purchases where purchase_token_digest = v_digest; if found then return jsonb_build_object('idempotent_replay', true, 'consumed', v_existing.consumed_at is not null); end if; return jsonb_build_object('granted', true, 'consumed', false);";
+    const withThreeKeys = "jsonb_build_object('consumable', v_product.consumable, 'consumed', false) || jsonb_build_object('consumable', v_existing.consumable, 'consumed', true) || jsonb_build_object('consumable', true)";
+    return !hasConsumableReceiptKeys(withoutKey) && hasConsumableReceiptKeys(withThreeKeys);
+  })());
+// ── the consume migration (SCRUM-285 follow-up) ─────────────────────────────
+check('consume migration: play_products.consumable is a generated (kind <> decoration) column',
+  /add column consumable boolean not null generated always as \(kind <> 'decoration'\) stored/i.test(consumeMigration));
+check('consume migration: play_purchases gains consumed_at',
+  /add column consumed_at timestamptz/i.test(consumeMigration));
+check('consume migration: the old 2-argument begin_play_purchase is dropped',
+  /drop function public\.begin_play_purchase\(uuid, text\)/i.test(consumeMigration));
+const replayBranchAt = consumeMigration.search(/'replay',\s+true/);
+const beginRateLimitAt = consumeMigration.indexOf('rate_limit_allow');
+check('consume migration: begin_play_purchase answers a replay BEFORE the rate limit',
+  replayBranchAt > -1 && beginRateLimitAt > -1 && replayBranchAt < beginRateLimitAt,
+  'the replay receipt must be returned before rate_limit_allow');
+check('consume migration: grant receipts carry consumable and consumed',
+  /'consumable',\s+v_product\.consumable/.test(consumeMigration)
+    && /'consumed',\s+v_existing\.consumed_at is not null/.test(consumeMigration)
+    && /'consumed',\s+false/.test(consumeMigration));
+check('consume migration: consume_play_purchase records consumed_at and acknowledged_at idempotently',
+  /consumed_at = coalesce\(consumed_at, now\(\)\)/i.test(consumeMigration)
+    && /acknowledged_at = coalesce\(acknowledged_at, now\(\)\)/i.test(consumeMigration));
+check('consume migration: consume_play_purchase refuses a non-consumable product',
+  /not_consumable/.test(consumeMigration) && /v_consumable is distinct from true/i.test(consumeMigration));
+
+const CONSUME_RPC_SIGNATURES: [string, string][] = [
+  ['begin_play_purchase', 'uuid, text, text'],
+  ['grant_play_purchase', 'uuid, text, text, text, timestamptz'],
+  ['consume_play_purchase', 'uuid, text'],
+];
+for (const [name, args] of CONSUME_RPC_SIGNATURES) {
+  const def = new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?security definer`, 'i');
+  check(`consume migration: ${name} is SECURITY DEFINER`, def.test(consumeMigration));
+  const argPattern = args.replace(/, /g, ',\\s*');
+  const revoked = new RegExp(
+    `revoke execute on function public\\.${name}\\(${argPattern}\\)[\\s\\S]*?from public, anon, authenticated`,
+    'i',
+  );
+  check(`consume migration: ${name} is revoked from public/anon/authenticated`, revoked.test(consumeMigration));
+  const granted = new RegExp(
+    `grant execute on function public\\.${name}\\(${argPattern}\\)[\\s\\S]*?to service_role`,
+    'i',
+  );
+  check(`consume migration: ${name} is granted to service_role`, granted.test(consumeMigration));
+}
+
+const consumeBeginFn =
+  /create or replace function public\.begin_play_purchase\([\s\S]*?\n\$\$;/.exec(consumeMigration)?.[0] ?? '';
+check('consume migration: begin_play_purchase carries the global Play API budget gate',
+  consumeBeginFn.includes('play_api_quota_take(')
+    && /if not public\.play_api_quota_take\([\s\S]{0,160}'refusal', 'rate_limited'/.test(consumeBeginFn),
+  'the re-created 3-argument begin_play_purchase dropped the 20261229150000 daily budget gate');
+const revokedBeforeReplay = (sql: string): boolean =>
+  /if exists \(select 1 from public\.play_revocations where purchase_token_digest = v_digest\) then/.test(sql)
+    && /errcode = '23514'[\s\S]{0,120}'refusal', 'purchase_revoked'/.test(sql)
+    && sql.indexOf('public.play_revocations') > -1
+    && sql.indexOf('public.play_revocations') < sql.indexOf("'idempotent_replay'");
+check('consume migration: begin_play_purchase refuses a revoked token BEFORE the replay receipt',
+  revokedBeforeReplay(consumeBeginFn),
+  'the re-created begin_play_purchase dropped the purchase_revoked gate before its replay receipt (the Edge Function answers a begin replay without calling grant_play_purchase)');
+const consumeGrantFn =
+  /create or replace function public\.grant_play_purchase\([\s\S]*?\n\$\$;/.exec(consumeMigration)?.[0] ?? '';
+check('consume migration: grant_play_purchase carries the empty-composed_of guard',
+  /coalesce\(nullif\(c\.composed_of, '\{\}'::text\[\]\), array\[c\.code\]\)/.test(consumeGrantFn)
+    && !/coalesce\(c\.composed_of, array\[c\.code\]\)/.test(consumeGrantFn),
+  'the re-created grant_play_purchase dropped the 20261229150000 composed_of guard');
+check('consume migration: grant_play_purchase refuses a revoked token BEFORE the replay branch',
+  revokedBeforeReplay(consumeGrantFn),
+  'the re-created grant_play_purchase dropped the 20261229160000 purchase_revoked gate (or moved it after the replay)');
+check('consume migration: grant_play_purchase refuses a closed rail AFTER the replay branch',
+  /public\.rail_closed_at\('cash_rail_closed_at'\)/.test(consumeGrantFn)
+    && /errcode = 'P0001'[\s\S]{0,120}'refusal', 'cash_rail_closed'/.test(consumeGrantFn)
+    && /v_closed_at is not null and p_purchase_time >= v_closed_at/.test(consumeGrantFn)
+    && consumeGrantFn.indexOf('public.rail_closed_at') > consumeGrantFn.indexOf("'idempotent_replay'"),
+  'the re-created grant_play_purchase dropped the 20261229170000 cash_rail_closed gate (or moved it before the replay)');
+check('consume migration: rail_closed_at is re-declared and service_role-only, knobs seeded open',
+  /create or replace function public\.rail_closed_at\(p_key text\)[\s\S]*?security definer/i.test(consumeMigration)
+    && /revoke all on function public\.rail_closed_at\(text\) from public/.test(consumeMigration)
+    && /revoke all on function public\.rail_closed_at\(text\) from anon/.test(consumeMigration)
+    && /revoke all on function public\.rail_closed_at\(text\) from authenticated/.test(consumeMigration)
+    && /grant execute on function public\.rail_closed_at\(text\) to service_role/.test(consumeMigration)
+    && /'cash_rail_closed_at', 'null'::jsonb[\s\S]*?on conflict \(key\) do nothing/i.test(consumeMigration),
+  'the closed-at gate needs rail_closed_at + the seeded knobs to resolve on a tree without 20261229170000');
+
+// ── the replay-resume budget migration (SCRUM-285 follow-up, t_634ca23b) ────
+const replayBudgetMig = read('supabase/migrations/20261230160000_play_purchase_replay_budget.sql');
+const replayBudgetSql = replayBudgetMig.replace(/--.*$/gm, '');
+const replayBeginFn =
+  /create or replace function public\.begin_play_purchase\([\s\S]*?\n\$\$;/.exec(replayBudgetSql)?.[0] ?? '';
+
+const replayResumeCarriesField = (sql: string): boolean =>
+  /'resume_allowed',\s*v_resume_allowed/.test(sql);
+
+const replayResumeGateChargesOnlyUnsettled = (fn: string): boolean => {
+  const gate = /if not coalesce\(v_settled, false\) then([\s\S]*?)\n\s*else\b([\s\S]*?)\n\s*end if;/.exec(fn);
+  if (!gate) return false;
+  const unsettled = gate[1];
+  const settled = gate[2];
+  return /v_resume_allowed := public\.rate_limit_allow\(p_actor, 'verify_play_purchase', c_per_min\);/.test(unsettled)
+    && /if v_resume_allowed then[\s\S]*?v_resume_allowed := public\.play_api_quota_take\(c_provider_calls\);/.test(unsettled)
+    && /v_resume_allowed := true;/.test(settled)
+    && !/rate_limit_allow|play_api_quota_take/.test(settled);
+};
+
+check('replay-budget migration: re-creates ONLY begin_play_purchase (grant_play_purchase untouched)',
+  (replayBudgetSql.match(/create or replace function public\./g) ?? []).length === 1
+    && /create or replace function public\.begin_play_purchase\(/.test(replayBudgetSql)
+    && !/grant_play_purchase/.test(replayBudgetSql),
+  'grant_play_purchase is owned by 20261229220000_play_slots.sql and must not be re-declared here');
+check('replay-budget migration: header names the finding and the 20261229190000 derivation',
+  /t_9b242833/.test(replayBudgetMig) && /20261229190000/.test(replayBudgetMig));
+check('replay-budget migration: begin_play_purchase is SECURITY DEFINER with a pinned search_path',
+  /create or replace function public\.begin_play_purchase\([\s\S]*?security definer[\s\S]*?set search_path = public, pg_temp/i.test(replayBudgetSql));
+check('replay-budget migration: begin_play_purchase keeps its service_role-only posture',
+  /revoke execute on function public\.begin_play_purchase\(uuid,\s*text,\s*text\)[\s\S]*?from public, anon, authenticated/i.test(replayBudgetSql)
+    && /grant execute on function public\.begin_play_purchase\(uuid,\s*text,\s*text\)[\s\S]*?to service_role/i.test(replayBudgetSql));
+check('replay-budget migration: the replay jsonb carries the top-level resume_allowed gate field',
+  replayResumeCarriesField(replayBeginFn),
+  'the replay answer must carry resume_allowed next to allowed/replay');
+check('replay-budget migration: settled is consumable → consumed_at, decoration → acknowledged_at',
+  /v_settled := case v_product\.consumable\s+when true\s+then v_existing\.consumed_at is not null\s+when false\s+then v_existing\.acknowledged_at is not null\s+end;/.test(replayBeginFn),
+  'a null consumable must leave v_settled NULL so the replay counts as unsettled');
+const replayRateAt = replayBeginFn.indexOf('public.rate_limit_allow(p_actor, \'verify_play_purchase\'');
+const replayBudgetAt = replayBeginFn.indexOf('public.play_api_quota_take(c_provider_calls)');
+check('replay-budget migration: the unsettled replay charges the per-user limiter then the daily budget',
+  replayResumeGateChargesOnlyUnsettled(replayBeginFn)
+    && replayRateAt > -1 && replayBudgetAt > replayRateAt,
+  'the limiter and the budget take must sit inside the unsettled branch, in that order');
+check('replay-budget migration: the settled replay branch takes no rate limit and no budget',
+  replayResumeGateChargesOnlyUnsettled(replayBeginFn)
+    && !/v_resume_allowed := public\.play_api_quota_take/.test(
+      /if not coalesce\(v_settled, false\) then[\s\S]*?\n\s*else\b([\s\S]*?)\n\s*end if;/.exec(replayBeginFn)?.[1] ?? 'v_resume_allowed := public.play_api_quota_take'),
+  'the else branch must only set v_resume_allowed := true');
+check('replay-budget migration: the fresh path keeps its rate limit and daily budget refusal',
+  /if not public\.rate_limit_allow\(p_actor, 'verify_play_purchase', c_per_min\) then[\s\S]{0,160}'refusal', 'rate_limited'/.test(replayBeginFn)
+    && /if not public\.play_api_quota_take\(c_provider_calls\) then[\s\S]{0,160}'refusal', 'rate_limited'/.test(replayBeginFn));
+check('replay-budget migration: a revoked token is still refused BEFORE the replay receipt',
+  revokedBeforeReplay(replayBeginFn));
+check('replay-budget migration: the replay receipt is never a refusal (allowed:true, replay:true)',
+  /'allowed',\s+true,\s*'replay',\s+true,\s*'resume_allowed',\s+v_resume_allowed/.test(replayBeginFn),
+  'the replay answer must stay allowed:true with resume_allowed as a gate field, never refusal:rate_limited');
+check('guard: the unsettled-gate detector misses a version that charges every replay',
+  !replayResumeGateChargesOnlyUnsettled(
+    "v_settled := case v_product.consumable when true then v_existing.consumed_at is not null when false then v_existing.acknowledged_at is not null end; v_resume_allowed := public.rate_limit_allow(p_actor, 'verify_play_purchase', c_per_min); if v_resume_allowed then v_resume_allowed := public.play_api_quota_take(c_provider_calls); end if;"));
+check('guard: the unsettled-gate detector misses a version that takes the budget on a settled replay',
+  !replayResumeGateChargesOnlyUnsettled(
+    replayBeginFn.replace('v_resume_allowed := true;', 'v_resume_allowed := public.play_api_quota_take(c_provider_calls);')));
+check('guard: the resume_allowed field detector misses a replay jsonb without the field',
+  !replayResumeCarriesField(replayBeginFn.replace(/'resume_allowed',\s*v_resume_allowed,/, '')));
+
+check('replay-budget Edge Function: BeginGate declares resume_allowed and defaults to true when absent',
+  edgeFn.includes('readonly resume_allowed?: boolean;')
+    && edgeFn.includes('const resumeAllowed = gate.resume_allowed !== false;'));
+check('replay-budget Edge Function: the §6 replay refresh is gated on resumeAllowed',
+  edgeFn.includes("if (replay && step !== 'none' && resumeAllowed) {"));
+check('replay-budget Edge Function: the consume/acknowledge provider call is gated on resumeAllowed',
+  edgeFn.includes("if (resumeAllowed && (step === 'consume' || step === 'acknowledge')) {"));
+check('replay-budget Edge Function: resume_allowed is a gate input only — no client-visible response field',
+  !edgeFn.includes('resume_allowed:')
+    && !/\bresume_allowed\s*,/.test(edgeFn),
+  'the 200 recorded receipt must not gain a new response field');
+check('guard: the resumeAllowed gate detector misses an ungated replay refresh',
+  !("if (replay && step !== 'none') {").includes("if (replay && step !== 'none' && resumeAllowed) {"));
+check('guard: the resumeAllowed gate detector misses an ungated settlement call',
+  !("if (step === 'consume' || step === 'acknowledge') {").includes("if (resumeAllowed && (step === 'consume' || step === 'acknowledge')) {"));
+
+// ═══ 4d · the slots hardening — SCRUM-47 · 20261230120000_play_slots_hardening.sql
+section('4d · 20261230120000 — save_ancestor edit-path slot cap (no enforce_ancestor_cap re-declaration)');
+
+const hardenMig = read('supabase/migrations/20261230120000_play_slots_hardening.sql');
+const hardenSql = hardenMig.replace(/--.*$/gm, '');
+const hardenSaveAncestor = /create or replace function public\.save_ancestor\([\s\S]*?\n\$\$;/.exec(hardenSql)?.[0] ?? '';
+
+const slotCapGuardCoversEdit = (body: string): boolean =>
+  body.includes('if p_ancestor_id is not null and v_slot is not null and v_slot >= v_cap then')
+    && body.includes("'altar slot % is at or above the clan altar cap (%)'");
+
+const declaresAncestorCapTrigger = (sql: string): boolean =>
+  /function\s+(?:public\.)?enforce_ancestor_cap\s*\(/i.test(sql);
+
+check('the hardening migration re-declares save_ancestor IN FULL and keeps the 0..99 search',
+  hardenSaveAncestor.length > 0 && hardenSaveAncestor.includes('generate_series(0, 99)')
+    && hardenSaveAncestor.includes('no altar slot is free in this clan'));
+check('⚠️ the edit-path cap guard refuses an explicit p_slot at or above the clan cap (not only the insert path)',
+  slotCapGuardCoversEdit(hardenSaveAncestor));
+check('⚠️ the hardening migration does NOT declare enforce_ancestor_cap (a hosted db push applies 120000 after 130000)',
+  !declaresAncestorCapTrigger(hardenSql),
+  're-declaring enforce_ancestor_cap here reverts the 20261230130000 UPDATE-path slot rule on a hosted db push');
+check('guard: the edit-path cap-guard detector misses a body whose slot cap guard is insert-only',
+  !slotCapGuardCoversEdit("if p_ancestor_id is null and (v_slot is null or v_slot >= v_cap) then raise exception 'no altar slot is free in this clan' using errcode = 'P0001'; end if;"));
+check('guard: the enforce_ancestor_cap re-declaration detector FIRES on a declaration and misses a save_ancestor-only body',
+  declaresAncestorCapTrigger("create or replace function public.enforce_ancestor_cap() returns trigger language plpgsql as $$ begin return new; end; $$;")
+    && declaresAncestorCapTrigger("create or replace function enforce_ancestor_cap() returns trigger language plpgsql as $$ begin return new; end; $$;")
+    && !declaresAncestorCapTrigger("create or replace function public.save_ancestor() returns jsonb language plpgsql as $$ begin return null; end; $$;")
+    && !declaresAncestorCapTrigger("-- mentions public.enforce_ancestor_cap(\nselect 1;".replace(/--.*$/gm, '')));
+
+// ═══ 4d · the closed-at predicate + client read — 20261229170000_cash_rail_closed_at.sql
+section('4d · 20261229170000 — rail_closed_at + client_feature_flags, the client read of the closed-at knobs');
+
+const flagsMig = read('supabase/migrations/20261229170000_cash_rail_closed_at.sql');
+const flagsSql = flagsMig.replace(/--.*$/gm, '');
+const flagsFn =
+  /create or replace function public\.client_feature_flags\(\)[\s\S]*?\n\$\$;/.exec(flagsSql)?.[0] ?? '';
+
+check('the client read keeps its signature — returns table (cash_rail_enabled boolean, rewarded_ads_enabled boolean)',
+  /returns table \(cash_rail_enabled boolean, rewarded_ads_enabled boolean\)/i.test(flagsSql)
+    && flagsFn.length > 0);
+check('both booleans are derived from rail_closed_at() with DB now() (null or now() < closed_at)',
+  flagsFn.includes("public.rail_closed_at('cash_rail_closed_at')")
+    && flagsFn.includes("public.rail_closed_at('ads_closed_at')")
+    && flagsFn.includes('is null')
+    && flagsFn.includes('now() <'),
+  'the client read must be computed from the closed-at predicate, not from a stored boolean');
+check('client_feature_flags is SECURITY DEFINER and authenticated-only',
+  /create or replace function public\.client_feature_flags\(\)[\s\S]*?security definer/i.test(flagsSql)
+    && /revoke all on function public\.client_feature_flags\(\) from public/i.test(flagsSql)
+    && /revoke all on function public\.client_feature_flags\(\) from anon/i.test(flagsSql)
+    && /grant execute on function public\.client_feature_flags\(\) to authenticated/i.test(flagsSql));
+check('rail_closed_at is SECURITY DEFINER, service_role-only and fails closed on degenerate values',
+  /create or replace function public\.rail_closed_at\(p_key text\)[\s\S]*?security definer/i.test(flagsSql)
+    && /revoke all on function public\.rail_closed_at\(text\) from public/i.test(flagsSql)
+    && /revoke all on function public\.rail_closed_at\(text\) from authenticated/i.test(flagsSql)
+    && /grant execute on function public\.rail_closed_at\(text\) to service_role/i.test(flagsSql)
+    && /exception when others then\s*return now\(\);/i.test(flagsSql));
+check('the two knobs are seeded JSON null with on conflict do nothing (idempotent with 190000/220000)',
+  /'cash_rail_closed_at',\s*'null'::jsonb/.test(flagsSql)
+    && /'ads_closed_at',\s*'null'::jsonb/.test(flagsSql)
+    && /on conflict \(key\) do nothing/i.test(flagsSql));
+check('the retired boolean keys are deleted after preserving a closed state',
+  /delete from public\.app_config\s+where key in \('cash_rail_enabled', 'rewarded_ads_enabled'\)/i.test(flagsSql)
+    && /value is distinct from 'true'::jsonb/.test(flagsSql)
+    && /set value = to_jsonb\(now\(\)\)/.test(flagsSql));
+check('⚠️ the file does NOT re-declare grant_play_purchase / begin_play_purchase / ack_play_purchase',
+  !/function public\.grant_play_purchase/.test(flagsSql)
+    && !/function public\.begin_play_purchase/.test(flagsSql)
+    && !/function public\.ack_play_purchase/.test(flagsSql),
+  're-declaring the grant here would drop the branches 20261229220000 carries (purchase_revoked, consumable, slots)');
+check('guard: the client-read detector misses a body that does not read rail_closed_at', (() => {
+  const fake =
+    'create or replace function public.client_feature_flags() returns table (cash_rail_enabled boolean, rewarded_ads_enabled boolean) language sql stable security definer as $$ select true, true $$;';
+  return !(fake.includes("public.rail_closed_at('cash_rail_closed_at')")
+    && fake.includes("public.rail_closed_at('ads_closed_at')")
+    && fake.includes('is null')
+    && fake.includes('now() <'));
+})());
+
 // ═══ 5 · config.toml ════════════════════════════════════════════════════════
 section('5 · config.toml');
 check('verify-play-purchase is declared with verify_jwt = true',
@@ -480,6 +943,20 @@ const fakeEmptyCoalesce =
   'select coalesce(c.composed_of, array[c.code]) into v_items from public.offerings_catalog c where c.code = x;';
 check('guard: the composed_of detector FIRES on a NULL-only coalesce',
   /coalesce\(c\.composed_of, array\[c\.code\]\)/.test(fakeEmptyCoalesce));
+const fakeSlotsOrder =
+  "m.role in ('head', 'co_head') order by (c.created_by = v_uid) desc, c.created_at asc, c.id asc for update of c";
+check('guard: the founder-first detector FIRES on the ordering and misses a flipped one',
+  /order by \(c\.created_by = v_uid\) desc/.test(fakeSlotsOrder)
+    && !/order by \(c\.created_by = v_uid\) desc/.test(fakeSlotsOrder.replace('desc', 'asc')));
+check('guard: the slot_cap_reached detector is blind to an error without the refusal detail',
+  !/'refusal', 'slot_cap_reached'/.test("raise exception 'x' using errcode = 'P0001';"));
+const fakeConsumeBeforeGrant =
+  "const r = await consumeProductPurchase(token, id, tok); const g = await admin.rpc('grant_play_purchase', args);";
+check('guard: the settle-after-grant detector FIRES when the consume call precedes the grant RPC',
+  !(fakeConsumeBeforeGrant.indexOf("rpc('grant_play_purchase'") < fakeConsumeBeforeGrant.indexOf('await consumeProductPurchase(')));
+const fakeHardCodedConsumable = 'const consumable = true;';
+check('guard: the server-classification detector does NOT accept a hard-coded flag',
+  !fakeHardCodedConsumable.includes('const consumable = gate.consumable === true'));
 
 // ═══ 7 · the revocation migration (SCRUM-309) ═══════════════════════════════
 section('7 · 20261229160000 — the revocation record, the claw-back RPC, the sweep gate');
@@ -1001,15 +1478,21 @@ check('refusalCode reads the refusal code out of a Postgres detail JSON',
 check('playRefusalToHttp maps purchase_revoked → 409',
   playRefusalToHttp('{"refusal":"purchase_revoked"}')?.status === 409
     && playRefusalToHttp('{"refusal":"purchase_revoked"}')?.code === 'purchase_revoked');
+check('playRefusalToHttp maps cash_rail_closed → 409',
+  playRefusalToHttp('{"refusal":"cash_rail_closed"}')?.status === 409
+    && playRefusalToHttp('{"refusal":"cash_rail_closed"}')?.code === 'cash_rail_closed');
 
 // ═══ 13 · positive controls for the new detectors ═══════════════════════════
 section('13 · positive controls (SCRUM-309 detectors)');
 
 const fakeLateRevokeCheck = 'create or replace function public.grant_play_purchase(\n'
-  + "returns jsonb language plpgsql security definer as $$ begin return jsonb_build_object('idempotent_replay', true); if exists (select 1 from public.play_revocations where true) then raise exception 'x' using errcode = '23514', detail = json_build_object('refusal', 'purchase_revoked')::text; end if; end; $$;";
+  + "returns jsonb language plpgsql security definer as $$ begin return jsonb_build_object('idempotent_replay', true); if exists (select 1 from public.play_revocations where purchase_token_digest = v_digest) then raise exception 'x' using errcode = '23514', detail = json_build_object('refusal', 'purchase_revoked')::text; end if; end; $$;";
 check('guard: the revoked-before-replay detector FIRES when the check sits after the replay',
-  !(fakeLateRevokeCheck.indexOf("if exists (select 1 from public.play_revocations")
-    < fakeLateRevokeCheck.indexOf("'idempotent_replay', true")));
+  !revokedBeforeReplay(fakeLateRevokeCheck));
+const fakeBeginLateRevokeCheck = 'create or replace function public.begin_play_purchase(\n'
+  + "returns jsonb language plpgsql security definer as $$ begin if char_length(v_token) between 8 and 4096 then return jsonb_build_object('replay', true, 'receipt', jsonb_build_object('idempotent_replay', true)); end if; if exists (select 1 from public.play_revocations where purchase_token_digest = v_digest) then raise exception 'x' using errcode = '23514', detail = json_build_object('refusal', 'purchase_revoked')::text; end if; end; $$;";
+check('guard: the begin_play_purchase revoked-before-replay detector FIRES when the check sits after the replay',
+  !revokedBeforeReplay(fakeBeginLateRevokeCheck));
 const fakeUnconditionalRefund = "insert into public.ledger_events (user_id) values (v_uid);";
 check('guard: the zero-credit guard detector misses an unguarded refund insert',
   !/if v_credits_reversed > 0 then[\s\S]{0,500}insert into public\.ledger_events/.test(fakeUnconditionalRefund));
@@ -1025,6 +1508,50 @@ check('guard: the duplicated-fetchAccessToken detector FIRES on a local copy',
 const fakeMalformed400 = "return operatorFail('bad_envelope', 400);";
 check('guard: the malformed-payload detector FIRES when a malformed envelope answers 400',
   /operatorFail\('bad_(envelope|notification)', 400\)/.test(fakeMalformed400));
+
+// ═══ 14 · the edit-path slot cap in the trigger — 20261230130000 (t_c8c8535b) ═
+section('14 · 20261230130000 — the edit-path slot cap under the clan-row FOR SHARE lock');
+
+const editCapMig = read('supabase/migrations/20261230130000_play_slots_edit_cap_lock.sql');
+const editCapSql = editCapMig.replace(/--.*$/gm, '');
+const editCapTriggerFn =
+  /create or replace function public\.enforce_ancestor_cap\(\)[\s\S]*?\n\$\$;/.exec(editCapSql)?.[0] ?? '';
+
+const triggerReadsCapForShare = (body: string): boolean =>
+  /select ancestor_cap into cap\s+from public\.clans where id = new\.clan_id\s+for share;/.test(body);
+
+const triggerRefusesEditAboveCap = (body: string): boolean =>
+  body.includes("if tg_op = 'UPDATE' then")
+    && body.includes('if new.slot is distinct from old.slot and new.slot >= cap then')
+    && body.includes("'altar slot % is at or above the clan altar cap (%)'")
+    && body.includes("using errcode = 'P0001'");
+
+check('the edit-cap migration re-declares enforce_ancestor_cap IN FULL',
+  editCapTriggerFn.length > 0
+    && editCapTriggerFn.includes('create or replace function public.enforce_ancestor_cap()')
+    && editCapTriggerFn.includes('return new;'));
+check('⚠️ the trigger refuses a CHANGED slot at or above the clan cap (the race-closing rule)',
+  triggerRefusesEditAboveCap(editCapTriggerFn));
+check('⚠️ the trigger reads clans.ancestor_cap FOR SHARE (serialises with record_play_revocation)',
+  triggerReadsCapForShare(editCapTriggerFn));
+check('the trigger keeps the live_count >= cap count check and its check_violation errcode',
+  editCapTriggerFn.includes('if live_count >= cap then')
+    && editCapTriggerFn.includes("using errcode = 'check_violation'"));
+check('the trigger keeps the archiving early return and the missing-clan refusal',
+  editCapTriggerFn.includes('if new.archived_at is not null then')
+    && editCapTriggerFn.includes("raise exception 'clan % does not exist', new.clan_id;"));
+check('⚠️ the edit-cap migration does NOT re-declare save_ancestor (no clans-before-ancestors lock order)',
+  !/create or replace function public\.save_ancestor/i.test(editCapSql));
+check('guard: the edit-slot detector misses a guard that only covers the insert path',
+  !triggerRefusesEditAboveCap(
+    "if p_ancestor_id is null and (v_slot is null or v_slot >= v_cap) then\n"
+      + "  raise exception 'no altar slot is free in this clan' using errcode = 'P0001';\n"
+      + 'end if;'));
+check('guard: the edit-slot detector misses the lowercase tg_op spelling that never fires',
+  !triggerRefusesEditAboveCap(
+    editCapTriggerFn.replace("tg_op = 'UPDATE'", "tg_op = 'update'")));
+check('guard: the FOR SHARE detector misses a cap read without a row lock',
+  !triggerReadsCapForShare('select ancestor_cap into cap from public.clans where id = new.clan_id;'));
 
 // ── verdict ─────────────────────────────────────────────────────────────────
 console.log(`\n${'─'.repeat(64)}`);
