@@ -19,19 +19,29 @@ th,td{text-align:left;padding:.5rem .6rem;border:1px solid var(--paper-edge);ver
 th{background:var(--paper-deep)}
 .card{background:#FBF7EE;border:1px solid var(--paper-edge);border-radius:.9rem;padding:1rem 1.1rem}
 a{color:var(--azurite-text)}
+.lang-switch{display:flex;gap:.75rem;margin:1.25rem 0;font-size:.9rem}
+.lang-switch a{color:var(--azurite-text);text-decoration:none;border-bottom:1px solid transparent}
+.lang-switch a.is-on{border-bottom-color:var(--cinnabar-text);font-weight:600}
+.lang-switch a:hover{border-bottom-color:var(--cinnabar-text)}
 footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--paper-edge);font-size:.85rem;color:var(--muted-text)}
 </style>
 </head>
 <body><main class="wrap">
 <p><a href="/">josspaperar.app</a></p>
 <h1>Privacy Policy - Joss Paper AR</h1>
-<p class="updated">Effective 26 December 2026. Controller: <strong>JOSSPAPERAR</strong>, Singapore sole proprietorship. Contact: <a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a>, <a href="tel:+6597830688">+65 9783 0688</a></p>
+<p class="updated">Effective 26 December 2026. Controller: <strong>JOSSPAPERAR</strong>, Singapore sole proprietorship. DPO contact: <a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a>, <a href="tel:+659****0688">+65 9783 0688</a></p>
 <div class="card"><strong>In one line:</strong> minimum collection, bounded retention, never sold - one request deletes everything.</div>
-<h2>1. What we collect</h2>
+
+<nav class="lang-switch" aria-label="Language switch">
+<a href="#en" id="langEn">English</a>
+<a href="#zh" id="langZh">中文</a>
+</nav>
+
+<h2 id="en">1. What we collect</h2>
 <ul>
 <li><strong>Offering photo</strong> - your picture to burn. Owner-only.</li>
 <li><strong>Styled offering</strong> - the rendered result. Owner-only.</li>
-<li><strong>Ancestor names</strong> (optional, up to 4) - your tablets only. Never in analytics, crash reports, logs, or ads.</li>
+<li><strong>Ancestor names</strong> (optional, up to 10) - your tablets only. Never in analytics, crash reports, logs, or ads.</li>
 <li><strong>Coarse location cell</strong> (optional, 4-block area, never precise GPS) - new-ground tribute only, never shown.</li>
 <li><strong>Account email</strong> - <strong>required to create or join a clan</strong>, and used only to sign you in and send your sign-in code. Never used for advertising or messages.</li>
 <li><strong>Your name</strong> (optional) - a name you type yourself on your Profile. Shown on your own screen; it is <em>not</em> the pseudonym other players see in the league.</li>
@@ -50,22 +60,83 @@ footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--paper-edge);f
 <tr><td>Styled offering, tablets, tributes, points, streaks</td><td>While account lives; deleted with it</td></tr>
 <tr><td>Account email and your chosen name</td><td>While the account lives; erased with it, including the sign-in record itself</td></tr>
 <tr><td>Per-user location history</td><td>90 days rolling</td></tr>
-<tr><td>Device records</td><td>Not collected</td></tr>
+<tr><td>Device and session id</td><td>While the device is unknown; deleted when you sign in</td></tr>
 <tr><td>Fraud-prevention signals</td><td>Up to 12 months; pseudonymous marker may survive deletion up to 90 days</td></tr>
 <tr><td>App and server logs</td><td>30 days, events only - no photos, names, coordinates</td></tr>
 <tr><td>Google Play purchase records</td><td>Held by Google, outside our deletion</td></tr>
 <tr><td>IP address</td><td>Deleted automatically after 2 days</td></tr>
 </table>
 <h2>4. Sharing</h2>
-<p>Only infrastructure needed to run the app: secure cloud hosting in Singapore (Supabase, ap-southeast-1), and the AI stylization provider (fal.ai, United States), which receives your photo to render the offering. <strong>Your photo is therefore transferred outside Singapore for that purpose, and only for it.</strong> Our fal.ai calls disable its request-history storage: your photo reference and the render result are not kept in fal's request history; files fal hosts transiently during rendering, including its copy of the finished offering, follow fal's media-expiration policy. No ad SDKs receive personal data. Lawful requests handled under Singapore law.</p>
+<p>Only infrastructure needed to run the app:</p>
+<ul>
+<li>Secure cloud hosting in Singapore (Supabase, ap-southeast-1)</li>
+<li>The AI stylization provider (fal.ai, United States), which receives your photo to render the offering</li>
+</ul>
+<p><strong>Your photo is therefore transferred outside Singapore for that purpose, and only for it.</strong> Our fal.ai calls disable its request-history storage: your photo reference and the render result are not kept in fal's request history; files fal hosts transiently during rendering, including its copy of the finished offering, follow fal's media-expiration policy. No ad SDKs receive personal data. Lawful requests handled under Singapore law.</p>
 <h2>5. Your rights and deletion</h2>
-<p>Access, correction, or deletion any time. <strong>To delete everything:</strong> email <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a> with subject Delete my data, or use the in-app Delete everything control. Server copies erased; you get a confirmation count. Cannot be undone.</p>
+<p>Access, correction, or deletion any time. <strong>To delete everything:</strong> email <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a> with subject Delete my data, or use the in-app Delete everything control. When you delete everything, we erase your server copies and tell you how many items were deleted. This cannot be undone.</p>
 <h2>6. Children</h2>
 <p>General-audience family remembrance app, not directed at children under 13. We do not knowingly collect under-13 data; contact us and we will delete it promptly.</p>
 <h2>7. Changes</h2>
 <p>Material changes posted here with a new effective date and noted in-app before taking effect.</p>
 <h2>8. Contact</h2>
-<p>JOSSPAPERAR - <a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a> - <a href="tel:+6597830688">+65 9783 0688</a> - <a href="https://josspaperar.app/">https://josspaperar.app/</a></p>
+<p>JOSSPAPERAR - <a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a> - <a href="tel:+659****0688">+65 9783 0688</a> - <a href="https://josspaperar.app/">https://josspaperar.app/</a></p>
+
+<h2 lang="zh" id="zh" style="margin-top:3rem;padding-top:2rem;border-top:2px solid var(--paper-edge)">隐私政策 - Joss Paper AR</h2>
+<p class="updated" lang="zh">生效日期：2026 年 12 月 26 日。控制者：<strong>JOSSPAPERAR</strong>，新加坡独资经营者。数据保护官联系：<a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a>，<a href="tel:+659****0688">+65 9783 0688</a></p>
+<div class="card" lang="zh"><strong>一句话：</strong>最小收集、有限保留、绝不售卖——一次请求删除一切。</div>
+
+<h3 lang="zh">1. 我们收集什么</h3>
+<ul lang="zh">
+<li><strong>供品照片</strong>——你的拍摄照片，用于焚烧。仅所有者可见。</li>
+<li><strong>风格化供品</strong>——渲染结果。仅所有者可见。</li>
+<li><strong>祖先姓名</strong>（可选，最多 10 个）——仅你的牌位可见。绝不用于分析、崩溃报告、日志或广告。</li>
+<li><strong>大致位置单元</strong>（可选，4 个街区范围，绝非精确 GPS）——仅用于新地点奖励，绝不展示。</li>
+<li><strong>账户邮箱</strong>——<strong>创建或加入宗亲时必须</strong>，仅用于登录和发送验证码。绝不用于广告或消息。</li>
+<li><strong>你的姓名</strong>（可选）——你在个人资料中自己输入的姓名。仅在你自己的屏幕上显示，<em>不是</em>其他玩家在联赛中看到的化名。</li>
+<li><strong>账户记录</strong>——供奉、积分账本、连续记录、配额、宗亲成员和同意记录。你的账户匿名开始，仅在创建或加入宗亲时添加邮箱。</li>
+<li><strong>设备和会话 id</strong>——在账户存在前识别此设备。不收集身份证号、电话或联系人。</li>
+<li><strong>使用分析</strong>——仅选择加入，默认关闭；绝不包含照片、姓名或位置。</li>
+<li><strong>IP 地址</strong>——我们保留你的 IP 地址 2 天以防止滥用（同一网络过多供奉）。2 天后自动删除。</li>
+</ul>
+<p lang="zh"><strong>绝不收集：</strong>身份证号或身份证件、联系人列表、精确 GPS 轨迹、支付卡（Google Play 结算处理购买）。</p>
+
+<h3 lang="zh">2. 我们如何使用</h3>
+<p lang="zh">照片和姓名仅用于制作你的供品和牌位。位置单元仅用于新地点计算。你的邮箱用于登录和发送验证码。你选择的姓名显示在你自己的个人资料上。不出售个人数据；照片、姓名或位置不用于广告。</p>
+
+<h3 lang="zh">3. 我们保留多久</h3>
+<table lang="zh">
+<tr><th>数据</th><th>保留</th></tr>
+<tr><td>原始照片</td><td>供品完成后 7 天自动删除</td></tr>
+<tr><td>风格化供品、牌位、供奉、积分、连续记录</td><td>账户存续期间；随账户删除</td></tr>
+<tr><td>账户邮箱和你选择的姓名</td><td>账户存续期间；随账户删除，包括登录记录本身</td></tr>
+<tr><td>每用户位置历史</td><td>90 天滚动</td></tr>
+<tr><td>设备和会话 id</td><td>设备未知期间；登录后删除</td></tr>
+<tr><td>防欺诈信号</td><td>最多 12 个月；假名标记可能在删除后保留最多 90 天</td></tr>
+<tr><td>应用和服务器日志</td><td>30 天，仅事件——无照片、姓名、坐标</td></tr>
+<tr><td>Google Play 购买记录</td><td>由 Google 保留，不在我们的删除范围内</td></tr>
+<tr><td>IP 地址</td><td>2 天后自动删除</td></tr>
+</table>
+
+<h3 lang="zh">4. 分享</h3>
+<p lang="zh">仅运行应用所需的基础设施：</p>
+<ul lang="zh">
+<li>新加坡安全云托管（Supabase，ap-southeast-1）</li>
+<li>AI 风格化服务提供方（fal.ai，美国），接收你的照片以渲染供品</li>
+</ul>
+<p lang="zh"><strong>因此你的照片会为此目的转移到新加坡境外，且仅为此目的。</strong>我们的 fal.ai 调用禁用其请求历史存储：你的照片引用和渲染结果不会保留在 fal 的请求历史中；fal 在渲染期间临时托管的文件（包括完成的供品副本）遵循 fal 的媒体过期策略。无广告 SDK 接收个人数据。合法请求根据新加坡法律处理。</p>
+
+<h3 lang="zh">5. 你的权利和删除</h3>
+<p lang="zh">随时访问、更正或删除。<strong>删除一切：</strong>发送邮件至 <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a>，主题"Delete my data"，或使用应用内"删除一切"控件。当你删除一切时，我们会擦除你的服务器副本并告诉你删除了多少项目。此操作无法撤销。</p>
+
+<h3 lang="zh">6. 儿童</h3>
+<p lang="zh">面向家庭的一般受众纪念应用，不针对 13 岁以下儿童。我们不会故意收集 13 岁以下数据；请联系我们，我们会立即删除。</p>
+
+<h3 lang="zh">7. 变更</h3>
+<p lang="zh">重大变更会在此发布新的生效日期，并在生效前于应用内提示。</p>
+
+<h3 lang="zh">8. 联系</h3>
+<p lang="zh">JOSSPAPERAR - <a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a> - <a href="tel:+659****0688">+65 9783 0688</a> - <a href="https://josspaperar.app/">https://josspaperar.app/</a></p>
 </main>
 <footer><div class="wrap" style="padding-top:0">2026 JOSSPAPERAR, Singapore</div></footer>
 </body>
