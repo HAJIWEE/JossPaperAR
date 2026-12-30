@@ -695,3 +695,16 @@ The economy is **server-only by policy** — `burns` · `ledger_events` · `inve
   **non-burnable**, and a purchase grants **one of each component** — pinned by the new
   **`supabase/tests/purchase_bundle.sql` (B1–B5)**, fault-tested. ⚠️ **US$0.00 AI spend.**
 
+---
+
+## Moved from `follow-up-items.md` 2026-12-30 (30 KB `check:docs` ceiling — rebase card `t_aafbbfaa`, PR #178)
+
+Four **settled** rows of §3 moved here verbatim when the live file crossed the `check:docs`
+30 KB ceiling on the PR #178 rebase. Nothing was deleted.
+
+| was open | settled by |
+|---|---|
+| *"Does fal.ai's 'not used for training' claim hold against their terms?"* | **Verified 2026-12-26** (kanban `t_4a619139`, evidence pack attached there): fal API Services Terms §2.4 = no-training commitment (except "Excluded Models" — none of our three endpoints carries that designation on its public page) + DPA with EU SCCs Module 2. The user's photo reaches only `moondream2/visual-query` (fal-hosted open-source); generate is text-only; cutout receives generated images. One nuance: ToS §6(c) lets fal use anonymized/aggregated **Usage Data** (may be derived from input) for AI-model development. Residual: written fal confirmation — email drafted in pack `02-analysis/fal-training-clause.md` §5 — **PM to send**. Follow-ups ticketed: `t_9f8a9290` (n3-2026-12 notice wording), `t_e39bd664` (retention hardening: `X-Fal-Store-IO: 0` + policy line). |
+| *"the consent newest-row tie-break was a random uuid — same-transaction writes made 'latest row wins' a coin flip"* | **`t_e844167c` (2026-12-27)** — `20261227180000_consent_records_seq.sql`: monotonic `seq bigint` is the tie-break after `"at"` in `record_consent` + both consent gates; client + check:lib gate updated in lockstep; C8/E13 regression tests (the tie was CI-invisible under autocommit); fault-tested red→green, backfill proven on real rows. ⚠️ deploy ordering: db push before app release (next-ai-context §4). Merged 2026-12-27 as `6b5ed34` (PR #128). |
+| *"a future `alter default privileges … grant` could silently undo the schema-wide client-role revokes"* | **SCRUM-281 follow-up (2026-12-28, `t_639854c5`)** — `supabase/tests/default_privileges.sql` (D1–D13) locks both schema-wide default-privilege revokes on `pg_default_acl` for (postgres, public, tables): no UPDATE/DELETE/TRUNCATE for anon/authenticated, no TRUNCATE/UPDATE/DELETE for PUBLIC; anon/authenticated keep SELECT+INSERT and service_role keeps TRUNCATE. Fault-tested red→green on the local stack (red: D2 fails without the `20261227221910` revoke; green: all 13 pass in a rolled-back transaction). Scope limit: both revokes are `for role postgres` only — `supabase_admin`-created tables in schema public still inherit `arwdxtm` (`supabase_admin | public | r`). |
+| *"`consent_records` still granted UPDATE/DELETE to client roles"* | **SCRUM-281 (2026-12-27)** — finding `t_df4bc6e1` from security-engineer sign-off `t_aa81c416`. Migration `20261227221910_revoke_consent_update_delete.sql` revoked UPDATE/DELETE on `public.consent_records` from `public`/`anon`/`authenticated`; default privileges altered so future tables never re-inherit; test suite `consent_records_grants.sql` (10 assertions) proves privileges revoked while SELECT survives. PR #130. |
