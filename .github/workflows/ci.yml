@@ -143,6 +143,12 @@ jobs:
       - name: Migration structure check (balanced $$, parens, closed statements)
         run: node supabase/checks/sql-structure.js
 
+      # Replay-safety — top-level statements of migrations at or after version
+      # 20261230000000 must carry `if not exists` / `if exists` / `on conflict`;
+      # older files are grandfathered.
+      - name: Migration replay-safety check (if not exists · if exists · on conflict)
+        run: node supabase/checks/replay-safety.js
+
       # SCRUM-248 / doc 12 S2. The one control the posture calls "deny by
       # default" was held by CONVENTION ONLY until 2026-11-29: nothing in the
       # repo asserted that a `create table` ships with its RLS enabled, and
