@@ -769,7 +769,7 @@ const slotCapGuardCoversEdit = (body: string): boolean =>
     && body.includes("'altar slot % is at or above the clan altar cap (%)'");
 
 const declaresAncestorCapTrigger = (sql: string): boolean =>
-  /function\s+public\.enforce_ancestor_cap\s*\(/i.test(sql);
+  /function\s+(?:public\.)?enforce_ancestor_cap\s*\(/i.test(sql);
 
 check('the hardening migration re-declares save_ancestor IN FULL and keeps the 0..99 search',
   hardenSaveAncestor.length > 0 && hardenSaveAncestor.includes('generate_series(0, 99)')
@@ -783,6 +783,7 @@ check('guard: the edit-path cap-guard detector misses a body whose slot cap guar
   !slotCapGuardCoversEdit("if p_ancestor_id is null and (v_slot is null or v_slot >= v_cap) then raise exception 'no altar slot is free in this clan' using errcode = 'P0001'; end if;"));
 check('guard: the enforce_ancestor_cap re-declaration detector FIRES on a declaration and misses a save_ancestor-only body',
   declaresAncestorCapTrigger("create or replace function public.enforce_ancestor_cap() returns trigger language plpgsql as $$ begin return new; end; $$;")
+    && declaresAncestorCapTrigger("create or replace function enforce_ancestor_cap() returns trigger language plpgsql as $$ begin return new; end; $$;")
     && !declaresAncestorCapTrigger("create or replace function public.save_ancestor() returns jsonb language plpgsql as $$ begin return null; end; $$;")
     && !declaresAncestorCapTrigger("-- mentions public.enforce_ancestor_cap(\nselect 1;".replace(/--.*$/gm, '')));
 
