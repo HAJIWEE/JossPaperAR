@@ -207,6 +207,7 @@ function itemName(code: string | null): string {
 }
 
 function HistoryRow({ row, now, signed }: { row: OfferingRow; now: Date; signed?: string }) {
+  const [imgErr, setImgErr] = useState(false);
   const name = itemName(row.itemCode);
   const band = asBandId(row.band);
   const locale = activeLocale();
@@ -224,15 +225,17 @@ function HistoryRow({ row, now, signed }: { row: OfferingRow; now: Date; signed?
       <View style={styles.thumb}>
         {tile.kind === 'catalogue' ? (
           <OfferingArt code={tile.code} boxW={56} boxH={56} />
-        ) : tile.kind === 'photo' ? (
+        ) : tile.kind === 'photo' && !imgErr ? (
           <Image
             source={{ uri: signed ?? '' }}
             style={{ width: 56, height: 56 }}
             resizeMode="contain"
             accessibilityIgnoresInvertColors
+            accessibilityLabel={t('hist.photoOffering')}
             testID={`hist-photo-${row.burnId}`}
+            onError={() => setImgErr(true)}
           />
-        ) : tile.kind === 'photoGone' ? (
+        ) : (
           <Svg
             width={56}
             height={56}
@@ -242,7 +245,7 @@ function HistoryRow({ row, now, signed }: { row: OfferingRow; now: Date; signed?
             <Rect x={3} y={3} width={50} height={50} rx={10} stroke={text.gold} strokeWidth={1.5} fill="transparent" />
             <Circle cx={28} cy={28} r={9} stroke={text.gold} strokeWidth={1.5} fill="transparent" />
           </Svg>
-        ) : null}
+        )}
       </View>
       <View style={styles.rowText}>
         <Text numberOfLines={1} style={styles.rowName}>
