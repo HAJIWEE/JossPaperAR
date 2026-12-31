@@ -17,6 +17,11 @@
 -- live job are KEPT so retry stays possible. A `queued` job older than 7 days is
 -- an abandoned request (nothing advances it server-side) and is NOT live.
 --
+-- ⚠️ R10 (t_dc5e616e): a NULL p_limit clears 0 captures, NOT every eligible
+-- capture — PostgreSQL's GREATEST ignores NULL arguments, so `greatest(NULL, 0)`
+-- is 0 and `LIMIT 0` selects nothing. Locks that fail-closed behaviour: a rewrite
+-- that passes NULL straight into LIMIT would mean NO LIMIT and purge everything.
+--
 -- ── HOW TO RUN IT ───────────────────────────────────────────────────────────
 --   npx supabase start
 --   docker run --rm -i --network host postgres:17 \
@@ -268,6 +273,35 @@ begin
 end
 $r9$;
 reset role;
+
+-- ═══ R10 · a NULL p_limit clears 0 captures — NOT an unbounded purge ═══════
+-- PostgreSQL's GREATEST ignores NULL arguments: greatest(NULL, 0) is 0 (t_dc5e616e).
+do $r10$
+declare
+  v_u    uuid := 'ffff0250-0000-4000-8000-000000000001';
+  v_id   uuid := 'ffff0250-0000-4000-8000-0000000000b1';
+  v_removed integer;
+begin
+  -- an eligible capture (aged pending, no job) for the duration of this block
+  insert into public.captures (id, user_id, storage_path, status, created_at)
+  values (v_id, v_u, v_u::text || '/' || v_id::text || '.jpg', 'pending', now() - interval '30 days');
+
+  v_removed := public.purge_raw_captures(null);
+  perform pg_temp.assert_true(v_removed = 0,
+    'R10 purge_raw_captures(NULL) cleared 0 captures (got ' || v_removed || ')');
+  perform pg_temp.assert_true(
+    pg_temp.n($q$select count(*) from public.captures where id='ffff0250-0000-4000-8000-0000000000b1' and storage_path is not null$q$) = 1,
+    'R10 …the eligible capture''s storage_path is untouched');
+  perform pg_temp.assert_true(
+    pg_temp.n($q$select count(*) from public.storage_purge_queue where object_path='ffff0250-0000-4000-8000-000000000001/ffff0250-0000-4000-8000-0000000000b1.jpg'$q$) = 0,
+    'R10 …and nothing was enqueued');
+
+  v_removed := public.purge_raw_captures(500);
+  perform pg_temp.assert_true(v_removed = 1,
+    'R10 …while a positive p_limit still clears the eligible capture (got ' || v_removed || ')');
+  delete from public.captures where id = v_id;
+end
+$r10$;
 
 \echo '────────────────────────────────────────────────────────────'
 \echo 'all retention-purge checks passed'

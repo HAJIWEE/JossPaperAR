@@ -757,6 +757,88 @@ check('consume migration: rail_closed_at is re-declared and service_role-only, k
     && /'cash_rail_closed_at', 'null'::jsonb[\s\S]*?on conflict \(key\) do nothing/i.test(consumeMigration),
   'the closed-at gate needs rail_closed_at + the seeded knobs to resolve on a tree without 20261229170000');
 
+// ── the replay-resume budget migration (SCRUM-285 follow-up, t_634ca23b) ────
+const replayBudgetMig = read('supabase/migrations/20261230160000_play_purchase_replay_budget.sql');
+const replayBudgetSql = replayBudgetMig.replace(/--.*$/gm, '');
+const replayBeginFn =
+  /create or replace function public\.begin_play_purchase\([\s\S]*?\n\$\$;/.exec(replayBudgetSql)?.[0] ?? '';
+
+const replayResumeCarriesField = (sql: string): boolean =>
+  /'resume_allowed',\s*v_resume_allowed/.test(sql);
+
+const replayResumeGateChargesOnlyUnsettled = (fn: string): boolean => {
+  const gate = /if not coalesce\(v_settled, false\) then([\s\S]*?)\n\s*else\b([\s\S]*?)\n\s*end if;/.exec(fn);
+  if (!gate) return false;
+  const unsettled = gate[1];
+  const settled = gate[2];
+  return /v_resume_allowed := public\.rate_limit_allow\(p_actor, 'verify_play_purchase', c_per_min\);/.test(unsettled)
+    && /if v_resume_allowed then[\s\S]*?v_resume_allowed := public\.play_api_quota_take\(c_provider_calls\);/.test(unsettled)
+    && /v_resume_allowed := true;/.test(settled)
+    && !/rate_limit_allow|play_api_quota_take/.test(settled);
+};
+
+check('replay-budget migration: re-creates ONLY begin_play_purchase (grant_play_purchase untouched)',
+  (replayBudgetSql.match(/create or replace function public\./g) ?? []).length === 1
+    && /create or replace function public\.begin_play_purchase\(/.test(replayBudgetSql)
+    && !/grant_play_purchase/.test(replayBudgetSql),
+  'grant_play_purchase is owned by 20261229220000_play_slots.sql and must not be re-declared here');
+check('replay-budget migration: header names the finding and the 20261229190000 derivation',
+  /t_9b242833/.test(replayBudgetMig) && /20261229190000/.test(replayBudgetMig));
+check('replay-budget migration: begin_play_purchase is SECURITY DEFINER with a pinned search_path',
+  /create or replace function public\.begin_play_purchase\([\s\S]*?security definer[\s\S]*?set search_path = public, pg_temp/i.test(replayBudgetSql));
+check('replay-budget migration: begin_play_purchase keeps its service_role-only posture',
+  /revoke execute on function public\.begin_play_purchase\(uuid,\s*text,\s*text\)[\s\S]*?from public, anon, authenticated/i.test(replayBudgetSql)
+    && /grant execute on function public\.begin_play_purchase\(uuid,\s*text,\s*text\)[\s\S]*?to service_role/i.test(replayBudgetSql));
+check('replay-budget migration: the replay jsonb carries the top-level resume_allowed gate field',
+  replayResumeCarriesField(replayBeginFn),
+  'the replay answer must carry resume_allowed next to allowed/replay');
+check('replay-budget migration: settled is consumable → consumed_at, decoration → acknowledged_at',
+  /v_settled := case v_product\.consumable\s+when true\s+then v_existing\.consumed_at is not null\s+when false\s+then v_existing\.acknowledged_at is not null\s+end;/.test(replayBeginFn),
+  'a null consumable must leave v_settled NULL so the replay counts as unsettled');
+const replayRateAt = replayBeginFn.indexOf('public.rate_limit_allow(p_actor, \'verify_play_purchase\'');
+const replayBudgetAt = replayBeginFn.indexOf('public.play_api_quota_take(c_provider_calls)');
+check('replay-budget migration: the unsettled replay charges the per-user limiter then the daily budget',
+  replayResumeGateChargesOnlyUnsettled(replayBeginFn)
+    && replayRateAt > -1 && replayBudgetAt > replayRateAt,
+  'the limiter and the budget take must sit inside the unsettled branch, in that order');
+check('replay-budget migration: the settled replay branch takes no rate limit and no budget',
+  replayResumeGateChargesOnlyUnsettled(replayBeginFn)
+    && !/v_resume_allowed := public\.play_api_quota_take/.test(
+      /if not coalesce\(v_settled, false\) then[\s\S]*?\n\s*else\b([\s\S]*?)\n\s*end if;/.exec(replayBeginFn)?.[1] ?? 'v_resume_allowed := public.play_api_quota_take'),
+  'the else branch must only set v_resume_allowed := true');
+check('replay-budget migration: the fresh path keeps its rate limit and daily budget refusal',
+  /if not public\.rate_limit_allow\(p_actor, 'verify_play_purchase', c_per_min\) then[\s\S]{0,160}'refusal', 'rate_limited'/.test(replayBeginFn)
+    && /if not public\.play_api_quota_take\(c_provider_calls\) then[\s\S]{0,160}'refusal', 'rate_limited'/.test(replayBeginFn));
+check('replay-budget migration: a revoked token is still refused BEFORE the replay receipt',
+  revokedBeforeReplay(replayBeginFn));
+check('replay-budget migration: the replay receipt is never a refusal (allowed:true, replay:true)',
+  /'allowed',\s+true,\s*'replay',\s+true,\s*'resume_allowed',\s+v_resume_allowed/.test(replayBeginFn),
+  'the replay answer must stay allowed:true with resume_allowed as a gate field, never refusal:rate_limited');
+check('guard: the unsettled-gate detector misses a version that charges every replay',
+  !replayResumeGateChargesOnlyUnsettled(
+    "v_settled := case v_product.consumable when true then v_existing.consumed_at is not null when false then v_existing.acknowledged_at is not null end; v_resume_allowed := public.rate_limit_allow(p_actor, 'verify_play_purchase', c_per_min); if v_resume_allowed then v_resume_allowed := public.play_api_quota_take(c_provider_calls); end if;"));
+check('guard: the unsettled-gate detector misses a version that takes the budget on a settled replay',
+  !replayResumeGateChargesOnlyUnsettled(
+    replayBeginFn.replace('v_resume_allowed := true;', 'v_resume_allowed := public.play_api_quota_take(c_provider_calls);')));
+check('guard: the resume_allowed field detector misses a replay jsonb without the field',
+  !replayResumeCarriesField(replayBeginFn.replace(/'resume_allowed',\s*v_resume_allowed,/, '')));
+
+check('replay-budget Edge Function: BeginGate declares resume_allowed and defaults to true when absent',
+  edgeFn.includes('readonly resume_allowed?: boolean;')
+    && edgeFn.includes('const resumeAllowed = gate.resume_allowed !== false;'));
+check('replay-budget Edge Function: the §6 replay refresh is gated on resumeAllowed',
+  edgeFn.includes("if (replay && step !== 'none' && resumeAllowed) {"));
+check('replay-budget Edge Function: the consume/acknowledge provider call is gated on resumeAllowed',
+  edgeFn.includes("if (resumeAllowed && (step === 'consume' || step === 'acknowledge')) {"));
+check('replay-budget Edge Function: resume_allowed is a gate input only — no client-visible response field',
+  !edgeFn.includes('resume_allowed:')
+    && !/\bresume_allowed\s*,/.test(edgeFn),
+  'the 200 recorded receipt must not gain a new response field');
+check('guard: the resumeAllowed gate detector misses an ungated replay refresh',
+  !("if (replay && step !== 'none') {").includes("if (replay && step !== 'none' && resumeAllowed) {"));
+check('guard: the resumeAllowed gate detector misses an ungated settlement call',
+  !("if (step === 'consume' || step === 'acknowledge') {").includes("if (resumeAllowed && (step === 'consume' || step === 'acknowledge')) {"));
+
 // ═══ 4d · the slots hardening — SCRUM-47 · 20261230120000_play_slots_hardening.sql
 section('4d · 20261230120000 — save_ancestor edit-path slot cap (no enforce_ancestor_cap re-declaration)');
 

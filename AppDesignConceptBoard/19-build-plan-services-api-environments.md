@@ -513,6 +513,15 @@ All four saved to the **fal library** (provenance kept) so the URLs do not expir
 
 ## 12 · Build log — what each PR and ticket found (newest first, 2026-10-04 → 2026-12-30)
 
+> **Section numbering rule — first merge wins** (`SCRUM-299` finding, 2026-12-30). A new `§12.x`
+> section takes the next free number above the top of `§12` (the top of `§12` on `main` when the rule
+> was recorded was `§12.65`; it moves with every merge), and the number is
+> granted **when the pull request merges**, not when its branch is opened. If two or more open pull
+> requests claim the same number, the one that merges first keeps it. The others rebase onto `main`,
+> renumber their heading in place to the next free number above the merged top, and correct every
+> `doc 19 §12.x` cross-reference in the same push. Headings already repeating on `main` are left
+> as-is and are not renumbered retroactively.
+
 PR-3 was built against the live project, and **the live project disagreed with the notes in five places.** Each was verified with a query or a real call before anything changed, and each is fixed in a migration rather than remembered.
 
 | # | What the notes said | What the project actually said | What happened |
@@ -567,6 +576,96 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 | **SCRUM-61** | ADR-002 §4's colour-sanity rule | **A — ratify the narrower rule + amend the ADR** | ✅ done in this PR: **ADR-002 gained Amendment 1** (`COLOUR_LEAK_MIN_TOKENS = 3`; the live false positive recorded; `check:pathc` pins both the fingerprint *and* the false-positive case). |
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
+
+### 12.79 · SCRUM-306 P2 — `slot_taken` splits: the 23505 race gets retry copy, only the P0001 full-altar branch points at archiving (card `t_2877a055`, folds P4 card `t_71f7baa5`) (2026-12-31)
+
+**Finding (P2, uiux-reviewer gate `t_a0ad8a91` on PR #207, finding `t_55ccc55b`).** `slot_taken` merged two different `save_ancestor` raises (`supabase/migrations/20261230120000_play_slots_hardening.sql`): `:115` `23505 altar slot % is already taken` — another member inserted the same auto-assigned slot in between, so a retry succeeds and archiving is not needed; and `:102` `P0001 no altar slot is free in this clan` — the altar is genuinely full under the cap (Home `saveAncestor` sends `p_slot: null`, `src/lib/clan-api.ts`), so a tablet must be archived. Both rendered `HOME_SAVE_REFUSAL_KEY.slot_taken` → `ancestor.slotTaken` — EN "There is no free altar slot — archive a tablet first." / 中文「神龛没有空位——请先归档一座牌位。」 — pointing at the irreversible `ancestor.archiveConfirm` ("An archived tablet leaves the altar. This cannot be undone.") when a second tap would have worked.
+
+**Decision (PM, settled — do not re-decide).** Split the code. `CLAN_REFUSAL_CODES` gains `no_free_slot` directly after `slot_taken`; `REFUSAL_RULES` moves the `P0001` `/no altar slot is free in this clan/` rule to `no_free_slot` and keeps the `23505` `/altar slot .+ is already taken/` rule as `slot_taken`. `CLAN_REFUSAL_KEY`: `slot_taken: 'clan.slotTaken'` (unchanged — "That altar slot is already taken." / 「这个牌位位置已被占用。」), `no_free_slot: 'ancestor.noFreeSlot'` (cross-namespace reuse, the existing pattern — `decor.problemNotOwned` already does it). `HOME_SAVE_REFUSAL_KEY`: `slot_taken: 'ancestor.slotJustTaken'`, `no_free_slot: 'ancestor.noFreeSlot'`. Copy (EN + 中文): `ancestor.noFreeSlot` — "There is no free altar slot — archive a tablet first." / 「神龛没有空位——请先归档一座牌位。」 (renamed from `ancestor.slotTaken`, same sentence); `ancestor.slotJustTaken` — "That altar slot was just taken by another member — nothing was changed. Please try again." / 「这个牌位位置刚被其他成员占用——没有任何改动，请再试一次。」. `ancestor.slotTaken` is removed from both locales (no orphan key). Rationale: [[27-i18n-copy-rationale]] §5.4; refusal table: [[15-clan-model-and-book-of-tributes]] §8.2.
+
+**Folded from `t_71f7baa5` (P4 security notes on PR #207).** (A) `clanRefusalKey` reads own properties only (`Object.hasOwn(CLAN_LOCAL_KEY, reason)`), so `'constructor'` / `'toString'` / `'__proto__'` fall back to `clan.fallback` instead of resolving inherited `Object.prototype` members. (B) The inscription refusal map moved into `clan-reason.ts` as `INSCRIBE_PROBLEM_KEY` + `inscribeProblemKey` (own-property lookup, `inscribe.failed` fallback); `app/index.tsx` maps at the call site — `setInscribeProblem(inscribeProblemKey(result.reason))` — and `components/home/couplet-inscription-sheet.tsx` drops its local `PROBLEM_KEY` and resolves through the same function; §47's `RAW_REASON_SETTER` now also matches `setInscribeProblem(…reason)` and `couplet-inscription-sheet.tsx` is in `UI_FILES`. (C) A failed `readMyDecorations()` after a successful equip rendered `home.saveFailed` ("That could not be saved — nothing was changed…") for a READ; `homeReadRefusalKey` maps `not_authenticated` → `clan.signInNeeded`, `network_error` / `bad_response` / `request_failed` → `home.readFailed` (new key — EN "That could not be loaded. Please try again." / 中文「无法加载，请再试一次。」), anything else → `home.readFailed`, and the Home screen renders it at the equip read-failure site (`homeReadProblem`).
+
+**Gates (`check:lib` §47).** New assertions cover: the split (`clanReasonOf` P0001 → `no_free_slot`, 23505 → `slot_taken`; `homeSaveRefusalKey('slot_taken')` → `ancestor.slotJustTaken`, `homeSaveRefusalKey('no_free_slot')` → `ancestor.noFreeSlot`, `clanRefusalKey('no_free_slot')` → `ancestor.noFreeSlot`; the exact EN + 中文 text of both keys; `ancestor.slotTaken` absent from both locales; a positive control that only the full-altar copy contains `archive`); the own-property lookups (`constructor` / `toString` / `__proto__` → fallback while `clan_name_invalid` still maps); `inscribeProblemKey` (four codes + fallback + idempotent on a mapped key) and `homeReadRefusalKey` (four read codes + fallback + `home.readFailed` copy in both locales); and the widened raw-screen detector. Fault-tested red → green: the P0001 rule put back on `slot_taken`, `clanRefusalKey` back to `??` lookup, `setInscribeProblem(result.reason)` restored, and `homeReadRefusalKey` reduced to its fallback — each turned `npm run check` red and the revert green (see the PR body).
+
+### 12.78 · SCRUM-306 follow-up — `clan.tooManyClans` made door-neutral: the create door was told "leave one to join another" (finding `t_57a4ead1` at gate `t_36a391fd` on PR #208, card `t_40f39fe7`) (2026-12-31)
+
+**Finding (P3, uiux-reviewer `t_57a4ead1`).** `too_many_clans` is raised by ONE trigger, `enforce_clan_member_limits` (`supabase/migrations/20261008120000_clan_management_api.sql:175`, *covers create_clan AND join_clan in one place*), and `clanRefusalKey('too_many_clans')` → `clan.tooManyClans` (`src/lib/clan-reason.ts`) is rendered at TWO doors: `src/components/clan-join.tsx` (join a clan) and `src/app/clan/create.tsx` (`setProblem(t(clanRefusalKey(result.reason)))`, create a clan). The §12.77 wording named only the join door — EN "You have reached the most clans you can join — leave one to join another." / 中文「你加入的宗族已达上限——请先退出一个宗族再加入。」 — so a player refused while **creating** a clan was told the cap was on clans they can *join* and to leave one *to join another*. Neither screen pre-checks the cap client-side, so the server raise is the only signal and the create door does show the sentence.
+
+**Decision (settled — door-neutral single key, not re-opened here).** One trigger, one code, one mapped key, ONE door-neutral sentence; a per-door split would need a per-door refusal map for a wording nuance. Final copy: EN "You have reached the most clans you can belong to — leave one to create or join another." / 中文「你所在的宗族已达上限——请先退出一个宗族，再创建或加入另一个。」 (centred on "belong to" — 所在的宗族 = the clans you are in — with the `——` double em dash and `，` in the second clause kept for consistency with the file's copy).
+
+**What changed.**
+- `src/lib/i18n.ts` — `clan.tooManyClans` EN line + 中文 line only; no other entry touched.
+- `src/lib/checks/run.ts` (§47) — the exact-string check now pins the door-neutral sentence in both locales, labelled `'clan.tooManyClans is door-neutral for create and join (EN + 中文)'` (same `&&` two-locale form).
+- Docs — doc 15 §8.2 bullet, doc 27 §5.4 bullet, this entry, §12.77 sentence, `next-ai-context.md` roll-up note.
+- Not changed: the server migration, `src/lib/clan-reason.ts` (classifier and maps), the key name `clan.tooManyClans`.
+
+**Gates.** `npx tsc --noEmit` exit 0; `npm run check` exit 0 (`check:lib` 1322/1322, `check:copy` 23/23, `check:docs` 12/12). Fault-tested red → green: reverting the EN string to the §12.77 join-only wording turned §47 red (`✗ 1 of 1322 client-library checks FAILED` — `clan.tooManyClans is door-neutral for create and join (EN + 中文)`, exit 1); the revert back turned it green (`✓ all 1322 client-library checks passed`, exit 0).
+
+### 12.77 · SCRUM-306 follow-up — refusal-code precision: `tablet_not_in_clan` split out of `clan_not_found`, `clan.tooManyClans` next step, `not_permitted` 22023 rule (roll-up `t_c9f89d6c`, findings `t_a8ca46d0` + `t_c46307b3`) (2026-12-31)
+
+**Findings** (non-blocking, raised on PR #207 / head `19d6177`):
+1. uiux-reviewer `t_a8ca46d0` — `clan_not_found` merged `clan % does not exist` / `no such clan` with `tablet % is not in clan %` / `ancestor % does not belong to clan %`, so on Home the player was told *their clan* could not be found when the clan exists and the tablet had left the altar. `clan.tooManyClans` read awkwardly in EN ("You are already in the most clans allowed.") and named no next step.
+2. code-reviewer `t_c46307b3` — the `not_permitted` rule declared only SQLSTATE `42501`, but `a head cannot remove themselves — use leave_clan` is raised with `22023` (`20261008120000_clan_management_api.sql:281`), so that clause could never match (it degraded to `unknown` → `clan.fallback`). Plus a doc nit: doc 15's `### 8.2` heading sat above `### 8.1`.
+
+**What changed** (no server change — the raised sentences and SQLSTATEs were verified against the migrations):
+- `src/lib/clan-reason.ts` — new code `tablet_not_in_clan` (SQLSTATE `42501`); `clan_not_found` keeps only the clan-existence clauses. Both `CLAN_REFUSAL_KEY` and `HOME_SAVE_REFUSAL_KEY` map it to the new `ancestor.tabletNotOnAltar` key. New rule `{ code: 'not_permitted', sqlstates: ['22023'], pattern: /a head cannot remove themselves/ }`; the 42501 `not_permitted` rule keeps the other four clauses.
+- `src/lib/i18n.ts` — new EN/中文 key `ancestor.tabletNotOnAltar` (EN "That tablet is no longer on this altar — nothing was changed." / 中文「这座牌位已不在神龛上——没有任何改动。」); `clan.tooManyClans` reworded to name the next step — the wording was later made door-neutral in §12.78 (final: EN "You have reached the most clans you can belong to — leave one to create or join another." / 中文「你所在的宗族已达上限——请先退出一个宗族，再创建或加入另一个。」).
+- `src/lib/checks/run.ts` (§47) — the two tablet/ancestor classifier cases now expect `tablet_not_in_clan`; added `22023 → not_permitted`, `42501 → unknown` for the head-remove sentence, resolver checks for `tablet_not_in_clan` on both maps, and copy checks pinning the new `ancestor.tabletNotOnAltar` and `clan.tooManyClans` sentences in both locales.
+- Docs — doc 15 §8.2 moved below §8.1 (numeric order restored) with the three refinements recorded; doc 27 §5.4 bullet extended; `next-ai-context.md` note extended.
+
+**Not changed (note only, carried from `t_a8ca46d0`):** `clan.notClanHead` also covers `only an elder or above may share the invite code`, which overstates the rule for an elder-only action. It is not rendered today because `src/app/clan/manage.tsx` discards `fetchClanCode` failures; revisit if that error is ever surfaced.
+
+**Gates.** `npm run check` exit 0 (`check:lib` 1322/1322, +5 over the 1317 baseline; `check:copy` 23/23; `check:docs` 12/12). Fault-tested red → green: changing the tablet rule back to `clan_not_found`, moving the head-remove clause back to 42501, and reverting either copy string turned §47 red (6 of 1322 failures); the reverts turned it green.
+
+### 12.76 · SCRUM-306 — raw Postgres refusal text leaves the screen: stable codes from `clan-reason.ts` + mapped copy at every clan and Home render site (card `t_d052aac1`) (2026-12-30)
+
+**Finding.** security-engineer audit `t_56bb4d0f` (comment 394 §1 items 1–2) and uiux-reviewer finding F53: `reasonOf()` in `src/lib/clan-api.ts` (and its twin in `src/lib/decorations.ts:143`) returned `error.message`, so Postgres raise sentences (`not signed in`, `clan 3f2a… does not exist`, `the caller is not a member of this clan`, `only a clan head may re-roll the invite code`) reached the player's screen in English on the 中文 locale, and `clan/scan.tsx` rendered the camera module's `e.message`.
+
+**Decision — ONE prose-matching table, in an import-free module.** `src/lib/clan-reason.ts` (mirrors `purchase-refusal.ts` / SCRUM-242, imports nothing so `check:lib` can load it) owns: the closed `CLAN_REFUSAL_CODES` union (22 codes — `no_free_slot` is added by §12.79); `REFUSAL_RULES` — each rule a regex over the raised text plus the SQLSTATE(s) the migration raises it with; `clanReasonOf(error)` returning a code and never the message (`unknown` for an absent/unreadable/unmatched error); `CLAN_REFUSAL_KEY` (clan screens) and `HOME_SAVE_REFUSAL_KEY` (ancestor/decor sheets), both total `Record<ClanRefusalCode, i18nKey>`; `CLAN_LOCAL_KEY` for the API's own non-server reasons; `clanRefusalKey` / `homeSaveRefusalKey` resolving any string to a key with the context fallback. **Alternatives considered:** (a) typed `DETAIL JSON` refusals on every clan RPC (the SCRUM-242 shape) — correct long-term, but needs migrations and is outside this card → noted on the card as a follow-up decision for the PM; (b) SQLSTATE-only classification — cannot separate `42501 not signed in` from `42501 the caller is not a member` or `42501 only a clan head may …`. Prose matching is accepted only because the RPCs raise fixed sentences and a missed rule falls back to `unknown` → the localised fallback, never the message. The raise sentences are pinned by `check:lib` §47 (31 classifier cases + 9 unreadable inputs + both locale tables scanned for raise sentences).
+
+**Naming note.** Founding-head refusals (`the founding head cannot be removed` / `the founding head's role cannot be changed`) get their own `founder_protected` code instead of riding on `not_clan_head` — the actor may be the head. `leave_needs_successor` also covers `there is nobody to succeed you — name a successor, promote a co-head, or delete the clan`; `last_head` covers `a clan must keep at least one head — promote a co-head first`. Every other code uses the card's name.
+
+**Copy.** New EN + 中文 keys: `clan.fallback`, `home.saveFailed` (the card's two fallback sentences), `clan.signInNeeded`, `clan.tooManyClans`, `clan.tooManyJoins`, `clan.notClanHead`, `clan.founderProtected`, `clan.notFound`, `clan.ancestorCapReached`, `clan.slotTaken`, `clan.shrineBusy`, `clan.notPermitted`, `clan.nameRule`, `clan.noClan`, `decor.problemNotOwned`, `decor.problemWrongSlot`, `ancestor.problemNotPermitted`, `ancestor.noFreeSlot`, `ancestor.slotJustTaken` (§12.79 replaces `ancestor.slotTaken`), `invite.cameraUnavailable`. Existing keys reused: `clan.alreadyMember`, `clan.invalidCode`, `clan.leaveNotMember`, `clan.leaveSelfSuccessor`, `clan.leaveStrangerSuccessor`, `clan.leaveNoSuccessor`, `ancestor.capReached`.
+
+**Sites converted.** `clan/create.tsx`, `clan/manage.tsx` (rename / remove / role / delete / leave / re-roll), `clan/book.tsx` (also `clan_none` → `clan.noClan`), `components/clan-join.tsx`, `clan/scan.tsx` (`onMountError` → `invite.cameraUnavailable`), `app/index.tsx` (ancestor save/archive + decoration equip/read), `lib/clan-api.ts` (`save_ancestor` unreadable payload → `unknown`), `lib/decorations.ts`. Comments at `clan-api.ts`, `manage.tsx` and `index.tsx` now describe the code contract.
+
+**Sibling APIs (noted on the card, not widened).** `account-api.ts`, `home-api.ts`, `league-api.ts`, `offerings-api.ts` and `user-profile.ts` still put `error.message` in `reason`; their screens map or discard it and never render it. They keep the old shape; giving them the same closed-code contract is a follow-up.
+
+**Gates.** `npm run check` exit 0 (`check:lib` 1317/1317, +60 in §47; `check:copy` 23/23; `check:docs`). Fault-tested red → green: a rule mapped to the wrong code, a raise sentence pasted into `clan.fallback`, and `setProblem(result.reason)` restored in `create.tsx` turned the suite red (6 failures of 1317) and the reverts turned it green.
+
+### 12.74 · SCRUM-298 follow-up — the three residual local comment strippers converted (roll-up `t_05b387dd`, finding at gate `t_0524369c`) (2026-12-30)
+
+**The finding** (`t_0524369c`, security-engineer at sign-off on PR #190, head `471d296a`): PR #190 converted 7 source-reading sites to the shared helpers and closed its enumerated findings, but **three local comment strippers of the same family remained** outside its scope — in `edgeFunctionChecks()` (and its `code` helper), `edgeErrorSurfaceChecks()` (its own `code` helper) and `accountChecks()`'s `display_label` privacy gate. On `471d296a`, measured on a clean export:
+
+1. `supabase/functions/purge-storage/index.ts` — `let authorised = await acceptsSecretKey(presented);` → `let authorised = false; const _s = 'await acceptsSecretKey(presented)';` → **GREEN 1237/1237**. The literals-kept view let a quoted string satisfy the edge-function auth gate.
+2. `src/lib/account.ts` — append `const _u = 'https://x'; const _bad = { display_label: 'real name' };` → **GREEN 1237/1237**. The `replace(/\/\/.*$/gm, '')` pass truncated the line at the `//` of `https://`, hiding a real `display_label:` write from the privacy gate.
+
+**What changed (one file — `src/lib/checks/run.ts`).** All three sites now read the shared module-level helpers from §12.72; no local comment-stripping regex remains except the SQL `--` stripper in `storageBucketConfigChecks`.
+
+| site | view | gates now read |
+|---|---|---|
+| `accountChecks()` `display_label` privacy gate | `codeOnly(src)` | `/display_label\s*:/` absence — a URL literal on the line no longer truncates it, and a quoted `'display_label:'` text no longer trips it |
+| `edgeFunctionChecks()` | `codeOnly` for call/identifier gates (`acceptsSecretKey`, gate throttle + order, `if (!authorised)`, CORS-leak regex, `operatorJson`/`operatorFail`, `.storage.from(`, `.remove(`, `if (removeError)`, `await survivingPaths(`); `stripComments` for literal-pinned gates (`rpc('purge_storage_token_ok'`, `.from('storage_purge_queue')`, the env key names, `digest('SHA-256'`) | a quoted `await acceptsSecretKey(presented)` no longer satisfies the auth gate; offsets are preserved in both views so the `indexOf` order checks stay valid across them |
+| `edgeErrorSurfaceChecks()` | `codeOnly` for the `fail(...)` leak scan and the positive controls; the `operatorFail('roll_failed'` ordering gate requires the call to be code at the matching raw offset | comments and quoted literals are no longer scanned as calls |
+
+**Guard checks added (3, §35/§36/§17) — the fault class is now pinned in the suite itself:** the `acceptsSecretKey` regex does not match a quoted literal but does match the real call; the `display_label` gate fires on a `https://`-literal line with a real write and stays quiet on a non-write; a `fail(...)` written only as text inside a quoted literal is not scanned.
+
+**Evidence.** `node src/lib/checks/run.ts` → exit 0, **1241/1241** (baseline before the change: 1238/1238; +3 guard checks). Fault tests, each applied to a clean `git archive` export with the new `run.ts`, run, then the file restored:
+
+| fault | result |
+|---|---|
+| baseline (no fault) | **GREEN** — 1241/1241 |
+| `purge-storage/index.ts:94` → `let authorised = false; const _s = 'await acceptsSecretKey(presented)';` | **RED** — 2 of 1241 (`2 scheduler gates accept EITHER secret key`, `both operator gates throttle failed attempts before the key compare`) |
+| `purge-storage/index.ts:94` → `let authorised = false; // await acceptsSecretKey(presented)` | **RED** — same 2 gates |
+| `src/lib/account.ts` append `const _u = 'https://x'; const _bad = { display_label: 'real name' };` | **RED** — 1 of 1241 (`…and NO client file writes display_label`) |
+| `weekly-roll/index.ts:67` `operatorFail('roll_failed', 500)` → trailing comment form | **RED** — 1 of 1241 (`weekly-roll logs the RPC message server-side before answering roll_failed`, `fail@-1`) |
+| `weekly-roll/index.ts:67` same call text moved into a quoted string | **RED** — same gate |
+| a real `fail("x", 500, error.message)` appended in `purge-storage` | **RED** — 1 of 1241 (`no fail(...) in the 8 functions … carries error-derived text — 47 calls scanned`) |
+| the same text inside a quoted string | **GREEN** — not scanned |
+| `_shared/env.ts` `digest('SHA-256'` → `digest('MD5'` | **RED** — 1 of 1241 (`the secret-key gate compares SHA-256 digests`) |
+| restored baseline | **GREEN** — exit 0, 1241/1241 |
+
+**US$0.00** — local node only; no dependency change, no migration, no build, no AI call.
 
 ### 12.72 · SCRUM-298 — one shared comment/literal stripper for the source-text gates (roll-up `t_32708248`, finding `t_04fd6481`) (2026-12-30)
 
@@ -677,6 +776,20 @@ structure only). A pre-push replay-safety check scoped to pending files is a sep
 nothing in the tree consumes the hosted ledger at check time, so a gate would need an explicit
 opt-out/allowlist for the 14 recorded sites.
 
+**Gap closed — the gate exists (`t_f681a365` → `t_d28b9858`, 2026-12-30).**
+`supabase/checks/replay-safety.js` (zero dependencies, offline) runs inside `npm run check:sql`
+next to `sql-structure.js` and as its own CI step. Scope is a **version cutoff**:
+`REPLAY_SAFETY_FROM_VERSION = '20261230000000'` — every migration whose 14-digit prefix is `>=`
+the cutoff must be replay-safe, and every file below it is grandfathered (never flagged). On
+`origin/main` `5429b0d` that is 1 of 77 files checked (`20261230130000_play_slots_edit_cap_lock.sql`,
+clean) and 76 grandfathered. Flagged top-level statements: bare `create table`, `create [unique]
+index`, `alter table … add [column]`, `alter table … drop constraint`, `drop <object>`, `insert
+into [public.]app_config` without `on conflict`, `alter type … add value` — each reported as
+`file:line: replay-unsafe <class> — write: <fix>`. The cutoff was chosen over pending-only
+(needs the hosted `schema_migrations` ledger; `check:sql` is offline) and over a per-site
+allowlist (69 bare sites in 10 files on `origin/main` `5429b0d` is most of the history).
+Pending-only pre-push checking stays out of scope.
+
 ### 12.68 · SettingRow — a 44 dp switch target around the 32 px pill, and row text that wraps at ×1.5 (SCRUM-298 follow-up · `t_421a6d8a`, 2026-12-30)
 
 **Scope.** PM decision on `t_66797b2a` (source finding: SCRUM-298 P3 `t_dcc5c14f`, uiux-reviewer, PR #178 review 6554217730 item 3 — **option (a): open a design-system card for `SettingRow`**). Both halves ship in ONE change set; no i18n copy changed.
@@ -728,7 +841,7 @@ Row height: the 44 dp target fits inside the 56 dp `minHeight` row, so rows stay
 
 **Merge onto `origin/main` `b91e55b` (PR #155 / SCRUM-299).** §12.69 landed at the same doc-19 anchor as this section; the merge keeps **both** (§12.68 then §12.69). `follow-up-items.md` also had to stay under the `check:docs` 30 KB ceiling: this card's row was shortened and a stray `||`-prefixed row under §4 that duplicated the §3 `consent_records` scratch row verbatim was dropped (30,666 bytes after). Re-run on the merged tree: `npx tsc --noEmit` 0 · `npm run check` 0 (30 steps; `check:lib` **1228**, `check:docs` 12, `check:sql` 76/76, `check:play` 264) · PR CI green.
 
-### 12.71 · SCRUM-47 — the altar-slot cap on DIRECT writes: a slot-index guard trigger for `public.ancestors` INSERT and a changed UPDATE slot (roll-up `t_9ed332e2`, P4 finding at gate `t_a11df579`) (2026-12-30)
+### 12.73 · SCRUM-47 — the altar-slot cap on DIRECT writes: a slot-index guard trigger for `public.ancestors` INSERT, a changed UPDATE slot, an unarchive and a clan change (roll-up `t_9ed332e2`, P4 findings at gate `t_a11df579` and on roll-up `t_302873f3`) (2026-12-30)
 
 **The finding** (P4, security-engineer at gate `t_a11df579` on PR #182 head `7a36f2e`, target card `t_c8c8535b`). `public.ancestors` is directly writable by an authenticated elder / head / co_head (RLS `ancestors_insert_elder` / `ancestors_update_elder`, `20261004091500_rpc_app_surface.sql`). The `save_ancestor` RPC refuses an insert at a slot at or above the clan cap (`p_ancestor_id is null and v_slot >= v_cap` → `P0001 no altar slot is free in this clan`), but the direct path is guarded only by the `live_count >= cap` count check: a direct `insert into public.ancestors (clan_id, surname, slot) values (<clan>, 'DirectHigh', 50)` at cap 10 with one live row passes it (`1 < 10`) and places a tablet at slot 50 while the clan cap is 10. **Measured on an isolated stack reset to `main`'s pre-#182 migrations (2026-12-30): the direct INSERT is ADMITTED, and a direct UPDATE moving a tablet to slot 10 at cap 10 is ADMITTED too** — the trigger layer carried no slot-index rule at all (the UPDATE-path rule is PR #182's `20261230130000`, merged as `fcb1793` while this card was in flight). P4 — placement / data-quality only: the count cap (`23514`) still holds, no row is destroyed, no paid lever is bypassed, the accepted post-lowering state (a live tablet at an index ≥ cap) is reachable sequentially after any cap lowering, and the app writes ancestors only through `save_ancestor` (`src/lib/clan-api.ts`), so this needs a hand-crafted PostgREST call by an elder of the clan.
 
@@ -759,6 +872,42 @@ Row height: the 44 dp target fits inside the 56 dp `minHeight` row, so rows stay
 | fault 3 — `0..99` range guard removed → `play_slots.sql` | red at **S8b** (slot 100 → `P0001` instead of `23514`) |
 
 **Deploy ordering.** `20261230140000` joins the pending `supabase db push --linked` set with `20261229220000` / `20261229240000` and PR #179's `20261230120000`. `20261230130000` merged first (`fcb1793`), so a hosted push of this file applies after it. ⚠️ PR #179's `20261230120000` carries an OLDER version than the merged `20261230130000` — applied on hosted after it, it strips the UPDATE-path slot rule from `enforce_ancestor_cap()` (measured above); flagged to pm-coordinator as a merge-lane finding (this card's guard trigger keeps the rule enforced either way). Version `20261230140000` is free on `main` (`20261230130000`) and on every open PR (in-flight prefixes 20261229210000, 20261229230000, 20261230120000). **US$0.00** — local stack only.
+
+**Heading renumber (§12.71 → §12.73, finding `t_529f3613`).** PR #187 (`f593687`, merged) already claims `### 12.71 · Migration replay-safety (review Rule 2) …` at line 571, and **§12.72 is claimed by two approved open PRs** — PR #179 (SCRUM-47 ancestor slots, head `bd2d90d`) and PR #190 (SCRUM-298 stripper) — so, first-merge-wins, this section takes **§12.73** and the `next-ai-context.md` pointer reads `doc 19 §12.73` (per security-engineer note on card `t_302873f3`). (The other duplicate `12.NN` headings on main — `12.12`, `12.14`, `12.32`, `12.33`, `12.41`, `12.47`, `12.64`, `12.66` — are pre-existing and out of scope.)
+
+**Follow-up — the unarchive and clan-change transitions (roll-up `t_302873f3`, P4 finding `t_718fc625`).** Code-reviewer at gate `t_074da465` (PR #188 head `e828bc5`) measured two one-statement direct-write paths that still placed a **live** tablet at a slot ≥ cap: (1) `insert into public.ancestors (clan_id, surname, slot, archived_at) values (<clan>, 'ArchHigh', 50, now())` is admitted by the `new.archived_at is not null` early return, then `update … set archived_at = null` keeps the slot so the changed-slot rule is never entered and the count cap sees `1 < 10`; (2) an elder of BOTH clans moves a live slot-50 tablet from a cap-100 clan into a cap-10 clan — `update … set clan_id = <cap-10 clan>` leaves the slot unchanged, so the same rule is skipped. `20261230150000_ancestor_slot_cap_transitions.sql` re-declares `enforce_ancestor_slot_cap()` IN FULL: the refusal now fires on INSERT, a changed slot, an unarchive (`old.archived_at is not null` and the new row is live) and a clan change (`new.clan_id is distinct from old.clan_id`), reading the NEW clan's cap `for share`. A plain rename above a lowered cap (slot, archived_at and clan_id unchanged) is still admitted, and `new.archived_at is not null` still returns early. `enforce_ancestor_cap()` is not re-declared (see the ordering constraint above). `supabase/tests/ancestor_slot_cap.sql` grows T1j/T1k (shape) and **T13–T16** (archived insert at slot 50 admitted → unarchive `P0001`, row stays archived; unarchive at slot 2 admitted; slot-50 cross-clan move `P0001`, row stays in the cap-100 clan; slot-3 cross-clan move admitted) — **43 → 54 assertions**.
+
+| follow-up probe (isolated stack `JossPaperAR_t302873f3`, fresh stack + `db reset`, 2026-12-30) | result |
+|---|---|
+| `supabase/tests/ancestor_slot_cap.sql` on the merged tree (main's 78 migrations + `20261230150000`) | **54/54** |
+| whole `supabase/tests/*.sql` suite | **43/43 files PASS** |
+| fault 1 — old body (`20261230140000`) re-applied | red at **T1j** |
+| fault 2 — unarchive + clan-change branches neutralised (`and false`) | red at **T13a** |
+| fault 3 — clan-change branch only neutralised | red at **T15a** |
+| restored `20261230150000` | 54/54 green |
+| `npm run check` · `npm run check:clanapi` | exit 0 (all steps) · **153/153** |
+
+**Deploy ordering (re-measured 2026-12-30).** `npx supabase migration list --remote` → 3 pending: `20261230130000`, `20261230140000`, `20261230150000` (hosted has 76 of 79 local). All three ride the next `supabase db push --linked`, in version order. **US$0.00** — local stack only.
+
+---
+
+### 12.75 · SCRUM-298 — the §38 identity-transition gates now ignore a trailing `//` comment on a code line (roll-up `t_e643d8c6`, P4 finding `t_246396a1`) (2026-12-30)
+
+> ⚠️ **Rebase note (card `t_60174afc`, 2026-12-30): the code half of this section was superseded on `main` before it merged.** PR #190 (roll-up `t_32708248`, §12.72) and its follow-up PR #195 (roll-up `t_05b387dd`, §12.74) landed the module-level `stripComments()` / `codeOnly()` / `callSites()` scanner and converted every §38 gate to `codeOnly`/`callSites`; §12.72 already states the in-merge rule — *"whichever of the two PRs merges first, the second keeps the module-level `stripComments`/`codeOnly`/`callSites` and drops #185's local regex"*. So on this rebase `src/lib/checks/run.ts` resolved to `main`'s side: the local `stripComments()` regex described below was dropped, and the finding is closed by §12.72 (guard in §46 `harnessChecks()`) and §12.74. The record below stays as the finding's history.
+
+> ✅ **One roll-up card, one branch, one PR — the single P4 finding raised by security-engineer at the SCRUM-298 P3 batch sign-off gate (card `t_24ef76c3`, PR #181).**
+>
+> **The finding.** `telemetryChecks()` stripped comments with `src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')`. The second pass matched **full-line** `//` comments only, so a trailing comment on a code line survived. Security-engineer's measured fault on PR #181's head `6228d877`: delete the real `await resetTelemetryConsent().catch(() => {});` in `runSignOut` and leave `const _noop = 0; // resetTelemetryConsent() placeholder` → `node src/lib/checks/run.ts` exit 0, 1220/1220.
+>
+> **The fix.** `telemetryChecks()` gains one `stripComments()`: block comments plus `(^|[^:])\/\/.*$` — full-line **and** trailing line comments are removed, while `://` inside a string URL survives. It is applied to all three sources the §38 gates read: `src/lib/telemetry.ts` (`clean`), `src/app/settings.tsx` and `src/lib/account.ts` (the identity-transition call-site slices). A §38 positive-control check asserts the stripper removes a trailing `// resetTelemetryConsent() placeholder` and keeps a `https://…` URL, so a regression in the stripper itself goes red.
+>
+> **Fault-tested red → green** (`node src/lib/checks/run.ts`, 1220 checks): trailing-comment fault in `runSignOut` (real call deleted, `const _noop = 0; // resetTelemetryConsent() placeholder` left) → exit 1, **3 of 1220 red** (`sign-out re-evaluates the telemetry gate`, `sign-out holds the busy state …`, `…failed sign-out still clears the busy state`). Restored → exit 0, 1220/1220. Baseline before the change: 1219/1219.
+>
+> ⚠️ **Relationship to PR #181 (`t_5f1a32f0`).** The three `callAfterGuard()` gates the finding names are added by PR #181, which is still open (not on `main`) at this head; on `main` the same three identity-transition checks read `settingsSrc`/`accountSrc` raw. This PR hardens the §38 comment stripper at the source-read level for all of them, so the trailing-comment fault is RED on `main` now, and the second of the two PRs to merge must keep this `stripComments()` (trailing-comment regex) rather than #181's full-line-only one.
+>
+> **Scope.** §38 `telemetryChecks()` only — the sibling local strippers in `storeChecks()` / `consentChecks()` and the inline onboarding/layout strips keep the older full-line-only pattern.
+>
+> **US$0.00** — no AI call, no dependency change, no build, no migration.
 
 ### 12.69 · SCRUM-299 — the cash-rail closed-at kill switch lands: `client_feature_flags()` reads the timestamp knobs (2026-12-30)
 
@@ -886,6 +1035,17 @@ ancestor-slots RPCs; verified on a local stack reset to this head's 74 migration
 here — PR #155's §15 drives `client_feature_flags` over real PostgREST. **US$0.00** — local node
 only; nothing deployed.
 
+**Follow-up — points-only copy when the cash rail is off (kanban `t_c92be3ac`, findings `t_dd56219b` · `t_28b0eabc`, 2026-12-30).**
+
+Two review findings on PR #150 asked for points-only copy while `cash_rail_enabled = false`. Their disposition:
+
+| surface | finding | outcome |
+|---|---|---|
+| Store → Decorations intro (`store-decor-intro` → `store.decorIntro`) | P2 `t_dd56219b` | **already points-only on `main`** — SCRUM-306's copy normalisation (#175, `0ba9681`) rewrote both locales to `'Decorations stay on your altar. Buy them with Tribute points.'` / `'装饰会留在你的神龛上，用功德点购买。'`, so the intro names no cash with the rail on *or* off. No second message key was added: it would be a byte-identical duplicate. `check:lib` §44 now fails if either locale's `store.decorIntro` contains `$`, `cash` or `现金`, or if the Decorations block stops rendering it. |
+| Home → `DecorSheet` unowned-row state line (`decor.stateNotOwned`) | P3 `t_28b0eabc` | **gated**: `DecorSheet` reads `useFeatureFlags()` → `cashRailVisible(flags)` (the shared snapshot + single-flight refresh, the same idiom as `store.tsx` and `rewarded-ad-gate.tsx`) and `notOwnedStateKey(cashRail)` in `src/lib/decorate.ts` picks `decor.stateNotOwnedPoints` when the rail is off and `decor.stateNotOwned` when it is on. New message `decor.stateNotOwnedPoints`: en `'Not owned · %{points} pts'`, zh `'未拥有 · %{points} 点'`. |
+
+Evidence: `npx tsc --noEmit` 0 · `npm run check` 0 (`check:lib` **1248**, §44 18 → **26** client checks; `check:copy` 23 over 392 keys) · fault-tested red→green on all three gates: `notOwnedStateKey` ignoring the flag → `flag off ⇒ the picker state line selects the points-only key` red; the pre-fix ungated `stateLine` → `the picker state line is gated on the cash rail` red; the old cash intro string restored → `the Store decorations intro names no cash in either locale` red; each restored → 1248/1248 green. **US$0.00** — local node only.
+
 ### 12.70 · SCRUM-47 — the altar-slot cap on the EDIT path enforced in the `ancestors_enforce_cap` trigger, under the clan-row `for share` lock (2026-12-30)
 
 **The finding (`t_fd9580ca`, security-engineer at gate `t_95c389b4` on PR #179, head `ce5282f`).** PR #179's `20261230120000_play_slots_hardening.sql` (card `t_b956d13f`) added the edit-path `v_slot >= v_cap` refusal to `save_ancestor` and made `enforce_ancestor_cap()` read `clans.ancestor_cap` `for share` — but `save_ancestor`'s own cap read stayed an unlocked `select`, so an edit with an explicit `p_slot` could compare against a cap a concurrent `record_play_revocation` (`for update` on the clan row) was lowering and land a tablet at a slot index at or above the new cap. Non-blocking P4: placement only, the `live_count >= cap` count cap still held, and the same state is reachable sequentially after any cap lowering.
@@ -950,8 +1110,15 @@ bought `credits_1000` once could never buy it again. This follow-up splits the s
 #### Call order and idempotency
 
 1. `begin_play_purchase(actor, product_id, token)` — **replay first**: a token already granted to this account for this
-   product returns the recorded receipt (`replay: true`) before the product lookup, the rate limit and any provider call.
-   Otherwise the product catalogue check + the 6/min `verify_play_purchase` rate limit run as before.
+   product returns the recorded receipt (`replay: true`) before the product lookup and before any provider call — a retry
+   never fails the receipt. A **settled** replay (consumable with `consumed_at` set, decoration with `acknowledged_at`
+   set) is free: no rate limit, no budget take, no provider call (`resume_allowed: true`). An **unsettled** replay — the
+   only replay that calls the provider — reserves the per-user 6/min `verify_play_purchase` limiter and then 2 calls from
+   the project-wide daily budget, and carries a top-level gate field `resume_allowed: false` when either refuses; the
+   recorded receipt is **still returned** (`allowed: true, replay: true, receipt: {…}`) and the Edge Function then makes
+   no provider call (`20261230160000_play_purchase_replay_budget.sql`, SCRUM-285 follow-up `t_634ca23b`). Otherwise the
+   product catalogue check + the 6/min `verify_play_purchase` rate limit + the 2-call daily budget take run as before on
+   the fresh path.
 2. Fresh path only: `purchases.products.get` → purchased-state / account-binding verdict → `grant_play_purchase`.
 3. Settlement (`nextSettlementAction`):
    - consumable: `consume` when `consumptionState` is not consumed → `mark_consumed` through `consume_play_purchase`
@@ -961,7 +1128,9 @@ bought `credits_1000` once could never buy it again. This follow-up splits the s
    (or a decoration with `acknowledged: true`) returns immediately — **no provider call, no second grant, no failure**
    even if Google no longer returns the consumed token. A replay whose receipt is **not** settled reads
    `purchases.products.get` first, so a provider call that succeeded before the record RPC failed is recorded rather than
-   repeated. `consume_play_purchase` refuses a decoration row (`22023` / `not_consumable`) — consuming a permanent unlock
+   repeated — but only when `begin_play_purchase` answered `resume_allowed: true`; when the per-user limiter or the daily
+   budget refused the resume, the recorded receipt is returned with no provider call and no new error status.
+   `consume_play_purchase` refuses a decoration row (`22023` / `not_consumable`) — consuming a permanent unlock
    would take ownership away.
 4. A failed consume still returns the 200 grant receipt with `consumed: false` (and `acknowledged` from the provider);
    re-sending the token resumes the step. Receipts gain `consumable` and `consumed` (additive).
@@ -1050,6 +1219,31 @@ defines the function. Both gates are now carried here:
   purchase before it grants, a replay returns its recorded receipt while the rail is closed, the knob
   is restored, and `rail_closed_at(text)` is `service_role`-only.
 - Docs — main's §12.65 (SCRUM-309) and §12.64 (cash-rail server) kept; this follow-up is §12.66.
+
+#### Replay-resume budget charge — SCRUM-285 follow-up `t_634ca23b` (P3 finding `t_9b242833`, 2026-12-30)
+
+The §12.66 replay branch answered before the rate limit and before the daily budget take, and PR #156's rule is that a
+retry never fails the receipt. The Edge Function still called the provider on an **unsettled** replay (one
+`purchases.products.get` refresh + one `consume` / `acknowledge`), so a granted-but-unsettled token could be replayed to
+spend Play Developer API quota unthrottled. Both gates are revoked from `service_role`, so the fix lives in the SECURITY
+DEFINER RPC:
+
+- `supabase/migrations/20261230160000_play_purchase_replay_budget.sql` re-creates **only**
+  `public.begin_play_purchase(uuid, text, text)` (derived from the `20261229190000` body, `service_role` only).
+  `grant_play_purchase` is untouched — `20261229220000_play_slots.sql` still owns its latest definition.
+  A **settled** replay (`consumed_at` set, or `acknowledged_at` set for a decoration) takes nothing and answers
+  `resume_allowed: true`. An **unsettled** replay (a null `consumable` counts as unsettled) charges
+  `rate_limit_allow(p_actor, 'verify_play_purchase', 6)` and then `play_api_quota_take(2)`, and answers
+  `allowed: true, replay: true, receipt: {…}` with the top-level gate field `resume_allowed: false` when either refuses —
+  the receipt is never a refusal; the provider calls are what gets throttled.
+- `supabase/functions/verify-play-purchase/index.ts` reads `resume_allowed` (absent → `true`) and gates both provider call
+  sites on it (`if (replay && step !== 'none' && resumeAllowed)`, `if (resumeAllowed && (step === 'consume' ||
+  step === 'acknowledge'))`). No new error status and no client-visible response field.
+- Tests: `supabase/tests/play_purchase_replay_budget.sql` (54 assertions, J1–J6: unsettled charged / settled free for
+  credits + decoration, exhausted daily budget and exhausted per-user limit still return the receipt with
+  `resume_allowed: false`, privileges + overloads); `supabase/checks/play-rail-check.ts` gained 22 checks + 4 positive
+  controls (the new migration's unsettled gate + `resume_allowed` field, and both Edge Function gate sites), fault-tested
+  red → green.
 
 **Evidence at the rebased head:** `npm run check` exit 0 (incl. `check:play` 231/231) · `npx tsc --noEmit`
 exit 0 · `deno check --node-modules-dir=none */index.ts _shared/*.ts` exit 0 · SQL suite 38/38 files passed
@@ -1376,6 +1570,11 @@ The worker has no Play service-account credential — nothing was downloaded, re
 - **SCRUM-299 kill switch (`t_e0fa5f4e`, in flight)** — the server-side cash-rail gate belongs INSIDE
   `grant_play_purchase` (SCRUM-299 comment 10936: the flag read and the grant in one transaction). This migration does
   not read the flag; a follow-up card (`kanban_create` → pm-coordinator) wires the SCRUM-299 knob into the RPC.
+- **Client copy surfaces gated by `cash_rail_enabled` (`t_c92be3ac`, findings `t_dd56219b` · `t_28b0eabc`,
+  2026-12-30)** — two copy surfaces that quote a cash price are gated on the client flag, recorded in
+  §12.67: the home `DecorSheet` unowned-row state line switches to `decor.stateNotOwnedPoints` when the
+  rail is closed, and the Store's Decorations intro (§`store.decorIntro`) carries no cash wording in
+  either locale (SCRUM-306's copy normalisation already rewrote it points-only before this card).
 - **Refund / revocation** — RTDN (Cloud Pub/Sub push + OIDC verification) and the `voidedpurchases.list` sweep are not
   built. A cancelled/pending token is refused and grants nothing; what a refund does to spent credits is a policy
   question. Follow-up card to pm-coordinator.
@@ -2235,6 +2434,19 @@ one colour is one `app.json` line plus a rebuild.
 > **US$0.00** — no AI call, no dependency, no email sent, **no new APK needed** (templates are not in the bundle;
 > `.easignore` is build-side; the account change is a docblock).
 
+
+### 12.51 · SCRUM-298 P3 findings batch (`t_5f1a32f0`): a comment-proof §38, a disabled sign-out row, and `logentry`/`fingerprint` verified scrubbed (2026-12-30)
+
+> ✅ **One roll-up card, one branch, one PR — 4 non-blocking P3 findings from the SCRUM-298 review gates.**
+>
+> **1 · `SettingRow` gains `disabled` (finding `t_12aa2ed4`, uiux-reviewer).** `src/app/settings.tsx`: `SettingRow` takes an optional `disabled?: boolean`; `inert = onPress === undefined || disabled` routes a disabled row to the existing inert `View` — `accessibilityState={{ disabled: true }}`, no chevron, no press feedback — and `settings-signout` passes `disabled={signingOut}`. Copy/i18n unchanged. §38 asserts both the inert rendering and the `disabled={signingOut}` prop.
+> **2 · §38 call-site assertions were comment-satisfiable (finding `t_53bbce0b`, security-engineer).** `telemetryChecks()` sliced RAW `settings.tsx` / `account.ts`, so `// resetTelemetryConsent() placeholder` satisfied the three identity-transition gates while the real call was deleted. Both sources now pass through `stripComments()` before slicing, and three new `callAfterGuard()` checks pin the call AFTER the `if (!result.ok)` / `if (error || !data?.user?.id)` guard with a `return` in between. Reproducing the security-engineer's fault (delete the real call, leave the comment) is now **RED** (2 of 1220).
+> **3 · `logentry` / `fingerprint` (finding `t_3184b29a`, security-engineer) — ALREADY FIXED on `main`** (`2cc7c0d`, `telemetry-scrub.ts:106-107`). Probe on the real module (`node --experimental-strip-types`): `logentry.message`/`formatted`/`params` and `fingerprint[]` come out as `[redacted-id]` / `[redacted-name]` / `[redacted-email]`. The §38 negative fixture now also carries `logentry.params`, so the params path is asserted (fault: `logentry` not scrubbed → RED, 1 of 1220).
+> **4 · Settings analytics row fit + negatives (finding `t_dcc5c14f`, uiux-reviewer).** `main@114a1e7` (#180 plain-language batch) already ships the shorter copy: EN `Share usage analytics` / `No photos, names or location`, ZH `分享使用数据` / `绝不含照片、姓名或位置` — the PR #178 copy it measured is no longer on `main`. Measured with PIL/FreeType (Roboto-Bold 15 / Roboto-Regular 11.5, Noto Sans CJK SC face @ 11.5) against the 228 px 360 dp text budget: EN label **148.1**, EN sub **150.1**, ZH label **90.0**, ZH sub **126.5** px → headroom **79.9 / 77.9 / 138.0 / 101.5** px (and the ZH sub still fits at font scale 1.15: 145.5 px). ⏳ **On-glass confirmation remains outstanding** — no Android phone attached (`adb devices` empty) and the local AVD is prohibited; the row is `numberOfLines={1}` and the numbers leave ≥ 77 px, so the `经 Sentry 发送 · 绝不含照片、姓名` fallback is not needed. The pre-existing 32 px switch hit area / font-scale truncation is raised to the PM as a **separate design-system card** (not in this PR).
+>
+> **Fault-tested red → green** (`node src/lib/checks/run.ts`, 1220 checks): drop `disabled={signingOut}` → 1 red · drop `|| disabled` from `inert` → 1 red · replace the prop with a JSX comment → 1 red (comment cannot satisfy) · delete `resetTelemetryConsent()` in `runSignOut` + `// resetTelemetryConsent() placeholder` → 2 red · move the call into the `!result.ok` branch → 1 red (placement) · stop scrubbing `logentry` → 1 red.
+>
+> **US$0.00** — no AI call, no dependency, no build.
 
 ### 12.50 · Two defects in the *sign-in* road: a 429 read as "broken", and every returning user sent back to the clan fork (2026-11-08)
 

@@ -14,7 +14,7 @@
 |---|------|-----------|----------------|----------------|-----|
 | 1 | **Raw capture photo** | always (photo path) | Storage `captures/{uid}/` (private bucket) | owner only (signed URL) | the stylization input |
 | 2 | **Styled sprite** (AI output) | always | Storage `styled/{uid}/` | owner only | the offering — the product |
-| 3 | **Ancestor names** (up to 4) | optional | Postgres `ancestors` (RLS) | owner only | the digital tablets |
+| 3 | **Ancestor names** (up to 10 per clan — `clans.ancestor_cap`; ⚠️ corrected 2026-12-30: "up to 4" was the altar's **display** cap) | optional | Postgres `ancestors` (RLS) | owner only | the digital tablets |
 | 4 | **Coarse location** (geohash cell ≈4 blocks) | optional | `grid_cells` (no identity) · `cell_burns` (user+cell+day) | server only; value **hidden as UI** (S11) | new-ground multiplier + decay |
 | 5 | **Tribute record** (points, image ref, visibility `private` default) | always | `tributes` (RLS) | owner only unless shared | the Book of Tributes |
 | 6 | **Ledger / purchases / grants** | always | `ledger_events` (append-only) | server only | balances, the receipt trail |
@@ -51,7 +51,7 @@ On the Settings sign-out path (`src/app/settings.tsx` `runSignOut`), `signingOut
 
 | Data | Window | Enforced by |
 |---|---|---|
-| **Raw capture photo** | **purged 7 days after the job reaches terminal state** (`styled`/`rejected`) — retry/appeal window, then gone; **an abandoned `pending` capture is purged 7 days after upload when no live job remains** (`SCRUM-300`; a `queued` job **created within the last 7 days** or one `running` within `stale_job_grace()` still counts as live so retry remains possible, and a fresh pending capture is kept — a `queued` job older than 7 days is an abandoned request nothing advances server-side, so its capture is purged) | nightly cron `purge_raw_captures` (enqueues the path into `storage_purge_queue` before nulling `storage_path`; the 03:50 UTC drain deletes the object) |
+| **Raw capture photo** | **purged 7 days after the job reaches terminal state** (`styled`/`rejected`) — retry/appeal window, then gone; **an abandoned `pending` capture is purged 7 days after upload when no live job remains** (`SCRUM-300`; a `queued` job **created within the last 7 days** or one `running` within `stale_job_grace()` still counts as live so retry remains possible, and a fresh pending capture is kept — a `queued` job older than 7 days is an abandoned request nothing advances server-side, so its capture is purged). The window anchors on the **server-owned** `captures.created_at` — the client's INSERT column grant covers only `id`, `user_id`, `storage_path`, `status`, so a modified client cannot push its own capture's timestamp into the future (`t_dc5e616e`) | nightly cron `purge_raw_captures` (enqueues the path into `storage_purge_queue` before nulling `storage_path`; the 03:50 UTC drain deletes the object). ⚠️ `storage_path` is **pinned at the RLS boundary** (`captures_insert_own`) to `<auth.uid()>/<capture id>.jpg` — the only key the app derives — and `purge_raw_captures()` only enqueues a path whose first segment equals the row's own `user_id` (`SCRUM-300` follow-up, finding `t_74de0b12`) |
 | Styled sprite · tribute image | **while the account lives** | delete-all (§9) |
 | Ancestors · inventory · decorations · burns · ledger · streaks · quotas · tributes | **while the account lives** | delete-all (§9) |
 | ⚠️ **Account email** (ADR-004 **Amendment 1**, 2026-11-01) | **while the account lives** — it IS the account's identifier; no shorter window still lets the user sign in. ⚠️ **It is NOT covered by the 7-day photo window** | delete-all (§9) — the `auth.users` row and the email go with it |
@@ -183,7 +183,7 @@ On the Settings sign-out path (`src/app/settings.tsx` `runSignOut`), `signingOut
 
 * **New `consent_records`** — `user_id`, `kind` (`first_run`|`ritual_data`|`analytics`|`ads`), `granted` bool, `at` — in the Identity group; withdrawal = new row (append-style), not an edit.
 * **Tombstone rule on historical tables:** `cohort_members.user_id` nullable; `weekly_rolls` and other audit rows keep **labels, not profile FKs** (ON DELETE SET NULL where an FK must exist).
-* **Retention crons (Edge cron):** `purge_raw_captures` (7d terminal / 7d abandoned pending with no live job — a `queued` job counts as live only within 7 days, SCRUM-300) · `purge_cell_burns` (90d) · `purge_rate_counters` (daily) · `purge_devices` (90d idle) · `purge_integrity_flags` (12m / 90d post-delete) · `purge_ai_abuse_buckets` (2d, SCRUM-270).
+* **Retention crons (Edge cron):** `purge_raw_captures` (7d terminal / 7d abandoned pending with no live job — a `queued` job counts as live only within 7 days, SCRUM-300; a NULL `p_limit` clears 0 captures, locked by `retention_purges.sql` R10; the INSERT policy pins `storage_path` to `<auth.uid()>/<capture id>.jpg` and the function enqueues only a path whose first segment is the row's own `user_id`, finding `t_74de0b12`) · `purge_cell_burns` (90d) · `purge_rate_counters` (daily) · `purge_devices` (90d idle) · `purge_integrity_flags` (12m / 90d post-delete) · `purge_ai_abuse_buckets` (2d, SCRUM-270).
 * **`rpc.request_account_delete()`** — the §9 flow, server-side, returns the receipt payload.
 
 ## 12 · Open items (deliberate)
@@ -258,5 +258,6 @@ unless `ALLOW_HOSTED_EXERCISE=1`.
 
 ---
 
+*Updated 2026-12-30 (**SCRUM-306** · kanban `t_92fb5a0a`) — **§1 row 3 corrected**: "up to 4" was the altar **display** cap; the ancestor-name collection limit is the **clan** cap (`clans.ancestor_cap` default **10**, `ANCESTOR_CAP` in `src/lib/ancestor-sheet.ts`), settled by SCRUM-22 / [[15-clan-model-and-book-of-tributes|doc 15]] §6. `public/privacy.html` §1 now publishes "up to 10" and `check:site` pins the page's EN sentence — and the ZH sentence, once present — to `ANCESTOR_CAP` (fault-tested red at 4 and at a changed constant). The ZH section added by SCRUM-306's plain-language PR (#160) states the same figure.*
 *Updated 2026-09-27 (**v1.1**, same session) — **§5 ZH copy converted traditional → simplified** to match the ZH design row (all 63 Penpot boards are simplified; this doc was the outlier) — applied verbatim to the new 0b3/1s3 boards (SCRUM-44)*
 *Created 2026-09-27 (Session 19) — SCRUM-19 deliverable: privacy & retention one-pager (§1–§8, §10) + data-deletion runbook (§9). Decision recorded as [[ADRs/ADR-007-privacy-minimal-windowed-one-tap|ADR-007]]; schema impact → [[07-system-architecture]] v2.5. Built on the §B.5 PDPA/GDPR design inputs (12) verified earlier this session.*

@@ -1,7 +1,7 @@
 # 12 · Security & legal/IP scoping — SCRUM-10 input
 
 **Date:** 2026-09-27 (Session 19) · **Type:** brief scoping (not full policies — those ride SCRUM-19 / SCRUM-24 / Play submission)
-**Related:** [[07-system-architecture]] (the stack this scopes) · [[ADRs/ADR-001-option-a-expo-rn-supabase-hosted-ai|ADR-001]] (keys posture) · [[ADRs/ADR-005-honest-client-caps-append-only-ledger|ADR-005]] (integrity, done S19) · [[11-integrity-posture]] · [[10-economy-spec]] (⚠️ §B.7 Play-fee question) · [[05-concept-to-mvp-gap-analysis]] §7.5 · SCRUM-19 · SCRUM-24
+**Related:** [[07-system-architecture]] (the stack this scopes) · [[ADRs/ADR-001-option-a-expo-rn-supabase-hosted-ai|ADR-001]] (keys posture) · [[ADRs/ADR-005-honest-client-caps-append-only-ledger|ADR-005]] (integrity, done S19) · [[11-integrity-posture]] · [[10-economy-spec]] (§B.7 Play-fee resolution) · [[05-concept-to-mvp-gap-analysis]] §7.5 · SCRUM-19 · SCRUM-24
 
 > **Purpose:** before SCRUM-19 (privacy) and the first Play submission, pin (A) the security requirements the MVP build must satisfy, and (B) the legal/IP items that could bite — with sources verified today, not guessed.
 
@@ -152,11 +152,12 @@ Two more things SCRUM-19 must fold in that weren't on its ticket:
 - **Trademark search for the app name** before any public listing (SG IPO + the markets we list in). "Joss Paper AR" is descriptive → possibly weak as a mark; decide name vs. mark early-ish (not MVP-blocking, but pre-beta).
 - Store listing text must not imply affiliation with any temple/association or spiritual *efficacy* ("guarantees ancestors receive…") — honesty clause + cultural sensitivity (SCRUM-24).
 
-### B.7 ⚠️ **New finding: Play's cut vs. the economy floor** (feed back to SCRUM-18)
+### B.7 ✅ **Resolved: Play's cut vs. the economy floor** (feed back to SCRUM-18)
 
-Credits are a **digital good sold in-app → Google Play Billing is mandatory** (policy) → Play takes a service fee (commonly **15%** on the first ~US$1M/yr of annual per-developer revenue, 30% above / for some categories — *verify exact rate applicable to us at implementation*). The economy spec's **$1.55/1,000 credits with a $1.19 floor** was derived from AI cost + 30% margin — **it does not visibly account for the Play fee**. After the fee, net on a $4.99 bundle ≈ $4.24 → margin floor may bite.
+Credits are a **digital good sold in-app → Google Play Billing is mandatory** (policy) → Play takes a service fee (commonly **15%** on the first ~US$1M/yr of annual per-developer revenue, 30% above / for some categories — *verify exact rate applicable to us at implementation*). The economy spec's original **$1.55/1,000 credits with a $1.19 floor** was derived from AI cost + 30% margin — **it did not visibly account for the Play fee**. After the fee, net on a $4.99 bundle ≈ $4.24 → margin floor may bite.
 
-- **Not re-opening the locked numbers here** — flagged as a cross-doc question: *does the floor hold after Play's cut?* Owner: SCRUM-18 follow-up / ADR-006-adjacent review before cash-shop build (SCRUM-42 designs the purchase UI anyway — check then).
+- **✅ Resolved 2026-12-28 (SCRUM-291):** the PM raised the reference rate to **$1.80/1,000** (start high and offer discounts later). After the 15% Play fee that nets **≈ $1.53/1,000** — close to the old $1.55 target — so the **$1.19 floor holds** (and the worst-case fully-loaded margin on cost is still positive: net $0.2295/photo vs $0.195 = +18%).
+- **Product shelf:** 1,000/$1.85 · 3,000/$5.50 · 6,000/$10.90 · 10,000/$18.00 (credit-weighted average $1.8125/1,000) — `design-system/credits-ladder.json`; the 10,000 bundle carries the reference rate and BEST VALUE. Cross-doc figures re-derived in doc 09 §7.7 and doc 10 §1/§3/§5.
 
 ### B.8 Terms of service & privacy policy ⚠️ open (required pre-submission)
 
@@ -190,13 +191,14 @@ Needed at Play submission: **privacy policy URL** (we process photos/location/na
 | B.4 | Cultural review (distinct from legal) | ⏳ | **SCRUM-24** |
 | B.5 | **PDPA (baseline) + GDPR (design target)** — B.5.1 obligations table · **D1–D10 design considerations** (Art. 9 onboarding consent · privacy hub · retention · incident clocks 30d/3d + 72h · DPO · data inventory) · Play account-deletion · Data Safety form | ⚠️ noted for design | **SCRUM-19** owns the posture; D1–D3 touch design tickets (onboarding · SCRUM-33) |
 | B.6 | Trademark search + naming | ⚠️ | pre-beta · cheap now |
-| B.7 | **Play billing fee vs. $1.19 floor** — margin may not hold | ⚠️ | SCRUM-18 follow-up · check with SCRUM-42 |
+| B.7 | **Play billing fee vs. $1.19 floor** — ✅ resolved 2026-12-28 (SCRUM-291): raised to $1.80/1,000; after 15% fee ≈ $1.53/1,000; floor $1.19 holds | ✅ | closed — SCRUM-291 |
 | B.8 | Privacy policy + ToS (EN/ZH) | ⚠️ | SCRUM-19 deliverable |
 | B.9 | Model-provider terms (Google/nano-2, moondream) — 10-min read | ⏳ | at first production call |
 | **B.10** | **Ad-category exclusions (ADR-008 D)** — five classes · **basis per class (three statutory · one direction · alcohol ours)** · enforcement layers · `check:ads` | ✅ **researched (SCRUM-63)** | **doc 21** · SDK selection open |
 
 ---
 
+*Updated 2026-12-28 (SCRUM-291) — **§B.7 resolved**: PM raised the credit reference rate from US$1.55 to **US$1.80/1,000** (after the ~15% Play fee ≈ $1.53/1,000; the $1.19 break-even floor holds); register row B.7 closed.*
 *Updated 2026-10-05 — **§B.10 added (ad-category exclusions, ADR-008 D · SCRUM-63)**; **S9** and **D10** now carry the findings (no network's taxonomy aligns with SG law; alcohol is *permitted* to be served here, so its block is a deliberate switch); register row **B.10** added. The research of record is [[21-ad-category-denylist|doc 21]]; the list is now **code plus a gate** — `src/domain/adCategories.ts` · `npm run check:ads` (CI).*
 *Updated 2026-09-27 (**v2**, same session, PM) — **§B.5 expanded into §B.5.1 (PDPA vs GDPR obligations, primary sources verified: PDPA breach timelines 30d/3d · ≥500 threshold · 10%/S$1M penalties · GDPR Recital 27 deceased-scope-out · Art. 9 religious belief) and §B.5.2 (D1–D10 design considerations)**; scoping stance pinned: **PDPA = baseline, GDPR = design target**; register B.5 row updated*
 *Created 2026-09-27 (Session 19) — brief security + legal/IP scoping requested by PM alongside SCRUM-21. Primary sources verified: fal.ai ToS (2026-09-08) + API Services Terms · Google Play AI-Generated Content policy. New cross-doc findings: Play account-deletion + Data Safety hooks for SCRUM-19 (§B.5), Play-fee question for the economy floor (§B.7).*

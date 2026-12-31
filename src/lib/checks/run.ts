@@ -41,6 +41,7 @@ import {
   artVariantFor,
   chipBandClear,
   drawPlan,
+  notOwnedStateKey,
   optionsForSlot,
   rectsOverlap,
   sheetLayout,
@@ -120,6 +121,20 @@ import {
   shouldHoldInvite,
 } from '../invite-flow.ts';
 import { LOCALES, MESSAGES, activeLocale, detectLocale, localized, messageKeys, setLocale, t } from '../i18n.ts';
+import {
+  CLAN_FALLBACK_KEY,
+  CLAN_REFUSAL_CODES,
+  CLAN_REFUSAL_KEY,
+  HOME_SAVE_FALLBACK_KEY,
+  HOME_SAVE_REFUSAL_KEY,
+  clanReasonOf,
+  clanRefusalKey,
+  homeReadRefusalKey,
+  homeSaveRefusalKey,
+  inscribeProblemKey,
+  isClanRefusalCode,
+  type ClanRefusalCode,
+} from '../clan-reason.ts';
 import {
   LOCALE_KEY,
   LOCALE_LABELS,
@@ -2143,6 +2158,8 @@ function localeChecks(): void {
     // missing 中文 string here would render the English key on a Chinese device.
     'settings.signOut', 'settings.signOutSub', 'settings.signOutTitle', 'settings.signOutBody',
     'settings.signOutConfirm', 'settings.signingOut', 'settings.signOutFailed',
+    // ⚠️ The analytics row's consent disclosure, asserted in §38.
+    'settings.analytics', 'settings.analyticsSub',
   ];
   const missingCopy = SETTINGS_KEYS.filter((k) => !keyInBothLocales(k));
   check(`every Settings string exists in BOTH locales (${SETTINGS_KEYS.length})`,
@@ -3380,8 +3397,11 @@ function accountChecks(): void {
   check('⚠️⚠️ …and NO client file writes `display_label` — it is the league pseudonym, never a name',
     CLIENT_FILES.every((f) => {
       const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', f), 'utf8');
-      return !/display_label\s*:/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''));
+      return !/display_label\s*:/.test(codeOnly(src));
     }));
+  check('guard: the display_label gate reads code, so a URL literal on the line cannot hide a write',
+    /display_label\s*:/.test(codeOnly("const _u = 'https://x'; const _bad = { display_label: 'real name' };"))
+      && !/display_label\s*:/.test(codeOnly("const _u = 'https://x'; const _ok = { display_name: 'x' };")));
   check('⚠️ …and the PROFILE screen is user-scoped: the clan name/role block is gone from its header',
     !accountScreenSrc.includes('profile-clan')
       && !readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'app', 'profile.tsx'), 'utf8')
@@ -3627,6 +3647,35 @@ function featureFlagChecks(): void {
     cashRailGateIntact(STORE));
   check('⚠️ guard: an UNGATED cash rail source fails the same predicate',
     !cashRailGateIntact(STORE.replaceAll('!cashRail || ', '')));
+
+  // ── the points-only copy surfaces (findings t_dd56219b · t_28b0eabc) ─────────
+  const EN_MSG = MESSAGES.en as unknown as Record<string, string>;
+  const ZH_MSG = MESSAGES.zh as unknown as Record<string, string>;
+  check('flag off ⇒ the picker state line selects the points-only key',
+    notOwnedStateKey(false) === 'decor.stateNotOwnedPoints');
+  check('flag on ⇒ the picker state line keeps the cash-and-points key',
+    notOwnedStateKey(true) === 'decor.stateNotOwned');
+  check('decor.stateNotOwnedPoints exists in both locales and declares %{points} only',
+    [EN_MSG['decor.stateNotOwnedPoints'], ZH_MSG['decor.stateNotOwnedPoints']].every(
+      (m) => typeof m === 'string' && m.includes('%{points}') && !m.includes('%{cash}') && !m.includes('$'),
+    ));
+  const DECOR_SHEET = stripComments(readFileSync(join(PROJECT_ROOT, 'src', 'components', 'home', 'decor-sheet.tsx'), 'utf8'));
+  const stateLineGated = (src: string): boolean =>
+    src.includes('useFeatureFlags()')
+      && src.includes('cashRailVisible(flags)')
+      && src.includes('notOwnedStateKey(cashRail)')
+      && src.includes("t('decor.stateNotOwnedPoints', { points })")
+      && src.includes("t('decor.stateNotOwned', { cash, points })");
+  check('⚠️ the picker state line is gated on the cash rail', stateLineGated(DECOR_SHEET));
+  check('⚠️ guard: an UNGATED state line fails the same predicate',
+    !stateLineGated(DECOR_SHEET.replace('notOwnedStateKey(cashRail)', "'decor.stateNotOwned'")));
+  const INTRO_NAMES_CASH = /\$|cash|现金/i;
+  check('the Store decorations intro names no cash in either locale',
+    !INTRO_NAMES_CASH.test(EN_MSG['store.decorIntro'] ?? '') && !INTRO_NAMES_CASH.test(ZH_MSG['store.decorIntro'] ?? ''));
+  check('⚠️ guard: the cash-and-points intro copy WOULD fail that predicate',
+    INTRO_NAMES_CASH.test('Decorations stay on your altar. Pay with cash or Store Points.'));
+  check('the Store decorations intro renders the message both locales carry',
+    /testID="store-decor-intro"[\s\S]{0,120}?t\('store\.decorIntro'\)/.test(STORE));
 
   const AD_GATE = codeOnly(readFileSync(join(PROJECT_ROOT, 'src', 'components', 'rewarded-ad-gate.tsx'), 'utf8'));
   const adGateIntact = (src: string): boolean =>
@@ -5479,11 +5528,11 @@ function edgeFunctionChecks(): void {
   // gate: reverting the real gate to `presented !== secretKey()` left the check GREEN
   // because the comment still named the helper. That is the exact failure class this
   // suite exists to catch — a check that cannot fail. Strip comments, then assert.
-  const code = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
-  const drainCode = code(drain);
-  const rollCode = code(roll);
-  const envCode = code(env);
+  const drainCode = codeOnly(drain);
+  const drainClean = stripComments(drain);
+  const rollCode = codeOnly(roll);
+  const envCode = codeOnly(env);
+  const envClean = stripComments(env);
 
   // ⚠️ BOTH scheduler gates. A gate written as `presented !== secretKey()` refuses a
   // caller holding the OTHER secret key, and on a hosted project both are set and
@@ -5505,11 +5554,16 @@ function edgeFunctionChecks(): void {
     narrow.length === 0,
     narrow.map((n) => `${n} does not call acceptsSecretKey(bearerToken(...))`).join(' · '),
   );
+  check(
+    'guard: the acceptsSecretKey gate does not see a quoted literal as a call',
+    !gate.test(codeOnly("let authorised = false; const _s = 'await acceptsSecretKey(presented)';"))
+      && gate.test(codeOnly('let authorised = await acceptsSecretKey(presented);')),
+  );
 
   check(
     'acceptsSecretKey() reads the new-style dict AND the legacy service-role key',
-    envCode.includes("dictValue(Deno.env.get('SUPABASE_SECRET_KEYS'), 'default')")
-      && envCode.includes("Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')")
+    envClean.includes("dictValue(Deno.env.get('SUPABASE_SECRET_KEYS'), 'default')")
+      && envClean.includes("Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')")
       && /export async function acceptsSecretKey\(presented: string \| null\): Promise<boolean>/.test(envCode),
   );
 
@@ -5519,7 +5573,7 @@ function edgeFunctionChecks(): void {
   // accept. So the scheduler presents a dedicated token, verified inside Postgres.
   check(
     'the drain also accepts its own Vault token, verified server-side',
-    drainCode.includes("rpc('purge_storage_token_ok'") && drainCode.includes('if (!authorised)'),
+    drainClean.includes("rpc('purge_storage_token_ok'") && drainCode.includes('if (!authorised)'),
   );
 
   // Reads the newest migration that defines public.purge_storage_token_ok(text).
@@ -5554,7 +5608,7 @@ function edgeFunctionChecks(): void {
   // Asserts SHA-256 digest compare on both sides; no string equality, no prefix test.
   check(
     '⚠️ the secret-key gate compares SHA-256 digests — no string equality, no prefix test',
-    /crypto\.subtle\.digest\('SHA-256'/.test(envCode)
+    /crypto\.subtle\.digest\('SHA-256'/.test(envClean)
       && /differing \|= a\[index\] \^ b\[index\]/.test(envCode)
       && !/key === presented/.test(envCode)
       && !/(startsWith|indexOf)\(presented/.test(envCode),
@@ -5581,7 +5635,7 @@ function edgeFunctionChecks(): void {
   check(
     'the drain gates the Vault-token RPC on a token-shaped bearer (SCRUM-275)',
     drainCode.includes('looksLikeVaultToken(presented)')
-      && drainCode.indexOf('looksLikeVaultToken(presented)') < drainCode.indexOf("rpc('purge_storage_token_ok'"),
+      && drainCode.indexOf('looksLikeVaultToken(presented)') < drainClean.indexOf("rpc('purge_storage_token_ok'"),
   );
 
   // Asserts the operator entries answer only through operatorJson/operatorFail.
@@ -5594,7 +5648,7 @@ function edgeFunctionChecks(): void {
     corsLeaks.length === 0,
     corsLeaks.join(' · '),
   );
-  const httpCode = code(read('supabase/functions/_shared/http.ts'));
+  const httpCode = codeOnly(read('supabase/functions/_shared/http.ts'));
   check(
     'operatorJson()/operatorFail() emit no CORS headers',
     /export function operatorJson[\s\S]*?json\(body, status, \{ cors: false \}\)/.test(httpCode)
@@ -5617,7 +5671,7 @@ function edgeFunctionChecks(): void {
   // that reads the work list, which is deliberately before the guard. The DELETE is
   // the LAST one — comparing the wrong one makes this assertion pass for the wrong
   // reason, or fail on correct code.
-  const dequeueAt = drainCode.lastIndexOf(".from('storage_purge_queue')");
+  const dequeueAt = drainClean.lastIndexOf(".from('storage_purge_queue')");
   check(
     '⚠️ queue rows are deleted only AFTER a successful remove() (a promise is kept, not forgotten)',
     guardAt >= 0 && dequeueAt > guardAt,
@@ -5652,12 +5706,8 @@ function edgeErrorSurfaceChecks(): void {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
   const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
 
-  // Strip comments before matching, so a doc comment naming the leak pattern
-  // cannot satisfy — or fail — the check.
-  const code = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
-
-  const http = code(read('supabase/functions/_shared/http.ts'));
+  // Source views for the gates below: comments stripped, literal contents blanked.
+  const http = codeOnly(read('supabase/functions/_shared/http.ts'));
   check(
     'logDetail() exists — the server-side-only logger the whole pattern depends on',
     /export function logDetail\(context: string, detail: unknown\): void/.test(http),
@@ -5716,9 +5766,9 @@ function edgeErrorSurfaceChecks(): void {
 
   const offenders: string[] = [];
   let scanned = 0;
-  const sources: [string, string][] = names.map((n) => [n, code(read(`supabase/functions/${n}/index.ts`))]);
+  const sources: [string, string][] = names.map((n) => [n, codeOnly(read(`supabase/functions/${n}/index.ts`))]);
   for (const shared of readdirSync(join(fnRoot, '_shared')).filter((f) => f.endsWith('.ts'))) {
-    sources.push([`_shared/${shared}`, code(read(`supabase/functions/_shared/${shared}`))]);
+    sources.push([`_shared/${shared}`, codeOnly(read(`supabase/functions/_shared/${shared}`))]);
   }
   for (const [name, src] of sources) {
     for (const args of failCalls(src)) {
@@ -5736,26 +5786,32 @@ function edgeErrorSurfaceChecks(): void {
   // (1) single-line:
   const singleLineLeak = "if (error) return fail('roll_failed', 500, error.message);";
   check('guard: the detector FIRES on the SCRUM-245 leak shape (positive control)',
-    failCalls(code(singleLineLeak)).some((a) => LEAK.test(a)));
+    failCalls(codeOnly(singleLineLeak)).some((a) => LEAK.test(a)));
   // (2) multi-line:
   const multiLineLeak = "return fail(\n  'generation_failed',\n  502,\n  error.message,\n);";
   check('guard: …and on the MULTI-LINE shape the line-grep missed',
-    failCalls(code(multiLineLeak)).some((a) => LEAK.test(a)));
+    failCalls(codeOnly(multiLineLeak)).some((a) => LEAK.test(a)));
   // (3) the safe shape must NOT fire:
   const safeShape = "logDetail('weekly-roll', error.message);\nreturn fail('roll_failed', 500);";
   check('guard: the safe shape (logDetail + stable code, no detail) does NOT fire',
-    !failCalls(code(safeShape)).some((a) => LEAK.test(a)));
+    !failCalls(codeOnly(safeShape)).some((a) => LEAK.test(a)));
+  // (4) a fail(...) written only as text inside a quoted literal is not a call:
+  check('guard: a fail(...) inside a quoted literal is not scanned',
+    !failCalls(codeOnly("const _s = \"fail('roll_failed', 500, error.message)\";")).some((a) => LEAK.test(a)));
 
   // weekly-roll: the `logDetail(` call precedes the `operatorFail('roll_failed'` answer.
-  const roll = code(read('supabase/functions/weekly-roll/index.ts'));
+  const rollRaw = read('supabase/functions/weekly-roll/index.ts');
+  const roll = codeOnly(rollRaw);
   const logAt = roll.indexOf('logDetail(');
-  const failAt = roll.indexOf("operatorFail('roll_failed'");
+  const failAt = [...rollRaw.matchAll(/operatorFail\(\s*'roll_failed'/g)]
+    .map((m) => m.index ?? -1)
+    .filter((at) => roll.startsWith('operatorFail(', at))[0] ?? -1;
   check('weekly-roll logs the RPC message server-side before answering roll_failed',
     logAt >= 0 && failAt > logAt,
     logAt < 0 ? 'no logDetail( call in weekly-roll' : `log@${logAt} fail@${failAt}`);
 
   // The orchestrator's job-row provider-message log must remain.
-  const orch = code(read('supabase/functions/cartoonize-orchestrator/index.ts'));
+  const orch = codeOnly(read('supabase/functions/cartoonize-orchestrator/index.ts'));
   check('the orchestrator still logs the provider message for the job row (doc 07 §5.3)',
     orch.includes('logDetail('));
 }
@@ -5944,12 +6000,14 @@ function coupletInscriptionChecks(): void {
       && sheet.includes('decor-write-own')
       && editor.includes('inscribe-save'),
   );
+  const clanReasonSrc = read('src/lib/clan-reason.ts');
   check(
-    'the editor maps every refusal code to copy — including the empty-field code',
-    editor.includes("inscription_required: 'inscribe.required'")
-      && editor.includes("inscription_rejected: 'inscribe.rejected'")
-      && editor.includes("inscription_too_long: 'inscribe.tooLong'")
-      && editor.includes("inscription_unsupported_characters: 'inscribe.unsupported'"),
+    'the inscription refusal map lives in clan-reason.ts and the editor maps through inscribeProblemKey',
+    clanReasonSrc.includes("inscription_required: 'inscribe.required'")
+      && clanReasonSrc.includes("inscription_rejected: 'inscribe.rejected'")
+      && clanReasonSrc.includes("inscription_too_long: 'inscribe.tooLong'")
+      && clanReasonSrc.includes("inscription_unsupported_characters: 'inscribe.unsupported'")
+      && editor.includes('inscribeProblemKey('),
   );
 
   // ── H · the Edge Function, the RPC and the grants ──
@@ -6015,6 +6073,370 @@ function coupletInscriptionChecks(): void {
   ]) {
     check(`the inscription copy exists in both locales: ${key}`, keyInBothLocales(key));
   }
+}
+
+/**
+ * 47 · CLAN AND HOME REFUSALS — stable codes, localised copy, no server prose (SCRUM-306).
+ *
+ * `clanReasonOf` must return a code from the closed union for every input, and the copy
+ * table must never carry a Postgres raise sentence. The screens map a code to an i18n key
+ * and render only localised text.
+ */
+function clanRefusalChecks(): void {
+  section('47 · Clan and Home refusals — stable codes and localised copy (SCRUM-306)');
+
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const readSrc = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+  const EN = MESSAGES.en as unknown as Record<string, string>;
+  const ZH = MESSAGES.zh as unknown as Record<string, string>;
+
+  // ── A · the classifier covers every code the card names ──
+  const REQUIRED_CODES = [
+    'not_signed_in',
+    'invalid_code',
+    'already_member',
+    'too_many_clans',
+    'too_many_joins',
+    'not_clan_head',
+    'not_member',
+    'clan_not_found',
+    'ancestor_cap',
+    'slot_taken',
+    'no_free_slot',
+    'member_not_found',
+    'successor_self',
+    'leave_needs_successor',
+    'last_head',
+    'shrine_busy',
+    'unknown',
+  ];
+  check(
+    'the closed union covers every refusal code the card names',
+    REQUIRED_CODES.every((c) => (CLAN_REFUSAL_CODES as readonly string[]).includes(c)),
+    `missing: ${REQUIRED_CODES.filter((c) => !(CLAN_REFUSAL_CODES as readonly string[]).includes(c)).join(', ')}`,
+  );
+
+  const CASES: readonly [unknown, ClanRefusalCode][] = [
+    [{ message: 'not signed in', code: '42501' }, 'not_signed_in'],
+    [{ message: 'that invite code is not valid', code: '22023' }, 'invalid_code'],
+    [{ message: 'already a member of this clan', code: '23505' }, 'already_member'],
+    [{ message: 'a devotee may belong to at most 3 clans', code: '23514' }, 'too_many_clans'],
+    [{ message: 'too many clan joins in the last hour — try again later', code: '23514' }, 'too_many_joins'],
+    [{ message: 'only a clan head may re-roll the invite code', code: '42501' }, 'not_clan_head'],
+    [{ message: 'only an elder or above may share the invite code', code: '42501' }, 'not_clan_head'],
+    [{ message: 'the founding head cannot be removed', code: '42501' }, 'founder_protected'],
+    [{ message: "the founding head's role cannot be changed", code: '42501' }, 'founder_protected'],
+    [{ message: 'the caller is not a member of this clan', code: '42501' }, 'not_member'],
+    [{ message: 'the caller is not a member of clan 3f2a1b', code: '42501' }, 'not_member'],
+    [{ message: 'actor is not a member of clan 3f2a1b', code: '42501' }, 'not_member'],
+    [{ message: 'clan 3f2a1b does not exist', code: 'P0001' }, 'clan_not_found'],
+    [{ message: 'no such clan', code: '22023' }, 'clan_not_found'],
+    [{ message: 'tablet 9a is not in clan 3f2a', code: '42501' }, 'tablet_not_in_clan'],
+    [{ message: 'ancestor 9a does not belong to clan 3f2a', code: '42501' }, 'tablet_not_in_clan'],
+    [{ message: 'clan 3f2a is at its ancestor cap (10)', code: '23514' }, 'ancestor_cap'],
+    [{ message: 'altar slot 3 is already taken', code: '23505' }, 'slot_taken'],
+    [{ message: 'no altar slot is free in this clan', code: 'P0001' }, 'no_free_slot'],
+    [{ message: 'that user is not a member of this clan', code: '22023' }, 'member_not_found'],
+    [{ message: 'the named successor is not a member of this clan', code: '22023' }, 'member_not_found'],
+    [{ message: 'a head cannot name themselves as successor', code: '22023' }, 'successor_self'],
+    [{ message: 'promote a co-head before you leave — a clan must keep a head', code: '42501' }, 'leave_needs_successor'],
+    [{ message: 'there is nobody to succeed you — name a successor, promote a co-head, or delete the clan', code: '42501' }, 'leave_needs_successor'],
+    [{ message: 'a clan must keep at least one head — promote a co-head first', code: '23514' }, 'last_head'],
+    [{ message: 'the shrine is busy — try again in a moment', code: 'P0001' }, 'shrine_busy'],
+    [{ message: 'decoration lanterns is not owned', code: '42501' }, 'decoration_not_owned'],
+    [{ message: 'decoration spring_couplets is a side piece — it cannot go in the top slot', code: '22023' }, 'decoration_wrong_slot'],
+    [{ message: 'members may not add or edit tablets', code: '42501' }, 'not_permitted'],
+    [{ message: 'a head cannot remove themselves — use leave_clan', code: '22023' }, 'not_permitted'],
+    [{ message: 'a head cannot remove themselves — use leave_clan', code: '42501' }, 'unknown'],
+  ];
+  for (const [error, expected] of CASES) {
+    const got = clanReasonOf(error);
+    check(
+      `clanReasonOf → ${expected}`,
+      got === expected && isClanRefusalCode(got),
+      `got ${got} for ${JSON.stringify(error)}`,
+    );
+  }
+
+  // ── B · unexpected objects and unreadable errors get a stable code, never a message ──
+  const UNREADABLE: readonly unknown[] = [
+    { message: 'ERROR: something unexpected', code: 'XX000' },
+    { message: 'not signed in' },
+    { message: 42, code: '42501' },
+    {},
+    null,
+    undefined,
+    'plain string',
+    17,
+    [],
+  ];
+  for (const error of UNREADABLE) {
+    const got = clanReasonOf(error);
+    check(
+      `an unreadable/unexpected error yields a closed code (${JSON.stringify(error)})`,
+      got === 'unknown' && (CLAN_REFUSAL_CODES as readonly string[]).includes(got),
+      `got ${got}`,
+    );
+  }
+  const rawMessage = 'the caller is not a member of this clan';
+  const classified = clanReasonOf({ message: rawMessage, code: '42501' });
+  check('⚠️ the classifier never returns the server message', classified !== rawMessage && (CLAN_REFUSAL_CODES as readonly string[]).includes(classified));
+  check('guard: the classifier can be told apart from a message pass-through', clanReasonOf({ message: 'not signed in', code: '42501' }) === 'not_signed_in');
+
+  // ── C · the maps and the copy keys ──
+  check(
+    'CLAN_REFUSAL_KEY maps every code and nothing else',
+    CLAN_REFUSAL_CODES.every((c) => CLAN_REFUSAL_KEY[c] !== undefined)
+      && Object.keys(CLAN_REFUSAL_KEY).length === CLAN_REFUSAL_CODES.length,
+  );
+  check('every CLAN_REFUSAL_KEY value exists in both locales', Object.values(CLAN_REFUSAL_KEY).every(keyInBothLocales));
+  check(
+    'HOME_SAVE_REFUSAL_KEY maps every code and nothing else',
+    CLAN_REFUSAL_CODES.every((c) => HOME_SAVE_REFUSAL_KEY[c] !== undefined)
+      && Object.keys(HOME_SAVE_REFUSAL_KEY).length === CLAN_REFUSAL_CODES.length,
+  );
+  check('every HOME_SAVE_REFUSAL_KEY value exists in both locales', Object.values(HOME_SAVE_REFUSAL_KEY).every(keyInBothLocales));
+  check('the fallback keys exist in both locales', keyInBothLocales(CLAN_FALLBACK_KEY) && keyInBothLocales(HOME_SAVE_FALLBACK_KEY));
+
+  check(
+    'the clan fallback copy is the card text (EN + 中文)',
+    EN[CLAN_FALLBACK_KEY] === 'That did not go through — nothing was changed. Please try again.'
+      && ZH[CLAN_FALLBACK_KEY] === '操作未完成——没有任何改动，请再试一次。',
+  );
+  check(
+    'the Home fallback copy is the card text (EN + 中文)',
+    EN[HOME_SAVE_FALLBACK_KEY] === 'That could not be saved — nothing was changed. Please try again.'
+      && ZH[HOME_SAVE_FALLBACK_KEY] === '未能保存——没有任何改动，请再试一次。',
+  );
+
+  check(
+    'clanRefusalKey maps codes, local reasons, and falls back to clan.fallback',
+    clanRefusalKey('shrine_busy') === 'clan.shrineBusy'
+      && clanRefusalKey('clan_name_invalid') === 'clan.nameRule'
+      && clanRefusalKey('not_authenticated') === 'clan.signInNeeded'
+      && clanRefusalKey('a future unknown reason') === 'clan.fallback',
+  );
+  check(
+    'homeSaveRefusalKey maps codes and falls back to home.saveFailed',
+    homeSaveRefusalKey('ancestor_cap') === 'ancestor.capReached'
+      && homeSaveRefusalKey('not_permitted') === 'ancestor.problemNotPermitted'
+      && homeSaveRefusalKey('tablet_not_in_clan') === 'ancestor.tabletNotOnAltar'
+      && homeSaveRefusalKey('a future unknown reason') === 'home.saveFailed',
+  );
+  check(
+    'clanRefusalKey maps tablet_not_in_clan to the tablet-left-altar copy',
+    clanRefusalKey('tablet_not_in_clan') === 'ancestor.tabletNotOnAltar'
+      && clanRefusalKey('clan_not_found') === 'clan.notFound',
+  );
+  check(
+    'the tablet-not-on-altar copy is the agreed sentence (EN + 中文)',
+    EN['ancestor.tabletNotOnAltar'] === 'That tablet is no longer on this altar — nothing was changed.'
+      && ZH['ancestor.tabletNotOnAltar'] === '这座牌位已不在神龛上——没有任何改动。',
+  );
+  check(
+    'clan.tooManyClans is door-neutral for create and join (EN + 中文)',
+    EN['clan.tooManyClans'] === 'You have reached the most clans you can belong to — leave one to create or join another.'
+      && ZH['clan.tooManyClans'] === '你所在的宗族已达上限——请先退出一个宗族，再创建或加入另一个。',
+  );
+
+  // ── C2 · slot_taken (23505 race) and no_free_slot (P0001 altar full) render different copy ──
+  check(
+    'the slot split: 23505 race and P0001 altar-full map to different copy keys',
+    homeSaveRefusalKey('slot_taken') === 'ancestor.slotJustTaken'
+      && homeSaveRefusalKey('no_free_slot') === 'ancestor.noFreeSlot'
+      && clanRefusalKey('no_free_slot') === 'ancestor.noFreeSlot'
+      && clanRefusalKey('slot_taken') === 'clan.slotTaken',
+  );
+  check(
+    'the split slot copy is the card text (EN + 中文)',
+    EN['ancestor.noFreeSlot'] === 'There is no free altar slot — archive a tablet first.'
+      && ZH['ancestor.noFreeSlot'] === '神龛没有空位——请先归档一座牌位。'
+      && EN['ancestor.slotJustTaken'] === 'That altar slot was just taken by another member — nothing was changed. Please try again.'
+      && ZH['ancestor.slotJustTaken'] === '这个牌位位置刚被其他成员占用——没有任何改动，请再试一次。',
+  );
+  check(
+    'the retired ancestor.slotTaken key is gone from both locales',
+    EN['ancestor.slotTaken'] === undefined && ZH['ancestor.slotTaken'] === undefined,
+  );
+  check(
+    'only the full-altar copy points at archiving (positive control)',
+    !EN['ancestor.slotJustTaken'].includes('archive') && EN['ancestor.noFreeSlot'].includes('archive'),
+  );
+
+  // ── C3 · resolvers read own properties only ──
+  check(
+    'clanRefusalKey resolves own map keys only (no prototype-chain hits)',
+    clanRefusalKey('constructor') === 'clan.fallback'
+      && clanRefusalKey('toString') === 'clan.fallback'
+      && clanRefusalKey('__proto__') === 'clan.fallback'
+      && clanRefusalKey('clan_name_invalid') === 'clan.nameRule',
+  );
+  check(
+    'homeSaveRefusalKey ignores prototype-chain names',
+    homeSaveRefusalKey('constructor') === 'home.saveFailed',
+  );
+
+  // ── C4 · inscription refusal resolver ──
+  check(
+    'inscribeProblemKey maps the four function codes and falls back to inscribe.failed',
+    inscribeProblemKey('inscription_required') === 'inscribe.required'
+      && inscribeProblemKey('inscription_rejected') === 'inscribe.rejected'
+      && inscribeProblemKey('inscription_too_long') === 'inscribe.tooLong'
+      && inscribeProblemKey('inscription_unsupported_characters') === 'inscribe.unsupported'
+      && inscribeProblemKey('network_error') === 'inscribe.failed'
+      && inscribeProblemKey('constructor') === 'inscribe.failed'
+      && inscribeProblemKey('inscribe.rejected') === 'inscribe.rejected',
+  );
+  check(
+    'every inscribeProblemKey result exists in both locales',
+    ['inscription_required', 'inscription_rejected', 'inscription_too_long', 'inscription_unsupported_characters', 'nope']
+      .every((code) => keyInBothLocales(inscribeProblemKey(code))),
+  );
+
+  // ── C5 · read-failure resolver ──
+  check(
+    'homeReadRefusalKey maps read failures, sign-in for not_authenticated',
+    homeReadRefusalKey('network_error') === 'home.readFailed'
+      && homeReadRefusalKey('bad_response') === 'home.readFailed'
+      && homeReadRefusalKey('request_failed') === 'home.readFailed'
+      && homeReadRefusalKey('not_authenticated') === 'clan.signInNeeded'
+      && homeReadRefusalKey('constructor') === 'home.readFailed'
+      && homeReadRefusalKey('toString') === 'home.readFailed'
+      && homeReadRefusalKey('anything else') === 'home.readFailed',
+  );
+  check(
+    'the read-failure copy is the card text (EN + 中文)',
+    EN['home.readFailed'] === 'That could not be loaded. Please try again.'
+      && ZH['home.readFailed'] === '无法加载，请再试一次。',
+  );
+  check(
+    'the read-failure copy is distinct from the save-failure copy (positive control)',
+    EN['home.readFailed'] !== EN['home.saveFailed'] && ZH['home.readFailed'] !== ZH['home.saveFailed'],
+  );
+
+  // ── D · no MESSAGES value carries a server raise sentence ──
+  const SERVER_RAISE_SENTENCES = [
+    'not signed in',
+    'that invite code is not valid',
+    'a devotee may belong to at most',
+    'too many clan joins in the last hour',
+    'only a clan head may',
+    'only an elder or above may share the invite code',
+    'the founding head cannot be removed',
+    "the founding head's role cannot be changed",
+    'the caller is not a member of',
+    'actor is not a member of clan',
+    'clan % does not exist',
+    'no such clan',
+    'tablet % is not in clan %',
+    'ancestor % does not belong to clan %',
+    'clan % is at its ancestor cap',
+    'altar slot % is already taken',
+    'altar slot % is at or above the clan altar cap',
+    'no altar slot is free in this clan',
+    'that user is not a member of this clan',
+    'the named successor is not a member of this clan',
+    'a head cannot name themselves as successor',
+    'promote a co-head before you leave',
+    'there is nobody to succeed you',
+    'a clan must keep at least one head',
+    'the shrine is busy — try again in a moment',
+    'decoration % is not owned',
+    'decoration % is a % piece',
+    'members may not add or edit tablets',
+    'the buyer is not a head or co-head of a clan',
+    'the clan could not be deleted',
+    'the clan could not be renamed',
+    'head is not assignable',
+    'a head cannot remove themselves',
+    'clan name must be 2..20 characters',
+    'surname must be 1..20 characters',
+  ];
+  const raiseInMessages = [...Object.entries(EN), ...Object.entries(ZH)]
+    .filter(([, value]) => SERVER_RAISE_SENTENCES.some((sentence) => value.includes(sentence)))
+    .map(([key]) => key);
+  check(
+    'no MESSAGES value (EN or 中文) contains a server raise sentence',
+    raiseInMessages.length === 0,
+    raiseInMessages.slice(0, 8).join(', '),
+  );
+  check(
+    'guard: the raise-sentence detector fires on a raw Postgres sentence (positive control)',
+    SERVER_RAISE_SENTENCES.some((sentence) => `Error: ${sentence}`.includes(sentence)),
+  );
+
+  // ── E · the API layers never return error.message ──
+  const reasonOfReadsMessage = (src: string): boolean => {
+    const code = codeOnly(src);
+    const body = /function reasonOf\(error: unknown\): ClanRefusalCode \{[\s\S]*?\n\}/.exec(code);
+    return body === null || /\.message\b/.test(body[0]);
+  };
+  check(
+    '⚠️ clan-api.ts reasonOf returns ClanRefusalCode and reads no error.message',
+    !reasonOfReadsMessage(readSrc('src/lib/clan-api.ts')),
+  );
+  check(
+    '⚠️ decorations.ts reasonOf returns ClanRefusalCode and reads no error.message',
+    !reasonOfReadsMessage(readSrc('src/lib/decorations.ts')),
+  );
+  check(
+    'guard: the old message-returning reasonOf WOULD fail that check (positive control)',
+    reasonOfReadsMessage("function reasonOf(error: unknown): ClanRefusalCode {\n  return str(asRecord(error)?.message) ?? 'unknown';\n}"),
+  );
+  check('clan-api.ts has no `clan_request_failed` server-message fallback', !readSrc('src/lib/clan-api.ts').includes('clan_request_failed'));
+
+  // ── F · no screen renders a raw reason or module message ──
+  const UI_FILES = [
+    'src/app/clan/create.tsx',
+    'src/app/clan/manage.tsx',
+    'src/app/clan/book.tsx',
+    'src/components/clan-join.tsx',
+    'src/app/clan/scan.tsx',
+    'src/app/index.tsx',
+    'src/components/home/ancestor-sheet.tsx',
+    'src/components/home/decor-sheet.tsx',
+    'src/components/home/couplet-inscription-sheet.tsx',
+  ];
+  const RAW_REASON_SETTER = /set(?:Problem|SheetIssue|DecorIssue|JoinError|InscribeProblem)\(\s*(?:result|mine|error|e)\.reason\s*\)/;
+  const MESSAGE_ACCESS = /\.message\b/;
+  const offenders = UI_FILES.filter((rel) => {
+    const code = codeOnly(readSrc(rel));
+    return RAW_REASON_SETTER.test(code) || MESSAGE_ACCESS.test(code);
+  });
+  check(
+    '⚠️ no clan or Home screen renders a raw result.reason or error.message',
+    offenders.length === 0,
+    offenders.join(', '),
+  );
+  check(
+    'guard: the raw-screen detector fires on the old shapes (positive control)',
+    RAW_REASON_SETTER.test('setProblem(result.reason);')
+      && RAW_REASON_SETTER.test('setInscribeProblem(result.reason);')
+      && MESSAGE_ACCESS.test('onMountError={(e) => setProblem(e.message)}'),
+  );
+  check(
+    'every clan render site maps its reason through clanRefusalKey',
+    ['src/app/clan/create.tsx', 'src/app/clan/manage.tsx', 'src/app/clan/book.tsx', 'src/components/clan-join.tsx']
+      .every((rel) => readSrc(rel).includes('clanRefusalKey(')),
+  );
+  const homeSrc = readSrc('src/app/index.tsx');
+  check(
+    'the Home screen maps ancestor and decor refusal reasons through homeSaveRefusalKey',
+    homeSrc.includes('homeSaveRefusalKey(') && (homeSrc.match(/home(?:Save|Read)Problem\(/g)?.length ?? 0) >= 4,
+  );
+  check(
+    'the Home screen maps the decoration read failure through homeReadRefusalKey',
+    homeSrc.includes('homeReadRefusalKey(') && homeSrc.includes('setDecorIssue(homeReadProblem(mine.reason))'),
+  );
+  check(
+    'the Home screen maps the inscription refusal at the call site and the sheet maps through inscribeProblemKey',
+    homeSrc.includes('setInscribeProblem(inscribeProblemKey(result.reason))')
+      && readSrc('src/components/home/couplet-inscription-sheet.tsx').includes('inscribeProblemKey('),
+  );
+  check(
+    'the scanner shows the localised camera-unavailable copy',
+    readSrc('src/app/clan/scan.tsx').includes("t('invite.cameraUnavailable')"),
+  );
 }
 
 /**
@@ -6256,6 +6678,18 @@ function telemetryChecks(): void {
     const end = src.indexOf(endMark, start + startMark.length);
     return end === -1 ? '' : src.slice(start, end);
   };
+  const rowOf = (src: string, testID: string): string => {
+    const mark = src.indexOf(`testID="${testID}"`);
+    if (mark === -1) return '';
+    const start = src.lastIndexOf('<SettingRow', mark);
+    const end = src.indexOf('/>', mark);
+    return start === -1 || end === -1 ? '' : src.slice(start, end);
+  };
+  const callAfterGuard = (slice: string, guard: string, call: string): boolean => {
+    const guardAt = slice.indexOf(guard);
+    const callAt = slice.indexOf(call);
+    return guardAt > -1 && callAt > guardAt && slice.slice(guardAt, callAt).includes('return');
+  };
   check(
     '…Settings and onboarding re-apply consent after an answer change',
     settingsCode.includes('syncTelemetryConsent')
@@ -6273,6 +6707,26 @@ function telemetryChecks(): void {
   check('⚠️ sign-out re-evaluates the telemetry gate', signOutSlice.includes('resetTelemetryConsent'));
   check('⚠️ delete-everything re-evaluates the telemetry gate', deleteSlice.includes('resetTelemetryConsent'));
   check('⚠️ sign-in (OTP confirm) re-evaluates the telemetry gate', confirmSlice.includes('resetTelemetryConsent'));
+  check(
+    '⚠️ sign-out re-evaluates the telemetry gate only on the success path',
+    callAfterGuard(signOutSlice, 'if (!result.ok)', 'resetTelemetryConsent'),
+  );
+  check(
+    '⚠️ delete-everything re-evaluates the telemetry gate only on the success path',
+    callAfterGuard(deleteSlice, 'if (!result.ok)', 'resetTelemetryConsent'),
+  );
+  check(
+    '⚠️ sign-in (OTP confirm) re-evaluates the telemetry gate only on the verified path',
+    callAfterGuard(confirmSlice, 'if (error || !data?.user?.id)', 'resetTelemetryConsent'),
+  );
+  const settingRowSrc = sliceBetween(settingsSrc, 'function SettingRow(', 'function SectionHead(');
+  check(
+    '⚠️ a disabled SettingRow renders inert: no chevron, no press feedback, accessibilityState disabled',
+    settingRowSrc.includes('const inert = onPress === undefined || disabled;')
+      && settingRowSrc.includes('accessibilityState={{ disabled: true }}')
+      && settingRowSrc.includes('{trailing ?? (inert ? null :'),
+  );
+  check('⚠️ the sign-out row is disabled while signing out', rowOf(settingsSrc, 'settings-signout').includes('disabled={signingOut}'));
 
   const applyAt = telemetryCode.indexOf('export function applyTelemetryConsent');
   const stopSlice = stopAt > -1 && applyAt > stopAt ? telemetryCode.slice(stopAt, applyAt) : '';
@@ -6380,11 +6834,15 @@ function telemetryChecks(): void {
   check('positive control: span timing and trace linkage survive scrubbing',
     txDump.includes('"span_id":"b1"') && txDump.includes('"trace_id":"t1"') && txDump.includes('/capture'));
   const legacyFields = scrubCrashEvent({
-    logentry: { message: `crash ${CAPTURE_ID} Grandpa Tan`, formatted: `crash ${CAPTURE_ID} grandpa@example.com` },
+    logentry: {
+      message: `crash ${CAPTURE_ID} Grandpa Tan`,
+      formatted: `crash ${CAPTURE_ID} grandpa@example.com`,
+      params: [CAPTURE_ID, 'Grandpa Tan', 'grandpa@example.com'],
+    },
     fingerprint: [`message: ${CAPTURE_ID}`, 'Grandpa Tan'],
   });
   const legacyDump = JSON.stringify(legacyFields);
-  check('⚠️ NEGATIVE: logentry and fingerprint free-text fields are scrubbed',
+  check('⚠️ NEGATIVE: logentry (message/formatted/params) and fingerprint free-text fields are scrubbed',
     !legacyDump.includes(CAPTURE_ID) && !legacyDump.includes('Grandpa Tan') && !legacyDump.includes('grandpa@example.com'));
 
   const consentSrc = read('src/lib/consent.ts');
@@ -6404,6 +6862,22 @@ function telemetryChecks(): void {
   check(
     '⚠️ both EN and ZH first-run notices name Sentry and 30 days',
     enNotice.includes('Sentry') && enNotice.includes('30 days') && zhNotice.includes('Sentry') && zhNotice.includes('30 天'),
+  );
+  const enMessages = MESSAGES.en as unknown as Record<string, string>;
+  const zhMessages = MESSAGES.zh as unknown as Record<string, string>;
+  const enAnalyticsRow = `${enMessages['settings.analytics'] ?? ''} ${enMessages['settings.analyticsSub'] ?? ''}`;
+  const zhAnalyticsRow = `${zhMessages['settings.analytics'] ?? ''} ${zhMessages['settings.analyticsSub'] ?? ''}`;
+  check(
+    '⚠️ the Settings analytics row names crash reports AND Sentry (EN), negatives kept',
+    /crash/i.test(enAnalyticsRow) && /sentry/i.test(enAnalyticsRow)
+      && /photos/i.test(enAnalyticsRow) && /names/i.test(enAnalyticsRow) && /IDs/.test(enAnalyticsRow),
+    enAnalyticsRow,
+  );
+  check(
+    '⚠️ the Settings analytics row names 崩溃 AND Sentry (ZH), negatives kept',
+    zhAnalyticsRow.includes('崩溃') && zhAnalyticsRow.includes('Sentry')
+      && zhAnalyticsRow.includes('照片') && zhAnalyticsRow.includes('姓名'),
+    zhAnalyticsRow,
   );
   check('⚠️ no DSN or auth token literal in the telemetry sources',
     !/@sentry\.io|sentry\.io\/[0-9]|sntrys_|SENTRY_AUTH_TOKEN/.test(clean + telemetry));
@@ -6648,6 +7122,7 @@ async function main(): Promise<void> {
   edgeFunctionChecks();
   edgeErrorSurfaceChecks();
   coupletInscriptionChecks();
+  clanRefusalChecks();
   storageBucketConfigChecks();
   harnessChecks();
 

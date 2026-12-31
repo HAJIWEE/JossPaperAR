@@ -38,7 +38,7 @@ h1{font-size:1.4rem}
 <body><main class="wrap">
 <p><a href="/">josspaperar.app</a></p>
 <h1>Privacy Policy - Joss Paper AR</h1>
-<p class="updated">Effective 29 December 2026. Provider: <strong>JOSSPAPERAR</strong>, Singapore sole proprietorship (UEN 53533816C). Contact: <a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a>, <a href="tel:+6597830688">+65 9783 0688</a></p>
+<p class="updated">Effective 29 December 2026. Provider: <strong>JOSSPAPERAR</strong>, Singapore sole proprietorship (UEN 53533816C). Data protection officer (DPO): <a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a>, <a href="tel:+6597830688">+65 9783 0688</a></p>
 <div class="card"><strong>In one line:</strong> minimum collection, bounded retention, never sold - one request deletes everything.</div>
 <nav class="lang-switch" aria-label="Language switch">
 <a href="#en" lang="en" hreflang="en">English</a>
@@ -49,7 +49,7 @@ h1{font-size:1.4rem}
 <ul>
 <li><strong>Offering photo</strong> — the photo you take. Only you can see it.</li>
 <li><strong>Styled offering</strong> — the ink-wash style picture made from your photo. Only you can see it.</li>
-<li><strong>Ancestor names</strong> (optional, up to 4) — your tablets only. Never in analytics, crash reports, logs, or ads.</li>
+<li><strong>Ancestor names</strong> (optional, up to 10) — your tablets only. Never in analytics, crash reports, logs, or ads.</li>
 <li><strong>Approximate location</strong> (optional) — a rough area of about 4 blocks, never your precise address. Used only for the one-time new-ground bonus, never shown to anyone.</li>
 <li><strong>Account email</strong> — <strong>required to create or join a clan</strong>, and used only to sign you in and send your sign-in code. It is what lets you keep using the App after the free demo. Never used for advertising or messages.</li>
 <li><strong>Your name</strong> (optional) — a name you type yourself on your Profile. Shown on your own screen; it is <em>not</em> the pseudonym other players see in the league.</li>
@@ -77,7 +77,13 @@ h1{font-size:1.4rem}
 <tr><td>IP address</td><td>Deleted automatically after 2 days</td></tr>
 </table>
 <h2>4. Sharing</h2>
-<p>Only infrastructure needed to run the app: secure cloud hosting in Singapore (Supabase, ap-southeast-1), and the AI stylization provider (fal.ai, United States), which receives your photo to render the offering. <strong>Your photo is therefore transferred outside Singapore for that purpose, and only for it.</strong> Our fal.ai calls disable its request-history storage: your photo reference and the render result are not kept in fal's request history; files fal hosts transiently during rendering, including its copy of the finished offering, follow fal's media-expiration policy. Crash and ANR diagnostics are processed by Sentry (Functional Software, Inc., d/b/a Sentry, at de.sentry.io, Germany) only when you opt in to analytics: stack traces, breadcrumb events, device and app version are transferred outside Singapore for that purpose alone and kept 30 days. Sentry event payloads carry no photos, ancestor names, photo identifiers, or account identifiers (default PII is disabled in the SDK), and IP addresses are stripped at Sentry ingestion. No ad SDKs receive personal data. Lawful requests handled under Singapore law.</p>
+<p>Outside services the app uses:</p>
+<ul>
+<li>Secure cloud hosting in Singapore (Supabase, ap-southeast-1)</li>
+<li>The AI stylization provider (fal.ai, United States), which receives your photo to render the offering</li>
+<li>Crash and ANR diagnostics (Sentry, Germany), only when you opt in to analytics</li>
+</ul>
+<p><strong>Your photo is therefore transferred outside Singapore for that purpose, and only for it.</strong> Our fal.ai calls disable its request-history storage: your photo reference and the render result are not kept in fal's request history; files fal hosts transiently during rendering, including its copy of the finished offering, follow fal's media-expiration policy. Crash and ANR diagnostics are processed by Sentry (Functional Software, Inc., d/b/a Sentry, at de.sentry.io, Germany) only when you opt in to analytics: stack traces, breadcrumb events, device and app version are transferred outside Singapore for that purpose alone and kept 30 days. Sentry event payloads carry no photos, ancestor names, photo identifiers, or account identifiers (default PII is disabled in the SDK), and IP addresses are stripped at Sentry ingestion. No ad SDKs receive personal data. Lawful requests handled under Singapore law.</p>
 <h2>5. Your rights and deletion</h2>
 <p>Access, correction, or deletion any time. <strong>To delete everything:</strong> email <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a> with subject "Delete my data", or use the in-app Delete everything control. When you delete everything, we erase your server copies. This cannot be undone.</p>
 <h2>6. Children</h2>
@@ -89,14 +95,14 @@ h1{font-size:1.4rem}
 </section>
 <section lang="zh-Hans" id="zh">
 <h2>隐私政策 - Joss Paper AR</h2>
-<p class="updated">生效日期：2026 年 12 月 29 日。提供方：<strong>JOSSPAPERAR</strong>，新加坡独资经营者（统一企业编号 UEN 53533816C）。联系：<a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a>，<a href="tel:+6597830688">+65 9783 0688</a></p>
+<p class="updated">生效日期：2026 年 12 月 29 日。提供方：<strong>JOSSPAPERAR</strong>，新加坡独资经营者（统一企业编号 UEN 53533816C）。数据保护官联系：<a href="mailto:superAdmin@josspaperar.app">superAdmin@josspaperar.app</a>，<a href="tel:+6597830688">+65 9783 0688</a></p>
 <div class="card"><strong>一句话概括：</strong>采集最少、保留有限、绝不出售——一次请求即可删除全部。</div>
 
 <h2>1. 我们收集什么</h2>
 <ul>
 <li><strong>供品照片</strong>——你拍下的照片，只有你能看到。</li>
 <li><strong>风格化供品</strong>——由你的照片生成的水墨风格图片，只有你能看到。</li>
-<li><strong>先人姓名</strong>（选填，最多 4 位）——你的牌位专用；绝不会出现在分析、崩溃报告、日志或广告中。</li>
+<li><strong>先人姓名</strong>（选填，最多 10 位）——你的牌位专用；绝不会出现在分析、崩溃报告、日志或广告中。</li>
 <li><strong>大致位置</strong>（选填）——约四个街区的粗略范围，绝非精确地址；仅用于一次性「新地」奖励，绝不展示给任何人。</li>
 <li><strong>账号邮箱</strong>——<strong>创建或加入宗族时必须提供</strong>，仅用于登录和发送验证码；它是你在免费试玩后继续使用应用的凭证。绝不会用于广告或消息。</li>
 <li><strong>你的姓名</strong>（选填）——你在个人资料页填写的名字，仅在你自己的屏幕上显示；<em>不是</em>其他玩家在联赛中看到的化名。</li>
@@ -124,9 +130,15 @@ h1{font-size:1.4rem}
 <tr><td>IP 地址</td><td>2 天后自动删除</td></tr>
 </table>
 <h2>4. 共享</h2>
-<p>运行应用所需的基础设施：新加坡的安全云托管（Supabase，ap-southeast-1），以及 AI 风格化服务商（fal.ai，美国）负责接收你的照片以生成供品。<strong>因此你的照片会为此目的而离开新加坡，且仅为此目的。</strong>我们要求 fal.ai 不保存请求及结果；渲染期间短暂保存的文件（包括完成的供品副本）按其媒体到期政策删除。崩溃与 ANR 诊断仅在你开启数据分析时交由 Sentry（Functional Software, Inc.，即 Sentry，de.sentry.io，德国）处理：堆栈轨迹、面包屑事件、设备与应用版本会为此目的传输至新加坡境外，并保留 30 天。Sentry 事件负载不含照片、先人姓名、照片编号或账户标识（SDK 已禁用默认 PII），IP 地址在 Sentry 接收时被剥离。广告 SDK 不会接收个人资料。新加坡法律要求时依法处理。</p>
+<p>应用使用的外部服务：</p>
+<ul>
+<li>新加坡的安全云托管（Supabase，ap-southeast-1）</li>
+<li>AI 风格化服务商（fal.ai，美国）负责接收你的照片以生成供品</li>
+<li>崩溃与 ANR 诊断（Sentry，德国），仅在你开启数据分析时</li>
+</ul>
+<p><strong>因此你的照片会为此目的而离开新加坡，且仅为此目的。</strong>我们要求 fal.ai 不保存请求及结果；渲染期间短暂保存的文件（包括完成的供品副本）按其媒体到期政策删除。崩溃与 ANR 诊断仅在你开启数据分析时交由 Sentry（Functional Software, Inc.，即 Sentry，de.sentry.io，德国）处理：堆栈轨迹、面包屑事件、设备与应用版本会为此目的传输至新加坡境外，并保留 30 天。Sentry 事件负载不含照片、先人姓名、照片编号或账户标识（SDK 已禁用默认 PII），IP 地址在 Sentry 接收时被剥离。广告 SDK 不会接收个人资料。新加坡法律要求时依法处理。</p>
 <h2>5. 你的权利与删除</h2>
-<p>随时访问、更正或删除。<strong>删除全部数据：</strong>电邮 <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a>，主题为"Delete my data"；或使用应用内的「删除全部」控件。删除后，我们会清除服务器上的副本；此操作无法撤销。</p>
+<p>随时访问、更正或删除。<strong>删除全部数据：</strong>电邮 <a href="mailto:superAdmin@josspaperar.app?subject=Delete%20my%20data">superAdmin@josspaperar.app</a>，主题为"Delete my data"；或使用应用内的「删除全部」控件。删除全部时，我们会清除服务器上的副本；此操作无法撤销。</p>
 <h2>6. 儿童</h2>
 <p>面向大众的家庭纪念应用，不针对 13 岁以下儿童。我们不会故意收集 13 岁以下儿童的数据；如联系我们，我们会尽快删除。</p>
 <h2>7. 变更</h2>
