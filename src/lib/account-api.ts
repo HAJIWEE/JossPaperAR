@@ -81,6 +81,12 @@ export interface OfferingRow {
   readonly burnId: string;
   /** `null` for a photo offering — `burns` holds exactly one of `item_code` / `capture_id`. */
   readonly itemCode: string | null;
+  /** The burn's capture id (set exactly for a photo offering). `null` for a catalogue item. */
+  readonly captureId: string | null;
+  /** The exact styled-bucket object key (`styled/<uid>/<captureId>.<ext>`) for a photo offering,
+   *  or `null` when the styled artefact is gone (purged / missing) — the client renders the
+   *  honest "photo no longer kept" state then, never a letter tile. */
+  readonly photoPath: string | null;
   /** The `aim_band` enum as text: `bullseye` · `devout` · `graze` · `miss`. */
   readonly band: string;
   readonly points: number;
@@ -118,6 +124,8 @@ export async function myOfferings(limit = 50): Promise<ApiResult<OfferingRow[]>>
     out.push({
       burnId,
       itemCode: typeof row.item_code === 'string' && row.item_code.length > 0 ? row.item_code : null,
+      captureId: typeof row.capture_id === 'string' ? row.capture_id : null,
+      photoPath: typeof row.photo_path === 'string' && row.photo_path.length > 0 ? row.photo_path : null,
       band: row.band,
       points: typeof row.points === 'number' && Number.isFinite(row.points) ? row.points : 0,
       burnedAt: typeof row.burned_at === 'string' ? row.burned_at : '',

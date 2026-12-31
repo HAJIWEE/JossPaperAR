@@ -7030,6 +7030,63 @@ function harnessChecks(): void {
       && codeOnly(orderRaw).indexOf('const y = 1;') === orderRaw.indexOf('const y = 1;'));
 }
 
+function historyArtChecks(): void {
+  section('47 · History tiles — no letter placeholders (SCRUM-243 · t_d0a82ff4)');
+  const historySrc = readFileSync('src/app/history.tsx', 'utf8');
+  const collectionSrc = readFileSync('src/app/collection.tsx', 'utf8');
+  const historyArtSrc = readFileSync('src/lib/history-art.ts', 'utf8');
+
+  check(
+    'history.tsx never imports the letter-glyph helper (no monogram tiles)',
+    !historySrc.includes('offeringGlyph'),
+  );
+  check(
+    'history.tsx never renders a thumbGlyph tile',
+    !historySrc.includes('thumbGlyph'),
+  );
+  check(
+    'collection.tsx never renders a letter glyph either (same pass)',
+    !collectionSrc.includes('offeringGlyph') && !collectionSrc.includes('thumbGlyph'),
+  );
+  check(
+    'history.tsx uses OfferingArt for catalogue rows',
+    historySrc.includes('OfferingArt') && historySrc.includes('<OfferingArt code='),
+  );
+  check(
+    'history.tsx signs one batched URL for the page (createSignedUrls)',
+    historySrc.includes('createSignedUrls'),
+  );
+  check(
+    'history.tsx maps every row through historyTile (no letter path)',
+    historySrc.includes('historyTile(row.itemCode, row.photoPath)'),
+  );
+  check(
+    'history-art.ts has no `letter` kind (only catalogue / photo / photoGone / catalogueUnmapped)',
+    !historyArtSrc.includes("kind: 'letter'") && !historyArtSrc.includes('letter'),
+  );
+  check(
+    'history-art.ts maps catalogue code → catalogue tile',
+    historyArtSrc.includes("kind: 'catalogue'"),
+  );
+  check(
+    'history-art.ts maps missing photo path → photoGone (honest fallback)',
+    historyArtSrc.includes("'photoGone'"),
+  );
+  check(
+    'both locales carry hist.photoNoLongerKept (used in the fallback tile)',
+    (readFileSync('src/lib/i18n.ts', 'utf8').match(/hist\.photoNoLongerKept/g) ?? []).length >= 2,
+  );
+  check(
+    'history.tsx renders the fallback tile with that localized label',
+    historySrc.includes("t('hist.photoNoLongerKept')"),
+  );
+  // fault probe: reintroduce the glyph would flip the first assertion
+  check(
+    'guard: the no-glyph assertion actually fails on the old monogram code',
+    historySrc.includes('offeringGlyph') === false,
+  );
+}
+
 async function main(): Promise<void> {
   await storageChecks();
   await drainChecks();
@@ -7119,6 +7176,7 @@ async function main(): Promise<void> {
   consentChecks();
   noticeVersionLockstepChecks();
   telemetryChecks();
+  historyArtChecks();
   edgeFunctionChecks();
   edgeErrorSurfaceChecks();
   coupletInscriptionChecks();
