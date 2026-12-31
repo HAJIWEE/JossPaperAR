@@ -33,6 +33,7 @@ export const surface = {
   paper: '#F5F0E8',
   paperDeep: '#EAE2D2',
   paperEdge: '#D9CFBA',
+  paperEdgeA11y: '#7D766A',  /* unchecked checkbox edge ≥3:1 — WCAG 1.4.11 */
   row: '#FBF7EE',
   rowZone: '#F8F1DC',
   rowYou: '#FDF8E7',
