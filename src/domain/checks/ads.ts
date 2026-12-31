@@ -28,6 +28,7 @@ import {
   type AdBasis,
   type AdClassId,
 } from '../adCategories.ts';
+import { adsInitDecision, adsOfferState } from '../adsConsent.ts';
 
 let passed = 0;
 let failed = 0;
@@ -195,6 +196,57 @@ check(
   (adClassById('alcohol').basis === 'statutory') === false,
 );
 check('guard: a ritual slot is NOT ad-eligible', isAdPlacementAllowed('ritual_burn') === false);
+
+// ── 8 · The ads-consent gate (SCRUM-301) ─────────────────────────────────────
+section('8 · Ads consent gate — MobileAds init only for a fresh grant + UMP approval (SCRUM-301)');
+
+const VERSION = 'n5-2026-12';
+const OLDER = 'n4-2026-12';
+const GRANTED = { answers: { ads: true }, versions: { ads: VERSION } };
+const REFUSED = { answers: { ads: false }, versions: { ads: VERSION } };
+const STALE_GRANT = { answers: { ads: true }, versions: { ads: OLDER } };
+const ABSENT = { answers: {}, versions: {} };
+
+check(
+  'fresh ads grant + UMP allows ⇒ INIT_PERSONALIZED',
+  adsInitDecision({ snapshot: GRANTED, currentVersion: VERSION, umpCanRequestAds: true }) === 'INIT_PERSONALIZED',
+);
+check(
+  '⚠️ fresh ads grant + UMP refuses ⇒ NO_INIT (UMP wins)',
+  adsInitDecision({ snapshot: GRANTED, currentVersion: VERSION, umpCanRequestAds: false }) === 'NO_INIT',
+);
+check(
+  '⚠️ fresh ads grant + UMP unresolved ⇒ NO_INIT (fail closed)',
+  adsInitDecision({ snapshot: GRANTED, currentVersion: VERSION, umpCanRequestAds: null }) === 'NO_INIT' &&
+    adsInitDecision({ snapshot: GRANTED, currentVersion: VERSION, umpCanRequestAds: undefined }) === 'NO_INIT',
+);
+check(
+  '⚠️⚠️ ads === false (recorded refusal) ⇒ NO_INIT, even with UMP allowing',
+  adsInitDecision({ snapshot: REFUSED, currentVersion: VERSION, umpCanRequestAds: true }) === 'NO_INIT',
+);
+check(
+  '⚠️ ads absent (never asked) ⇒ NO_INIT, even with UMP allowing',
+  adsInitDecision({ snapshot: ABSENT, currentVersion: VERSION, umpCanRequestAds: true }) === 'NO_INIT',
+);
+check(
+  '⚠️⚠️ a STALE-version ads grant ⇒ NO_INIT',
+  adsInitDecision({ snapshot: STALE_GRANT, currentVersion: VERSION, umpCanRequestAds: true }) === 'NO_INIT',
+);
+check(
+  '⚠️ a failed consent write ⇒ NO_INIT',
+  adsInitDecision({ snapshot: GRANTED, currentVersion: VERSION, consentWriteFailed: true, umpCanRequestAds: true }) === 'NO_INIT',
+);
+check(
+  '⚠️ an unreadable consent snapshot ⇒ NO_INIT',
+  adsInitDecision({ snapshot: null, currentVersion: VERSION, umpCanRequestAds: true }) === 'NO_INIT',
+);
+
+check('ads offer: never asked ⇒ ask', adsOfferState(ABSENT, VERSION) === 'ask');
+check('⚠️ ads offer: a stale answer ⇒ ask again', adsOfferState(STALE_GRANT, VERSION) === 'ask');
+check('⚠️ ads offer: a recorded refusal ⇒ declined (stops re-asking)', adsOfferState(REFUSED, VERSION) === 'declined');
+check('ads offer: a fresh grant ⇒ granted', adsOfferState(GRANTED, VERSION) === 'granted');
+check('guard: the gate can return INIT_PERSONALIZED — the NO_INIT rows are not vacuous',
+  adsInitDecision({ snapshot: GRANTED, currentVersion: VERSION, umpCanRequestAds: true }) !== 'NO_INIT');
 
 // ── verdict ─────────────────────────────────────────────────────────────────
 console.log(`\n${'─'.repeat(64)}`);

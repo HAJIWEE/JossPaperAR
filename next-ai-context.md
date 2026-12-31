@@ -60,7 +60,7 @@ awaiting merge.
 | **App** | Expo **SDK 57** · Expo Router · React Native 0.86.3 · TypeScript 6.0.3 · Android first (iOS deferred) |
 | **Backend** | Supabase, hosted **ap-southeast-1 (Singapore)** · **83 migrations** · **33 tables, every one with RLS** |
 | **AI** | **Path C locked (ADR-002)**: moondream2 identify → nano-banana-2 generate → birefnet cut-out, **≈US$0.091/picture** |
-| **Gates** | **1256** client-library checks · **46** SQL test files · `npm run check` **0** (30 steps) · `tsc` **0** · `check:doctor` **20/21** local (react-dom deno-shadow; lockfile pins 19.2.3 — CI installs from the lock) · `check:buildenv` **7** · `check:cicoverage` **33** |
+| **Gates** | **1274** client-library checks · **46** SQL test files · `npm run check` **0** (30 steps) · `tsc` **0** · `check:doctor` **20/21** local (react-dom deno-shadow; lockfile pins 19.2.3 — CI installs from the lock) · `check:buildenv` **7** · `check:cicoverage` **33** |
 | **CI** | 4 jobs in `ci.yml` (design-system · app-checks · edge-functions · sql-suite) · ✅ **app-checks green — dependency audit at 13 baselined advisories** (SCRUM-249, 2026-12-27; re-confirmed 2026-12-29 by **SCRUM-308** — lockfile-only `node-forge` 1.4.4 → 1.6.0 cleared 7 newly published GHSAs, no baseline entry) · **SCRUM-272**: the five local-only gates now run on every PR — build-env · capture-size · sprite-render · seed-guard + `check:cicoverage` in design-system-checks; framing in app-checks **before** the audit (a failed step skips what follows it) — and `check:cicoverage` fails if any chain step is ever unnamed in CI again. Superseded audit-baseline history: `follow-up-items.md` row 15. |
 | **Proven on glass** | EAS build `8de806f2` on `HN…5386` — store, decorations, league, back-out; cold start 1971 ms · **2026-11-30: the consent notice, grant and withdrawal** |
 
@@ -77,7 +77,14 @@ awaiting merge.
 - **Consent**: the first-run notice **asks** (doc 13 §5's N1–N4, EN + 中文) and records the answers
   through `record_consent()` — `first_run` and `ritual_data` on the acknowledge tap, `analytics`
   as an explicit opt-in — and **Settings can withdraw analytics**, which appends its own row
-  (`SCRUM-251`, UI half landed and proven on glass 2026-11-30).
+  (`SCRUM-251`, UI half landed and proven on glass 2026-11-30). Since **SCRUM-301** (2026-12-31,
+  doc 19 §12.76) Settings reads `readConsentRecords()` and gates BOTH the analytics and ads toggles
+  on `NOTICE_VERSION` (`consentKindStatus` → granted/refused/not-current; a stale grant renders
+  `consent.update` and routes to `/onboarding?reconsent=1`, never ON). The `ads` consent moment is
+  the post-ritual `RewardedAdEntry` (option (b): the notice does not ask ads; the first rewarded-ad
+  offer is the single ask, "No thanks" records `ads:false` and stops re-asking) and the ad SDK
+  initialises only on the `adsInitDecision` truth table (`check:ads` §8: fresh grant + successful
+  write + UMP approval) — `initAdSdk()` returns false until SCRUM-142 bundles AdMob.
 - **Couplet inscriptions** (`SCRUM-227`, built 2026-12-27, merged #113 `277b4d6`): the user writes their OWN
   text for the couplet trio — the 横批 (1–4 characters) and one line per side scroll (1–7 each) —
   stored per user in `couplet_inscriptions` and painted as a character layer over the ported art.
@@ -102,7 +109,7 @@ awaiting merge.
   (`decor.stateNotOwnedPoints` when the rail is off, `kanban t_c92be3ac`) and the Store's
   Decorations intro carries no cash wording in either locale; the reward screen mounts its
   rewarded-ad entry seam inside `RewardedAdGate`
-  (`REWARDED_AD_ENTRY` stays `null` until SCRUM-141/142 supplies the card). App reads at launch, on
+  (`REWARDED_AD_ENTRY` = `RewardedAdEntry` since SCRUM-301; the AdMob SDK itself still awaits SCRUM-142). App reads at launch, on
   screen/gate mount and on foreground resume — a server flip-off needs no app update and no deploy.
   Operator runbook: doc 23 §E; design record: doc 19 §12.67. **No migration ships here**: the
   server knob is PR #155's `20261229170000_cash_rail_closed_at.sql` (timestamp keys +

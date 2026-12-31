@@ -25,6 +25,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { RewardedAdEntry } from '@/components/rewarded-ad-entry';
 import { RewardedAdGate } from '@/components/rewarded-ad-gate';
 import { myClans } from '@/lib/clan-api';
 import { markTutorialDone } from '@/lib/first-run';
@@ -63,7 +64,7 @@ function bandLabel(band: string): string {
 }
 
 /** The post-ritual rewarded-ad entry component slot; null when no entry component is wired. */
-const REWARDED_AD_ENTRY: React.ComponentType | null = null;
+const REWARDED_AD_ENTRY: React.ComponentType | null = RewardedAdEntry;
 
 export default function Reward(): React.JSX.Element {
   const router = useRouter();

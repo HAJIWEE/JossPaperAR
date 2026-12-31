@@ -518,6 +518,21 @@
 
 ---
 
+## 2026-12-31 · SCRUM-301 — consent-gate residual (Settings NOTICE_VERSION + ads consent moment) — **US$0.00**
+
+| what | cost |
+|---|---|
+| client: `consent-state.ts`, `adsConsent.ts`, `ads-consent.ts`, `ad-sdk.ts`, `rewarded-ad-entry.tsx`, Settings + Reward wiring, i18n (EN + 中文); `check:lib` §34 + `check:ads` §8 (→ 1274 client · 64 ads) | **US$0.00** — local node, no provider |
+| fault tests (4: stale-as-granted, dropped `ads:false` literal, gate letting absent/stale through, unconditional `initAdSdk()` — each red, restored → green) | **US$0.00** |
+| docs: doc 19 §12.76, `next-ai-context.md`, `follow-up-items.md` row 29 | **US$0.00** |
+
+**Total: US$0.00 = S$0.00** (Mastercard **1.2808**, nothing to convert).
+⚠️ **Cumulative is unchanged** — still **US$5.43 ≈ S$6.96**, re-derived from the rows above.
+⚠️ No EAS build, no `db push` to hosted (nothing deployed), no fal.ai call.
+
+
+---
+
 ## Change log — dated updates (newest first)
 
 *Updated 2026-10-17 (S59c) — **`SCRUM-124`'s fix paid for ONE real generation: ≈ US$0.09 / ≈ S$0.12, and the fal.ai total moves ≈ S$6.73 → ≈ S$6.85 / US$5.25 → US$5.34** (≈27% of the approved US$20). ⚠️ **Exactly ONE paid call, and it bought the thing the whole session was chasing: the slice's full ritual completing on glass — `capture → cartoonize → burn → award → persist`.** The hosted job row is the receipt: **`cost_micros = 90000`** (the documented ≈US$0.09) · **`latency_ms = 13065`** (the documented p50) · `retries = 0` · the sprite at **44,680 bytes** `image/webp`. ✅ **Everything either side of it was free:** the local-stack run (which found the `upsert` defect and **measured** the anti-hang at 20 probes × 3.08 s), the 413 diagnosis, three `curl` calls, the DB reads, and the burn itself (no AI). ⚠️ **One run WAS spent proving the local stack cannot finish Path C** — its `createSignedUrl` returns Docker-internal `http://kong:8000`, unreachable by fal.ai, so the job failed with **`cost_micros` NULL — that one cost nothing**, which is the one consolation of the trap. ⚠️ **The next charge is 2026-10-22 (ClinePass) → `SCRUM-39`/`SCRUM-117`; `SCRUM-39` reconciles the rate. ✅ **Merged 2026-10-17 — PRs #55 · #56 · #57 (`main` = `b8ecaa1`).***
