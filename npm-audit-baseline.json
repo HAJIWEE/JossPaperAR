@@ -15,7 +15,7 @@
     "An advisory NOT listed here FAILS the check. That is the whole point: the six are",
     "tracked, a seventh is news."
   ],
-  "reviewed": "2026-12-27",
+  "reviewed": "2026-12-31",
   "accepted": {
     "GHSA-qr28-fpjm-wq7f": {
       "package": "decode-uri-component",
@@ -133,6 +133,15 @@
       "reachable": false,
       "reason": "Bundled but unreachable: domutils 3.2.2 is reached only via css-select (react-native-svg's css module, loaded by react-native-qrcode-svg's LogoSVG import), whose path needs a logo/logoSVG prop InviteQr never passes; src/ has no SvgXml/SvgCss/SvgUri/inlineStyles call and all SVG is static JSX. No non-breaking fix: react-native-svg 15.16.2 still pins css-select ^5.1.0; domutils 4.1.2 is ESM-only while css-select@5 calls require('domutils'); the only npm-offered fix downgrades react-native-svg 15.15.4 -> 10.0.0.",
       "revisit": "react-native-svg release that moves to css-select >=7 (domutils >=4.1.2); or any change that passes logo/logoSVG to QRCode or adds SvgXml/SvgCss/SvgUri/inlineStyles over untrusted SVG -> re-triage as reachable."
+    },
+    "GHSA-ph72-6qx5-m2gq": {
+      "package": "glob",
+      "severity": "moderate",
+      "path": "expo -> @expo/cli -> glob",
+      "class": "ignore-pattern bypass (includeChildMatches:false ignore pattern built from an unescaped directory name leaks children and suppresses siblings)",
+      "reachable": false,
+      "reason": "Build-time only: glob 14.0.9 is reached only through Expo CLI tooling (@expo/cli, @expo/config, @expo/config-plugins, @expo/metro-config, all pinning glob ^14.0.3) which globs our own project's file layout — no attacker-controlled directory names or ignore patterns; it is a Node build tool and is not in the app bundle. No non-breaking fix: 14.0.9 is the latest 14.x and the advisory covers <=15.0.4, so the first patched release is glob 15.0.5 (semver-major against the ^14.0.3 pins). The only npm-offered fix downgrades Expo to 58 (expo-splash-screen 58.0.16), which the baseline $comment forbids.",
+      "revisit": "next Expo SDK bump when @expo/cli / @expo/config / @expo/config-plugins / @expo/metro-config move to glob >=15.0.5; or any change that feeds user-controlled directory names or ignore patterns into a glob call -> re-triage as reachable."
     }
   }
 }
