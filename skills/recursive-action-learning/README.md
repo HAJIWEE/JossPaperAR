@@ -122,6 +122,16 @@ Triggers: end of session (user-initiated), end of sprint, end of milestone/phase
 - **BAR lives in session memory; PAR is durable.** Don't write a separate BAR artifact. Carry-forward is PAR → next BAR.
 - **Every PAR finding must be classified.** A finding with no disposition is not closed.
 
+## Subagent / worker agent protocol
+
+Subagents and Kanban worker agents spawn sessions outside your direct control, so PAR cannot be user-triggered for them. Instead, BAR/DAR/PAR are **baked into the worker agent's own system instructions**.
+
+- **BAR on spawn (automatic):** worker reads last PAR notes before accepting any task; restates goal, state, gap, tensions; records "no prior PAR — baseline" if none exist.
+- **DAR in-flight (automatic):** same triggers as parent (failure/blocker, "changes" verdict, drift); records DAR output for PAR consolidation.
+- **PAR at termination (automatic):** worker writes PAR notes before session ends; if killed, leaves `PAR-PENDING` marker on the Kanban card.
+- **Parent aggregation:** parent session reviews worker PAR notes during its own PAR and folds them into the consolidated output.
+- **Inclusion in instructions:** yes — BAR/DAR/PAR steps belong in the system instructions for any agent executing project tasks, including workers and subagents. If a worker can't access the skill, provide the condensed protocol inline.
+
 ## How you know it's working
 
 The loop is closed when the next session's BAR explicitly references a prior PAR finding and the session behaves differently because of it. If the same failure mode recurs three times without a system change, the recursion is broken — escalate the pattern, not the instance.

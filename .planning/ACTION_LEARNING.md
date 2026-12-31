@@ -69,7 +69,7 @@ Participants/levels: __________
 
 ---
 
-## Notes
+### Notes
 
 - This file is appended to at the end of each session/sprint/milestone.
 - The next session's BAR reads this file first and recontextualizes against the current session.
@@ -77,3 +77,23 @@ Participants/levels: __________
 - Memory holds only a pointer: `Recursive action learning: skill `recursive-action-learning`; PAR notes at .planning/ACTION_LEARNING.md`
 - FMEA bands: RPN ≥ 200 mandatory mitigation; 100–199 mitigation recommended; < 100 monitor. Severity 9–10 overrides any band.
 - MUST DO by default; MUST NOT DO only via FMEA threshold or severity 9–10. Prefer positive framing first.
+
+## Subagent / Worker Agent Notes
+
+Subagents and Kanban worker agents spawn outside direct control. Each such session runs BAR/DAR/PAR on its own before terminating:
+
+- **On spawn:** worker reads this file first (BAR on spawn). Restates goal, current state, gap, active tensions for its role. If PAR notes absent, records "no prior PAR — baseline."
+- **In-flight:** DAR triggers on failure/blocker, review-gate "changes" verdict, or drift from plan — same as parent sessions.
+- **Before shutdown:** worker writes PAR notes here (or to a pending-PAR file if this file is locked). Uses the 3-2-1 template and FMEA table below.
+- **If killed:** worker leaves `PAR-PENDING` marker on its Kanban card. Next session's BAR treats missing PAR as a gap to close, not a failure.
+- **Aggregation:** the spawning session reviews worker PAR notes during its own PAR and folds findings into the consolidated output.
+
+| Subagent PAR tracking |
+|-----------------------|
+| Worker spawned by: __________ |
+| Agent type: subagent / worker |
+| PAR written: Yes / No / PAR-PENDING |
+| Kanban card ID: __________ |
+| DAR triggered: Yes / No |
+| Findings folded into parent PAR: Yes / No / N/A |
+

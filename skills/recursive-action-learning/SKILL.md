@@ -28,10 +28,10 @@ A closed-loop review system: each session starts by reviewing last session's PAR
 ### 1. BAR (Before Activity Review) — session start
 
 1. Read last session's PAR notes from the project's PAR notes file (default: `.planning/ACTION_LEARNING.md`; configurable per project).
-2. Recontextualize: restate the current session's goal, current state, and the gap between them.
-3. Identify active creative tensions (structure vs emergence, control vs autonomy, speed vs depth, consistency vs adaptability).
+2. Recontextualize: restate the current session's goal, current state, and the gap between them. The gap IS the creative tension — hold it productively rather than collapsing it.
+3. For each active role goal, name the desired state (goal) and the current state, then state the gap. Name what MUST DO closes that gap — do not frame around what to avoid.
 4. Name the role-scoped goals in play (see references/role-goal-matrix.md template).
-5. For each tension, decide: hold it, resolve it, or escalate to the user if unresolvable.
+5. For each gap, decide: hold it (keep both poles live), resolve it (a single MUST DO closes it), or escalate to the user if two role goals conflict and no resolution addresses both gaps.
 6. Do NOT start tasks until the goal and tensions are restated.
 
 ### 2. Execute with review gate
@@ -89,6 +89,7 @@ PAR procedure:
 ## Always-on rules
 
 - **MUST DO framing by default.** Write rules as desired behaviors ("MUST ensure no secrets enter the diff") not prohibitions ("MUST NOT commit secrets"). Use MUST NOT DO only when FMEA RPN crosses threshold or severity is 9–10 (see references/fmea-threshold.md for the scoring table). Even then, prefer the positive framing first.
+- **Creative tension is the gap, not the conflict.** The tension is the difference between current state and the desired state (goal). Close the gap by articulating what you MUST DO to reach the goal — never by listing what you must not do. MUST NOT DO is only justified via FMEA threshold (see references/fmea-threshold.md).
 - **Role-scoped goals.** Every review is scoped to a bot's own goal (see references/role-goal-matrix.md). A security MUST DO is not the same kind of rule as a UI/UX MUST DO; they can conflict, and that conflict is itself the creative tension. Template the matrix with your gateway's actual bot profiles.
 - **Escalate unresolvable tensions to the user.** When two role goals conflict and no resolution addresses both gaps, present both gaps and your proposed resolution; the user decides. Do not pick a winner unilaterally.
 - **BAR is in session memory; PAR is durable.** Do not create a separate BAR artifact file. The carry-forward is PAR → next BAR.
@@ -103,6 +104,37 @@ PAR procedure:
 - **Do not resolve role tensions unilaterally.** Security blocking a change while implementer wants to ship is an unresolvable tension; present both gaps to the user.
 - **Do not put the learning register in memory.** Memory is too small and fact-oriented; PAR notes belong in the project's PAR notes file so they survive and are readable by the next session.
 - **Do not apply gate/skill/script changes mid-task.** Capture them for PAR and present for approval; mid-task gate changes invalidate the review chain.
+
+## 6. Subagent / Worker Agent Protocol
+
+Subagents and Kanban worker agents spawn sessions outside your direct control, so PAR cannot be user-triggered for them. Instead, **BAR/DAR/PAR are baked into the worker agent's own system instructions**, and every spawned session runs the loop on its own before terminating.
+
+### BAR on spawn (automatic)
+- On session start, the worker reads the last PAR notes from the project's PAR notes file (default `.planning/ACTION_LEARNING.md`) before accepting any task.
+- Restates the goal, current state, gap, and active creative tensions for its role.
+- If no PAR notes exist yet, records "no prior PAR — starting from baseline."
+- Do not start executing until the BAR restatement is complete.
+
+### DAR in-flight (automatic)
+- Same triggers as parent BAR/DAR: failure/blocker, review-gate verdict "changes", or drift from plan.
+- Not on clean success.
+- Records DAR output (failure, violated role goal, diagnosis, MUST DO) for PAR consolidation. Does not close the loop itself.
+
+### PAR at termination (automatic, before shutdown)
+- Before a worker session ends — voluntarily or on completion — the worker writes PAR notes to the PAR notes file, or appends to a pending-PAR file if the main file is locked.
+- Uses the same 3-2-1 template and FMEA classification.
+- **PAR-PENDING marker:** if the worker cannot write PAR (session killed, context exhausted, or crash), it leaves a marker on the Kanban card (e.g., `PAR-PENDING` tag or comment) and records "PAR not run — session terminated."
+- The next session's BAR checks for PAR-PENDING markers and treats a missing PAR as a gap to close, not a failure.
+
+### Parent session aggregation
+- The parent session that spawned workers reviews worker PAR notes during its own PAR.
+- Worker findings are folded into the parent's PAR output and FMEA classification.
+- The recursive close: the next session's BAR reads the consolidated PAR notes, including subagent contributions.
+
+### Inclusion in instructions
+- Yes — BAR/DAR/PAR steps are included in the system instructions for any agent that executes project tasks, including worker agents and subagents.
+- The skill file is the source of truth for those instructions; the agent prompt should point to the skill and the PAR notes path.
+- If a worker cannot access the skill, provide the condensed protocol inline in its system prompt.
 
 ## When to stop
 
