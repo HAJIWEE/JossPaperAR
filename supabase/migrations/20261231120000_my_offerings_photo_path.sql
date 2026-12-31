@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 -- ═══════════════════════════════════════════════════════════════════════════
 -- MY OFFERINGS — photo_path + capture_id for history thumbnails (SCRUM-243)
 --
