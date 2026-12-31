@@ -121,6 +121,7 @@ import {
   shouldHoldInvite,
 } from '../invite-flow.ts';
 import { LOCALES, MESSAGES, activeLocale, detectLocale, localized, messageKeys, setLocale, t } from '../i18n.ts';
+import { receiptOutcome, receiptPhotosState, receiptRowsState } from '../delete-receipt.ts';
 import {
   CLAN_FALLBACK_KEY,
   CLAN_REFUSAL_CODES,
@@ -7007,6 +7008,135 @@ function settingRowChecks(): void {
 }
 
 /**
+ * §48 · The delete-all receipt — storage_queued parsed, counts shown, user-dismissed (SCRUM-303).
+ */
+function deleteReceiptChecks(): void {
+  section('48 · The delete-all receipt — storage_queued parsed, counts shown, user-dismissed (SCRUM-303)');
+
+  const en = MESSAGES.en as unknown as Record<string, string>;
+  const zh = MESSAGES.zh as unknown as Record<string, string>;
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+  const sliceBetween = (src: string, from: string, to: string): string => {
+    const a = src.indexOf(from);
+    if (a < 0) return '';
+    const b = src.indexOf(to, a + from.length);
+    return b < 0 ? '' : src.slice(a, b);
+  };
+
+  const counts = (verifiedZeroRows: boolean, rowsLeftBehind: number, storageQueued: number) =>
+    ({ verifiedZeroRows, rowsLeftBehind, storageQueued });
+
+  check('⚠️ a verified zero-row erase reads `deleted` with the rows line `zero`',
+    receiptOutcome(counts(true, 0, 0)) === 'deleted' && receiptRowsState(counts(true, 0, 0)) === 'zero');
+
+  check('⚠️ records left behind read `incomplete` with the rows line `left`',
+    receiptOutcome(counts(false, 4, 2)) === 'incomplete' && receiptRowsState(counts(false, 4, 2)) === 'left');
+
+  check('⚠️ a non-zero count is `incomplete` even when the verified flag says true',
+    receiptOutcome(counts(true, 1, 0)) === 'incomplete' && receiptRowsState(counts(true, 1, 0)) === 'left');
+
+  check('⚠️ a payload with no counts is `incomplete` + unknown — never "Account deleted"',
+    receiptOutcome(counts(false, -1, -1)) === 'incomplete'
+      && receiptRowsState(counts(false, -1, -1)) === 'unknown'
+      && receiptPhotosState(counts(false, -1, -1)) === 'unknown');
+
+  check('⚠️ rows_left_behind 0 WITHOUT the verified flag reads `unknown`, not `zero`',
+    receiptRowsState(counts(false, 0, 0)) === 'unknown' && receiptOutcome(counts(false, 0, 0)) === 'incomplete');
+
+  check('photos: a payload 0 is a count, 1 is the singular line, an absent count is `unknown`',
+    receiptPhotosState(counts(true, 0, 0)) === 'count'
+      && receiptPhotosState(counts(true, 0, 2)) === 'count'
+      && receiptPhotosState(counts(true, 0, 1)) === 'one'
+      && receiptPhotosState(counts(true, 0, -1)) === 'unknown');
+
+  const accountApi = read('src/lib/account-api.ts');
+  const parseAt = accountApi.lastIndexOf('storageQueued:');
+  const parseBlock = parseAt >= 0 ? accountApi.slice(parseAt, parseAt + 280) : '';
+  check('⚠️ deleteMyData() parses storage_queued, and an absent count reads -1 (never 0)',
+    accountApi.includes('readonly storageQueued: number')
+      && parseBlock.includes('row.storage_queued') && parseBlock.includes(': -1'),
+    parseBlock ? 'parse block found' : 'no storageQueued parse block');
+
+  const RECEIPT_KEYS = [
+    'settings.receiptTitleDeleted', 'settings.receiptTitleIncomplete',
+    'settings.receiptRowsZero', 'settings.receiptRowsLeft', 'settings.receiptRowsUnknown',
+    'settings.receiptPhotos', 'settings.receiptPhotosOne', 'settings.receiptPhotosUnknown',
+    'settings.receiptSupport', 'settings.receiptContinue',
+  ];
+  const missing = RECEIPT_KEYS.filter((k) => !keyInBothLocales(k));
+  check(`every receipt string exists in BOTH locales (${RECEIPT_KEYS.length})`, missing.length === 0, missing.join(', '));
+
+  check('the receipt carries the ruled wording: "Account deleted" · "No records remained" · "N photos scheduled for deletion"',
+    en['settings.receiptTitleDeleted'] === 'Account deleted'
+      && en['settings.receiptRowsZero'] === 'No records remained'
+      && en['settings.receiptPhotos'] === '%{count} photos scheduled for deletion'
+      && en['settings.receiptPhotosOne'] === '1 photo scheduled for deletion'
+      && en['settings.receiptTitleIncomplete'] === 'Deletion incomplete'
+      && en['settings.receiptRowsLeft'] === '%{count} records remain');
+
+  check('⚠️ …and no receipt string uses the house jargon ("rows", "queued")',
+    RECEIPT_KEYS.every((k) => !/\brows?\b|queued/i.test(en[k] ?? '')));
+
+  check('⚠️ the photo-unknown line carries no number (an absent count cannot read as a count)',
+    (en['settings.receiptPhotosUnknown'] ?? '').length > 0 && !/\d/.test(en['settings.receiptPhotosUnknown'] ?? '')
+      && !/\d/.test(zh['settings.receiptPhotosUnknown'] ?? ''));
+
+  check('⚠️ no receipt string promises a time (the drain runs at 03:50 UTC — "scheduled", never "within a day")',
+    RECEIPT_KEYS.every((k) => !/\b(hour|hours|day|days|minute|minutes|within)\b/i.test(en[k] ?? '')));
+
+  check('the Settings subtitle promises the receipt that is now shown (EN + 中文)',
+    /receipt/i.test(en['settings.deleteAllSub'] ?? '') && /回执/.test(zh['settings.deleteAllSub'] ?? '')
+      && !/issued/i.test(en['settings.deleteAllSub'] ?? ''));
+
+  const privacy = read('public/privacy.html');
+  check('⚠️ privacy.html §5 promises the same receipt (EN + 中文: records + photos scheduled for deletion)',
+    privacy.includes('show a receipt') && privacy.includes('scheduled for deletion')
+      && privacy.includes('回执') && privacy.includes('已安排删除'));
+
+  const settingsSrc = stripComments(read('src/app/settings.tsx'));
+  const deleteSlice = sliceBetween(settingsSrc, 'const runDelete = useCallback', '}, []);');
+  check('⚠️ the receipt counts are captured BEFORE resetIdentity() and set AFTER it',
+    deleteSlice.indexOf('const receiptCounts = result.data') >= 0
+      && deleteSlice.indexOf('const receiptCounts = result.data') < deleteSlice.indexOf('await resetIdentity()')
+      && deleteSlice.indexOf('setReceipt(receiptCounts)') > deleteSlice.indexOf('await resetIdentity()'));
+
+  check('⚠️ runDelete no longer redirects straight to `/` — the receipt is a step the user dismisses',
+    deleteSlice.length > 0 && !deleteSlice.includes('router.replace')
+      && settingsSrc.includes('<DeleteReceiptView')
+      && /onContinue=\{\(\) => router\.replace\('\/'\)\}/.test(settingsSrc));
+
+  const receiptView = stripComments(read('src/components/delete-receipt.tsx'));
+  check('⚠️ the receipt is announced (live region + alert role) and focus moves to its heading',
+    receiptView.includes('accessibilityLiveRegion="polite"')
+      && receiptView.includes('accessibilityRole="alert"')
+      && receiptView.includes('AccessibilityInfo.setAccessibilityFocus')
+      && receiptView.includes('accessibilityRole="header"'));
+
+  check('⚠️ the receipt has no timer — a timed dismissal fails WCAG 2.2.1',
+    receiptView.length > 500 && !/setTimeout|setInterval/.test(receiptView));
+
+  check('⚠️ the receipt honours system font scaling and wraps (no line caps, no fixed height)',
+    !receiptView.includes('allowFontScaling') && !receiptView.includes('numberOfLines')
+      && !/[\s{,]height:/.test(receiptView));
+
+  const migDir = join(ROOT, 'supabase/migrations');
+  const drainSchedules = readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()
+    .filter((f) => read(`supabase/migrations/${f}`).includes("'purge-storage-drain'"));
+  const latestSchedule = drainSchedules.length > 0
+    ? read(`supabase/migrations/${drainSchedules[drainSchedules.length - 1]}`)
+    : '';
+  check('⚠️ the drain is scheduled daily at 03:50 UTC — an enqueue is drained by the next run',
+    drainSchedules.length > 0 && latestSchedule.includes("'50 3 * * *'"));
+
+  const drainSrc = stripComments(read('supabase/functions/purge-storage/index.ts'));
+  const queueRead = sliceBetween(drainSrc, ".from('storage_purge_queue')", 'if (error)');
+  check('⚠️ the drain reads the whole queue oldest-first (no age filter), so any enqueue is picked up',
+    queueRead.includes(".order('queued_at')") && queueRead.includes('.limit(')
+      && !/\.lte?\(|\.gte?\(|\.lt\(|\.gt\(/.test(queueRead));
+}
+
+/**
  * §46 · Source-text harness — the comment/literal stripper every source-reading gate shares.
  */
 function harnessChecks(): void {
@@ -7115,6 +7245,7 @@ async function main(): Promise<void> {
   shrineGeometryChecks();
   localeChecks();
   settingRowChecks();
+  deleteReceiptChecks();
   zhLiteralChecks();
   consentChecks();
   noticeVersionLockstepChecks();
