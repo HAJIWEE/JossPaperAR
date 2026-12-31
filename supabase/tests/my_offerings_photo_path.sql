@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 -- ═══════════════════════════════════════════════════════════════════════════
 -- SCRUM-243 VERIFICATION — my_offerings returns capture_id + photo_path
 --
