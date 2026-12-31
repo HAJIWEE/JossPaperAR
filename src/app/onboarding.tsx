@@ -255,7 +255,7 @@ export default function OnboardingScreen() {
                 height: 22 * s,
                 borderRadius: 6 * s,
                 borderWidth: 2,
-                borderColor: analytics ? brand.cinnabar : surface.paperEdge,
+                borderColor: analytics ? brand.cinnabar : text.muted,
                 backgroundColor: analytics ? brand.cinnabar : 'transparent',
                 alignItems: 'center',
                 justifyContent: 'center',
