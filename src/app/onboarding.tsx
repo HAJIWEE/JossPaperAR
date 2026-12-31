@@ -67,7 +67,7 @@ export default function OnboardingScreen() {
   const isReconsent = params.reconsent === '1';
 
   /** Clamp scale to [0.8, 1.5] so text never renders below ~9 pt or above ~115 pt;
-   *  column width is capped at 420 dp on tablets (responsive-check.js asserts that). */
+   *  column width is capped at 420 dp on tablets (applied as a centered constrained column). */
   const rawScale = width / BOARD_W;
   const s = Math.max(0.8, Math.min(1.5, rawScale));
   const contentWidth = Math.min(420, width - 40);
@@ -195,6 +195,8 @@ export default function OnboardingScreen() {
       <View style={{ flex: 1, backgroundColor: surface.paper }}>
         <ScrollView
           contentContainerStyle={{
+            width: contentWidth,
+            alignSelf: 'center',
             paddingTop: insets.top + 24 * s,
             paddingHorizontal: 20 * s,
             paddingBottom: insets.bottom + 24 * s,
@@ -322,6 +324,7 @@ export default function OnboardingScreen() {
             onPress={decline}
             style={({ pressed }) => ({
               height: 48 * s,
+              minHeight: TOUCH_TARGET,
               borderRadius: radius.pill,
               borderWidth: 1,
               borderColor: surface.paperEdge,
