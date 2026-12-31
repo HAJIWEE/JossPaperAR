@@ -66,7 +66,8 @@ export default function OnboardingScreen() {
    */
   const isReconsent = params.reconsent === '1';
 
-  const s = width / BOARD_W;
+  /** Clamp s to [1.0, 1.2] — prevents extreme font sizes: analytics note ≥11pt on 320dp, title/CTA capped on 800dp. */
+  const s = Math.max(1.0, Math.min(1.2, width / BOARD_W));
   const [phase, setPhase] = useState<Phase>(isReconsent ? 'consent' : 'intro');
   const [index, setIndex] = useState(0);
   const [analytics, setAnalytics] = useState(false);
@@ -346,7 +347,7 @@ export default function OnboardingScreen() {
         onPress={() => setPhase('consent')}
         style={{
           position: 'absolute',
-          left: 306 * s,
+          left: Math.min(306 * s, width - 80),
           top: insets.top + 12 * s,
           width: 68 * s,
           minHeight: TOUCH_TARGET,
@@ -378,7 +379,7 @@ export default function OnboardingScreen() {
           position: 'absolute',
           left: 20 * s,
           top: 404 * s,
-          width: 350 * s,
+          width: Math.min(350 * s, width - 40),
           color: text.ink,
           fontSize: 30 * s,
           lineHeight: 39 * s,
@@ -394,7 +395,7 @@ export default function OnboardingScreen() {
           position: 'absolute',
           left: 20 * s,
           top: 500 * s,
-          width: 350 * s,
+          width: Math.min(350 * s, width - 40),
           color: text.inkSoft,
           fontSize: 13 * s,
           lineHeight: 22 * s,
@@ -424,7 +425,7 @@ export default function OnboardingScreen() {
           position: 'absolute',
           left: 20 * s,
           top: 690 * s,
-          width: 350 * s,
+          width: Math.min(350 * s, width - 40),
           height: 56 * s,
           borderRadius: radius.pill,
           backgroundColor: brand.cinnabar,
@@ -448,7 +449,7 @@ export default function OnboardingScreen() {
           position: 'absolute',
           left: 20 * s,
           top: Math.min(690 * s + 56 * s + space.md, height - insets.bottom - 24 * s),
-          width: 350 * s,
+          width: Math.min(350 * s, width - 40),
           flexDirection: 'row',
           justifyContent: 'center',
           gap: 8 * s,
