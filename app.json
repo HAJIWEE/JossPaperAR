@@ -86,7 +86,8 @@
           "organization": "joss-paper-ar",
           "project": "joss-paper-ar"
         }
-      ]
+      ],
+      "@sentry/react-native"
     ],
     "web": {
       "favicon": "./assets/favicon.png",
