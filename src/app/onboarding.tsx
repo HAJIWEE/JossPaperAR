@@ -347,6 +347,8 @@ export default function OnboardingScreen() {
     <ScrollView
       contentContainerStyle={{
         flex: 1,
+        width: contentWidth,
+        alignSelf: 'center',
         backgroundColor: surface.paper,
         paddingTop: insets.top + 24 * s,
         paddingHorizontal: 20 * s,
