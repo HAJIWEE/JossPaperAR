@@ -17,6 +17,8 @@ export interface DeleteReceipt {
   /** ⚠️ The RPC counts every personal table AFTER the delete; `false` means it left something. */
   readonly verifiedZeroRows: boolean;
   readonly rowsLeftBehind: number;
+  /** Objects this call placed in `storage_purge_queue`; `-1` when the payload carried no count. */
+  readonly storageQueued: number;
 }
 
 /**
@@ -36,6 +38,11 @@ export async function deleteMyData(): Promise<ApiResult<DeleteReceipt>> {
       /** ⚠️ Absent reads as `false`: an unverifiable delete must not be reported as verified. */
       verifiedZeroRows: row.verified_zero_rows === true,
       rowsLeftBehind: typeof row.rows_left_behind === 'number' ? row.rows_left_behind : -1,
+      /** ⚠️ Absent reads as `-1` (unknown): an absent count must never render as "0 photos". */
+      storageQueued:
+        typeof row.storage_queued === 'number' && Number.isFinite(row.storage_queued) && row.storage_queued >= 0
+          ? row.storage_queued
+          : -1,
     },
   };
 }

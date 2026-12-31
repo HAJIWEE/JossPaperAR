@@ -73,7 +73,7 @@ awaiting merge.
 - **Economy**: 400 base × band (2.0 / 1.5 / 1.0) × ground decay (0.75) + 50 streak, **capped 1,650/burn**; 10 photo + 20 store burns/day; the daily AI stop-rule **queues, never fails**. The 10/20 split is now **test-proven not to drain each other** — `supabase/tests/daily_budget_separation.sql` (SCRUM-244, 2026-12-26).
 - **Store**: offerings **and** decorations, both priced from the catalogue server-side.
 - **Retention**: five nightly purges run (photo 7 d · cells 90 d · devices 90 d · flags 12 m · counters 24 h), and a **sixth job erases the bytes** at 03:50 UTC — the photo's *content* is deleted, not just its row (`SCRUM-267`). Since `SCRUM-300` the photo window also bounds an **abandoned `pending` capture**: 7 days after upload when no live job remains (a `queued` job counts as live only when it was created within the last 7 days — nothing advances a `queued` row server-side, so an older one is an abandoned request — and a `running` job only within `stale_job_grace()`; a fresh pending capture is kept, so retry remains possible) — closing the residual where a never-ready photo kept its bytes for ever. A capture's `storage_path` is pinned at the RLS boundary to `<auth.uid()>/<capture id>.jpg` and `purge_raw_captures()` only enqueues a path whose first segment is the row's own `user_id` (`t_74de0b12`), so a modified client cannot aim the drain at another user's photo. The window anchors on the **server-owned** `captures.created_at`: `authenticated` holds INSERT only on the four client-written columns (`id`, `user_id`, `storage_path`, `status`), so `created_at` falls back to the column default `now()` and a modified client cannot push its own capture's timestamp into the future (`20261229210000`, `t_dc5e616e`). The **AI-abuse throttle's 2-day bucket purge** (`purge_ai_abuse_buckets`, 03:40 UTC) also runs nightly and is named in doc 13 §2/§11; the client-address disclosure is on `privacy.html` §1/§3 (`t_hostrefusal_ip`).
-- **One-tap delete**: `delete_my_data()` erases the ledger, tablets, photos, profile and the `auth.users` row (email included) — and since `SCRUM-268` **enqueues the user's `captures/<uid>/` and `styled/<uid>/` storage objects into `storage_purge_queue` before the cascade**; the receipt reports `storage_queued` instead of `storage_note`, and the same nightly drain erases the bytes. Since `t_136fa5e5` (2026-12-27) the receipt's `counts` also enumerate the user's `couplet_inscriptions` row and the zero-row verification includes that table (`20261227150000`; asserted by D12/D13).
+- **One-tap delete**: `delete_my_data()` erases the ledger, tablets, photos, profile and the `auth.users` row (email included) — and since `SCRUM-268` **enqueues the user's `captures/<uid>/` and `styled/<uid>/` storage objects into `storage_purge_queue` before the cascade**; the receipt reports `storage_queued` instead of `storage_note`, and the same nightly drain erases the bytes. Since `t_136fa5e5` (2026-12-27) the receipt's `counts` also enumerate the user's `couplet_inscriptions` row and the zero-row verification includes that table (`20261227150000`; asserted by D12/D13). Since **SCRUM-303** the client shows that receipt as a user-dismissed step before first run (`src/components/delete-receipt.tsx`: "Account deleted · No records remained · N photos scheduled for deletion" / "Deletion incomplete · N records remain"; `storage_queued` parsed with an absent count as unknown).
 - **Consent**: the first-run notice **asks** (doc 13 §5's N1–N4, EN + 中文) and records the answers
   through `record_consent()` — `first_run` and `ritual_data` on the acknowledge tap, `analytics`
   as an explicit opt-in — and **Settings can withdraw analytics**, which appends its own row
@@ -148,6 +148,23 @@ Four earlier §2 change notes — the 2026-12-27 consent notice (`n4-2026-12`, S
 tie-break (`t_e844167c`) — are **archived** at
 `archived_2026-11-29/next-ai-context-2026-12-30-dated-blocks.md`, moved there to hold this file under its
 60.0 KB ceiling (`check:docs`). Nothing was deleted.
+
+### 2026-12-31 · SCRUM-303: the delete-all receipt is rendered — counts from the RPC, user-dismissed (t_bb057d52)
+
+The app promised a delete receipt and rendered none (`settings.deleteAllSub` "…receipt issued",
+`privacy.html` §5 "you get a confirmation count", `runDelete` straight to `router.replace('/')`;
+`storage_queued` parsed by nobody). Now: `account-api.ts` parses `storage_queued` (absent → **-1**,
+never 0); `src/lib/delete-receipt.ts` maps the counts to states (`zero` only with
+`verified_zero_rows`, a non-zero count or absent payload → `incomplete` / `unknown`);
+`src/components/delete-receipt.tsx` renders the receipt (live region + alert role, focus to the
+heading, no timer, no line caps, no `allowFontScaling={false}`); `settings.tsx` captures
+`result.data` before `resetIdentity()` and shows the receipt instead of the rows — its Continue
+calls `router.replace('/')`. Copy (uiux AC): "Account deleted" · "No records remained" · "N photos
+scheduled for deletion"; incomplete "Deletion incomplete" · "%{count} records remain" · support
+address; absent count "Photo count unavailable". `settings.deleteAllSub` → "…a receipt is shown" /
+「…完成后显示回执」; `privacy.html` §5 EN + 中文 promise the same receipt. `check:lib` §48 (21
+checks, fault-tested red → green). Not seen on glass (no emulator). Docs: doc 19 §12.81, doc 27
+§6.3, doc 13 §8/§9.
 
 ### 2026-12-31 · SCRUM-306 P2: `slot_taken` split — the 23505 race gets retry copy, P0001 full-altar keeps the archive copy (t_2877a055, folds `t_71f7baa5`)
 
