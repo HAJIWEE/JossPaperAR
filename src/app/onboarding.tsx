@@ -66,7 +66,11 @@ export default function OnboardingScreen() {
    */
   const isReconsent = params.reconsent === '1';
 
-  const s = width / BOARD_W;
+  /** Clamp scale to [0.8, 1.5] so text never renders below ~9 pt or above ~115 pt;
+   *  column width is capped at 420 dp on tablets (responsive-check.js asserts that). */
+  const rawScale = width / BOARD_W;
+  const s = Math.max(0.8, Math.min(1.5, rawScale));
+  const contentWidth = Math.min(420, width - 40);
   const [phase, setPhase] = useState<Phase>(isReconsent ? 'consent' : 'intro');
   const [index, setIndex] = useState(0);
   const [analytics, setAnalytics] = useState(false);
@@ -255,7 +259,7 @@ export default function OnboardingScreen() {
                 height: 22 * s,
                 borderRadius: 6 * s,
                 borderWidth: 2,
-                borderColor: analytics ? brand.cinnabar : surface.paperEdge,
+                borderColor: analytics ? brand.cinnabar : surface.paperEdgeA11y,
                 backgroundColor: analytics ? brand.cinnabar : 'transparent',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -337,30 +341,33 @@ export default function OnboardingScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: surface.paper }}>
-      {/* ⚠️ Skip is on EVERY panel (the board draws it on all three), top-right at x306 y56.
+    <ScrollView
+      contentContainerStyle={{
+        flex: 1,
+        backgroundColor: surface.paper,
+        paddingTop: insets.top + 24 * s,
+        paddingHorizontal: 20 * s,
+        paddingBottom: insets.bottom + 24 * s,
+      }}
+    >
+      {/* ⚠️ Skip is on EVERY panel (the board draws it on all three), top-right.
           ⚠️ SCRUM-251: Skip skips the STORY and lands on the consent notice — see the header. */}
       <Pressable
         accessibilityRole="button"
         testID="intro-skip"
         onPress={() => setPhase('consent')}
         style={{
-          position: 'absolute',
-          left: 306 * s,
-          top: insets.top + 12 * s,
-          width: 68 * s,
+          alignSelf: 'flex-end',
+          marginBottom: 12 * s,
           minHeight: TOUCH_TARGET,
           justifyContent: 'center',
-          alignItems: 'flex-end',
         }}
       >
         <Text style={{ color: text.inkSoft, fontSize: 13 * s }}>{t('intro.skip')}</Text>
       </Pressable>
 
       {/* ⚠️ Two or three labels — never padded to a fixed slot count (panel 1 has three). */}
-      <View
-        style={{ position: 'absolute', left: 50 * s, top: 310 * s, flexDirection: 'row', gap: 30 * s }}
-      >
+      <View style={{ flexDirection: 'row', gap: 30 * s, marginBottom: 14 * s }}>
         {panel.eyebrows.map((key, i) => (
           <Text
             key={key}
@@ -375,14 +382,11 @@ export default function OnboardingScreen() {
       <Text
         testID={`intro-title-${panel.id}`}
         style={{
-          position: 'absolute',
-          left: 20 * s,
-          top: 404 * s,
-          width: 350 * s,
           color: text.ink,
           fontSize: 30 * s,
           lineHeight: 39 * s,
           fontWeight: '600',
+          marginBottom: 14 * s,
         }}
       >
         {t(panel.titleKey)}
@@ -391,13 +395,10 @@ export default function OnboardingScreen() {
       <Text
         testID={`intro-body-${panel.id}`}
         style={{
-          position: 'absolute',
-          left: 20 * s,
-          top: 500 * s,
-          width: 350 * s,
           color: text.inkSoft,
           fontSize: 13 * s,
           lineHeight: 22 * s,
+          marginBottom: 20 * s,
         }}
       >
         {t(panel.bodyKey)}
@@ -421,10 +422,6 @@ export default function OnboardingScreen() {
           setIndex((i) => nextPanel(i));
         }}
         style={({ pressed }) => ({
-          position: 'absolute',
-          left: 20 * s,
-          top: 690 * s,
-          width: 350 * s,
           height: 56 * s,
           borderRadius: radius.pill,
           backgroundColor: brand.cinnabar,
@@ -445,13 +442,10 @@ export default function OnboardingScreen() {
       */}
       <View
         style={{
-          position: 'absolute',
-          left: 20 * s,
-          top: Math.min(690 * s + 56 * s + space.md, height - insets.bottom - 24 * s),
-          width: 350 * s,
           flexDirection: 'row',
           justifyContent: 'center',
           gap: 8 * s,
+          marginTop: 20 * s,
         }}
       >
         {INTRO_PANELS.map((p, i) => (
@@ -466,6 +460,6 @@ export default function OnboardingScreen() {
           />
         ))}
       </View>
-    </View>
+    </ScrollView>
   );
 }

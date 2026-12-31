@@ -44,6 +44,7 @@ const PAIRS: Record<string, string> = {
   '--paper': surface.paper,
   '--paper-deep': surface.paperDeep,
   '--paper-edge': surface.paperEdge,
+  '--paper-edge-a11y': surface.paperEdgeA11y,
   '--surface-row': surface.row,
   '--surface-row-zone': surface.rowZone,
   '--surface-row-you': surface.rowYou,
