@@ -74,7 +74,7 @@
 --  5 · the entitlement: `update clans set ancestor_cap = ancestor_cap + slots`
 --     (no inventory row, no ledger row — a cap is not a balance).
 --
---  ── BUYER RULE (settled here, recorded in doc 15 §10 and doc 19 §12.75) ────
+--  ── BUYER RULE (settled here, recorded in doc 15 §10 and doc 19 §12.80) ────
 --  The buyer must be `head` or `co_head` of an active clan at purchase time —
 --  the same head-power set every clan-management act uses (`hasHeadPower`).
 --  A buyer holding head power in several clans always upgrades the founder-first
