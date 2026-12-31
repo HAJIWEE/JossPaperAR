@@ -1,6 +1,7 @@
 /** consent.ts — the consent gate (SCRUM-152). */
 
 import { supabase, isConfigured } from './supabase';
+import { isConsentGrantedFresh } from './consent-state';
 
 /** The kinds of consent the app knows. `first_run` is the umbrella notice; the others are
  * domain-specific grants under it. */
@@ -114,5 +115,5 @@ export function wasReconsentAnswered(): boolean {
 
 /** Is the consent current? `true` only for an explicit `ritual_data` grant under the current notice version. */
 export function isConsentFresh(state: ConsentRecordState, currentVersion: string = NOTICE_VERSION): boolean {
-  return state.answers.ritual_data === true && state.versions.ritual_data === currentVersion;
+  return isConsentGrantedFresh(state, 'ritual_data', currentVersion);
 }

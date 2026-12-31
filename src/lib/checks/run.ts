@@ -58,6 +58,7 @@ import {
 import { scrubCrashBreadcrumb, scrubCrashEvent, telemetryAllowed } from '../telemetry-scrub.ts';
 import { CASH_IS_READABLE, FEATURED_CODE, STORE, STORE_SWITCHER, STORE_TABS, baseMetaValue, cashText, pointsPrice, refusalCopy, storeList } from '../store.ts';
 import { FLAGS_OFF, FLAG_KEYS, cashRailVisible, flagOn, flagsFromResult, parseFeatureFlags, rewardedAdsVisible } from '../feature-flags.ts';
+import { consentKindStatus, consentToggleKey } from '../consent-state.ts';
 /**
  * ⚠️ From `purchase-refusal.ts`, NOT `offerings-api.ts` — that file loads the Supabase client and importing
  * it here **crashes this runner** (measured 2026-11-21: `react-native-url-polyfill` under plain Node).
@@ -5291,8 +5292,9 @@ function consentChecks(): void {
   const withdrawalCalls = callSites(settingsScreen.raw, settingsScreen.code,
     /recordConsent\(\s*'[^']*'\s*,\s*false\s*,\s*NOTICE_VERSION\s*\)/);
   check(
-    '⚠️⚠️ …and a WITHDRAWAL is recordable (`analytics`, `false`) — doc 13 §5',
-    withdrawalCalls.some((site) => site.includes("'analytics'")),
+    '⚠️⚠️ …and a WITHDRAWAL is recordable (`analytics` and `ads`, `false`) — doc 13 §5',
+    withdrawalCalls.some((site) => site.includes("'analytics'"))
+      && withdrawalCalls.some((site) => site.includes("'ads'")),
     'the UI can grant but not withdraw — withdrawal must be as auditable as granting',
   );
 
@@ -5303,8 +5305,8 @@ function consentChecks(): void {
    * regex pins a CALL (`readConsent(`), so an import alone cannot satisfy it.
    */
   check(
-    '⚠️ …and consent is OBSERVABLE — a real screen reads the state back (readConsent)',
-    /\breadConsent\s*\(/.test(settingsScreen.code),
+    '⚠️ …and consent is OBSERVABLE — a real screen reads the records back (readConsentRecords)',
+    /\breadConsentRecords\s*\(/.test(settingsScreen.code),
     'no screen reads consent state back — a consent the user cannot see is not observable',
   );
 
@@ -5428,6 +5430,100 @@ function consentChecks(): void {
     preparingJs.includes('isConsentRequired') && preparingJs.includes('reconsent'),
     'preparing.tsx no longer diverts the consent refusal — the probe loop would retry forever',
   );
+
+  /**
+   * ⚠️⚠️ SCRUM-301 — the NOTICE-VERSION gate on the Settings toggles. A stale-version grant
+   * must never render an ON toggle; the row renders `consent.update` and routes to the
+   * re-consent notice. The truth table below is the specification.
+   */
+  const V = 'n5-2026-12';
+  check('⚠️ SCRUM-301: a fresh grant under the current version is granted',
+    consentKindStatus({ answers: { analytics: true }, versions: { analytics: V } }, 'analytics', V) === 'granted');
+  check('⚠️ SCRUM-301: a fresh refusal is refused',
+    consentKindStatus({ answers: { analytics: false }, versions: { analytics: V } }, 'analytics', V) === 'refused');
+  check('⚠️⚠️ SCRUM-301: a STALE-version grant is not-current, never granted',
+    consentKindStatus({ answers: { analytics: true }, versions: { analytics: 'n4-2026-12' } }, 'analytics', V) === 'not_current');
+  check('⚠️ SCRUM-301: a versionless grant is not-current',
+    consentKindStatus({ answers: { analytics: true }, versions: { analytics: null } }, 'analytics', V) === 'not_current');
+  check('⚠️ SCRUM-301: an absent kind is not-current',
+    consentKindStatus({ answers: {}, versions: {} }, 'analytics', V) === 'not_current');
+  check('⚠️ SCRUM-301: an empty snapshot (failed read) is not-current',
+    consentKindStatus({ answers: {}, versions: {} }, 'ads', V) === 'not_current');
+  check('⚠️ SCRUM-301: the same answer is judged against the CURRENT notice version',
+    consentKindStatus({ answers: { ads: true }, versions: { ads: 'n4-2026-12' } }, 'ads', V) === 'not_current'
+      && consentKindStatus({ answers: { ads: true }, versions: { ads: 'n4-2026-12' } }, 'ads', 'n4-2026-12') === 'granted');
+  check('⚠️⚠️ SCRUM-301: only a current grant labels the toggle ON; not-current labels it Update',
+    consentToggleKey('granted') === 'consent.on'
+      && consentToggleKey('refused') === 'consent.off'
+      && consentToggleKey('not_current') === 'consent.update'
+      && consentToggleKey(consentKindStatus({ answers: { analytics: true }, versions: { analytics: 'n4-2026-12' } }, 'analytics', V)) === 'consent.update');
+
+  const settingsVersionGateIntact = (src: string): boolean =>
+    /\breadConsentRecords\s*\(/.test(src)
+      && /consentKindStatus\s*\(\s*records\s*,\s*'analytics'\s*,\s*NOTICE_VERSION\s*\)/.test(src)
+      && /consentKindStatus\s*\(\s*records\s*,\s*'ads'\s*,\s*NOTICE_VERSION\s*\)/.test(src)
+      && src.includes('consentToggleKey(analyticsStatus)')
+      && src.includes('consentToggleKey(adsStatus)')
+      && src.includes("router.push({ pathname: '/onboarding', params: { reconsent: '1' } })");
+  check('⚠️⚠️ SCRUM-301: Settings reads notice versions and gates BOTH toggles on NOTICE_VERSION',
+    settingsVersionGateIntact(settingsScreen.src));
+  check('⚠️ guard: the pre-301 unversioned toggle fails the same predicate',
+    !settingsVersionGateIntact("const state = await readConsent(); setAnalytics(state.analytics === true); t(analytics ? 'consent.on' : 'consent.off');"));
+  check('⚠️ SCRUM-301: the unversioned `state.analytics === true` read is gone from Settings',
+    !/state\.analytics\s*===\s*true/.test(settingsScreen.src));
+
+  /**
+   * ⚠️⚠️ SCRUM-301 — the `ads` consent moment and the ad-SDK init gate. The offer records both
+   * answers with the notice version; the ad SDK initialises only on the INIT_PERSONALIZED
+   * decision (fresh grant + successful write + UMP approval).
+   */
+  const adsFlowSrc = stripComments(read('src/lib/ads-consent.ts'));
+  const adsFlowCode = codeOnly(adsFlowSrc);
+  const adsGrantCalls = callSites(adsFlowSrc, adsFlowCode,
+    /recordConsent\(\s*'[^']*'\s*,\s*true\s*,\s*NOTICE_VERSION\s*\)/);
+  const adsDeclineCalls = callSites(adsFlowSrc, adsFlowCode,
+    /recordConsent\(\s*'[^']*'\s*,\s*false\s*,\s*NOTICE_VERSION\s*\)/);
+  check('⚠️⚠️ SCRUM-301: the ads consent moment records BOTH answers (`ads`, true/false) with NOTICE_VERSION',
+    adsGrantCalls.some((site) => site.includes("'ads'"))
+      && adsDeclineCalls.some((site) => site.includes("'ads'")),
+    'the ads offer no longer records the grant or the refusal under the current notice version');
+
+  const adsEntrySrc = stripComments(read('src/components/rewarded-ad-entry.tsx'));
+  const adsEntryCode = codeOnly(adsEntrySrc);
+  check('⚠️ SCRUM-301: the post-ritual entry calls the ads consent flow and renders both answers',
+    adsEntryCode.includes('readAdsOfferState()')
+      && adsEntryCode.includes('recordAdsOfferAnswer(')
+      && adsEntrySrc.includes('testID="rewarded-ad-watch"')
+      && adsEntrySrc.includes('testID="rewarded-ad-decline"'));
+  check('⚠️ SCRUM-301: a recorded refusal renders the quiet off line (offer stops re-asking)',
+    adsEntrySrc.includes("t('reward.adsOffLine')")
+      && adsEntrySrc.includes("'declined'")
+      && adsEntrySrc.includes('testID="rewarded-ad-off"'));
+  check('⚠️ SCRUM-301: the offer card copy comes from i18n in both locales',
+    keyInBothLocales('reward.oneMoreTitle')
+      && keyInBothLocales('reward.oneMoreBody')
+      && keyInBothLocales('reward.oneMoreWatch')
+      && keyInBothLocales('reward.oneMoreDecline')
+      && keyInBothLocales('reward.adsOffLine')
+      && keyInBothLocales('reward.adsUnavailable')
+      && keyInBothLocales('reward.adsConsentFailed')
+      && keyInBothLocales('settings.ads')
+      && keyInBothLocales('settings.adsSub')
+      && keyInBothLocales('settings.adsFailed')
+      && keyInBothLocales('settings.consentStale')
+      && keyInBothLocales('consent.update'));
+
+  const adsInitGateIntact = (src: string): boolean =>
+    src.includes('adsInitDecision(')
+      && /if\s*\(\s*decision\s*===\s*'INIT_PERSONALIZED'\s*\)\s*initAdSdk\(\s*\)/.test(src);
+  check('⚠️⚠️ SCRUM-301: the ad SDK initialises ONLY on the INIT_PERSONALIZED decision',
+    adsInitGateIntact(adsFlowSrc));
+  check('⚠️ guard: an unconditional ad SDK init fails the same predicate',
+    !adsInitGateIntact(adsFlowSrc.replace("decision === 'INIT_PERSONALIZED'", 'true')));
+
+  const rewardScreenCode = codeOnly(read('src/app/reward.tsx'));
+  check('⚠️ SCRUM-301: the reward screen wires the rewarded-ad entry component',
+    /const REWARDED_AD_ENTRY[^=]*=\s*RewardedAdEntry\s*;/.test(rewardScreenCode));
 }
 
 /**

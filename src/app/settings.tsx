@@ -39,9 +39,9 @@
 
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 
 import { Body } from '@/components/clan-ui';
 import { ConfirmCard } from '@/components/confirm-card';
@@ -51,7 +51,8 @@ import { deleteMyData, resetIdentity, type DeleteReceipt } from '@/lib/account-a
 import { signOutAccount } from '@/lib/account';
 import { ACCOUNT_ROUTE } from '@/lib/account-flow';
 import { clearCell } from '@/lib/cell';
-import { NOTICE_VERSION, readConsent, recordConsent } from '@/lib/consent';
+import { NOTICE_VERSION, readConsentRecords, recordConsent } from '@/lib/consent';
+import { consentKindStatus, consentToggleKey, type ConsentKindStatus } from '@/lib/consent-state';
 import { resetTelemetryConsent, syncTelemetryConsent } from '@/lib/telemetry';
 import { clearFirstRun } from '@/lib/first-run';
 import { clearOnboarded } from '@/lib/onboarded';
@@ -135,27 +136,36 @@ export default function SettingsScreen() {
   const [signOutProblem, setSignOutProblem] = useState<string | null>(null);
 
   /**
-   * ⚠️ **SCRUM-251 — the analytics answer, read from the SERVER, never from a local flag.**
-   * `readConsent()` returns `ConsentState` (a plain `kind → boolean` map); `state.analytics`
-   * absent means *not asked yet*, which the toggle shows as OFF (doc 13 §5: analytics is
-   * opt-IN, default OFF). ⚠️ A failed read is also OFF — the UI must never show a consent
-   * that is not on file.
+   * Consent row state, read from the server: the notice version decides whether a recorded
+   * answer is current. A stale-version answer renders `consent.update` and routes to the
+   * re-consent notice, never an ON toggle.
    */
-  const [analytics, setAnalytics] = useState(false);
+  const [analyticsStatus, setAnalyticsStatus] = useState<ConsentKindStatus>('not_current');
   const [analyticsBusy, setAnalyticsBusy] = useState(false);
   const [analyticsProblem, setAnalyticsProblem] = useState<string | null>(null);
+  const [adsStatus, setAdsStatus] = useState<ConsentKindStatus>('not_current');
+  const [adsBusy, setAdsBusy] = useState(false);
+  const [adsProblem, setAdsProblem] = useState<string | null>(null);
 
-  useEffect(() => {
-    let live = true;
-    void (async () => {
-      const state = await readConsent();
-      if (!live) return;
-      setAnalytics(state.analytics === true);
-    })();
-    return () => {
-      live = false;
-    };
-  }, []);
+  const analytics = analyticsStatus === 'granted';
+  const analyticsCurrent = analyticsStatus !== 'not_current';
+  const ads = adsStatus === 'granted';
+  const adsCurrent = adsStatus !== 'not_current';
+
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      void (async () => {
+        const records = await readConsentRecords();
+        if (!live) return;
+        setAnalyticsStatus(consentKindStatus(records, 'analytics', NOTICE_VERSION));
+        setAdsStatus(consentKindStatus(records, 'ads', NOTICE_VERSION));
+      })();
+      return () => {
+        live = false;
+      };
+    }, []),
+  );
 
   /**
    * ⚠️⚠️ **WITHDRAWAL IS ITS OWN CALL, AND IT IS A ROW (doc 13 §5).**
@@ -171,6 +181,10 @@ export default function SettingsScreen() {
    */
   const setAnalyticsConsent = useCallback(() => {
     if (analyticsBusy) return;
+    if (!analyticsCurrent) {
+      router.push({ pathname: '/onboarding', params: { reconsent: '1' } });
+      return;
+    }
     void (async () => {
       setAnalyticsBusy(true);
       setAnalyticsProblem(null);
@@ -182,10 +196,31 @@ export default function SettingsScreen() {
         setAnalyticsProblem(t('settings.analyticsFailed'));
         return;
       }
-      setAnalytics(!analytics);
+      setAnalyticsStatus(analytics ? 'refused' : 'granted');
       void syncTelemetryConsent().catch(() => {});
     })();
-  }, [analytics, analyticsBusy]);
+  }, [analytics, analyticsBusy, analyticsCurrent]);
+
+  const setAdsConsent = useCallback(() => {
+    if (adsBusy) return;
+    if (!adsCurrent) {
+      router.push({ pathname: '/onboarding', params: { reconsent: '1' } });
+      return;
+    }
+    void (async () => {
+      setAdsBusy(true);
+      setAdsProblem(null);
+      const result = ads
+        ? await recordConsent('ads', false, NOTICE_VERSION)
+        : await recordConsent('ads', true, NOTICE_VERSION);
+      setAdsBusy(false);
+      if (!result.ok) {
+        setAdsProblem(t('settings.adsFailed'));
+        return;
+      }
+      setAdsStatus(ads ? 'refused' : 'granted');
+    })();
+  }, [ads, adsBusy, adsCurrent]);
 
   /**
    * ⚠️ "Back to first run" delete order: deleteMyData → clearFirstRun → clearOnboarded → clearCell →
@@ -306,7 +341,7 @@ export default function SettingsScreen() {
             the TOGGLE is the control, so a tap cannot draw a chevron for something it does not do. */}
         <SettingRow
           labelKey="settings.analytics"
-          subKey="settings.analyticsSub"
+          subKey={analyticsCurrent ? 'settings.analyticsSub' : 'settings.consentStale'}
           dim={false}
           testID="settings-analytics"
           trailing={
@@ -320,7 +355,29 @@ export default function SettingsScreen() {
             >
               <View style={[styles.switchTrack, analytics && styles.switchTrackOn]}>
                 <Text style={[styles.switchLabel, analytics && styles.switchLabelOn]}>
-                  {t(analytics ? 'consent.on' : 'consent.off')}
+                  {t(consentToggleKey(analyticsStatus))}
+                </Text>
+              </View>
+            </Pressable>
+          }
+        />
+        <SettingRow
+          labelKey="settings.ads"
+          subKey={adsCurrent ? 'settings.adsSub' : 'settings.consentStale'}
+          dim={false}
+          testID="settings-ads"
+          trailing={
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: ads, disabled: adsBusy }}
+              accessibilityLabel={t('settings.ads')}
+              testID="settings-ads-toggle"
+              onPress={setAdsConsent}
+              style={({ pressed }) => [styles.switchTarget, pressed && styles.pressed]}
+            >
+              <View style={[styles.switchTrack, ads && styles.switchTrackOn]}>
+                <Text style={[styles.switchLabel, ads && styles.switchLabelOn]}>
+                  {t(consentToggleKey(adsStatus))}
                 </Text>
               </View>
             </Pressable>
@@ -379,6 +436,11 @@ export default function SettingsScreen() {
         {analyticsProblem ? (
           <Text style={styles.problem} testID="settings-analytics-problem">
             {analyticsProblem}
+          </Text>
+        ) : null}
+        {adsProblem ? (
+          <Text style={styles.problem} testID="settings-ads-problem">
+            {adsProblem}
           </Text>
         ) : null}
       </ScrollView>

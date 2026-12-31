@@ -125,9 +125,9 @@ export function consentNeedsReprompt(
   versions: Partial<Record<'first_run' | 'ritual_data' | 'analytics' | 'ads', string | null | undefined>>,
   currentVersion: string,
 ): boolean {
-  // ⚠️ THE KINDS THE NOTICE ASKS ABOUT. `ads` is deliberately EXCLUDED: no UI ever asks
-  // it, so requiring a current `ads` row would re-prompt every device forever. The gate
-  // covers exactly what the notice records — first_run, ritual_data, analytics.
+  // The kinds the notice asks about. `ads` is asked at the rewarded-ad offer, not the boot
+  // notice, so a device that has not reached the offer has no `ads` row; requiring one here
+  // would re-prompt on every boot. The gate covers first_run, ritual_data and analytics.
   const ASKED_KINDS = ['first_run', 'ritual_data', 'analytics'] as const;
   return ASKED_KINDS.some((kind) => versions[kind] !== currentVersion);
 }
