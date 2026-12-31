@@ -129,7 +129,7 @@ Subagents and Kanban worker agents spawn sessions outside your direct control, s
 - **BAR on spawn (automatic):** worker reads last PAR notes before accepting any task; restates goal, state, gap, tensions; records "no prior PAR — baseline" if none exist.
 - **DAR in-flight (automatic):** same triggers as parent (failure/blocker, "changes" verdict, drift); records DAR output for PAR consolidation.
 - **PAR at termination (automatic):** worker writes PAR notes before session ends; if killed, leaves `PAR-PENDING` marker on the Kanban card.
-- **Parent aggregation:** parent session reviews worker PAR notes during its own PAR and folds them into the consolidated output.
+- **Parent triggers all profiles to PAR at session end:** at PAR trigger, the parent session asks each role-scoped bot profile (compliance, security-engineer, fullstack-engineer, uiux-designer, uiux-reviewer, code-reviewer, pm-coordinator) to PAR from its own role goal perspective and append a role-scoped entry to the shared PAR notes file. Each profile contributes once; no parent-side consolidation of many individual PARs.
 - **Inclusion in instructions:** yes — BAR/DAR/PAR steps belong in the system instructions for any agent executing project tasks, including workers and subagents. If a worker can't access the skill, provide the condensed protocol inline.
 
 ## How you know it's working

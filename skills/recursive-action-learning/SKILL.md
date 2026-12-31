@@ -126,10 +126,25 @@ Subagents and Kanban worker agents spawn sessions outside your direct control, s
 - **PAR-PENDING marker:** if the worker cannot write PAR (session killed, context exhausted, or crash), it leaves a marker on the Kanban card (e.g., `PAR-PENDING` tag or comment) and records "PAR not run — session terminated."
 - The next session's BAR checks for PAR-PENDING markers and treats a missing PAR as a gap to close, not a failure.
 
-### Parent session aggregation
-- The parent session that spawned workers reviews worker PAR notes during its own PAR.
-- Worker findings are folded into the parent's PAR output and FMEA classification.
-- The recursive close: the next session's BAR reads the consolidated PAR notes, including subagent contributions.
+### Parent triggers all profiles to PAR at session end
+
+At PAR trigger (end of session / sprint / milestone), the parent session asks each role-scoped bot profile to PAR on the latest from its own role perspective:
+
+- Each bot appends a role-scoped PAR entry to the shared PAR notes file (default `.planning/ACTION_LEARNING.md`).
+- Workers that already wrote their own PAR during the session don't need to rewrite; the parent's trigger covers any profile that hasn't PARed yet.
+- Parent session PAR includes its own findings plus the role PARs appended by all profiles.
+- No reading or consolidating of many individual PARs — each profile contributes once, directly to the shared file.
+- The recursive close: next session's BAR reads the shared file and sees all role-scoped PAR entries from the prior session.
+
+**Example PAR entry per role:**
+```
+## PAR entry — <bot-profile> — <session-id>
+Role goal: <role's desired state>
+3 observations: ...
+2 success factors: ...
+1 thing to focus on: ...
+FMEA findings: ...
+```
 
 ### Inclusion in instructions
 - Yes — BAR/DAR/PAR steps are included in the system instructions for any agent that executes project tasks, including worker agents and subagents.

@@ -86,7 +86,7 @@ Subagents and Kanban worker agents spawn outside direct control. Each such sessi
 - **In-flight:** DAR triggers on failure/blocker, review-gate "changes" verdict, or drift from plan — same as parent sessions.
 - **Before shutdown:** worker writes PAR notes here (or to a pending-PAR file if this file is locked). Uses the 3-2-1 template and FMEA table below.
 - **If killed:** worker leaves `PAR-PENDING` marker on its Kanban card. Next session's BAR treats missing PAR as a gap to close, not a failure.
-- **Aggregation:** the spawning session reviews worker PAR notes during its own PAR and folds findings into the consolidated output.
+- **At session end (parent trigger):** the parent session asks each role-scoped bot profile to PAR from its own role goal perspective and append a role-scoped entry to this shared file. No parent-side consolidation of many individual PARs — each profile contributes once.
 
 | Subagent PAR tracking |
 |-----------------------|
@@ -95,5 +95,6 @@ Subagents and Kanban worker agents spawn outside direct control. Each such sessi
 | PAR written: Yes / No / PAR-PENDING |
 | Kanban card ID: __________ |
 | DAR triggered: Yes / No |
+| Role-scoped PAR entry appended by profile: __________ |
 | Findings folded into parent PAR: Yes / No / N/A |
 
