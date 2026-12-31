@@ -45,8 +45,9 @@ import { router } from 'expo-router';
 
 import { Body } from '@/components/clan-ui';
 import { ConfirmCard } from '@/components/confirm-card';
+import { DeleteReceiptView } from '@/components/delete-receipt';
 import { LocaleToggle } from '@/components/locale-toggle';
-import { deleteMyData, resetIdentity } from '@/lib/account-api';
+import { deleteMyData, resetIdentity, type DeleteReceipt } from '@/lib/account-api';
 import { signOutAccount } from '@/lib/account';
 import { ACCOUNT_ROUTE } from '@/lib/account-flow';
 import { clearCell } from '@/lib/cell';
@@ -126,6 +127,8 @@ export default function SettingsScreen() {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The counts `delete_my_data()` reported; non-null renders the receipt in place of the settings. */
+  const [receipt, setReceipt] = useState<DeleteReceipt | null>(null);
   /** ⚠️ Sign-out keeps its OWN three, so a failed sign-out cannot print the delete's copy (or vice versa). */
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -186,7 +189,9 @@ export default function SettingsScreen() {
 
   /**
    * ⚠️ "Back to first run" delete order: deleteMyData → clearFirstRun → clearOnboarded → clearCell →
-   * resetIdentity → `/`. A failed delete stops at step 1 and says so; nothing is half-erased.
+   * resetIdentity → the receipt → `/`. A failed delete stops at step 1 and says so; nothing is
+   * half-erased. ⚠️ The receipt renders the counts captured from `deleteMyData()` BEFORE
+   * `resetIdentity()` — not a toast, and it is dismissed by the user, never by a timer (WCAG 2.2.1).
    */
   const runDelete = useCallback(() => {
     void (async () => {
@@ -204,6 +209,7 @@ export default function SettingsScreen() {
         setProblem(t('settings.deleteFailed'));
         return;
       }
+      const receiptCounts = result.data;
 
       // The account's consent rows are removed with the identity — re-evaluate the telemetry gate.
       await resetTelemetryConsent().catch(() => {});
@@ -220,7 +226,7 @@ export default function SettingsScreen() {
       clearCell();
       await resetIdentity();
       setBusy(false);
-      router.replace('/');
+      setReceipt(receiptCounts);
     })();
   }, []);
 
@@ -266,6 +272,10 @@ export default function SettingsScreen() {
       setSigningOut(false);
     })();
   }, []);
+
+  if (receipt !== null) {
+    return <DeleteReceiptView receipt={receipt} onContinue={() => router.replace('/')} />;
+  }
 
   return (
     <View style={styles.screen}>

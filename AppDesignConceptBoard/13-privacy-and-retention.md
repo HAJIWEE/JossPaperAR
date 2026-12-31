@@ -139,7 +139,7 @@ On the Settings sign-out path (`src/app/settings.tsx` `runSignOut`), `signingOut
 | **League points?** | **They vanish.** Board = `SUM(ledger)` → with no rows, the user disappears from the next recompute; `cohort_members` is **tombstoned** (`user_id → NULL`, `display_label → "已注销 · deleted"`, week's points kept for that roll's audit); written `weekly_rolls` rows are **never rewritten** (they hold labels, not FKs — no profile FK on historical audit tables, §11) |
 | Streak/quotas/cells? | deleted with the account; `grid_cells` aggregates are unaffected (they never held identity) |
 | The ledger? | **deleted too** — append-only means *no edits while alive*, not *immortal after consent withdrawal*; there is no legal bookkeeping need at hobby scale. Fraud evidence survives separately in `integrity_flags` (§7) |
-| Receipt? | **yes** — returned by the RPC and shown on-device: what was deleted, counts per class, timestamp, and the note that Play purchase records remain with Google (N5 confirmation screen) |
+| Receipt? | **yes** — returned by the RPC and shown on-device as a user-dismissed step before the app returns to first run (SCRUM-303): whether the erase verified zero rows left behind (`verified_zero_rows` / `rows_left_behind`), and how many stored photos were queued for deletion (`storage_queued`). The incomplete state reads "Deletion incomplete · N records remain" with the support address. The RPC also returns `deleted_at` and per-table `counts`; those are payload, not rendered. |
 
 ---
 
@@ -155,7 +155,7 @@ On the Settings sign-out path (`src/app/settings.tsx` `runSignOut`), `signingOut
    ⚠️ **The history:** the runbook and the RPC's receipt both said *"that needs the Admin API"*. Both were wrong, and the gap was the one that matters — a delete that removes the ledger, the tablets and the photos but leaves the email looks complete and is not.
    ⚠️ **It runs LAST, after the probe counts**, so the receipt's per-table counts stay true; a delete placed first would cascade `profiles` away and then report `profiles: 0` for a delete that did remove one.
 5. **Leave behind:** `grid_cells` (no identity) · `integrity_flags` (pseudonymous, 90-day purge) · `weekly_rolls` (label-only history).
-6. **Receipt** — RPC returns per-class counts + ISO timestamp; client renders N5-confirmation screen; if the account has an email (upgrade case), send one confirmation line.
+6. **Receipt** — RPC returns per-class counts + ISO timestamp; the client captures the three counts before `resetIdentity()` and renders the receipt step (`src/components/delete-receipt.tsx`: "Account deleted · No records remained · N photos scheduled for deletion", or "Deletion incomplete · N records remain" + the support address); if the account has an email (upgrade case), send one confirmation line.
 7. **Verify** — the same RPC re-runs a probe query across every personal table for that uid **and counts the `auth.users` row itself**; **0 rows** is the success condition; non-zero ⇒ abort-report to PM (and it's a bug, not a user problem).
    ⚠️ **SCRUM-219: the identifier is IN the probe.** Without it, "0 rows left behind" would be a claim about every table *except* the one holding the email — the exact shape of a fix that reports success while erasing nothing. `supabase/tests/delete_my_data_erases_email.sql` asserts it, fault-tested: removing the `delete from auth.users` line turns **D1 red**.
 8. **Sign out** and drop the session; app returns to Splash → first-run (the boot flow, SCRUM-28/29 boards).

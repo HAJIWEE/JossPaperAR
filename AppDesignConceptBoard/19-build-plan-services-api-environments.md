@@ -577,6 +577,63 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.81 · SCRUM-303 — the delete-all receipt is rendered: `storage_queued` parsed, counts shown as a user-dismissed step (card `t_bb057d52`) (2026-12-31)
+
+**Finding (P1, uiux-reviewer 2026-12-28 at `e34d365`, SCRUM-303).** The app promised a delete receipt
+in two places and rendered it in none: `settings.deleteAllSub` said "…receipt issued",
+`public/privacy.html` §5 said "you get a confirmation count", and `runDelete` in
+`src/app/settings.tsx` called `router.replace('/')` straight after `deleteMyData()` returned.
+`src/lib/account-api.ts` parsed only `verified_zero_rows` / `rows_left_behind` — `storage_queued`
+(SCRUM-268's count of objects placed in `storage_purge_queue`) was read by nobody. SCRUM-306's
+plain-language pass had removed the false promises (doc 27 §6.1) and recorded the receipt UI as its
+own ticket — this one.
+
+**Built.**
+- `src/lib/account-api.ts` — `DeleteReceipt` gains `storageQueued`; `deleteMyData()` reads
+  `row.storage_queued` and defaults an absent or invalid count to **`-1` (unknown)**, never `0`.
+- `src/lib/delete-receipt.ts` (pure, import-free) — `receiptRowsState` (`zero` · `left` · `unknown`),
+  `receiptOutcome` (`deleted` only when the rows state is `zero`) and `receiptPhotosState` (`count` ·
+  `one` · `unknown`). `zero` needs `verified_zero_rows === true` AND `rows_left_behind === 0`; a
+  `rows_left_behind: 0` without the verified flag is `unknown`.
+- `src/components/delete-receipt.tsx` — the receipt card: outcome heading, rows line, photos line,
+  and a support line ("Contact superAdmin@josspaperar.app") in the incomplete state only. Announced
+  with `accessibilityLiveRegion="polite"` + `accessibilityRole="alert"`, focus moved to the heading
+  (`AccessibilityInfo.setAccessibilityFocus`), no `numberOfLines` caps, no `allowFontScaling={false}`,
+  flowing `ScrollView` layout, `PrimaryButton` Continue (44 dp floor). **No timer** — a timed
+  dismissal fails WCAG 2.2.1.
+- `src/app/settings.tsx` — `runDelete` captures `const receiptCounts = result.data` after the
+  `if (!result.ok)` guard and **before** `resetIdentity()`, keeps the clear → `resetIdentity` order,
+  then `setReceipt(receiptCounts)`. `receipt !== null` renders `<DeleteReceiptView>` in place of the
+  settings rows, and its Continue calls `router.replace('/')` — `runDelete` no longer navigates.
+- `src/lib/i18n.ts` — 10 new keys per locale (`settings.receipt*`); `settings.deleteAllSub` EN
+  "Erases offerings, collection & points — a receipt is shown" / 中文「清空供品、收藏与功德点 — 完成后显示回执」.
+- `public/privacy.html` §5 — EN + 中文 now promise the receipt the app shows: "…we erase your server
+  copies and then show a receipt: whether any records remained, and how many photos are scheduled
+  for deletion." `public/terms.html` §3 makes no receipt claim and is unchanged.
+
+**Copy (uiux-reviewer AC, 2026-12-28 comment on SCRUM-303).** "Account deleted" · "No records
+remained" · "N photos scheduled for deletion"; house jargon "rows"/"queued" never reaches the player.
+The incomplete state reads "Deletion incomplete" · "%{count} records remain" · the support address —
+never "Deleted" over a non-zero count. An absent `storage_queued` reads "Photo count unavailable",
+never "0 photos". No receipt string names a time: the 03:50 UTC drain schedule and the queue read
+(whole queue, oldest first, no age filter) are asserted instead.
+
+**Semantics recorded.** `storage_queued` counts **objects** across `captures/` and `styled/` (an
+original photo plus a styled image per offering), not bytes — the RPC payload carries no byte total.
+The receipt's "N photos scheduled for deletion" is that object count, as the ticket ruled;
+`storage_prefixes` stays unread.
+
+**Gates (`check:lib` §48, 21 checks).** The state table (all six states plus the absent-count
+cases), the `storage_queued` parse with its `-1` default, EN + 中文 existence for the 10 keys, the
+ruled wording + jargon ban + no-number-in-unknown + no-time-promise, the Settings subtitle, the
+privacy.html §5 agreement, capture-before-`resetIdentity` + no redirect in `runDelete`, the a11y
+announcement / focus / no-timer / scale rules, and the drain schedule + queue-read assertions.
+Fault-tested red → green (4 breaks): `-1 → 0` default · `setReceipt` → `router.replace('/')` ·
+"No records remained" → "0 rows left behind" · `accessibilityLiveRegion="polite"` → `"none"`.
+
+**Not seen on glass.** No emulator or device run (per the card); proof is the code path plus
+`npx tsc --noEmit` exit 0 and `npm run check` exit 0 (`check:lib` 1356/1356).
+
 ### 12.79 · SCRUM-306 P2 — `slot_taken` splits: the 23505 race gets retry copy, only the P0001 full-altar branch points at archiving (card `t_2877a055`, folds P4 card `t_71f7baa5`) (2026-12-31)
 
 **Finding (P2, uiux-reviewer gate `t_a0ad8a91` on PR #207, finding `t_55ccc55b`).** `slot_taken` merged two different `save_ancestor` raises (`supabase/migrations/20261230120000_play_slots_hardening.sql`): `:115` `23505 altar slot % is already taken` — another member inserted the same auto-assigned slot in between, so a retry succeeds and archiving is not needed; and `:102` `P0001 no altar slot is free in this clan` — the altar is genuinely full under the cap (Home `saveAncestor` sends `p_slot: null`, `src/lib/clan-api.ts`), so a tablet must be archived. Both rendered `HOME_SAVE_REFUSAL_KEY.slot_taken` → `ancestor.slotTaken` — EN "There is no free altar slot — archive a tablet first." / 中文「神龛没有空位——请先归档一座牌位。」 — pointing at the irreversible `ancestor.archiveConfirm` ("An archived tablet leaves the altar. This cannot be undone.") when a second tap would have worked.
