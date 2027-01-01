@@ -40,6 +40,16 @@ interface Ink {
   readonly sw?: number;
 }
 
+/** ⚠️ One traced PATH segment — a d path and its offsets from the motif box, with fill/stroke/sw. */
+interface Trail {
+  readonly d: string;
+  readonly dx: number;
+  readonly dy: number;
+  readonly fill?: TokenKey;
+  readonly stroke?: TokenKey;
+  readonly sw?: number;
+}
+
 /** ⚠️ Typed on `brand`'s own keys, so a mistyped token is a COMPILE error rather than a silent `undefined` fill. */
 const C = (k: TokenKey): string =>
   Object.prototype.hasOwnProperty.call(brand, k) ? brand[k as keyof typeof brand] : surface[k as keyof typeof surface];
@@ -284,7 +294,7 @@ const DOORGOD_LEAF_RIGHT: Motif = {
 
 const MOTIFS: Record<DecorationCode, Motif | null> = {
   lanterns: LANTERN,
-  spring_couplets: COUPLET,
+  spring_couplets: COUPLET_SCROLL,
   zhong_kui: ZHONGKUI,
   door_gods: DOORGODS,
   festive_set: null,
@@ -402,7 +412,7 @@ export function DecorationArt({
     <G key={`t${i}`} transform={`translate(${t.dx}, ${t.dy})`}>
       <Path
         d={t.d}
-        fill={t.fill === null ? 'none' : C(t.fill)}
+        fill={t.fill === undefined || t.fill === null ? 'none' : C(t.fill)}
         stroke={t.stroke === undefined ? undefined : C(t.stroke)}
         strokeWidth={t.sw ?? 0}
         strokeLinejoin="round"
@@ -450,8 +460,8 @@ export function DecorationArt({
           key={i}
           x={r.x}
           y={r.y}
-          w={r.w}
-          h={r.h}
+          width={r.w}
+          height={r.h}
           rx={r.rx ?? 0}
           fill={C(r.fill)}
           stroke={r.stroke === undefined ? undefined : C(r.stroke)}
