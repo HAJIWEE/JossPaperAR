@@ -4,6 +4,98 @@ import { adsInitDecision, adsOfferState, type AdsInitDecision, type AdsOfferStat
 import { initAdSdk } from './ad-sdk';
 import { NOTICE_VERSION, readConsentRecords, recordConsent } from './consent';
 
+/** The UMP privacy-options requirement status, normalised across SDK versions. */
+export type UmpPrivacyOptionsRequirementStatus = 'REQUIRED' | 'NOT_REQUIRED' | 'UNKNOWN';
+
+/** Snapshot of the last UMP `requestConsentInfoUpdate` result. */
+export type UmpConsentInfo = {
+  readonly privacyOptionsRequirementStatus: UmpPrivacyOptionsRequirementStatus;
+  readonly canRequestAds: boolean;
+  readonly isConsentAvailable: boolean;
+  readonly error: string | null;
+  readonly updatedAt: number | null;
+};
+
+let umpState: UmpConsentInfo = {
+  privacyOptionsRequirementStatus: 'UNKNOWN',
+  canRequestAds: false,
+  isConsentAvailable: false,
+  error: null,
+  updatedAt: null,
+};
+
+/** Returns the most recent UMP consent info (for the Settings row). */
+export function getUmpConsentInfo(): UmpConsentInfo {
+  return umpState;
+}
+
+/** `true` only when UMP says privacy options must be offered. */
+export function umpPrivacyOptionsRequired(): boolean {
+  return umpState.privacyOptionsRequirementStatus === 'REQUIRED';
+}
+
+/**
+ * Calls UMP's `requestConsentInfoUpdate`. Runs independently of the app's own `ads`
+ * consent answer — a recorded `ads:false` never means UMP was consulted. Never throws:
+ * an unavailable SDK or a failed call is recorded in `getUmpConsentInfo().error` and
+ * logged, so the failure is not silent.
+ */
+export async function requestConsentInfoUpdate(): Promise<UmpConsentInfo> {
+  const moduleName = 'react-native-google-mobile-ads';
+  let sdk: any = null;
+  try {
+    // Dynamic require via a variable so a missing module does not fail typecheck.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    sdk = require(moduleName);
+  } catch {
+    sdk = null;
+  }
+
+  if (!sdk) {
+    // ⚠️ No silent success: record + log the unavailability so it is observable.
+    console.warn('[ads-consent] UMP SDK not bundled; requestConsentInfoUpdate is a no-op (sdk_unavailable)');
+    umpState = {
+      privacyOptionsRequirementStatus: 'UNKNOWN',
+      canRequestAds: false,
+      isConsentAvailable: false,
+      error: 'sdk_unavailable',
+      updatedAt: Date.now(),
+    };
+    return umpState;
+  }
+
+  try {
+    const consentManager = sdk.ConsentManager ?? sdk.default?.ConsentManager ?? null;
+    if (!consentManager || typeof consentManager.requestConsentInfoUpdate !== 'function') {
+      throw new Error('consent_manager_unavailable');
+    }
+    const result = await consentManager.requestConsentInfoUpdate();
+    const privacyOptionsRequirementStatus: UmpPrivacyOptionsRequirementStatus =
+      result?.privacyOptionsRequirementStatus === 'REQUIRED'
+        ? 'REQUIRED'
+        : result?.privacyOptionsRequirementStatus === 'NOT_REQUIRED'
+          ? 'NOT_REQUIRED'
+          : 'UNKNOWN';
+    umpState = {
+      privacyOptionsRequirementStatus,
+      canRequestAds: result?.canRequestAds === true,
+      isConsentAvailable: result?.isConsentAvailable === true,
+      error: null,
+      updatedAt: Date.now(),
+    };
+    return umpState;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.warn('[ads-consent] requestConsentInfoUpdate failed:', reason);
+    umpState = {
+      ...umpState,
+      error: reason,
+      updatedAt: Date.now(),
+    };
+    return umpState;
+  }
+}
+
 export type AdsOfferAnswer =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: string };
