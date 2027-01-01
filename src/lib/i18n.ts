@@ -71,7 +71,7 @@ export const MESSAGES = {
     'capture.photoHint': 'Photograph the offering',
     'capture.failed': 'The photo was not taken — nothing has been used.',
     'capture.tryAgain': 'Try again',
-    // ── zoom stops and crop/lasso step ────────────────────────────────────
+    // ── zoom stops and crop/lasso step ───────────────────────────────────
     // Zoom stop labels ("1×"/"2×"/"4×") are defined in zoom.ts.
     'zoom.stopA11y': 'Zoom %{label}',
     // Announced value is the zoom ratio, built in zoom.ts.
@@ -173,7 +173,7 @@ export const MESSAGES = {
     'nav.league': 'League',
     'nav.store': 'Store',
     'nav.profile': 'Profile',
-    // ── Settings ──────────────────────────────────────────────────────────
+    // ── Settings ─────────────────────────────────────────────────────────
     'settings.title': 'Settings',
     'settings.general': 'General',
     'settings.privacy': 'Privacy',
@@ -181,6 +181,10 @@ export const MESSAGES = {
     'settings.languageSub': 'EN · 中文 — switches every screen and remembers the choice',
     'settings.notifications': 'Daily remembrance reminder',
     'settings.notificationsSub': 'One nudge each evening · 8:00 PM',
+    // ── streak reminder notification text (both locales, SCRUM-154) ──
+    'reminders.in12': 'Your streak expires in 12 hours — make an offering to keep it alive.',
+    'reminders.in4': 'Your streak expires in 4 hours — make an offering to keep it alive.',
+    'reminders.in1': 'Your streak expires in 1 hour — make an offering to keep it alive.',
     'settings.retention': 'Original photos',
     'settings.retentionSub': 'Deleted automatically 7 days after your offering is made',
     'settings.analytics': 'Share analytics & crash reports',
@@ -233,7 +237,7 @@ export const MESSAGES = {
     'hist.note': 'Only your offerings — nothing about others.',
     'hist.empty': 'Nothing here yet — your first offering lands here.',
     'hist.unreachable': 'Your history could not be loaded just now.',
-    // ── Profile ────────────────────────────────────────────────
+    // ── Profile ───────────────────────────────────────────────────────────
     // ── Collection ─────────────────────────────────────────────
     // ── Store ──────────────────────────────────────────────────
     // ── The offerings picker ───────────────────────────
@@ -257,7 +261,7 @@ export const MESSAGES = {
     'store.featured': 'FEATURED',
     'store.featuredValue': 'base value %{value}',
     'store.more': 'More offerings',
-    // ── decorations ──────────────────────────────────────────────────────
+    // ── decorations ─────────────────────────────────────────────────────
     'store.decorIntro': 'Decorations stay on your altar. Buy them with Tribute points.',
     'store.decorFeaturedValue': 'four pieces · permanent',
     'store.decorPermanent': 'Decoration · permanent',
@@ -276,7 +280,7 @@ export const MESSAGES = {
     'store.buyBodyCash': '%{name} — %{points} Tribute points or $%{cash}. It lands in your offerings, ready to burn.',
     'store.buyBodyBundleCash': '%{name} — %{points} Tribute points or $%{cash}. It lands as one of each standard offering, ready to burn.',
     'store.buyBodyDecorationCash': '%{name} — %{points} Tribute points or $%{cash}. It becomes yours to place on the altar.',
-    // ── purchase refusals ────────────────────────────────────────────────
+    // ── purchase refusals ────────────────────────────────────────
     'store.refused': 'That purchase could not be completed just now — please try again.',
     'store.refusedFunds': 'You need %{short} more Tribute points — this costs %{needed}, and your wallet has %{available}.',
     'store.refusedBusy': 'The altar is busy — try again in a moment.',
@@ -535,13 +539,13 @@ export const MESSAGES = {
     'common.done': '回到神龛',
     'quota_spent': QUOTA_SPENT_COPY.zh,
 
-    // ── the ritual screens' copy ──────────────────────────────────────────
+    // ── the ritual screens' copy ─────────────────────────────────────────
     'common.begin': '开始',
     'common.confirm': '确认',
     'common.cancel': '取消',
     'capture.cameraNeeded': '需要使用相机',
     'capture.cameraWhy': '供品就是你想焚烧的物品。未获得你的拍照许可，任何内容都不会离开这台手机。',
-    // ── permanently denied state ──────────────────────────────────────────
+    // ── permanently denied state ─────────────────────────────────────────
     'capture.cameraBlockedWhy': '本应用的相机权限已被关闭，系统无法再次询问。请在「设置」中开启相机，以便拍摄你的供品。',
     'capture.cameraBlockedCta': '打开设置',
     // ── three intro panels ────────────────────────────────────────────────
@@ -667,6 +671,7 @@ export const MESSAGES = {
     'inscribe.tooLong': '有一行太长了，请缩短后再试。',
     'inscribe.unsupported': '这些字符无法展示，请使用汉字、字母或数字。',
     'inscribe.failed': '文字未能保存，请检查网络连接。',
+    // ── tab bar labels ─────────────────────────────────────────────────
     'nav.shrine': '神龛',
     'nav.league': '联赛',
     'nav.store': '商店',
@@ -679,6 +684,10 @@ export const MESSAGES = {
     'settings.languageSub': 'EN · 中文 — 全应用立即切换，并记住你的选择',
     'settings.notifications': '每日追思提醒',
     'settings.notificationsSub': '每晚提醒一次 · 20:00',
+    // ── streak reminder notification text (both locales, SCRUM-154) ──
+    'reminders.in12': '您的连续供奉将在 12 小时后结束 — 供奉以延续。',
+    'reminders.in4': '您的连续供奉将在 4 小时后结束 — 供奉以延续。',
+    'reminders.in1': '您的连续供奉将在 1 小时后结束 — 供奉以延续。',
     'settings.retention': '原始照片',
     'settings.retentionSub': '供品完成 7 天后自动删除',
     'settings.analytics': '分享使用数据与崩溃报告',
@@ -730,10 +739,10 @@ export const MESSAGES = {
     'hist.photoOffering': '照片供品',
     'hist.note': '仅显示你自己的供品 — 不含他人。',
     'hist.empty': '暂无记录 — 你的第一次供奉将出现在这里。',
-    'hist.unreachable': '暂时无法载入历史记录。',
+    'hist.unreachable': '暂时无法载入历史。',
     // ── 我的────────────────────────────────────────────────────
     // ── 收藏─────────────────────────────────────────────────────
-    // ── 商店──────────────────────────────────────────────────────
+    // ── 商店────────────────────────────────────────────────────
     // ── 供品选择────────────────────────────────
     'picker.title': '选择供品',
     'picker.note': '没有照片？选一份标准供品——它已经是水墨风格的样子。',
@@ -766,13 +775,14 @@ export const MESSAGES = {
     'store.buyTitle': '购买这份供品？',
     'store.buyBody': '%{name} —— %{points} 功德点。它会进入你的供品，随时可以焚烧。',
     'store.buyBodyBundle': '%{name} —— %{points} 功德点。它会变成每件标准供品各一份，随时可以焚烧。',
+    // ── decoration purchase confirm ──────────────────────────────────────
     'store.buyTitleDecoration': '购买这个装饰？',
     'store.buyBodyDecoration': '%{name} —— %{points} 功德点。它会成为你的装饰，可以放在神龛上。',
     // ── 现金价购买确认 ────────────────────────────────────────────────
     'store.buyBodyCash': '%{name} —— %{points} 功德点或 $%{cash}。它会进入你的供品，随时可以焚烧。',
     'store.buyBodyBundleCash': '%{name} —— %{points} 功德点或 $%{cash}。它会变成每件标准供品各一份，随时可以焚烧。',
     'store.buyBodyDecorationCash': '%{name} —— %{points} 功德点或 $%{cash}。它会成为你的装饰，可以放在神龛上。',
-    // ── 购买拒绝提示 ───────────────────────────────────────────────
+    // ── 购买拒绝提示 ────────────────────────────────────────────────
     'store.refused': '这笔购买暂时无法完成 —— 请再试一次。',
     'store.refusedFunds': '你还需要 %{short} 功德点 —— 这件需要 %{needed}，你的钱包有 %{available}。',
     'store.refusedBusy': '神龛正忙 —— 请稍后再试。',
@@ -932,6 +942,7 @@ export const MESSAGES = {
     'clan.nameSuccessor': '指定继任者',
     'clan.successorHint': '选择在你离开后带领宗族的人，或交由加入最久的长老接任。',
     'clan.leaveWithoutSuccessor': '不指定直接离开',
+    // ── successor refusals ──
     'clan.leaveNotMember': '你不是此宗族的成员。',
     'clan.leaveSelfSuccessor': '不能指定自己为继任者。',
     'clan.leaveStrangerSuccessor': '此人不是此宗族的成员。',
