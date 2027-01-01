@@ -10,7 +10,9 @@
 -- Backwards-compatible: callers that ignore the new column are unaffected.
 -- ═══════════════════════════════════════════════════════════════════════════
 
-create or replace function public.home_summary()
+drop function if exists public.home_summary();
+
+create function public.home_summary()
 returns table (tribute_total bigint, streak_days integer, streak_period_end timestamptz)
 language plpgsql
 security definer
