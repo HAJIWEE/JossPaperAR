@@ -233,6 +233,7 @@ export const MESSAGES = {
     'hist.note': 'Only your offerings — nothing about others.',
     'hist.empty': 'Nothing here yet — your first offering lands here.',
     'hist.unreachable': 'Your history could not be loaded just now.',
+    'hist.photoNoLongerKept': 'The original photo was no longer kept — the offering is still recorded here.',
     // ── Profile ────────────────────────────────────────────────
     // ── Collection ─────────────────────────────────────────────
     // ── Store ──────────────────────────────────────────────────
@@ -731,6 +732,7 @@ export const MESSAGES = {
     'hist.note': '仅显示你自己的供品 — 不含他人。',
     'hist.empty': '暂无记录 — 你的第一次供奉将出现在这里。',
     'hist.unreachable': '暂时无法载入历史记录。',
+    'hist.photoNoLongerKept': '原照片已不再保存——供奉纪录仍然保留。',
     // ── 我的────────────────────────────────────────────────────
     // ── 收藏─────────────────────────────────────────────────────
     // ── 商店──────────────────────────────────────────────────────

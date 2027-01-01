@@ -192,8 +192,7 @@ begin
   perform pg_temp.assert_true(v_cap.id is not null, 'P6: capture_id references a real captures row');
 end $$;
 
--- ── Teardown — remove the fixtures, as the owner ─────────────────────────────
+-- ── Teardown ────────────────────────────────────────────────────────────────
 
-reset role;
 delete from public.burns where idempotency_key like 'scrum-243-%';
 delete from public.captures where storage_path = '00000000-0000-0000-0000-000000000001/cap-1.jpg';
