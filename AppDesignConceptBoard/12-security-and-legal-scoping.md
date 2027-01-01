@@ -24,7 +24,7 @@
 | Control | Source |
 |---|---|
 | AI keys live **only in Edge Functions, never in the client** | ADR-001 §3 |
-| Client asserts, server decides · append-only ledger · derived band · caps + rate limits + `integrity_flags` | ADR-005 · [[11-integrity-posture]] |
+| Client asserts, server decides · append-only ledger · derived band · caps + rate limits · `integrity_flags` | ADR-005 · [[11-integrity-posture]] |
 | RLS on every table · private storage buckets + signed URLs · `grid_cells` stores no user identity | [[07-system-architecture]] §5.3 |
 | Daily caps + **global daily AI-budget stop-rule** (queue, never fail-open) | [[10-economy-spec]] §4 — ✅ **stop-rule enforced 2026-10-04** (SCRUM-59; photo path) |
 | Ancestor names never in analytics/crash reports | 07 §5.3 `ancestors` · SCRUM-19 |
@@ -48,20 +48,10 @@
 
 **Explicitly out of scope for MVP** (recorded so nobody re-raises them): pen-testing, WAF, DDoS mitigation (Supabase/fal absorb), SOC2/ISO anything, certificate pinning, on-device encryption beyond platform defaults.
 
-**A.3 note — SecureStore session size and the accepted residual (SCRUM-275, measured 2026-12-27).**
-An email-upgraded session is too big for SecureStore (≈2,007 B against the 2,000-byte limit), so its bulk value sits **unencrypted in AsyncStorage** — an accepted residual until SCRUM-283. The measurements behind that: a real Supabase session is measured at **1,135 B** (hosted, anonymous — stays in the encrypted
-SecureStore) and **1,983 B** (local, email-upgraded account: access token 806 B, user object
-1,036 B of which identities 517 B). The hosted JWT is **+24 B** longer than the local one (longer
-`iss`), so a hosted email-upgraded session is expected at **≈2,007 B** — above the 2,000-byte
-`SECURE_STORE_LIMIT_BYTES` threshold. `split-storage.ts` therefore puts an email-upgraded
-session's bulk value in **AsyncStorage** under `josspaper.bulk.`: **not encrypted at rest**, in the
-app-private sandbox, excluded from Android Auto Backup/device transfer (checked: the
-`expo-secure-store` data-extraction rules cover only the `sharedpref` domain). Anonymous sessions
-(which carry the whole ritual flow before any signup wall — ADR-004) stay encrypted. **PM decision
-2026-12-28 (`SCRUM-282`) — Option B: follow-up build ticket `SCRUM-283`** (backlog, not this
-sprint) shards the bulk value into encrypted SecureStore, so the AsyncStorage spill stands as an
-accepted residual until that ticket lands; measured and recorded rather than assumed (finding 8 of
-the 2026-11-29 review).
+**A.3 note — SecureStore session size and the resolved residual (SCRUM-275, measured 2026-12-27; resolved by SCRUM-283).**
+An email-upgraded session is too big for a single SecureStore entry (≈2,007 B against the 2,000-byte limit), so `split-storage.ts` now **shards** the bulk value into multiple encrypted SecureStore entries, each under the ~2,048 B Android cap. The legacy AsyncStorage bulk path (`josspaper.bulk.<key>`) is read only for migration: an upgraded device's plaintext bulk value is re-seated into shards and the AsyncStorage entry is removed.
+
+The measurements behind that: a real Supabase session is measured at **1,135 B** (hosted, anonymous — stays in the encrypted SecureStore as a single value) and **1,983 B** (local, email-upgraded account: access token 806 B, user object 1,036 B of which identities 517 B). The hosted JWT is **+24 B** longer than the local one (longer `iss`), so a hosted email-upgraded session is expected at **≈2,007 B** — above the 2,000-byte `SECURE_STORE_LIMIT_BYTES` threshold. `split-storage.ts` therefore shards an email-upgraded session's bulk value into encrypted SecureStore entries under `josspaper.shard.<key>`: **encrypted at rest**, in the app-private sandbox. Anonymous sessions (which carry the whole ritual flow before any signup wall — ADR-004) stay encrypted as a single value. **PM decision 2026-12-28 (`SCRUM-282`) — Option B**: implemented by `SCRUM-283` (this commit); the AsyncStorage spill is closed. Measured and recorded rather than assumed (finding 8 of the 2026-11-29 review).
 
 ### A.4 Standing security rule (one line for the repo)
 
@@ -77,7 +67,7 @@ the 2026-11-29 review).
 
 Verified verbatim from fal's **API Services Terms**:
 
-> *"Company does not represent or warrant that any Output Content will be original, will not infringe rights of any third party (including Intellectual Property Rights), or otherwise entitle Client to any Intellectual Property Rights in any Output Content. Client's and its End Users' use of the AI Features is at their own risk."*
+> *"Company does not represent or warrant that any Output Content will be original, nor will it infringe rights of any third party (including Intellectual Property Rights), or otherwise entitle Client to any Intellectual Property Rights."*
 
 Also: **Client (we) indemnify fal** for our/end-users' use; outputs **may not be unique across users**; nano-banana-2 / moondream2 are **third-party API partners** → *"Client Content will be transferred to such a third party"* (Google). On the plus side: **fal will not use Client Content to train** (except models marked "Pending Enterprise Ready") — good for user-photo privacy, worth re-checking per model at integration.
 
@@ -200,5 +190,5 @@ Needed at Play submission: **privacy policy URL** (we process photos/location/na
 
 *Updated 2026-12-28 (SCRUM-291) — **§B.7 resolved**: PM raised the credit reference rate from US$1.55 to **US$1.80/1,000** (after the ~15% Play fee ≈ $1.53/1,000; the $1.19 break-even floor holds); register row B.7 closed.*
 *Updated 2026-10-05 — **§B.10 added (ad-category exclusions, ADR-008 D · SCRUM-63)**; **S9** and **D10** now carry the findings (no network's taxonomy aligns with SG law; alcohol is *permitted* to be served here, so its block is a deliberate switch); register row **B.10** added. The research of record is [[21-ad-category-denylist|doc 21]]; the list is now **code plus a gate** — `src/domain/adCategories.ts` · `npm run check:ads` (CI).*
-*Updated 2026-09-27 (**v2**, same session, PM) — **§B.5 expanded into §B.5.1 (PDPA vs GDPR obligations, primary sources verified: PDPA breach timelines 30d/3d · ≥500 threshold · 10%/S$1M penalties · GDPR Recital 27 deceased-scope-out · Art. 9 religious belief) and §B.5.2 (D1–D10 design considerations)**; scoping stance pinned: **PDPA = baseline, GDPR = design target**; register B.5 row updated*
+*Updated 2026-09-27 (**v2**, same session, PM) — **§B.5 expanded into §B.5.1 (PDPA vs GDPR obligations, primary sources verified: PDPA breach timelines 30d/3d · ≥500 threshold · 10%/S$1M penalties · GDPR Recital 27 deceased-scope-out · Art. 9 religious belief) and §B.5.2 (D1–D10 design considerations)**; scoping stance pinned: **PDPA = baseline, GDPR = design target**; register row B.5 row updated*
 *Created 2026-09-27 (Session 19) — brief security + legal/IP scoping requested by PM alongside SCRUM-21. Primary sources verified: fal.ai ToS (2026-09-08) + API Services Terms · Google Play AI-Generated Content policy. New cross-doc findings: Play account-deletion + Data Safety hooks for SCRUM-19 (§B.5), Play-fee question for the economy floor (§B.7).*
