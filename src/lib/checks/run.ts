@@ -218,7 +218,7 @@ import {
 } from '../offerings-layout.ts';
 import { formatPoints, homePanels } from '../home-panels.ts';
 import { altarCaption, altarView, pageStep } from '../altar.ts';
-import { BULK_PREFIX, createSplitStorage, bulkKey } from '../split-storage.ts';
+import { BULK_PREFIX, createSplitStorage, bulkKey, manifestKey } from '../split-storage.ts';
 import {
   MAX_ATTEMPTS,
   type QueueDriver,
@@ -631,11 +631,11 @@ async function storageChecks(): Promise<void> {
   check('…and NOT in the bulk store', bulk.store.size === 0);
   check('a small value reads back', await adapter.getItem('sb-session') === 'small');
 
-  // an oversized value (a session past the cap) moves to the bulk store
+  // an oversized value (a session past the cap) is SHARDED into the secure store
   const big = 'j'.repeat(2500);
   await adapter.setItem('sb-session', big);
-  check('an oversized value lands in the BULK store', bulk.store.get(bulkKey('sb-session')) === big);
-  check('…and the stale SECURE copy is GONE (they can never disagree)', !secure.store.has('sb-session'));
+  check('an oversized value lands in the SECURE store (sharded)', secure.store.get(manifestKey('sb-session')) === '2');
+  check('…and NOT in the bulk store', bulk.store.size === 0);
   check('an oversized value reads back', await adapter.getItem('sb-session') === big);
 
   // …and back again
