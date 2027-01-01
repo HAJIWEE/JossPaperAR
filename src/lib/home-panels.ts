@@ -32,6 +32,12 @@ export interface HomeSummary {
   readonly tribute: number;
   /** `streaks.current_days`, as the server has it. */
   readonly streakDays: number;
+  /**
+   * The streak's expiry (epoch ms) as the SERVER has it — `period_end`, converted
+   * by home-api. `null` when there is no streak yet (or the server hasn't set it).
+   * ⚠️ NOT recomputed here — this is the server's instant, for reminder scheduling.
+   */
+  readonly streakPeriodEndMs: number | null;
 }
 
 /**
@@ -45,7 +51,7 @@ export type SummaryResult =
 
 export type HomePanels =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly tribute: string; readonly streakDays: number }
+  | { readonly kind: 'ready'; readonly tribute: string; readonly streakDays: number; readonly streakPeriodEndMs: number | null }
   | { readonly kind: 'failed'; readonly reason: string };
 
 /**
@@ -66,14 +72,18 @@ export function homePanels(result: SummaryResult | null): HomePanels {
   if (result === null) return { kind: 'loading' };
   if (!result.ok) return { kind: 'failed', reason: result.reason };
 
-  const { tribute, streakDays } = result.data;
+  const { tribute, streakDays, streakPeriodEndMs } = result.data;
   // ⚠️ A non-finite value is a broken payload, not a zero.
   if (!Number.isFinite(tribute) || !Number.isFinite(streakDays)) {
+    return { kind: 'failed', reason: 'home_summary_bad_payload' };
+  }
+  if (streakPeriodEndMs !== null && !Number.isFinite(streakPeriodEndMs)) {
     return { kind: 'failed', reason: 'home_summary_bad_payload' };
   }
   return {
     kind: 'ready',
     tribute: formatPoints(tribute),
     streakDays: Math.max(0, Math.trunc(streakDays)),
+    streakPeriodEndMs,
   };
 }

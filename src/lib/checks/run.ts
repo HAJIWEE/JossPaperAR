@@ -124,6 +124,15 @@ import {
 import { LOCALES, MESSAGES, activeLocale, detectLocale, localized, messageKeys, setLocale, t } from '../i18n.ts';
 import { receiptOutcome, receiptPhotosState, receiptRowsState } from '../delete-receipt.ts';
 import {
+  REMINDER_OFFSETS_HOURS,
+  scheduleReminders,
+  reminderId,
+  reminderIdsFor,
+  reminderKeyFor,
+  remindersEnabled,
+  OFFSET_TO_KEY,
+} from '../streak-reminders.ts';
+import {
   CLAN_FALLBACK_KEY,
   CLAN_REFUSAL_CODES,
   CLAN_REFUSAL_KEY,
@@ -2242,17 +2251,17 @@ function homePanelChecks(): void {
   check('…and it is NOT `ready` (a zero here would claim the user earned nothing)',
     failed.kind !== 'ready');
 
-  const ready = homePanels({ ok: true, data: { tribute: 12480, streakDays: 12 } });
+  const ready = homePanels({ ok: true, data: { tribute: 12480, streakDays: 12, streakPeriodEndMs: 1_000_000_000_000 } });
   check('a successful read formats the total the way the board inks it (12,480)',
     ready.kind === 'ready' && ready.tribute === '12,480', JSON.stringify(ready));
   check('…and keeps the streak as the server gave it', ready.kind === 'ready' && ready.streakDays === 12);
 
   check('a non-finite total is a broken payload, not a zero',
-    homePanels({ ok: true, data: { tribute: Number.NaN, streakDays: 1 } }).kind === 'failed');
+    homePanels({ ok: true, data: { tribute: Number.NaN, streakDays: 1, streakPeriodEndMs: null } }).kind === 'failed');
   check('…and so is a non-finite streak',
-    homePanels({ ok: true, data: { tribute: 1, streakDays: Number.POSITIVE_INFINITY } }).kind === 'failed');
+    homePanels({ ok: true, data: { tribute: 1, streakDays: Number.POSITIVE_INFINITY, streakPeriodEndMs: null } }).kind === 'failed');
 
-  const negative = homePanels({ ok: true, data: { tribute: -5, streakDays: -2 } });
+  const negative = homePanels({ ok: true, data: { tribute: -5, streakDays: -2, streakPeriodEndMs: null } });
   check('a negative is clamped to 0 rather than printed with a minus',
     negative.kind === 'ready' && negative.tribute === '0' && negative.streakDays === 0);
 
@@ -7260,7 +7269,35 @@ function harnessChecks(): void {
       && codeOnly(orderRaw).indexOf('const y = 1;') === orderRaw.indexOf('const y = 1;'));
 }
 
+function streakReminderChecks(): void {
+  const now = 1_000_000_000_000;
+  const expiry = now + 24 * 60 * 60 * 1000; // 24h out
+  const r = scheduleReminders(expiry, now);
+  check('⚠️ exactly three offsets (12/4/1)', r.length === 3);
+  check('…12h first', r[0].offsetHours === 12);
+  check('…4h second', r[1].offsetHours === 4);
+  check('…1h third', r[2].offsetHours === 1);
+  check('…never in the past: 12h dropped when only 4h left',
+    scheduleReminders(now + 5 * 60 * 60 * 1000, now).length === 2); // 4h,1h
+  check('…expired streak yields empty', scheduleReminders(now - 1000, now).length === 0);
+  check('…invalid expiry yields empty', scheduleReminders(NaN, now).length === 0);
+  check('…invalid now yields empty', scheduleReminders(expiry, NaN).length === 0);
+  check('…1h dropped when only 30m left', scheduleReminders(now + 30 * 60 * 1000, now).length === 0);
+  check('ids deterministic', reminderId(expiry, 12) === `streak-reminder:${expiry}:12h`);
+  check('reminderIdsFor has exactly 3', reminderIdsFor(expiry).length === 3);
+  check('reminderKeyFor 12 -> reminders.in12', reminderKeyFor(12) === 'reminders.in12');
+  check('reminderKeyFor 4 -> reminders.in4', reminderKeyFor(4) === 'reminders.in4');
+  check('reminderKeyFor 1 -> reminders.in1', reminderKeyFor(1) === 'reminders.in1');
+  check('reminderKeyFor unknown -> null', reminderKeyFor(99) === null);
+  check('remindersEnabled: denied OS => false', remindersEnabled(false, true) === false);
+  check('remindersEnabled: granted+pref => true', remindersEnabled(true, true) === true);
+  check('remindersEnabled: granted but pref off => false', remindersEnabled(true, false) === false);
+  check('OFFSET_TO_KEY has exactly 3 keys', Object.keys(OFFSET_TO_KEY).length === 3);
+  check('REMINDER_OFFSETS_HOURS is [12,4,1]', JSON.stringify(REMINDER_OFFSETS_HOURS) === '[12,4,1]');
+}
+
 async function main(): Promise<void> {
+  streakReminderChecks();
   await storageChecks();
   await drainChecks();
   serviceChecks();
