@@ -243,3 +243,5 @@ export async function myCollectionTotals(): Promise<ApiResult<CollectionTotals>>
     data: { offeringsBurned: at('offerings_burned'), itemsCollected: at('items_collected') },
   };
 }
+
+
