@@ -37,6 +37,8 @@
 
   /* ── Surfaces ─────────────────────────────────────────────────────────── */
   --paper:#F5F0E8;      --paper-deep:#EAE2D2;   --paper-edge:#D9CFBA;
+  /* --paper-edge-a11y: component boundaries need 3:1 (WCAG 1.4.11); #7D766A = 3.49:1 worst on creams */
+  --paper-edge-a11y:#7D766A;
   --surface-row:#FBF7EE;      /* .league-row            */
   --surface-row-zone:#F8F1DC; /* .league-row.in-zone    */
   --surface-row-you:#FDF8E7;  /* .league-row.is-you     */
