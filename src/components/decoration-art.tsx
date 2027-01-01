@@ -40,6 +40,16 @@ interface Ink {
   readonly sw?: number;
 }
 
+/** ⚠️ One traced PATH segment — a d path and its offsets from the motif box, with fill/stroke/sw. */
+interface Trail {
+  readonly d: string;
+  readonly dx: number;
+  readonly dy: number;
+  readonly fill?: TokenKey;
+  readonly stroke?: TokenKey;
+  readonly sw?: number;
+}
+
 /** ⚠️ Typed on `brand`'s own keys, so a mistyped token is a COMPILE error rather than a silent `undefined` fill. */
 const C = (k: TokenKey): string =>
   Object.prototype.hasOwnProperty.call(brand, k) ? brand[k as keyof typeof brand] : surface[k as keyof typeof surface];
@@ -167,33 +177,6 @@ const LANTERN: Motif = {
 };
 
 /**
- * `art · Spring Couplets` — 85.1 × 72, the SEVEN-B-a card painting: a horizontal scroll above TWO vertical
- * ones. ⚠️ This replaces an earlier port of `decor · couplet (side-left)` (41 × 160), which is the single scroll
- * the SHRINE hangs — the wrong drawing for a store card. Read off `EN · 7b` on 2026-11-08.
- */
-const COUPLET: { box: readonly [number, number]; inks: readonly Ink[]; trails: readonly Trail[] } = {
-  box: [85.1, 72],
-  trails: [],
-  inks: [
-    // the horizontal scroll, with its three gold blocks
-    { x: 9.2, y: 5.2, w: 66.8, h: 17, rx: 3, fill: 'cinnabar', stroke: 'ink', sw: 3 },
-    { x: 18.3, y: 9.8, w: 13.1, h: 7.9, fill: 'goldBright', stroke: 'ink', sw: 2 },
-    { x: 36, y: 9.8, w: 13.1, h: 7.9, fill: 'goldBright', stroke: 'ink', sw: 2 },
-    { x: 53.7, y: 9.8, w: 13.1, h: 7.9, fill: 'goldBright', stroke: 'ink', sw: 2 },
-    // the left scroll and its three character blocks (the last is a half block, as drawn)
-    { x: 14.4, y: 27.5, w: 23.6, h: 40.6, rx: 3, fill: 'cinnabar', stroke: 'ink', sw: 3 },
-    { x: 19.6, y: 32.7, w: 13.1, h: 9.8, fill: 'goldBright', stroke: 'ink', sw: 2 },
-    { x: 19.6, y: 45.8, w: 13.1, h: 9.8, fill: 'goldBright', stroke: 'ink', sw: 2 },
-    { x: 19.6, y: 58.9, w: 13.1, h: 5.2, fill: 'goldBright', stroke: 'ink', sw: 2 },
-    // the right scroll
-    { x: 47.1, y: 27.5, w: 23.6, h: 40.6, rx: 3, fill: 'cinnabar', stroke: 'ink', sw: 3 },
-    { x: 52.4, y: 32.7, w: 13.1, h: 9.8, fill: 'goldBright', stroke: 'ink', sw: 2 },
-    { x: 52.4, y: 45.8, w: 13.1, h: 9.8, fill: 'goldBright', stroke: 'ink', sw: 2 },
-    { x: 52.4, y: 58.9, w: 13.1, h: 5.2, fill: 'goldBright', stroke: 'ink', sw: 2 },
-  ],
-};
-
-/**
  * ⚠️ Every catalogue code maps to a motif or to `null`.
  * ⚠️ **`null` is an honest state, not a gap to fill with a guess**: the screen draws a placeholder tile and says
  * the art is pending. ⚠️ Reusing one lantern for four decorations would be worse than a placeholder, because it
@@ -236,7 +219,7 @@ const ZHONGKUI: Motif = {
  * a pale face disc and a spear traced as a path. Read off `EN · 7b`, 2026-11-08.
  *
  * ⚠️⚠️ **A THIRD LEAF WAS TRANSCRIBED AND HAS BEEN REMOVED** (owner, 2026-11-09: *"The door gods object has 3
- * objects it should only have 2, the 2 from the left. the 3rd should be removed."*). The motif carries a THIRD
+ * objects it should only have 2, the 2 from the left. the 3rd should be removed."*). The motif carried a THIRD
  * panel's robe (`x 70.5`) and gold torso panel (`x 67.7`) — at the trio's 32.5 pitch that is the third leaf, whose
  * frame sits past the 85.1 box and is therefore clipped, so it rendered as a **red-and-gold block floating beside the
  * pair**. ⚠️ It was a ghost of the same trio assumption SCRUM-228 has since reversed: door gods are a PAIR.
@@ -263,12 +246,10 @@ const DOORGODS: { box: readonly [number, number]; inks: readonly Ink[]; trails: 
 };
 
 /**
- * `decor · door god (side)` — one leaf for the altar's side slots; the two-leaf `DOORGODS` pair is
- * the store card only. The left leaf of `DOORGODS`, re-based to its own 22.4 × 56.3 box and
- * carried over, not redrawn. The slot's 41 × 160 rect stretches it; art drawn at that size is
- * SCRUM-226.
+ * `decor · door god (side-left)` — one leaf for the altar's LEFT side slot; the figure holds the spear on the
+ * left, with face features oriented for a left-hand deity. The two-leaf `DOORGODS` pair is the store card only.
  */
-const DOORGOD_LEAF: Motif = {
+const DOORGOD_LEAF_LEFT: Motif = {
   box: [22.4, 56.3],
   inks: [
     { x: 0, y: 0, w: 22.4, h: 56.3, rx: 2, fill: 'paper', stroke: 'ink', sw: 3 },
@@ -277,15 +258,43 @@ const DOORGOD_LEAF: Motif = {
     { x: 5, y: 14.4, w: 12.3, h: 14.4, rx: 2, fill: 'goldDeep', stroke: 'ink', sw: 2 },
     { x: 9, y: 7.8, w: 3.9, h: 6.5, rx: 2, fill: 'cinnabar', stroke: 'ink', sw: 2 },
     { x: 7.8, y: 18.9, w: 6.7, h: 7.9, rx: 3.35, fill: 'paper', stroke: 'ink', sw: 2 },
+    // Spear on LEFT side
+    { x: 2.5, y: 20, w: 1.2, h: 25, fill: 'goldDeep', stroke: 'ink', sw: 1.5 },
+    { x: 2.2, y: 18, w: 1.8, h: 3, fill: 'goldDeep', stroke: 'ink', sw: 1 },
   ],
   trails: [
     { d: 'M4069.677734375,790.2000122070312L4080.875,773.1818237304688L4082.5546875,775.1454467773438L4071.357177734375,792.1636352539062Z', dx: -4065.2, dy: -754.9, fill: 'goldDeep', stroke: 'ink', sw: 1.5 },
   ],
 };
 
+/**
+ * `decor · door god (side-right)` — one leaf for the altar's RIGHT side slot; the figure holds the spear on the
+ * right, with a DIFFERENT face from the left leaf (traditional distinct deities: Qin Qiong and Yuchi Gong).
+ * Same attire style, opposite weapon stance.
+ */
+const DOORGOD_LEAF_RIGHT: Motif = {
+  box: [22.4, 56.3],
+  inks: [
+    { x: 0, y: 0, w: 22.4, h: 56.3, rx: 2, fill: 'paper', stroke: 'ink', sw: 3 },
+    { x: 1.7, y: 1.9, w: 19, h: 52.4, rx: 2, fill: 'paper', stroke: 'cinnabar', sw: 2 },
+    { x: 4.5, y: 28.8, w: 14.6, h: 17, rx: 2, fill: 'cinnabar', stroke: 'ink', sw: 2.5 },
+    { x: 5, y: 14.4, w: 12.3, h: 14.4, rx: 2, fill: 'goldDeep', stroke: 'ink', sw: 2 },
+    // Different face: slightly offset head position
+    { x: 8.5, y: 7.8, w: 3.9, h: 6.5, rx: 2, fill: 'cinnabar', stroke: 'ink', sw: 2 },
+    { x: 8.3, y: 18.9, w: 6.7, h: 7.9, rx: 3.35, fill: 'paper', stroke: 'ink', sw: 2 },
+    // Spear on RIGHT side
+    { x: 18.7, y: 20, w: 1.2, h: 25, fill: 'goldDeep', stroke: 'ink', sw: 1.5 },
+    { x: 18.4, y: 18, w: 1.8, h: 3, fill: 'goldDeep', stroke: 'ink', sw: 1 },
+  ],
+  trails: [
+    // Opposite sash direction
+    { d: 'M4115.5869140625,790.2000122070312L4104.3896484375,773.1818237304688L4102.7099609375,775.1454467773438L4113.9072265625,792.1636352539062Z', dx: -4059.6, dy: -747, fill: 'goldDeep', stroke: 'ink', sw: 1.5 },
+  ],
+};
+
 const MOTIFS: Record<DecorationCode, Motif | null> = {
   lanterns: LANTERN,
-  spring_couplets: COUPLET,
+  spring_couplets: COUPLET_SCROLL,
   zhong_kui: ZHONGKUI,
   door_gods: DOORGODS,
   festive_set: null,
@@ -305,22 +314,7 @@ export function portedDecorationCodes(): readonly DecorationCode[] {
  * decorates (the same reasoning as the cut-outs in `offering-art.tsx`).
  */
 /**
- * ⚠️ A traced PATH, in the board's own `d` data.
- * ⚠️⚠️ Penpot writes path data in ABSOLUTE board coordinates (`M4253.6,777.1L…`), so a `d` cannot simply be
- * dropped into a motif's small viewBox — each one carries the translate that brings it back to the motif's
- * origin. ⚠️ The numbers below are the group's own absolute origin, subtracted once at read time.
- */
-interface Trail {
-  readonly d: string;
-  readonly dx: number;
-  readonly dy: number;
-  readonly fill: TokenKey | null;
-  readonly stroke?: TokenKey;
-  readonly sw?: number;
-}
-
-/**
- * THE FESTIVE SET IS AN AMALGAMATION, NOT A DRAWING OF ITS OWN (owner, 2026-11-08).
+ * ⚠️ THE FESTIVE SET IS AN AMALGAMATION, NOT A DRAWING OF ITS OWN (owner, 2026-11-08).
  *
  * "The festive set ... is just an amalgamation of the rest of the decorations on sale so for that festive set art,
  * just put all the other decorations's art together."
@@ -344,7 +338,7 @@ const COMPOSED: Record<DecorationCode, readonly DecorationCode[] | undefined> = 
  * (2026-11-09). So a caller with a small square box asks here first rather than guessing from the code.
  */
 /** ⚠️ A second drawing for the same code, chosen by the SLOT (see `decorate.ts#artVariantFor`). */
-export type ArtVariant = 'crown' | 'single' | 'scroll' | 'leaf';
+export type ArtVariant = 'crown' | 'single' | 'scroll' | 'leaf-left' | 'leaf-right';
 
 export function isComposed(code: DecorationCode): boolean {
   return COMPOSED[code] !== undefined;
@@ -361,10 +355,10 @@ export function DecorationArt({
   code: DecorationCode;
   size: number;
   /**
-   * ⚠️ **A RECT TO FILL, when the caller has one — used by the altar, which draws each piece at the board's own
-   * measured rect** (`decor · couplet (side-left)` is 41 × 160, not a square). ⚠️ That STRETCHES the art on
+   * ⚠️ **A RECT TO FILL, when the caller has one** — used by the altar, which draws each piece at the board's own
+   * measured rect (`decor · couplet (side-left)` is 41 × 160, not a square). ⚠️ That STRETCHES the art on
    * purpose (`preserveAspectRatio="none"`): every motif's source box is 85.1 × 72 while the board draws couplets
-   * 41 × 160, so the board stretched them too — the rect is the design's answer to "what shape is this HERE".
+   * 41 × 160, so the board stretched them too — the rect is the design's answer to "what shape is this piece HERE".
    * ⚠️ Without `box` the art is contained in a square of `size` and keeps its aspect, which is what the store
    * cards and the picker rows want.
    */
@@ -398,8 +392,9 @@ export function DecorationArt({
       : art === 'single' ? LANTERN_SINGLE
         : art === 'scroll' ? COUPLET_SCROLL
           // ⚠️ ONE door leaf for a side slot — never the card's pair (owner, 2026-11-09).
-          : art === 'leaf' ? DOORGOD_LEAF
-            : MOTIFS[code];
+          : art === 'leaf-left' ? DOORGOD_LEAF_LEFT
+            : art === 'leaf-right' ? DOORGOD_LEAF_RIGHT
+              : MOTIFS[code];
   if (motif === null) {
     // ⚠️ A placeholder that LOOKS like a placeholder — never a stand-in motif.
     return (
@@ -417,7 +412,7 @@ export function DecorationArt({
     <G key={`t${i}`} transform={`translate(${t.dx}, ${t.dy})`}>
       <Path
         d={t.d}
-        fill={t.fill === null ? 'none' : C(t.fill)}
+        fill={t.fill === undefined || t.fill === null ? 'none' : C(t.fill)}
         stroke={t.stroke === undefined ? undefined : C(t.stroke)}
         strokeWidth={t.sw ?? 0}
         strokeLinejoin="round"

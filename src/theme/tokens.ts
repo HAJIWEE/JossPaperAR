@@ -33,6 +33,8 @@ export const surface = {
   paper: '#F5F0E8',
   paperDeep: '#EAE2D2',
   paperEdge: '#D9CFBA',
+  /** WCAG 1.4.11 component boundary edge = 3.49:1 worst on creams (paper-deep binds) */
+  paperEdgeA11y: '#7D766A',
   row: '#FBF7EE',
   rowZone: '#F8F1DC',
   rowYou: '#FDF8E7',

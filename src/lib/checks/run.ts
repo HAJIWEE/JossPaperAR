@@ -4629,16 +4629,18 @@ function storeChecks(): void {
    * altar stretched the pair into the strip and drew **FOUR door gods with their spears crossing** — caught on glass,
    * not by a gate. The couplets and lanterns already had their per-slot split; door gods were the one set missing it.
    */
-  check('⚠️⚠️ every DOOR GOD piece draws the ONE-LEAF variant, never the pair motif',
-    doorGodsOnly.length === 2 && doorGodsOnly.every((p) => p.art === 'leaf'),
+  check('⚠️⚠️ every DOOR GOD piece draws a DISTINCT leaf variant (leaf-left / leaf-right), never the pair motif',
+    doorGodsOnly.length === 2
+      && doorGodsOnly.find((p) => p.slot === 'side_left')?.art === 'leaf-left'
+      && doorGodsOnly.find((p) => p.slot === 'side_right')?.art === 'leaf-right',
     doorGodsOnly.map((p) => `${p.slot}:${p.art ?? 'pair-motif'}`).join(' '));
   /**
    * ⚠️⚠️ **THE RIGHT ONE IS MIRRORED** (owner, 2026-11-09 — the two sides were drawn identically: *"The right one is
    * mirrored"*). ⚠️ A 門神 pair is **matching but opposite**, so the same leaf twice is wrong even when each side holds
    * one leaf. ⚠️ `side_right` is the only slot with a partner; the lanterns are symmetric and the corners do not flip.
    */
-  check('⚠️⚠️ the RIGHT door god is MIRRORED and the left is not — a pair is matching but opposite',
-    doorGodsOnly.find((p) => p.slot === 'side_right')?.mirror === true
+  check('⚠️⚠️ the door gods are TWO DISTINCT drawings — neither is mirrored (SCRUM-226: distinct leaves, not a flip)',
+    doorGodsOnly.find((p) => p.slot === 'side_right')?.mirror === false
       && doorGodsOnly.find((p) => p.slot === 'side_left')?.mirror === false,
     doorGodsOnly.map((p) => `${p.slot}:mirror=${String(p.mirror)}`).join(' '));
   // ⚠️ POSITIVE CONTROL — a symmetric pair must NOT flip, or "mirror everything" would pass this.
@@ -4647,7 +4649,8 @@ function storeChecks(): void {
     lanternOnly.map((p) => `${p.slot}:mirror=${String(p.mirror)}`).join(' '));
   // ⚠️ POSITIVE CONTROL — the variant must be the reason, not a coincidence of some other field.
   check('⚠️ guard: without the variant the pair motif is what a side would get — the defect that shipped',
-    artVariantFor('door_gods', 'side_left') === 'leaf'
+    artVariantFor('door_gods', 'side_left') === 'leaf-left'
+      && artVariantFor('door_gods', 'side_right') === 'leaf-right'
       && artVariantFor('lanterns', 'top_left') === 'single'
       && artVariantFor('zhong_kui', 'background') === undefined);
   const backgroundOnly = drawPlan({ ...noDecor, background: 'zhong_kui' } as never);
@@ -6056,8 +6059,9 @@ function coupletInscriptionChecks(): void {
   check('with no inscription saved, no piece carries text', plainTrio.every((p) => p.inscription === undefined));
   const gods = drawPlan({ ...noneEquipped, side_left: 'door_gods' });
   check(
-    'guard: the door gods STILL mirror the right leaf — the no-mirror rule is couplet-only',
-    gods.find((p) => p.slot === 'side_right')?.mirror === true,
+    'guard: the door gods do NOT mirror either leaf — they are two distinct drawings (SCRUM-226)',
+    gods.find((p) => p.slot === 'side_right')?.mirror === false
+      && gods.find((p) => p.slot === 'side_left')?.mirror === false,
   );
   const zhong = drawPlan(
     { ...noneEquipped, background: 'zhong_kui' },

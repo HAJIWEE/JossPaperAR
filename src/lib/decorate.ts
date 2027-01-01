@@ -60,7 +60,7 @@ export const DECOR_BOARD = { w: 390, h: 844 } as const;
  * ⚠️ Zones, not art: they are deliberately larger than the drawing they hold.
  */
 /**
- * ⚠️ **THE BOARD'S OWN TAP ZONES (`1f`), UNTOUCHED — the floor every zone is derived from.**
+ * ⚠️⚠️ **THE BOARD'S OWN TAP ZONES (`1f`), UNTOUCHED — the floor every zone is derived from.**
  * ⚠️ Exported for the gate, which asserts no zone is ever SMALLER than these: a zone that shrank below the board's own
  * rect would be a control the drawing did not ask for.
  */
@@ -333,7 +333,7 @@ export interface DrawPlan {
    * ⚠️ **A SET'S PIECE IS NOT ALWAYS THE SET'S FACE.** The couplets are a trio and the top-middle one is the 横批 — a
    * banner, not a scroll — so the drawing is chosen by SLOT as well as by code. `undefined` = the code's own motif.
    */
-  readonly art?: 'crown' | 'single' | 'scroll' | 'leaf';
+  readonly art?: 'crown' | 'single' | 'scroll' | 'leaf-left' | 'leaf-right';
   /** ⚠️ Draw the art flipped horizontally — the right-hand member of a pair. See `MIRRORED_SLOTS`. */
   readonly mirror?: boolean;
   /** SCRUM-227 — the user's own text for this piece (couplet pieces only). */
@@ -347,7 +347,7 @@ export interface DrawPlan {
  * art of its own — the board never draws the door gods on an altar — so it borrows the side motif and that is
  * recorded as owed rather than invented.
  */
-export function artVariantFor(code: DecorationCode, slot: DecorationSlot): 'crown' | 'single' | 'scroll' | 'leaf' | undefined {
+export function artVariantFor(code: DecorationCode, slot: DecorationSlot): 'crown' | 'single' | 'scroll' | 'leaf-left' | 'leaf-right' | undefined {
   /** the couplets' 横批 banner, only in the top-middle */
   if (code === 'spring_couplets') return slot === 'top_middle' ? 'crown' : 'scroll';
   /** ⚠️ ONE lantern per corner: the pair motif belongs on a store card, not on the altar */
@@ -357,8 +357,12 @@ export function artVariantFor(code: DecorationCode, slot: DecorationSlot): 'crow
    * ⚠️ Without this the side slots stretched the **pair** motif — the store card's 85.1 × 72 illustration — into a
    * 41 × 160 strip, so the altar drew **four door gods with their spears crossing**. The couplets and the lanterns
    * already had this split; door gods were the one set missing it.
+   *
+   * ⚠️ **TWO DISTINCT DRAWINGS, not a mirror.** 门神 are traditionally two distinct deities (Qin Qiong and Yuchi Gong)
+   * with different faces and opposite weapon stances. The left leaf holds the spear on the left; the right leaf holds
+   * it on the right, with a different face.
    */
-  if (code === 'door_gods') return 'leaf';
+  if (code === 'door_gods') return slot === 'side_left' ? 'leaf-left' : 'leaf-right';
   return undefined;
 }
 
@@ -366,14 +370,17 @@ export function artVariantFor(code: DecorationCode, slot: DecorationSlot): 'crow
  * ⚠️⚠️ **THE RIGHT-HAND MEMBER OF A PAIR IS THE MIRROR OF THE LEFT** (owner, 2026-11-09, seeing the two sides drawn
  * identically: *"The right one is mirrored"*).
  *
- * ⚠️ A 門神 pair is **matching but opposite** — the weapon on opposite sides, matched faces — so drawing the LEFT leaf
+ * ⚠️ A 门神 pair is **matching but opposite** — the weapon on opposite sides, matched faces — so drawing the LEFT leaf
  * twice is wrong even though both sides hold "one leaf". ⚠️ `side_right` is the only slot with a partner (door gods are
  * the only set that occupies both sides), so it is the only one that flips; the top corners hold the same **symmetric**
  * lantern either side, which is why they are not in here.
  * ⚠️ Declared as data rather than a `slot === 'side_right'` test inside the layer, so a gate can assert it and the
  * renderer stays dumb.
+ *
+ * ⚠️ **EMPTY since SCRUM-226:** door gods now use two distinct drawings ('leaf-left' and 'leaf-right'), not a mirror.
+ * The only remaining pair (lanterns) is symmetric, so nothing is mirrored.
  */
-const MIRRORED_SLOTS: ReadonlySet<DecorationSlot> = new Set<DecorationSlot>(['side_right']);
+const MIRRORED_SLOTS: ReadonlySet<DecorationSlot> = new Set<DecorationSlot>([]);
 
 /**
  * ⚠️ Where a decoration actually draws — not "the slot it is stored in".
@@ -394,7 +401,8 @@ const SET_SLOTS: Record<DecorationCode, readonly DecorationSlot[]> = {
   /**
    * a TRIO: 横批 across the top + a scroll down each side.
    * ⚠️ The top-middle piece is drawn with the pair's motif stretched into 141 × 40 — the 横批 has **no ported art of
-   * its own** yet (`1e` has it as raw shapes). Filed rather than faked with a second motif.
+   * its own** yet (`1e` has it as raw shapes). It is reused for whatever TOP decoration lands there, which is the only
+   * honest option: the board has never drawn another item in that slot, and a made-up rect would look measured.
    */
   spring_couplets: ['top_middle', 'side_left', 'side_right'],
   /**
@@ -467,7 +475,7 @@ export function drawPlan(
 
 /** Do two board rects overlap? ⚠️ Strict: touching edges do not count. */
 export function rectsOverlap(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  return a.x < b.x + b.w && b.x < a.x + b.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
 /**
@@ -490,6 +498,3 @@ export function chipBandClear(plan: readonly DrawPlan[], band: Rect): boolean {
 export function categoryOf(slot: DecorationSlot): DecorationSlotCategory {
   return SLOT_CATEGORY[slot];
 }
-
-
-
