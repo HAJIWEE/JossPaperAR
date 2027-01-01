@@ -192,6 +192,8 @@ export const MESSAGES = {
     'settings.consentStale': 'Notice updated — review before sharing',
     'settings.export': 'View or export my data',
     'settings.exportSub': 'A summary of everything we hold',
+    'settings.privacyOptions': 'Privacy options',
+    'settings.privacyOptionsSub': 'Manage your ad consent preferences',
     'settings.deleteAll': 'Delete everything',
     'settings.deleteAllSub': 'Erases offerings, collection & points — a receipt is shown',
     'settings.policies': 'Privacy policy · Terms of Service',
@@ -233,6 +235,7 @@ export const MESSAGES = {
     'hist.note': 'Only your offerings — nothing about others.',
     'hist.empty': 'Nothing here yet — your first offering lands here.',
     'hist.unreachable': 'Your history could not be loaded just now.',
+    'hist.photoNoLongerKept': 'The original photo was no longer kept — the offering is still recorded here.',
     // ── Profile ────────────────────────────────────────────────
     // ── Collection ─────────────────────────────────────────────
     // ── Store ──────────────────────────────────────────────────
@@ -690,6 +693,8 @@ export const MESSAGES = {
     'settings.consentStale': '通知已更新 — 请先重新确认',
     'settings.export': '查看或导出我的数据',
     'settings.exportSub': '我们保存的全部内容摘要',
+    'settings.privacyOptions': '隐私选项',
+    'settings.privacyOptionsSub': '管理广告同意偏好',
     'settings.deleteAll': '删除全部',
     'settings.deleteAllSub': '清空供品、收藏与功德点 — 完成后显示回执',
     'settings.policies': '隐私政策 · 服务条款',
@@ -731,6 +736,7 @@ export const MESSAGES = {
     'hist.note': '仅显示你自己的供品 — 不含他人。',
     'hist.empty': '暂无记录 — 你的第一次供奉将出现在这里。',
     'hist.unreachable': '暂时无法载入历史记录。',
+    'hist.photoNoLongerKept': '原照片已不再保存——供奉纪录仍然保留。',
     // ── 我的────────────────────────────────────────────────────
     // ── 收藏─────────────────────────────────────────────────────
     // ── 商店──────────────────────────────────────────────────────

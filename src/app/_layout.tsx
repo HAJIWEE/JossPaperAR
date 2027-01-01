@@ -23,6 +23,7 @@ import { NOTICE_VERSION, readConsentRecords, wasReconsentAnswered } from '@/lib/
 import { INTRO_ROUTE, ROOT_ROUTE, consentNeedsReprompt, shouldShowIntro } from '@/lib/intro';
 import { useFeatureFlags } from '@/lib/feature-flags-hook';
 import { readIntroSeen } from '@/lib/intro-seen';
+import { requestConsentInfoUpdate } from '@/lib/ads-consent';
 import { SIGN_IN_REQUIRED, ensureAnonymousSession } from '@/lib/session';
 import { syncTelemetryConsent } from '@/lib/telemetry';
 import { surface } from '@/theme/tokens';
@@ -155,6 +156,16 @@ function useTelemetryGate(): void {
   }, []);
 }
 
+/** Fires `requestConsentInfoUpdate` once at startup. UMP is independent of the app's own
+ *  `ads` answer, so this runs even when the user declined ads. Never blocks boot. */
+function useUmpConsentInfo(): void {
+  useEffect(() => {
+    void requestConsentInfoUpdate().catch((error: unknown) => {
+      console.warn('[ads-consent] startup requestConsentInfoUpdate failed:', error);
+    });
+  }, []);
+}
+
 /**
  * The root navigator (doc 19 §7).
  *
@@ -170,6 +181,7 @@ function RootLayout() {
    */
   useSplashCover();
   useTelemetryGate();
+  useUmpConsentInfo();
   /**
    * ⚠️ ONE gate, not two (SCRUM-169). The identity outcome and the intro are
    * decided together so they cannot race: a device that must sign in is never

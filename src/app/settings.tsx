@@ -56,6 +56,11 @@ import { consentKindStatus, consentToggleKey, type ConsentKindStatus } from '@/l
 import { resetTelemetryConsent, syncTelemetryConsent } from '@/lib/telemetry';
 import { clearFirstRun } from '@/lib/first-run';
 import { clearOnboarded } from '@/lib/onboarded';
+import {
+  getUmpConsentInfo,
+  requestConsentInfoUpdate,
+  umpPrivacyOptionsRequired,
+} from '@/lib/ads-consent';
 import { ScreenHud } from '@/components/screen-hud';
 import { t } from '@/lib/i18n';
 import { HUD, SETTINGS_ROW } from '@/lib/profile';
@@ -146,6 +151,9 @@ export default function SettingsScreen() {
   const [adsStatus, setAdsStatus] = useState<ConsentKindStatus>('not_current');
   const [adsBusy, setAdsBusy] = useState(false);
   const [adsProblem, setAdsProblem] = useState<string | null>(null);
+  const [umpProblem, setUmpProblem] = useState<string | null>(null);
+  const [umpRequired, setUmpRequired] = useState(false);
+  const [umpBusy, setUmpBusy] = useState(false);
 
   const analytics = analyticsStatus === 'granted';
   const analyticsCurrent = analyticsStatus !== 'not_current';
@@ -200,6 +208,33 @@ export default function SettingsScreen() {
       void syncTelemetryConsent().catch(() => {});
     })();
   }, [analytics, analyticsBusy, analyticsCurrent]);
+
+const openPrivacyOptions = useCallback(() => {
+    setUmpProblem(null);
+    setUmpBusy(true);
+    void (async () => {
+      const info = await requestConsentInfoUpdate();
+      setUmpBusy(false);
+      setUmpRequired(info.privacyOptionsRequirementStatus === 'REQUIRED');
+      if (info.error) {
+        setUmpProblem(info.error);
+      }
+    })();
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      void (async () => {
+        const info = await requestConsentInfoUpdate();
+        if (!live) return;
+        setUmpRequired(info.privacyOptionsRequirementStatus === 'REQUIRED');
+      })();
+      return () => {
+        live = false;
+      };
+    }, []),
+  );
 
   const setAdsConsent = useCallback(() => {
     if (adsBusy) return;
@@ -383,7 +418,24 @@ export default function SettingsScreen() {
             </Pressable>
           }
         />
-        <SettingRow labelKey="settings.export" subKey="settings.notBuilt" testID="settings-export" />
+        {umpRequired ? (
+          <SettingRow
+            labelKey="settings.privacyOptions"
+            subKey="settings.privacyOptionsSub"
+            dim={false}
+            testID="settings-privacy-options"
+            onPress={openPrivacyOptions}
+            disabled={umpBusy}
+            trailing={
+              <Text style={styles.switchLabel}>{umpBusy ? '…' : '›'}</Text>
+            }
+          />
+        ) : null}
+        {umpProblem ? (
+          <Text style={styles.problem} testID="settings-privacy-options-problem">
+            {umpProblem}
+          </Text>
+        ) : null}
 
         <SettingRow
           labelKey="settings.deleteAll"
