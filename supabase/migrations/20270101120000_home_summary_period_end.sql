@@ -27,7 +27,7 @@ begin
 
   return query
     select
-      coalesce((select sum(t.points) from public.tributes t where t.user_id = v_uid), 0)::bigint,
+      coalesce((select b.balance from public.balances b where b.user_id = v_uid and b.currency = 'tribute'), 0)::bigint,
       coalesce((select s.current_days from public.streaks s where s.user_id = v_uid), 0)::integer,
       (select s.period_end from public.streaks s where s.user_id = v_uid);
 end;
