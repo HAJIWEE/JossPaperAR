@@ -79,8 +79,8 @@ values (
 );
 
 -- ── Set up auth context for the test user ───────────────────────────────────
-set role authenticated;
-select set_config('request.jwt.claims', '{"sub":"aaaa0001-0000-0000-0000-000000000001","role":"authenticated"}', false);
+SET request.jwt.claims = '{"sub":"aaaa0001-0000-0000-0000-000000000001","role":"authenticated"}';
+SET request.jwt.claim.sub = 'aaaa0001-0000-0000-0000-000000000001';
 
 -- ── P1 — photo burn: capture_id and photo_path are populated ────────────────
 
