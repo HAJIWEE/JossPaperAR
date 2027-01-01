@@ -52,3 +52,4 @@ Thumbs.db
 # launcher assets and must not be committed (they are not shipped either).
 assets/mark-1024.png
 assets/mark-dark-1024.png
+.worktrees/
