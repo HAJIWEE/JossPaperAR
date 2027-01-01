@@ -1,1 +1,156 @@
-FULL_CONTENT_OF_NPM_AUDIT_BASELINE_JSON
+{
+  "$comment": [
+    "SCRUM-249 — the accepted-advisory baseline for `npm run check:audit`.",
+    "doc 12 §6 requires 'lockfile committed, npm audit in CI'. This is the CI half.",
+    "",
+    "⚠️ npm reports SIX 'vulnerabilities' but there are only THREE distinct advisories —",
+    "npm counts affected NODES (decode-uri-component, query-string, expo-router, minimatch,",
+    "@expo/fingerprint, expo). A baseline keyed on node counts churns on every tree change;",
+    "this one is keyed on the GHSA id, which is stable.",
+    "",
+    "⚠️ `npm audit fix --force` would resolve these by DOWNGRADING expo to 52.x — for a",
+    "denial-of-service class in transitive deps. Do not run it. The remedy is the next",
+    "Expo SDK bump, which is why every entry carries a `revisit` trigger.",
+    "",
+    "An advisory NOT listed here FAILS the check. That is the whole point: the six are",
+    "tracked, a seventh is news."
+  ],
+  "reviewed": "2026-12-31",
+  "accepted": {
+    "GHSA-qr28-fpjm-wq7f": {
+      "package": "decode-uri-component",
+      "severity": "high",
+      "path": "expo-router -> query-string -> decode-uri-component",
+      "class": "denial of service (quadratic decode of percent-encoded runs)",
+      "reachable": true,
+      "reason": "Reachable in principle: expo-router parses deep-link query strings, and an invite link is a URL a third party can compose. Impact is a hung JS thread on a crafted link — a self-inflicted DoS, no data exposure, no code execution. Accepted because the only fix npm offers downgrades Expo two SDKs.",
+      "revisit": "next Expo SDK bump — query-string/decode-uri-component will be re-resolved"
+    },
+    "GHSA-vcc3-ghjq-m6fr": {
+      "package": "decode-uri-component",
+      "severity": "moderate",
+      "path": "expo-router -> query-string -> decode-uri-component",
+      "class": "denial of service (exponential decode of malformed input)",
+      "reachable": true,
+      "reason": "Same package and same reachability as above; same self-DoS ceiling and no data exposure. Accepted together, because fixing one resolves both.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-g3hv-75wg-m249": {
+      "package": "minimatch",
+      "severity": "moderate",
+      "path": "expo -> @expo/fingerprint -> minimatch",
+      "class": "denial of service (globparts amplification)",
+      "reachable": false,
+      "reason": "NOT shipped to the device. @expo/fingerprint is BUILD-TIME tooling whose glob patterns are our own project's file layout — there is no attacker-controlled input to amplify. Recorded rather than ignored because it will keep appearing in every audit run until Expo patches.",
+      "revisit": "next Expo SDK bump"
+    },
+    "GHSA-c859-jr93-m5j4": {
+      "package": "minimatch",
+      "severity": "moderate",
+      "path": "expo -> @expo/fingerprint -> minimatch",
+      "class": "incorrect matching / denial of service in minimatch.escape()",
+      "reachable": false,
+      "reason": "Build-time only: the remaining minimatch node is @expo/fingerprint's 10.2.6 (fingerprint hashes our own project file layout; no attacker-controlled pattern or escaped string). No patched 10.x exists - the fix first ships in 11.0.8, and @expo/fingerprint (including 0.22.0 in Expo 58) still pins ^10.2.6. The only npm-offered fix downgrades Expo 57 -> 52.0.49, which the baseline $comment forbids.",
+      "revisit": "@expo/fingerprint release that moves to minimatch >=11.0.8 (check on the next Expo SDK bump); re-open if any fingerprint glob input becomes user-controlled."
+    },
+    "GHSA-2xp8-p559-r942": {
+      "package": "css-what",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> css-what",
+      "class": "denial of service (deeply nested selectors overflow the parser call stack)",
+      "reachable": false,
+      "reason": "Bundled but unreachable: css-select/css-what are pulled in at module top by react-native-qrcode-svg's LogoSVG import (react-native-svg/css), but LogoSVG renders only when a logo/logoSVG prop is passed and InviteQr passes neither; src/ has no SvgXml/SvgCss/SvgUri/inlineStyles use and all SVG is static JSX. No non-breaking fix: react-native-svg 15.16.2 (latest) still pins css-select ^5.1.0; css-what 8.1.0 is ESM-only while css-select@5 calls require('css-what'); the only npm-offered fix downgrades react-native-svg 15.15.4 -> 10.0.0.",
+      "revisit": "react-native-svg release that moves to css-select >=7 (css-what >=8.1.0); or any change that passes logo/logoSVG to QRCode or adds SvgXml/SvgCss/SvgUri/inlineStyles over untrusted SVG -> re-triage as reachable."
+    },
+    "GHSA-4x64-245j-54h4": {
+      "package": "css-what",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> css-what",
+      "class": "selector serialization re-emits raw CSS structural delimiters (scope-escape in consumers)",
+      "reachable": false,
+      "reason": "Bundled but unreachable: css-select/css-what are pulled in at module top by react-native-qrcode-svg's LogoSVG import (react-native-svg/css), but LogoSVG renders only when a logo/logoSVG prop is passed and InviteQr passes neither; src/ has no SvgXml/SvgCss/SvgUri/inlineStyles use and all SVG is static JSX. No non-breaking fix: react-native-svg 15.16.2 (latest) still pins css-select ^5.1.0; css-what 8.1.0 is ESM-only while css-select@5 calls require('css-what'); the only npm-offered fix downgrades react-native-svg 15.15.4 -> 10.0.0.",
+      "revisit": "react-native-svg release that moves to css-select >=7 (css-what >=8.1.0); or any change that passes logo/logoSVG to QRCode or adds SvgXml/SvgCss/SvgUri/inlineStyles over untrusted SVG -> re-triage as reachable."
+    },
+    "GHSA-9j36-46c5-8qff": {
+      "package": "css-what",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> css-what",
+      "class": "denial of service (serializing deeply nested selector ASTs exhausts the call stack)",
+      "reachable": false,
+      "reason": "Bundled but unreachable: css-select/css-what are pulled in at module top by react-native-qrcode-svg's LogoSVG import (react-native-svg/css), but LogoSVG renders only when a logo/logoSVG prop is passed and InviteQr passes neither; src/ has no SvgXml/SvgCss/SvgUri/inlineStyles use and all SVG is static JSX. No non-breaking fix: react-native-svg 15.16.2 (latest) still pins css-select ^5.1.0; css-what 8.1.0 is ESM-only while css-select@5 calls require('css-what'); the only npm-offered fix downgrades react-native-svg 15.15.4 -> 10.0.0.",
+      "revisit": "react-native-svg release that moves to css-select >=7 (css-what >=8.1.0); or any change that passes logo/logoSVG to QRCode or adds SvgXml/SvgCss/SvgUri/inlineStyles over untrusted SVG -> re-triage as reachable."
+    },
+    "GHSA-42h4-gpjh-8xhf": {
+      "package": "domutils",
+      "severity": "high",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "denial of service (deeply nested/wide documents cause excessive CPU in removeSubsets())",
+      "reachable": false,
+      "reason": "Bundled but unreachable: domutils 3.2.2 is reached only via css-select (react-native-svg's css module, loaded by react-native-qrcode-svg's LogoSVG import), whose path needs a logo/logoSVG prop InviteQr never passes; src/ has no SvgXml/SvgCss/SvgUri/inlineStyles call and all SVG is static JSX. No non-breaking fix: react-native-svg 15.16.2 still pins css-select ^5.1.0; domutils 4.1.2 is ESM-only while css-select@5 calls require('domutils'); the only npm-offered fix downgrades react-native-svg 15.15.4 -> 10.0.0.",
+      "revisit": "react-native-svg release that moves to css-select >=7 (domutils >=4.1.2); or any change that passes logo/logoSVG to QRCode or adds SvgXml/SvgCss/SvgUri/inlineStyles over untrusted SVG -> re-triage as reachable."
+    },
+    "GHSA-5pwf-qwq7-cwxj": {
+      "package": "domutils",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "denial of service (deeply nested documents overflow the call stack in findOne()/existsOne()/getElementById())",
+      "reachable": false,
+      "reason": "Bundled but unreachable: domutils 3.2.2 is reached only via css-select (react-native-svg's css module, loaded by react-native-qrcode-svg's LogoSVG import), whose path needs a logo/logoSVG prop InviteQr never passes; src/ has no SvgXml/SvgCss/SvgUri/inlineStyles call and all SVG is static JSX. No non-breaking fix: react-native-svg 15.16.2 still pins css-select ^5.1.0; domutils 4.1.2 is ESM-only while css-select@5 calls require('domutils'); the only npm-offered fix downgrades react-native-svg 15.15.4 -> 10.0.0.",
+      "revisit": "react-native-svg release that moves to css-select >=7 (domutils >=4.1.2); or any change that passes logo/logoSVG to QRCode or adds SvgXml/SvgCss/SvgUri/inlineStyles over untrusted SVG -> re-triage as reachable."
+    },
+    "GHSA-67qx-9g9r-35qr": {
+      "package": "domutils",
+      "severity": "high",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "denial of service (nested feed items multiply media objects in getFeed())",
+      "reachable": false,
+      "reason": "Bundled but unreachable: domutils 3.2.2 is reached only via css-select (react-native-svg's css module, loaded by react-native-qrcode-svg's LogoSVG import), whose path needs a logo/logoSVG prop InviteQr never passes; src/ has no SvgXml/SvgCss/SvgUri/inlineStyles call and all SVG is static JSX. No non-breaking fix: react-native-svg 15.16.2 still pins css-select ^5.1.0; domutils 4.1.2 is ESM-only while css-select@5 calls require('domutils'); the only npm-offered fix downgrades react-native-svg 15.15.4 -> 10.0.0. getFeed() is not called by css-select at all.",
+      "revisit": "react-native-svg release that moves to css-select >=7 (domutils >=4.1.2); or any change that passes logo/logoSVG to QRCode or adds SvgXml/SvgCss/SvgUri/inlineStyles over untrusted SVG -> re-triage as reachable."
+    },
+    "GHSA-f3vc-4w2g-4762": {
+      "package": "domutils",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "denial of service (deeply nested documents overflow the call stack during text extraction)",
+      "reachable": false,
+      "reason": "Bundled but unreachable: domutils 3.2.2 is reached only via css-select (react-native-svg's css module, loaded by react-native-qrcode-svg's LogoSVG import), whose path needs a logo/logoSVG prop InviteQr never passes; src/ has no SvgXml/SvgCss/SvgUri/inlineStyles call and all SVG is static JSX. No non-breaking fix: react-native-svg 15.16.2 still pins css-select ^5.1.0; domutils 4.1.2 is ESM-only while css-select@5 calls require('domutils'); the only npm-offered fix downgrades react-native-svg 15.15.4 -> 10.0.0.",
+      "revisit": "react-native-svg release that moves to css-select >=7 (domutils >=4.1.2); or any change that passes logo/logoSVG to QRCode or adds SvgXml/SvgCss/SvgUri/inlineStyles over untrusted SVG -> re-triage as reachable."
+    },
+    "GHSA-pvqx-4ghw-x6gp": {
+      "package": "domutils",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "denial of service (comparing positions of deeply nested nodes takes quadratic time)",
+      "reachable": false,
+      "reason": "Bundled but unreachable: domutils 3.2.2 is reached only via css-select (react-native-svg's css module, loaded by react-native-qrcode-svg's LogoSVG import), whose path needs a logo/logoSVG prop InviteQr never passes; src/ has no SvgXml/SvgCss/SvgUri/inlineStyles call and all SVG is static JSX. No non-breaking fix: react-native-svg 15.16.2 still pins css-select ^5.1.0; domutils 4.1.2 is ESM-only while css-select@5 calls require('domutils'); the only npm-offered fix downgrades react-native-svg 15.15.4 -> 10.0.0.",
+      "revisit": "react-native-svg release that moves to css-select >=7 (domutils >=4.1.2); or any change that passes logo/logoSVG to QRCode or adds SvgXml/SvgCss/SvgUri/inlineStyles over untrusted SVG -> re-triage as reachable."
+    },
+    "GHSA-qx47-vpjg-465w": {
+      "package": "domutils",
+      "severity": "moderate",
+      "path": "react-native-svg -> css-select -> domutils",
+      "class": "denial of service (deeply nested documents make find()/findAll() take quadratic time)",
+      "reachable": false,
+      "reason": "Bundled but unreachable: domutils 3.2.2 is reached only via css-select (react-native-svg's css module, loaded by react-native-qrcode-svg's LogoSVG import), whose path needs a logo/logoSVG prop InviteQr never passes; src/ has no SvgXml/SvgCss/SvgUri/inlineStyles call and all SVG is static JSX. No non-breaking fix: react-native-svg 15.16.2 still pins css-select ^5.1.0; domutils 4.1.2 is ESM-only while css-select@5 calls require('domutils'); the only npm-offered fix downgrades react-native-svg 15.15.4 -> 10.0.0.",
+      "revisit": "react-native-svg release that moves to css-select >=7 (domutils >=4.1.2); or any change that passes logo/logoSVG to QRCode or adds SvgXml/SvgCss/SvgUri/inlineStyles over untrusted SVG -> re-triage as reachable."
+    },
+    "GHSA-ph72-6qx5-m2gq": {
+      "package": "glob",
+      "severity": "moderate",
+      "path": "expo -> @expo/cli -> glob",
+      "class": "ignore-pattern bypass (includeChildMatches:false ignore pattern built from an unescaped directory name leaks children and suppresses siblings)",
+      "reachable": false,
+      "reason": "Build-time only: glob 14.0.9 is reached only through Expo CLI tooling (@expo/cli, @expo/config, @expo/config-plugins, @expo/metro-config, all pinning glob ^14.0.3) which globs our own project's file layout — no attacker-controlled directory names or ignore patterns; it is a Node build tool and is not in the app bundle. No non-breaking fix: 14.0.9 is the latest 14.x and the advisory covers <=15.0.4, so the first patched release is glob 15.0.5 (semver-major against the ^14.0.3 pins). The only npm-offered fix is a semver-major Expo upgrade (expo 58.1.5 / expo-splash-screen 58.0.16; the baseline $comment forbids the `--force` downgrade to 52.x and prescribes the next SDK bump, which is this entry's revisit trigger).",
+      "revisit": "next Expo SDK bump when @expo/cli / @expo/config / @expo/config-plugins / @expo/metro-config move to glob >=15.0.5; or any change that feeds user-controlled directory names or ignore patterns into a glob call -> re-triage as reachable."
+    },
+    "GHSA-w4g8-mp59-hhc3": {
+      "package": "glob",
+      "severity": "moderate",
+      "path": "expo -> @expo/cli -> glob",
+      "class": "bypass of childrenIgnored() in GlobWalker.#step() and Processor.processPatterns() for literal path prefixes",
+      "reachable": false,
+      "reason": "Build-time only: glob 14.0.9 is reached only through Expo CLI tooling (@expo/cli, @expo/config, @expo/config-plugins, @expo/metro-config, @expo/prebuild-config, all pinning glob ^14.0.3) which globs our own project's file layout — no attacker-controlled directory names or ignore patterns; it is a Node build tool and is not in the app bundle. The advisory is a sibling to GHSA-ph72-6qx5-m2gq (same package, same path, same reachability analysis). No non-breaking fix: 14.0.9 is the latest 14.x and the advisory covers <=15.0.4, so the first patched release is glob 15.0.5 (semver-major against the ^14.0.3 pins). The only npm-offered fix is a semver-major Expo upgrade (expo 58.1.5 / expo-splash-screen 58.0.16); the baseline forbids the --force downgrade to 52.x and prescribes the next SDK bump, which is this entry's revisit trigger.",
+      "revisit": "next Expo SDK bump when @expo/cli / @expo/config / @expo/config-plugins / @expo/metro-config move to glob >=15.0.5; or any change that feeds user-controlled directory names or ignore patterns into a glob call -> re-triage as reachable."
+    }
+  }
+}
