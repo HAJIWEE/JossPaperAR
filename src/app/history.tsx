@@ -16,35 +16,74 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { BAND_IDS, getBand, type BandId } from '@/domain/aim';
 import { OFFERINGS } from '@/domain/catalogue';
-import { myOfferings, myOfferingsWeek, type OfferingRow, type OfferingWeek } from '@/lib/account-api';
+import { OfferingArt } from '@/components/offering-art';
 import { ScreenHud } from '@/components/screen-hud';
 import { activeLocale, localized, t } from '@/lib/i18n';
+import { myOfferings, myOfferingsWeek, type OfferingRow, type OfferingWeek } from '@/lib/account-api';
 import { HISTORY_SPEC, HUD, burnedAtLabel, offeringGlyph, streakDayKey } from '@/lib/profile';
+import { mapTile, type TileKind } from '@/lib/history-art';
+import { supabase, supabaseConfig } from '@/lib/supabase';
 import { brand, fontSize, radius, surface, text } from '@/theme/tokens';
 
 export default function HistoryScreen() {
   const [rows, setRows] = useState<readonly OfferingRow[] | null>(null);
   const [week, setWeek] = useState<OfferingWeek | null>(null);
   const [failed, setFailed] = useState(false);
+  const [signedUrls, setSignedUrls] = useState<ReadonlyMap<string, string>>(() => new Map());
+
+  const signBatch = useCallback(async (list: readonly OfferingRow[]): Promise<Map<string, string>> => {
+    const photoPaths = new Set<string>();
+    for (const row of list) {
+      if (row.captureId !== null && row.captureId.length > 0 && row.photoPath !== null && row.photoPath.length > 0) {
+        photoPaths.add(row.photoPath);
+      }
+    }
+    if (photoPaths.size === 0) return new Map();
+
+    const entries = await Promise.all(
+      [...photoPaths].map(async (path) => {
+        const cached = historySignedUrlCache.get(path);
+        if (cached) return [path, cached] as const;
+        try {
+          const { data, error } = await supabase()
+            .storage.from('styled')
+            .createSignedUrl(path, 300);
+          if (error || !data?.signedUrl) return [path, null] as const;
+          const normalized = normalizeSignedUrl(data.signedUrl);
+          historySignedUrlCache.set(path, normalized);
+          return [path, normalized] as const;
+        } catch {
+          return [path, null] as const;
+        }
+      }),
+    );
+
+    const map = new Map<string, string>();
+    for (const [path, url] of entries) {
+      if (url !== null) map.set(path, url);
+    }
+    return map;
+  }, []);
 
   const load = useCallback(async () => {
     setFailed(false);
     const [list, summary] = await Promise.all([myOfferings(), myOfferingsWeek()]);
     if (!list.ok) {
-      /** ⚠️ A failure is kept AS a failure — never folded into an empty list. */
       setFailed(true);
       setRows(null);
       setWeek(null);
+      setSignedUrls(new Map());
       return;
     }
     setRows(list.data);
     setWeek(summary.ok ? summary.data : null);
-  }, []);
+    setSignedUrls(await signBatch(list.data));
+  }, [signBatch]);
 
   useEffect(() => {
     void load();
@@ -52,7 +91,6 @@ export default function HistoryScreen() {
 
   return (
     <View style={styles.screen}>
-
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {failed ? (
           <Text style={styles.problem} testID="history-problem">
@@ -60,7 +98,6 @@ export default function HistoryScreen() {
           </Text>
         ) : rows === null ? null : (
           <>
-            {/* ── THIS WEEK ─────────────────────────────────────────────────── */}
             {week ? (
               <>
                 <Text style={styles.sectionHead}>{t('hist.weekHead')}</Text>
@@ -80,14 +117,13 @@ export default function HistoryScreen() {
               </>
             ) : null}
 
-            {/* ── ALL OFFERINGS ─────────────────────────────────────────────── */}
             <Text style={styles.sectionHead}>{t('hist.allHead')}</Text>
             {rows.length === 0 ? (
               <Text style={styles.empty} testID="history-empty">
                 {t('hist.empty')}
               </Text>
             ) : (
-              rows.map((row) => <HistoryRow key={row.burnId} row={row} now={now} />)
+              rows.map((row) => <HistoryRow key={row.burnId} row={row} now={now} signedUrls={signedUrls} />)
             )}
 
             <Text style={styles.note}>{t('hist.note')}</Text>
@@ -100,7 +136,6 @@ export default function HistoryScreen() {
   );
 }
 
-/** ⚠️ Read ONCE per render pass, so every row's "Today" is measured against the same instant. */
 const now = new Date();
 
 const styles = StyleSheet.create({
@@ -147,6 +182,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   thumbGlyph: { color: text.gold, fontSize: 24, fontWeight: '700' },
+  thumbImage: { width: '100%', height: '100%', borderRadius: HISTORY_SPEC.row.thumbRadius },
   rowText: { flex: 1, paddingLeft: 14, paddingVertical: 10 },
   rowName: { color: text.ink, fontSize: fontSize.bodyLg.at390, fontWeight: '700' },
   rowMeta: { color: text.inkSoft, fontSize: fontSize.caption.at390, marginTop: 2 },
@@ -162,39 +198,58 @@ function asBandId(value: string): BandId | null {
   return (BAND_IDS as readonly string[]).includes(value) ? (value as BandId) : null;
 }
 
-/** The catalogue name for a burn's item code. ⚠️ A code the catalogue does not know renders blank. */
 function itemName(code: string | null): string {
   if (code === null) return t('hist.photoOffering');
   const offering = OFFERINGS.find((o) => o.code === code);
   return offering ? localized(offering.name) : '';
 }
 
-function HistoryRow({ row, now }: { row: OfferingRow; now: Date }) {
+const historySignedUrlCache = new Map<string, string>();
+
+function normalizeSignedUrl(url: string): string {
+  return url.startsWith('http') ? url : `${supabaseConfig().url}/storage/v1${url}`;
+}
+
+function HistoryRow({ row, now, signedUrls }: { row: OfferingRow; now: Date; signedUrls: ReadonlyMap<string, string> }) {
+  const tile = mapTile(row);
   const name = itemName(row.itemCode);
   const band = asBandId(row.band);
   const locale = activeLocale();
-  /**
-   * ⚠️ Resolved into locals FIRST, so the `t(...)` call itself stays on ONE line. `check:copy` rule
-   * 3 cannot statically read a call split across lines — it asserts none exist, and this is why.
-   */
   const bandSpec = band === null ? null : getBand(band);
   const bandName = bandSpec === null ? '' : localized(bandSpec.label);
   const bandMult = bandSpec === null ? '' : String(bandSpec.multiplier);
+  const signedUrl = tile.kind === 'OfferingArt' && tile.photoPath !== null
+    ? (signedUrls.get(tile.photoPath) ?? null)
+    : null;
 
   return (
     <View style={styles.row} testID={`hist-row-${row.burnId}`}>
       <View style={styles.thumb}>
-        <Text style={styles.thumbGlyph} allowFontScaling={false}>
-          {offeringGlyph(name)}
-        </Text>
+        {tile.kind === 'OfferingArt' ? (
+          tile.photoPath !== null ? (
+            signedUrl ? (
+              <Image source={{ uri: signedUrl }} style={styles.thumbImage} resizeMode="contain" />
+            ) : (
+              <Text style={styles.thumbGlyph} allowFontScaling={false}>{offeringGlyph('')}</Text>
+            )
+          ) : (
+            <OfferingArt code={tile.itemCode as import('@/domain/catalogue').OfferingCode} boxW={HISTORY_SPEC.row.thumb} boxH={HISTORY_SPEC.row.thumb} />
+          )
+        ) : tile.kind === 'photoGone' ? (
+          <Text style={styles.thumbGlyph} allowFontScaling={false}>{offeringGlyph('')}</Text>
+        ) : (
+          <Text style={styles.thumbGlyph} allowFontScaling={false}>{offeringGlyph('')}</Text>
+        )}
       </View>
       <View style={styles.rowText}>
         <Text numberOfLines={1} style={styles.rowName}>
-          {name}
+          {tile.kind === 'catalogueUnmapped' ? '' : name}
         </Text>
-        <Text numberOfLines={1} style={styles.rowMeta}>
-          {burnedAtLabel(row.burnedAt, now, locale)}
-        </Text>
+        {tile.kind === 'photoGone' ? (
+          <Text numberOfLines={1} style={styles.rowMeta}>{t('hist.photoNoLongerKept')}</Text>
+        ) : (
+          <Text numberOfLines={1} style={styles.rowMeta}>{burnedAtLabel(row.burnedAt, now, locale)}</Text>
+        )}
         {bandSpec === null ? null : (
           <Text numberOfLines={1} style={styles.rowBand}>
             {t('hist.band', { band: bandName, mult: bandMult })}
