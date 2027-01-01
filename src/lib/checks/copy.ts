@@ -328,7 +328,6 @@ const KEY_ALLOW = new Map<string, string>([
   ['store.buyConfirmTitle', 'cash rail — SCRUM-212'],
   ['store.buyConfirmBody', 'cash rail — SCRUM-212'],
   ['store.buyCancel', 'cash rail — SCRUM-212'],
-  ['settings.exportSub', 'row drawn; sub is settings.notBuilt until the feature exists'],
   ['settings.notificationsSub', 'row drawn; sub is settings.notBuilt until the feature exists'],
   ['settings.policiesSub', 'row drawn; sub is settings.notBuilt until the feature exists'],
 ]);
