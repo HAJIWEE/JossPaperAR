@@ -31,7 +31,14 @@ export async function fetchHomeSummary(): Promise<ApiResult<HomeSummary>> {
     if (!Number.isFinite(tribute) || !Number.isFinite(streakDays)) {
       return { ok: false, reason: 'home_summary_bad_payload' };
     }
-    return { ok: true, data: { tribute, streakDays } };
+    // ⚠️ The streak's expiry is the SERVER's (period_end) — the reminder
+    // scheduler schedules against this instant, never a device-local guess.
+    const rawPeriodEnd = row.streak_period_end;
+    const streakPeriodEndMs =
+      rawPeriodEnd === null || rawPeriodEnd === undefined
+        ? null
+        : Date.parse(String(rawPeriodEnd));
+    return { ok: true, data: { tribute, streakDays, streakPeriodEndMs: Number.isFinite(streakPeriodEndMs as number) ? (streakPeriodEndMs as number) : null } };
   } catch {
     return { ok: false, reason: 'network_error' };
   }

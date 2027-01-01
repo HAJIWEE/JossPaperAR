@@ -39,7 +39,7 @@
 
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 
@@ -57,6 +57,8 @@ import { resetTelemetryConsent, syncTelemetryConsent } from '@/lib/telemetry';
 import { clearFirstRun } from '@/lib/first-run';
 import { clearOnboarded } from '@/lib/onboarded';
 import { ScreenHud } from '@/components/screen-hud';
+import { cancelAllStreakReminders, requestStreakReminderPermission, scheduleStreakReminders, streakReminderOsGranted } from '@/lib/streak-notifications';
+import { fetchHomeSummary } from '@/lib/home-api';
 import { t } from '@/lib/i18n';
 import { HUD, SETTINGS_ROW } from '@/lib/profile';
 import { brand, fontSize, onColorCream, radius, surface, text, TOUCH_TARGET } from '@/theme/tokens';
@@ -142,6 +144,31 @@ export default function SettingsScreen() {
    */
   const [analyticsStatus, setAnalyticsStatus] = useState<ConsentKindStatus>('not_current');
   const [analyticsBusy, setAnalyticsBusy] = useState(false);
+  const [remindersOn, setRemindersOn] = useState(false);
+  const [remindersBusy, setRemindersBusy] = useState(false);
+  useEffect(() => {
+    void (async () => { setRemindersOn(await streakReminderOsGranted()); })();
+  }, []);
+  const toggleReminders = useCallback(() => {
+    if (remindersBusy) return;
+    setRemindersBusy(true);
+    void (async () => {
+      if (remindersOn) {
+        await cancelAllStreakReminders();
+        setRemindersOn(false);
+      } else {
+        const granted = await requestStreakReminderPermission();
+        setRemindersOn(granted);
+        if (granted) {
+          const home = await fetchHomeSummary();
+          if (home.ok && home.data.streakPeriodEndMs != null) {
+            await scheduleStreakReminders(home.data.streakPeriodEndMs);
+          }
+        }
+      }
+      setRemindersBusy(false);
+    })();
+  }, [remindersOn, remindersBusy]);
   const [analyticsProblem, setAnalyticsProblem] = useState<string | null>(null);
   const [adsStatus, setAdsStatus] = useState<ConsentKindStatus>('not_current');
   const [adsBusy, setAdsBusy] = useState(false);
@@ -330,7 +357,28 @@ export default function SettingsScreen() {
           trailing={<LocaleToggle />}
         />
 
-        <SettingRow labelKey="settings.notifications" subKey="settings.notBuilt" testID="settings-notifications" />
+        <SettingRow
+          labelKey="settings.notifications"
+          subKey={remindersOn ? 'settings.notificationsSub' : 'settings.notificationsOff'}
+          dim={false}
+          testID="settings-notifications"
+          trailing={
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: remindersOn, disabled: remindersBusy }}
+              accessibilityLabel={t('settings.notifications')}
+              testID="settings-notifications-toggle"
+              onPress={toggleReminders}
+              style={({ pressed }) => [styles.switchTarget, pressed && styles.pressed]}
+            >
+              <View style={[styles.switchTrack, remindersOn && styles.switchTrackOn]}>
+                <Text style={[styles.switchLabel, remindersOn && styles.switchLabelOn]}>
+                  {t(remindersOn ? 'consent.on' : 'consent.off')}
+                </Text>
+              </View>
+            </Pressable>
+          }
+        />
 
         <SectionHead titleKey="settings.privacy" />
 

@@ -32,6 +32,8 @@ import { markTutorialDone } from '@/lib/first-run';
 import { t } from '@/lib/i18n';
 import { INTRO_ROUTE } from '@/lib/intro';
 import { isConsentRequired, submitBurn, submitBurnItem, type BurnReceipt } from '@/lib/ritual';
+import { cancelAllStreakReminders, scheduleStreakReminders } from '@/lib/streak-notifications';
+import { fetchHomeSummary } from '@/lib/home-api';
 import { readItemRewardParams, readRewardParams } from '@/lib/route-params';
 import { AFTER_TUTORIAL_ROUTE, demoReceipt, type DemoReceipt } from '@/lib/tutorial';
 import { TOUCH_TARGET, fontSize, onColorCream, radius, space, surface } from '@/theme/tokens';
@@ -154,6 +156,20 @@ export default function Reward(): React.JSX.Element {
     if (result.kind !== 'ok' && isConsentRequired(result.reason)) {
       router.replace({ pathname: INTRO_ROUTE, params: { reconsent: '1' } });
       return;
+    }
+
+    // ⚠️ SCRUM-194 — CANCEL ON BURN. A reminder that fires after this burn is
+    // the failure that loses trust. Cancel the whole streak set first, then
+    // reschedule against the SERVER's new period_end (never a device-local
+    // guess). A miss awards nothing but still burns; the cancel covers it too.
+    if (result.kind === 'ok') {
+      void (async () => {
+        await cancelAllStreakReminders();
+        const home = await fetchHomeSummary();
+        if (home.ok) {
+          await scheduleStreakReminders(home.data.streakPeriodEndMs ?? 0);
+        }
+      })();
     }
 
     setPhase(
