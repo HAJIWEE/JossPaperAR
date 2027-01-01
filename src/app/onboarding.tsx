@@ -66,11 +66,7 @@ export default function OnboardingScreen() {
    */
   const isReconsent = params.reconsent === '1';
 
-  /** Clamp scale to [0.8, 1.5] so text never renders below ~9 pt or above ~115 pt;
-   *  column width is capped at 420 dp on tablets (applied as a centered constrained column). */
-  const rawScale = width / BOARD_W;
-  const s = Math.max(0.8, Math.min(1.5, rawScale));
-  const contentWidth = Math.min(420, width - 40);
+  const s = width / BOARD_W;
   const [phase, setPhase] = useState<Phase>(isReconsent ? 'consent' : 'intro');
   const [index, setIndex] = useState(0);
   const [analytics, setAnalytics] = useState(false);
@@ -195,8 +191,6 @@ export default function OnboardingScreen() {
       <View style={{ flex: 1, backgroundColor: surface.paper }}>
         <ScrollView
           contentContainerStyle={{
-            width: contentWidth,
-            alignSelf: 'center',
             paddingTop: insets.top + 24 * s,
             paddingHorizontal: 20 * s,
             paddingBottom: insets.bottom + 24 * s,
@@ -261,7 +255,7 @@ export default function OnboardingScreen() {
                 height: 22 * s,
                 borderRadius: 6 * s,
                 borderWidth: 2,
-                borderColor: analytics ? brand.cinnabar : surface.paperEdgeA11y,
+                borderColor: analytics ? brand.cinnabar : surface.paperEdge,
                 backgroundColor: analytics ? brand.cinnabar : 'transparent',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -324,7 +318,6 @@ export default function OnboardingScreen() {
             onPress={decline}
             style={({ pressed }) => ({
               height: 48 * s,
-              minHeight: TOUCH_TARGET,
               borderRadius: radius.pill,
               borderWidth: 1,
               borderColor: surface.paperEdge,
@@ -343,128 +336,136 @@ export default function OnboardingScreen() {
     );
   }
 
+  /**
+   * ⚠️ **THE INTRO PHASE — flowing layout, not absolute positioning.**
+   * The three panels tell a story; they do not need fixed coordinates. EN/中文 run different
+   * lengths, and a ScrollView keeps the CTA reachable on a short screen — the same pattern the
+   * consent phase uses.
+   */
   return (
-    <ScrollView
-      contentContainerStyle={{
-        flex: 1,
-        width: contentWidth,
-        alignSelf: 'center',
-        backgroundColor: surface.paper,
-        paddingTop: insets.top + 24 * s,
-        paddingHorizontal: 20 * s,
-        paddingBottom: insets.bottom + 24 * s,
-      }}
-    >
-      {/* ⚠️ Skip is on EVERY panel (the board draws it on all three), top-right.
-          ⚠️ SCRUM-251: Skip skips the STORY and lands on the consent notice — see the header. */}
+    <View style={{ flex: 1, backgroundColor: surface.paper }}>
+      {/* ⚠️ Skip is on EVERY panel (the board draws it on all three), top-right at x306 y56.
+          ⚠️ SCRUM-251: Skip skips the STORY and lands on the consent notice — see the header.
+          ⚠️ Kept absolute as chrome — the flow content lives below. */}
       <Pressable
         accessibilityRole="button"
         testID="intro-skip"
         onPress={() => setPhase('consent')}
         style={{
-          alignSelf: 'flex-end',
-          marginBottom: 12 * s,
+          position: 'absolute',
+          right: 20 * s,
+          top: insets.top + 12 * s,
+          width: 68 * s,
           minHeight: TOUCH_TARGET,
           justifyContent: 'center',
+          alignItems: 'flex-end',
+          zIndex: 10,
         }}
       >
         <Text style={{ color: text.inkSoft, fontSize: 13 * s }}>{t('intro.skip')}</Text>
       </Pressable>
 
-      {/* ⚠️ Two or three labels — never padded to a fixed slot count (panel 1 has three). */}
-      <View style={{ flexDirection: 'row', gap: 30 * s, marginBottom: 14 * s }}>
-        {panel.eyebrows.map((key, i) => (
-          <Text
-            key={key}
-            testID={`intro-eyebrow-${panel.id}-${i + 1}`}
-            style={{ color: text.inkSoft, fontSize: 10 * s, letterSpacing: 1.6 * s }}
-          >
-            {t(key)}
-          </Text>
-        ))}
-      </View>
-
-      <Text
-        testID={`intro-title-${panel.id}`}
-        style={{
-          color: text.ink,
-          fontSize: 30 * s,
-          lineHeight: 39 * s,
-          fontWeight: '600',
-          marginBottom: 14 * s,
+      <ScrollView
+        contentContainerStyle={{
+          paddingTop: insets.top + 60 * s,
+          paddingHorizontal: 20 * s,
+          paddingBottom: insets.bottom + 24 * s,
+          gap: 14 * s,
         }}
       >
-        {t(panel.titleKey)}
-      </Text>
+        {/* ⚠️ Two or three labels — never padded to a fixed slot count (panel 1 has three). */}
+        <View style={{ flexDirection: 'row', gap: 30 * s }}>
+          {panel.eyebrows.map((key, i) => (
+            <Text
+              key={key}
+              testID={`intro-eyebrow-${panel.id}-${i + 1}`}
+              style={{ color: text.inkSoft, fontSize: 10 * s, letterSpacing: 1.6 * s }}
+            >
+              {t(key)}
+            </Text>
+          ))}
+        </View>
 
-      <Text
-        testID={`intro-body-${panel.id}`}
-        style={{
-          color: text.inkSoft,
-          fontSize: 13 * s,
-          lineHeight: 22 * s,
-          marginBottom: 20 * s,
-        }}
-      >
-        {t(panel.bodyKey)}
-      </Text>
-
-      {/*
-        ⚠️ The CTA is the app's EXISTING primary button, not a new one: `brand.cinnabar` fill,
-        `radius.pill`, `onColorCream` label at 17/600 — the same treatment `capture.tsx` uses. The
-        board supplies the 350 × 56 box and the label colour (`#fff8e8`); it does NOT give a corner
-        radius, so the house token is used rather than a guessed number.
-      */}
-      <Pressable
-        accessibilityRole="button"
-        testID="intro-cta"
-        onPress={() => {
-          if (last) {
-            // ⚠️ SCRUM-251: the last panel hands to the CONSENT notice, not straight out.
-            setPhase('consent');
-            return;
-          }
-          setIndex((i) => nextPanel(i));
-        }}
-        style={({ pressed }) => ({
-          height: 56 * s,
-          borderRadius: radius.pill,
-          backgroundColor: brand.cinnabar,
-          justifyContent: 'center',
-          alignItems: 'center',
-          opacity: pressed ? 0.85 : 1,
-        })}
-      >
-        <Text style={{ color: onColorCream, fontSize: 17 * s, fontWeight: '600' }}>
-          {t(panel.ctaKey)}
+        <Text
+          testID={`intro-title-${panel.id}`}
+          style={{
+            color: text.ink,
+            fontSize: 30 * s,
+            lineHeight: 39 * s,
+            fontWeight: '600',
+          }}
+        >
+          {t(panel.titleKey)}
         </Text>
-      </Pressable>
 
-      {/*
-        ⚠️ A progress rail, and NOT from the board — it is the smallest honest affordance that says
-        "three panels" without inventing copy. It is clamped above the home indicator so it cannot
-        fall off a short screen.
-      */}
-      <View
-        style={{
-          flexDirection: 'row',
-          justifyContent: 'center',
-          gap: 8 * s,
-          marginTop: 20 * s,
-        }}
-      >
-        {INTRO_PANELS.map((p, i) => (
-          <View
-            key={p.id}
-            style={{
-              width: 8 * s,
-              height: 8 * s,
-              borderRadius: 4 * s,
-              backgroundColor: i === at ? brand.cinnabar : surface.paperEdge,
-            }}
-          />
-        ))}
-      </View>
-    </ScrollView>
+        <Text
+          testID={`intro-body-${panel.id}`}
+          style={{
+            color: text.inkSoft,
+            fontSize: 13 * s,
+            lineHeight: 22 * s,
+          }}
+        >
+          {t(panel.bodyKey)}
+        </Text>
+
+        {/*
+          ⚠️ The CTA is the app's EXISTING primary button, not a new one: `brand.cinnabar` fill,
+          `radius.pill`, `onColorCream` label at 17/600 — the same treatment `capture.tsx` uses. The
+          board supplies the 350 × 56 box and the label colour (`#fff8e8`); it does NOT give a corner
+          radius, so the house token is used rather than a guessed number.
+        */}
+        <Pressable
+          accessibilityRole="button"
+          testID="intro-cta"
+          onPress={() => {
+            if (last) {
+              // ⚠️ SCRUM-251: the last panel hands to the CONSENT notice, not straight out.
+              setPhase('consent');
+              return;
+            }
+            setIndex((i) => nextPanel(i));
+          }}
+          style={({ pressed }) => ({
+            height: 56 * s,
+            borderRadius: radius.pill,
+            backgroundColor: brand.cinnabar,
+            justifyContent: 'center',
+            alignItems: 'center',
+            opacity: pressed ? 0.85 : 1,
+          })}
+        >
+          <Text style={{ color: onColorCream, fontSize: 17 * s, fontWeight: '600' }}>
+            {t(panel.ctaKey)}
+          </Text>
+        </Pressable>
+
+        {/*
+          ⚠️ A progress rail, and NOT from the board — it is the smallest honest affordance that says
+          "three panels" without inventing copy. It is clamped above the home indicator so it cannot
+          fall off a short screen.
+        */}
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'center',
+            gap: 8 * s,
+            marginTop: 8 * s,
+          }}
+        >
+          {INTRO_PANELS.map((p, i) => (
+            <View
+              key={p.id}
+              style={{
+                width: 8 * s,
+                height: 8 * s,
+                borderRadius: 4 * s,
+                backgroundColor: i === at ? brand.cinnabar : surface.paperEdge,
+              }}
+            />
+          ))}
+        </View>
+      </ScrollView>
+    </View>
   );
 }
