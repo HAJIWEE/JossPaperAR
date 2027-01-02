@@ -577,6 +577,21 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.84 · SCRUM-142 — the reward-grant gate is pinned: `check:lib` asserts the `grant.ok` / `consented` mapping, the `submit_ad_grant` client call, the burn id and the EN+ZH `reward.adsGranted` key (card `t_077e5e6b`) (2027-01-02)
+
+**Finding (P3, code-reviewer 2027-01-02, gate `t_11478da4` on PR #239 head `b720996`; source card `t_60816dbd`).** `check:lib` pinned the ads offer copy and the consent flow, but not the lines the compliance fixes (`t_e4c37747` findings 1 & 2) landed: the granted copy could render as a false reward claim with no grant call while `npm run check` stayed green.
+
+**What landed — `src/lib/checks/run.ts` (consent section, SCRUM-142 reward-grant block).** Four positive checks with fault-tested guards, each confirmed red by flipping the pinned string and green again after restore:
+
+| Predicate | Pins |
+|---|---|
+| `keyInBothLocales('reward.adsGranted')` | the granted copy exists in BOTH `src/lib/i18n.ts` locales (EN + ZH) |
+| `adsGrantGateIntact(adsEntrySrc)` | `src/components/rewarded-ad-entry.tsx`: `setPhase(state === 'granted' ? 'consented' : state)` (persisted consent re-shows the offer card), `decision !== 'INIT_PERSONALIZED'` (ad SDK init gate), `const grant = await submitAdGrant(ritualId, newIdempotencyKey('ad', …))`, the `if (grant.ok)` branch that calls `setPhase('granted')`, and `setPhase('reward_not_credited')` on refusal |
+| `adGrantApiCallIntact(adGrantApiSrc)` | `src/lib/ad-grant-api.ts`: `auth.getUser()`, `rpc('submit_ad_grant', {`, `p_user_id: userId`, `p_inputs: adGrantPayload({ adJobId, ritualId, appStart: false })`, `p_idempotency_key: adGrantIdempotencyKey(adJobId)` |
+| `rewardEntryWiredToBurn(rewardScreenSrc)` | `src/app/reward.tsx`: `<REWARDED_AD_ENTRY ritualId={receipt.burn_id} />` |
+
+**Fault-tested red → green (live source flips, restored after each run):** EN `reward.adsGranted` key removed · `state === 'granted' ? 'consented' : state` → `state` · `decision !== 'INIT_PERSONALIZED'` → `false` · `if (grant.ok) {` → `if (true) {` · `setPhase('reward_not_credited')` → `setPhase('unavailable')` · `submitAdGrant(ritualId,` → `submitAdGrant('',` · `appStart: false` → `appStart: true` · `adGrantIdempotencyKey(adJobId)` → `adJobId` · `'submit_ad_grant'` → `'submit_burn'` · `ritualId={receipt.burn_id}` removed — **10/10 red** on the new check; `check:lib` 1420/1420 green on the restored tree.
+
 ### 12.83 · SCRUM-142 P3 findings batch 2 — `showRewardedAd` regression gate, key-free ad-grant reason, B-cap window escalated (card `t_b2d2fff2`) (2027-01-02)
 
 **Finding 1 (P4, code-reviewer round 1716, finding card `t_54b4d8de`) — a committed regression check for `showRewardedAd()`.** `src/lib/ad-sdk.ts` resolves `true` only on `RewardedAdEventType.EARNED_REWARD`, but no committed check asserted it. `src/domain/checks/ad-reward.ts` (`npm run check:adreward`, a step in `npm run check` and in CI's dependency-free job) copies `src/lib/ad-sdk.ts` into a temp dir with `REWARDED_AD_TIMEOUT_MS` patched to 60 ms and `require('react-native-google-mobile-ads')` redirected to `globalThis.__adsRequire`, then imports the copy against a stubbed SDK: EARNED_REWARD → `true` with `show()` called once after LOADED; CLOSED without a reward → `false`; runtime ERROR → `false`; load ERROR → `false` with `show()` never called; `show()` rejection → `false`; timeout → `false` inside the patched window; missing or partial SDK → `false` and never throws; every branch leaves 0 listeners (22 assertions). Fault-tested: changing `finish(true)` to `finish(false)` on the EARNED_REWARD listener turns exactly the three EARNED_REWARD assertions red (3 of 22, exit 1). `src/domain/checks/ads.ts` stays policy-only.
