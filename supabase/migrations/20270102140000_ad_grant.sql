@@ -38,6 +38,7 @@ declare
   v_existing      record;
   v_seq           bigint;
   v_b_cap         integer;
+  v_ritual_ref    text;
 begin
   -- Security: only the user themselves may grant credits to their account.
   if v_uid is null then
@@ -47,16 +48,25 @@ begin
     raise exception 'may not grant credits to another user' using errcode = '42501';
   end if;
 
+  -- Concurrency guard: serialize grants per user.
+  perform pg_advisory_xact_lock(hashtext(v_uid::text));
+
   -- Extract inputs.
   v_ad_job_id     := p_inputs->>'ad_job_id';
   v_rewarded_at   := (p_inputs->>'rewarded_at')::timestamptz;
   v_app_start     := (p_inputs->>'app_start')::boolean;
-  v_monthly_spend := (p_inputs->>'monthly_free_spend')::integer;
-  v_b_volume      := (p_inputs->>'b_volume')::integer;
+  v_ritual_ref    := p_inputs->>'ritual_id';
 
   -- Validate the ad job id.
   if v_ad_job_id is null or char_length(v_ad_job_id) < 1 then
     raise exception 'ad_job_id is required' using errcode = '42601';
+  end if;
+
+  -- ③ Post-ritual only: require a ritual reference for non-app-start grants.
+  if not coalesce(v_app_start, false) then
+    if v_ritual_ref is null or char_length(v_ritual_ref) < 1 then
+      raise exception 'ritual_id is required for post-ritual grants' using errcode = '42601';
+    end if;
   end if;
 
   -- ① Idempotency: check for an existing grant with this key.
@@ -80,6 +90,30 @@ begin
     );
   end if;
 
+  -- ④ Derive monthly spend from ledger_events (not client-supplied).
+  select count(*) into v_monthly_spend
+    from public.ledger_events
+   where user_id = v_uid
+     and type = 'grant'
+     and created_at >= date_trunc('month', now());
+
+  -- ④ Derive B volume from ledger_events (not client-supplied).
+  -- App start: count grants with app_start=true in current window
+  -- Post-ritual: count grants with app_start=false in current window
+  if v_app_start then
+    select count(*) into v_b_volume
+      from public.ledger_events
+     where user_id = v_uid
+       and type = 'grant'
+       and reason like '%app start%';
+  else
+    select count(*) into v_b_volume
+      from public.ledger_events
+     where user_id = v_uid
+       and type = 'grant'
+       and reason like '%post-ritual%';
+  end if;
+
   -- ④ Monthly free-photo cap enforcement.
   if v_monthly_spend >= 15 then
     return jsonb_build_object(
@@ -99,7 +133,7 @@ begin
     return jsonb_build_object(
       'idempotency_key', p_idempotency_key,
       'credits', 0,
-      'capped', false,
+      'capped', true,
       'declined_reason', 'b_cap',
       'ledger_type', v_ledger_type,
       'reason', 'B volume cap reached (' || v_b_cap || ')',
@@ -119,7 +153,7 @@ begin
 
   -- ② Book as `grant` (never `award`) — satisfies currency.ts minting invariant.
   insert into public.ledger_events (user_id, seq, currency, type, amount, ref_type, actor, reason, idempotency_key, created_at)
-    values (v_uid, v_seq, 'credit', v_ledger_type, v_credits, 'ad_grant', 'ad_grant_service', v_reason, p_idempotency_key, coalesce(v_rewarded_at, now()));
+    values (v_uid, v_seq, 'credit', v_ledger_type::ledger_type, v_credits, 'ad_grant', 'ad_grant_service', v_reason, p_idempotency_key, coalesce(v_rewarded_at, now()));
 
   return jsonb_build_object(
     'idempotency_key', p_idempotency_key,
@@ -134,7 +168,7 @@ end;
 $$;
 
 comment on function public.submit_ad_grant(uuid, jsonb, text) is
-  'Server-side rewarded ad credit grant (SCRUM-141). Idempotent: one ad job, one payout (idempotency key = ad_job_id). Books as `grant` (never `award`). Post-ritual only (ADR-008). Honours monthly free-photo cap (15) and B volume caps (2 app start, 3 post-ritual). SECURITY DEFINER, scoped to auth.uid().';
+  'Server-side rewarded ad credit grant (SCRUM-141). Idempotent: one ad job, one payout (idempotency key = ad_job_id). Books as `grant` (never `award`). Post-ritual only (ADR-008). Honours monthly free-photo cap (15) and B volume caps (2 app start, 3 post-ritual). Caps are derived server-side from ledger_events — not client-supplied. SECURITY DEFINER, scoped to auth.uid().';
 
 revoke all on function public.submit_ad_grant(uuid, jsonb, text) from public;
 revoke all on function public.submit_ad_grant(uuid, jsonb, text) from anon;

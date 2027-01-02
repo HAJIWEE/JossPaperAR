@@ -13,8 +13,9 @@
 --      key is the ad job id (one row, one payout).
 --   ② Booked as ledger type `grant` (never `award`).
 --   ③ **Post-ritual only** — not reachable from inside capture → burn → reward
---      flow.
---   ④ Honours free-photo cap (15/month) and B volume caps.
+--      flow. Requires a `ritual_id` for non-app-start grants.
+--   ④ Honours free-photo cap (15/month) and B volume caps. Caps are derived
+--      SERVER-SIDE from `ledger_events` (not client-supplied).
 --
 -- ⚠️ FAULT-TEST IT: change an expected credit and confirm the run goes RED.
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -52,14 +53,17 @@ begin
     values ('Ad Grant Test', 'ADGRANTX', v_u) returning id into v_clan;
   insert into public.clan_members (clan_id, user_id, role) values (v_clan, v_u, 'head');
 
+  -- Simulate an authenticated session: auth.uid() reads request.jwt.claims.sub
+  -- ⚠️ SESSION-scoped (false), not local (true) — the runner runs each statement
+  --    in its own transaction, so `true` would NOT survive to the RPC call.
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_u)::text, false);
+
   -- ── 1 · FIRST GRANT — pays +1 credit, booked as `grant` ─────────────────
   v_key := v_job;
   v_r := public.submit_ad_grant(v_u, jsonb_build_object(
            'ad_job_id', v_job,
            'rewarded_at', now(),
-           'app_start', true,
-           'monthly_free_spend', 0,
-           'b_volume', 0
+           'app_start', true
          ), v_key);
 
   perform pg_temp.assert_true((v_r->>'credits')::int = 1,
@@ -75,9 +79,7 @@ begin
   v_r := public.submit_ad_grant(v_u, jsonb_build_object(
            'ad_job_id', v_job,
            'rewarded_at', now(),
-           'app_start', true,
-           'monthly_free_spend', 0,
-           'b_volume', 0
+           'app_start', true
          ), v_key);
 
   perform pg_temp.assert_true((v_r->>'credits')::int = 0,
@@ -95,22 +97,21 @@ begin
   -- ── 4 · MONTHLY CAP — 15th grant is declined ───────────────────────────
   delete from public.ledger_events where user_id = v_u;
 
-  for i in 1..15 loop
+  for i in 1..16 loop
     v_key := 'ad-job-monthly-' || i;
     v_r := public.submit_ad_grant(v_u, jsonb_build_object(
              'ad_job_id', v_key,
              'rewarded_at', now(),
              'app_start', false,
-             'monthly_free_spend', i - 1,
-             'b_volume', 0
+             'ritual_id', 'ritual-' || v_key
            ), v_key);
 
-    if i < 15 then
+    if i <= 15 then
       perform pg_temp.assert_true((v_r->>'credits')::int = 1,
-        'rule ④ · grant ' || i || ' pays +1 (monthly spend ' || (i-1) || ')');
+        'rule ④ · grant ' || i || ' pays +1 (monthly spend ' || i || ')');
     else
       perform pg_temp.assert_true((v_r->>'credits')::int = 0,
-        'rule ④ · 15th grant is declined (monthly cap reached)');
+        'rule ④ · 16th grant is declined (monthly cap reached)');
       perform pg_temp.assert_true((v_r->>'declined_reason') = 'monthly_cap',
         'rule ④ · decline reason is `monthly_cap`');
     end if;
@@ -125,14 +126,12 @@ begin
     v_r := public.submit_ad_grant(v_u, jsonb_build_object(
              'ad_job_id', v_key,
              'rewarded_at', now(),
-             'app_start', true,
-             'monthly_free_spend', 0,
-             'b_volume', i - 1
+             'app_start', true
            ), v_key);
 
     if i <= 2 then
       perform pg_temp.assert_true((v_r->>'credits')::int = 1,
-        'rule ④ · app-start grant ' || i || ' pays +1 (b_volume ' || (i-1) || ')');
+        'rule ④ · app-start grant ' || i || ' pays +1');
     else
       perform pg_temp.assert_true((v_r->>'credits')::int = 0,
         'rule ④ · 3rd app-start grant is declined (b_cap reached)');
@@ -148,13 +147,12 @@ begin
              'ad_job_id', v_key,
              'rewarded_at', now(),
              'app_start', false,
-             'monthly_free_spend', 0,
-             'b_volume', i - 1
+             'ritual_id', 'ritual-' || v_key
            ), v_key);
 
     if i <= 3 then
       perform pg_temp.assert_true((v_r->>'credits')::int = 1,
-        'rule ④ · post-ritual grant ' || i || ' pays +1 (b_volume ' || (i-1) || ')');
+        'rule ④ · post-ritual grant ' || i || ' pays +1');
     else
       perform pg_temp.assert_true((v_r->>'credits')::int = 0,
         'rule ④ · 4th post-ritual grant is declined (b_cap reached)');
