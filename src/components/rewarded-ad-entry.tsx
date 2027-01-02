@@ -1,19 +1,26 @@
 /** rewarded-ad-entry.tsx — the post-ritual rewarded-ad offer and ads consent moment (SCRUM-301). */
 
+import * as Crypto from 'expo-crypto';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { submitAdGrant } from '@/lib/ad-grant-api';
 import { ensureConsentFormShown, initialiseAdsIfConsented, readAdsOfferState, recordAdsOfferAnswer } from '@/lib/ads-consent';
 import { showRewardedAd } from '@/lib/ad-sdk';
 import { t } from '@/lib/i18n';
+import { newIdempotencyKey } from '@/lib/idempotency';
 import { TOUCH_GAP, TOUCH_TARGET, brand, fontSize, onColorCream, radius, space, surface, text } from '@/theme/tokens';
 
-type Phase = 'loading' | 'ask' | 'granted' | 'declined' | 'unavailable' | 'problem';
+/** `consented` is a recorded `ads` grant awaiting a watch; `granted` is a recorded credit grant. */
+type Phase = 'loading' | 'ask' | 'consented' | 'granted' | 'declined' | 'unavailable' | 'problem';
 
 /** The AdMob rewarded-ad unit ID. Production IDs come from the Play Console; test IDs for dev. */
 const REWARDED_AD_UNIT_ID = 'ca-app-pub-3940256099942544/5224354917';
 
-export function RewardedAdEntry(): React.JSX.Element | null {
+/** Props of the post-ritual rewarded-ad entry. `ritualId` is the burn the grant is booked against. */
+export type RewardedAdEntryProps = { readonly ritualId: string };
+
+export function RewardedAdEntry({ ritualId }: RewardedAdEntryProps): React.JSX.Element | null {
   const [phase, setPhase] = useState<Phase>('loading');
   const [busy, setBusy] = useState(false);
 
@@ -21,7 +28,7 @@ export function RewardedAdEntry(): React.JSX.Element | null {
     let live = true;
     void (async () => {
       const state = await readAdsOfferState();
-      if (live) setPhase(state);
+      if (live) setPhase(state === 'granted' ? 'consented' : state);
     })();
     return () => {
       live = false;
@@ -53,10 +60,16 @@ export function RewardedAdEntry(): React.JSX.Element | null {
         return;
       }
       const shown = await showRewardedAd(REWARDED_AD_UNIT_ID);
+      if (!shown) {
+        setBusy(false);
+        setPhase('unavailable');
+        return;
+      }
+      const grant = await submitAdGrant(ritualId, newIdempotencyKey('ad', () => Crypto.randomUUID()));
       setBusy(false);
-      setPhase(shown ? 'granted' : 'unavailable');
+      setPhase(grant.ok ? 'granted' : 'unavailable');
     })();
-  }, [busy, phase]);
+  }, [busy, phase, ritualId]);
 
   const onDecline = useCallback(() => {
     if (busy) return;

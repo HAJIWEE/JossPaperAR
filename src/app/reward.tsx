@@ -66,7 +66,7 @@ function bandLabel(band: string): string {
 }
 
 /** The post-ritual rewarded-ad entry component slot; null when no entry component is wired. */
-const REWARDED_AD_ENTRY: React.ComponentType | null = RewardedAdEntry;
+const REWARDED_AD_ENTRY: React.ComponentType<{ ritualId: string }> | null = RewardedAdEntry;
 
 export default function Reward(): React.JSX.Element {
   const router = useRouter();
@@ -274,7 +274,7 @@ export default function Reward(): React.JSX.Element {
       <Text style={styles.body}>{t('reward.balance', { points: receipt.tribute_balance })}</Text>
 
       <RewardedAdGate>
-        {REWARDED_AD_ENTRY === null ? null : <REWARDED_AD_ENTRY />}
+        {REWARDED_AD_ENTRY === null ? null : <REWARDED_AD_ENTRY ritualId={receipt.burn_id} />}
       </RewardedAdGate>
 
       <Pressable
