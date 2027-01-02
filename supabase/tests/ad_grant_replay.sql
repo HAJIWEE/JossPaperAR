@@ -10,7 +10,9 @@
 --
 -- Rules asserted:
 --   ① **Idempotent** — replayed callback must not pay twice. The idempotency
---      key is the ad job id (one row, one payout).
+--      key is the ad job id (one row, one payout). A key that is missing,
+--      empty, outside 8..200 characters, or differs from `ad_job_id` is
+--      refused (22023); a key owned by another account is refused (23505).
 --   ② Booked as ledger type `grant` (never `award`).
 --   ③ **Post-ritual only** — not reachable from inside capture → burn → reward
 --      flow. Requires a `ritual_id` for non-app-start grants.
@@ -33,9 +35,12 @@ $$;
 do $t$
 declare
   v_u       uuid := '00000000-0000-4000-8000-000000000901';
+  v_u2      uuid := '00000000-0000-4000-8000-000000000902';
   v_clan    uuid;
   v_job     text := 'ad-job-001';
   v_key     text;
+  v_long    text;
+  v_err     text;
   v_burn    uuid;
   v_r       jsonb;
   v_ledger  record;
@@ -43,13 +48,14 @@ declare
   v_refused boolean;
 begin
   -- ── fixture ─────────────────────────────────────────────────────────────
-  delete from public.ledger_events where user_id = v_u;
-  delete from public.burns         where user_id = v_u;
-  delete from public.captures      where user_id = v_u;
-  delete from public.clan_members  where user_id = v_u;
-  delete from public.clans         where created_by = v_u;
-  delete from public.profiles      where user_id = v_u;
-  delete from auth.users           where id = v_u;
+  delete from public.integrity_flags where user_id in (v_u, v_u2);
+  delete from public.ledger_events where user_id in (v_u, v_u2);
+  delete from public.burns         where user_id in (v_u, v_u2);
+  delete from public.captures      where user_id in (v_u, v_u2);
+  delete from public.clan_members  where user_id in (v_u, v_u2);
+  delete from public.clans         where created_by in (v_u, v_u2);
+  delete from public.profiles      where user_id in (v_u, v_u2);
+  delete from auth.users           where id in (v_u, v_u2);
 
   insert into auth.users (id) values (v_u);
   update public.profiles set display_label = 'ADGRANT' where user_id = v_u;
@@ -292,14 +298,140 @@ begin
     values ('ads_closed_at', 'null'::jsonb)
   on conflict (key) do update set value = excluded.value, updated_at = now();
 
-  -- ── teardown ───────────────────────────────────────────────────────────
+  -- ── 8 · KEY HYGIENE — key validated 8..200 chars, = ad_job_id, one owner ──
   delete from public.ledger_events where user_id = v_u;
-  delete from public.burns         where user_id = v_u;
-  delete from public.captures      where user_id = v_u;
-  delete from public.clan_members  where user_id = v_u;
-  delete from public.clans         where created_by = v_u;
-  delete from public.profiles      where user_id = v_u;
-  delete from auth.users           where id = v_u;
+
+  -- NULL key → refused (22023).
+  v_refused := false;
+  begin
+    perform public.submit_ad_grant(v_u, jsonb_build_object(
+              'ad_job_id', 'ad-job-null-key',
+              'app_start', true
+            ), null);
+  exception when sqlstate '22023' then
+    v_refused := true;
+  end;
+  perform pg_temp.assert_true(v_refused,
+    'rule ① · NULL idempotency key is refused (22023)');
+
+  -- Empty key → refused (22023).
+  v_refused := false;
+  begin
+    perform public.submit_ad_grant(v_u, jsonb_build_object(
+              'ad_job_id', '',
+              'app_start', true
+            ), '');
+  exception when sqlstate '22023' then
+    v_refused := true;
+  end;
+  perform pg_temp.assert_true(v_refused,
+    'rule ① · empty idempotency key is refused (22023)');
+
+  -- 7-character key → refused (22023).
+  v_refused := false;
+  begin
+    perform public.submit_ad_grant(v_u, jsonb_build_object(
+              'ad_job_id', 'ad-job1',
+              'app_start', true
+            ), 'ad-job1');
+  exception when sqlstate '22023' then
+    v_refused := true;
+  end;
+  perform pg_temp.assert_true(v_refused,
+    'rule ① · 7-character idempotency key is refused (22023)');
+
+  -- 201-character key → refused (22023).
+  v_long := repeat('a', 201);
+  v_refused := false;
+  begin
+    perform public.submit_ad_grant(v_u, jsonb_build_object(
+              'ad_job_id', v_long,
+              'app_start', true
+            ), v_long);
+  exception when sqlstate '22023' then
+    v_refused := true;
+  end;
+  perform pg_temp.assert_true(v_refused,
+    'rule ① · 201-character idempotency key is refused (22023)');
+
+  -- Key differing from ad_job_id → refused (22023).
+  v_refused := false;
+  begin
+    perform public.submit_ad_grant(v_u, jsonb_build_object(
+              'ad_job_id', 'ad-job-key-check',
+              'app_start', true
+            ), 'ad-job-key-check-alt');
+  exception when sqlstate '22023' then
+    v_refused := true;
+  end;
+  perform pg_temp.assert_true(v_refused,
+    'rule ① · idempotency key differing from ad_job_id is refused (22023)');
+
+  select count(*) into v_count from public.ledger_events where user_id = v_u;
+  perform pg_temp.assert_true(v_count = 0,
+    'rule ① · refused key calls write no ledger row (got ' || v_count || ')');
+
+  -- Pay one valid grant, then retry the SAME ad_job_id under a different key.
+  v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+           'ad_job_id', 'ad-job-key-check',
+           'app_start', true
+         ), 'ad-job-key-check');
+  perform pg_temp.assert_true((v_r->>'credits')::int = 1,
+    'rule ① · a valid key pays +1 (key hygiene fixture)');
+
+  v_refused := false;
+  begin
+    perform public.submit_ad_grant(v_u, jsonb_build_object(
+              'ad_job_id', 'ad-job-key-check',
+              'app_start', true
+            ), 'ad-job-key-check-alt');
+  exception when sqlstate '22023' then
+    v_refused := true;
+  end;
+  perform pg_temp.assert_true(v_refused,
+    'rule ① · same ad_job_id with a different key is refused (22023)');
+
+  select count(*) into v_count from public.ledger_events
+   where user_id = v_u and idempotency_key = 'ad-job-key-check';
+  perform pg_temp.assert_true(v_count = 1,
+    'rule ① · one ad job still has exactly one ledger row (got ' || v_count || ')');
+
+  -- Cross-account reuse of the same key → refused (23505).
+  insert into auth.users (id) values (v_u2);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_u2)::text, false);
+
+  v_refused := false;
+  v_err := null;
+  begin
+    perform public.submit_ad_grant(v_u2, jsonb_build_object(
+              'ad_job_id', 'ad-job-key-check',
+              'app_start', true
+            ), 'ad-job-key-check');
+  exception when sqlstate '23505' then
+    v_refused := true;
+    v_err := sqlerrm;
+  end;
+  perform pg_temp.assert_true(v_refused,
+    'rule ① · another account cannot reuse the same idempotency key (23505)');
+  perform pg_temp.assert_true(v_err = 'idempotency key already used by another account',
+    'rule ① · cross-account refusal names the reuse (got ' || coalesce(v_err, '<none>') || ')');
+
+  select count(*) into v_count from public.ledger_events where user_id = v_u2;
+  perform pg_temp.assert_true(v_count = 0,
+    'rule ① · cross-account reuse writes no ledger row (got ' || v_count || ')');
+
+  -- Restore the original session claim.
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_u)::text, false);
+
+  -- ── teardown ───────────────────────────────────────────────────────────
+  delete from public.integrity_flags where user_id in (v_u, v_u2);
+  delete from public.ledger_events where user_id in (v_u, v_u2);
+  delete from public.burns         where user_id in (v_u, v_u2);
+  delete from public.captures      where user_id in (v_u, v_u2);
+  delete from public.clan_members  where user_id in (v_u, v_u2);
+  delete from public.clans         where created_by in (v_u, v_u2);
+  delete from public.profiles      where user_id in (v_u, v_u2);
+  delete from auth.users           where id in (v_u, v_u2);
 
   raise notice '═══════════════════════════════════════════════════════════════════════════';
   raise notice 'AD GRANT REPLAY TEST — ALL RULES ASSERTED';

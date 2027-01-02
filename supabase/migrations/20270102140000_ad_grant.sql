@@ -2,7 +2,10 @@
 -- AD GRANT — server-side rewarded ad credit grant (SCRUM-141)
 --
 --   ① Idempotent — replayed callback must not pay twice. The idempotency
---      key is the ad job id (one row, one payout).
+--      key IS the ad job id: `p_idempotency_key`, trimmed, 8..200 characters
+--      and equal to `p_inputs->>'ad_job_id'` (22023 otherwise), with one
+--      ledger row per key as the memory. A key owned by another account is
+--      refused with 23505.
 --   ② Booked as ledger type `grant` (never `award`).
 --   ③ Post-ritual only — not reachable from inside capture → burn → reward
 --      flow (ADR-008 placement rule).
@@ -36,6 +39,7 @@ set search_path = public, pg_temp
 as $$
 declare
   v_uid           uuid := auth.uid();
+  v_key           text := nullif(btrim(coalesce(p_idempotency_key, '')), '');
   v_ad_job_id     text;
   v_app_start     boolean;
   v_monthly_spend integer;
@@ -59,6 +63,11 @@ begin
     raise exception 'may not grant credits to another user' using errcode = '42501';
   end if;
 
+  -- ① Idempotency key: trimmed, 8..200 characters (mirrors submit_burn).
+  if v_key is null or char_length(v_key) < 8 or char_length(v_key) > 200 then
+    raise exception 'idempotency_key must be 8..200 characters' using errcode = '22023';
+  end if;
+
   -- Concurrency guard: serialize grants per user.
   perform pg_advisory_xact_lock(hashtext(v_uid::text));
 
@@ -67,9 +76,12 @@ begin
   v_app_start     := (p_inputs->>'app_start')::boolean;
   v_ritual_ref    := p_inputs->>'ritual_id';
 
-  -- Validate the ad job id.
-  if v_ad_job_id is null or char_length(v_ad_job_id) < 1 then
+  -- ① The idempotency key IS the ad job id.
+  if v_ad_job_id is null or char_length(btrim(v_ad_job_id)) < 1 then
     raise exception 'ad_job_id is required' using errcode = '42601';
+  end if;
+  if v_ad_job_id <> v_key then
+    raise exception 'idempotency_key must equal ad_job_id' using errcode = '22023';
   end if;
 
   -- ③ Post-ritual only: require a ritual reference for non-app-start grants.
@@ -91,18 +103,22 @@ begin
     end;
   end if;
 
-  -- ① Idempotency: check for an existing grant with this key.
-  select id, amount into v_existing
+  -- ① Idempotency: the ledger's UNIQUE(idempotency_key) is the memory.
+  select id, amount, user_id, type into v_existing
     from public.ledger_events
-   where user_id = v_uid
-     and idempotency_key = p_idempotency_key
-     and type = 'grant'
+   where idempotency_key = v_key
    limit 1;
 
   if v_existing.id is not null then
+    if v_existing.user_id <> v_uid then
+      raise exception 'idempotency key already used by another account' using errcode = '23505';
+    end if;
+    if v_existing.type::text <> v_ledger_type then
+      raise exception 'idempotency key already used for a different ledger movement' using errcode = '23505';
+    end if;
     -- Replay: return 0 credits, report idempotent_replay = true.
     return jsonb_build_object(
-      'idempotency_key', p_idempotency_key,
+      'idempotency_key', v_key,
       'credits', 0,
       'capped', false,
       'declined_reason', null,
@@ -126,27 +142,27 @@ begin
      and type = 'grant'
      and created_at >= date_trunc('month', now());
 
-  -- ④ Derive B volume from ledger_events (not client-supplied).
-  -- App start: count grants with app_start=true in current window
-  -- Post-ritual: count grants with app_start=false in current window
-  if v_app_start then
+  -- ④ Derive B volume from ledger_events (not client-supplied), matched on
+  -- the reason prefix so the embedded idempotency key cannot move a grant
+  -- between the app-start and post-ritual buckets.
+  if coalesce(v_app_start, false) then
     select count(*) into v_b_volume
       from public.ledger_events
      where user_id = v_uid
        and type = 'grant'
-       and reason like '%app start%';
+       and reason like 'Rewarded ad grant — app start%';
   else
     select count(*) into v_b_volume
       from public.ledger_events
      where user_id = v_uid
        and type = 'grant'
-       and reason like '%post-ritual%';
+       and reason like 'Rewarded ad grant — post-ritual%';
   end if;
 
   -- ④ Monthly free-photo cap enforcement.
   if v_monthly_spend >= 15 then
     return jsonb_build_object(
-      'idempotency_key', p_idempotency_key,
+      'idempotency_key', v_key,
       'credits', 0,
       'capped', true,
       'declined_reason', 'monthly_cap',
@@ -157,10 +173,10 @@ begin
   end if;
 
   -- ④ B volume cap enforcement.
-  v_b_cap := case when v_app_start then 2 else 3 end;
+  v_b_cap := case when coalesce(v_app_start, false) then 2 else 3 end;
   if v_b_volume >= v_b_cap then
     return jsonb_build_object(
-      'idempotency_key', p_idempotency_key,
+      'idempotency_key', v_key,
       'credits', 0,
       'capped', true,
       'declined_reason', 'b_cap',
@@ -172,8 +188,8 @@ begin
 
   -- The grant is legal: +1 photo credit.
   v_credits := 1;
-  v_reason := 'Rewarded ad grant — ' || case when v_app_start then 'app start' else 'post-ritual' end
-              || ' (idempotent: ' || p_idempotency_key || ')';
+  v_reason := 'Rewarded ad grant — ' || case when coalesce(v_app_start, false) then 'app start' else 'post-ritual' end
+              || ' (idempotent: ' || v_key || ')';
 
   -- Assign the per-user monotonic sequence.
   select coalesce(max(seq), 0) + 1 into v_seq
@@ -182,10 +198,10 @@ begin
 
   -- ② Book as `grant` (never `award`) — satisfies currency.ts minting invariant.
   insert into public.ledger_events (user_id, seq, currency, type, amount, ref_type, actor, reason, idempotency_key, created_at)
-    values (v_uid, v_seq, 'credit', v_ledger_type::ledger_type, v_credits, 'ad_grant', 'ad_grant_service', v_reason, p_idempotency_key, now());
+    values (v_uid, v_seq, 'credit', v_ledger_type::ledger_type, v_credits, 'ad_grant', 'ad_grant_service', v_reason, v_key, now());
 
   return jsonb_build_object(
-    'idempotency_key', p_idempotency_key,
+    'idempotency_key', v_key,
     'credits', v_credits,
     'capped', false,
     'declined_reason', null,
@@ -197,7 +213,7 @@ end;
 $$;
 
 comment on function public.submit_ad_grant(uuid, jsonb, text) is
-  'Server-side rewarded ad credit grant (SCRUM-141). Idempotent: one ad job, one payout (idempotency key = ad_job_id). Books as `grant` (never `award`). Post-ritual only (ADR-008). Honours monthly free-photo cap (15) and B volume caps (2 app start, 3 post-ritual). Caps are derived server-side from ledger_events — not client-supplied. Honours the ads kill switch through public.rail_closed_at(''ads_closed_at'') and refuses closed with P0001 detail.refusal=ads_closed. SECURITY DEFINER, scoped to auth.uid().';
+  'Server-side rewarded ad credit grant (SCRUM-141). Idempotent: one ad job, one payout — p_idempotency_key (trimmed, 8..200 chars) must equal p_inputs->>''ad_job_id'' (22023 otherwise); a key owned by another account is refused (23505). Books as `grant` (never `award`). Post-ritual only (ADR-008). Honours monthly free-photo cap (15) and B volume caps (2 app start, 3 post-ritual). Caps are derived server-side from ledger_events — not client-supplied. Honours the ads kill switch through public.rail_closed_at(''ads_closed_at'') and refuses closed with P0001 detail.refusal=ads_closed. SECURITY DEFINER, scoped to auth.uid().';
 
 revoke all on function public.submit_ad_grant(uuid, jsonb, text) from public;
 revoke all on function public.submit_ad_grant(uuid, jsonb, text) from anon;

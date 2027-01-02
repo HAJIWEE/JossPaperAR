@@ -1,20 +1,28 @@
 /**
- * ad-grant.ts — the server-side ad credit grant (SCRUM-141).
+ * ad-grant.ts — the server-side ad credit grant contract (SCRUM-141).
  *
- * Pays the player **+1 photo credit for watching a rewarded ad**.
+ * Pays the player **+1 photo credit for watching a rewarded ad** through the
+ * `submit_ad_grant(p_user_id, p_inputs, p_idempotency_key)` RPC.
  *
- * Rules:
+ * Rules the RPC enforces:
  *   ① **Idempotent** — replayed callback must not pay twice. The idempotency
- *      key is the ad job id (one row, one payout).
+ *      key IS the ad job id: `p_idempotency_key` (trimmed, 8..200 characters)
+ *      must equal `p_inputs->>'ad_job_id'`, and one ledger row per key is the
+ *      memory. A replay returns 0 credits and `idempotent_replay: true`.
  *   ② Booked as ledger type `grant` (never `award`) — satisfies
  *      `src/domain/currency.ts` minting invariant.
  *   ③ **Post-ritual only** — not reachable from inside capture → burn → reward
- *      flow (ADR-008 placement rule).
- *   ④ Honours free-photo cap (15/month) and B volume caps (2 on app start,
- *      3 in a row post-ritual).
+ *      flow (ADR-008 placement rule). A non-app-start grant needs a `ritual_id`
+ *      naming one of the caller's burns.
+ *   ④ Caps are derived server-side from `ledger_events` — 15 credits/month,
+ *      2 app-start grants, 3 post-ritual grants. The RPC never trusts
+ *      caller-supplied spend or volume.
+ *   ⑤ The ads kill switch (`app_config.ads_closed_at`) raises P0001
+ *      `detail.refusal = ads_closed` while closed.
  *
- * ⚠️ Only `ad-grant` may persist the result. This module computes; it never
- * writes directly — the Edge Function calls the RPC.
+ * ⚠️ Only `submit_ad_grant` persists the result — the Edge Function calls the
+ * RPC with `p_user_id` = the signed-in user's id. This module mirrors the
+ * request shape and the response keys; it never writes.
  */
 
 import { FREE_PHOTO_CAP_PER_MONTH } from '../domain/currency.ts';
@@ -34,90 +42,97 @@ export const MONTHLY_FREE_CAP = FREE_PHOTO_CAP_PER_MONTH;
  *   · 2 on app start
  *   · 3 in a row post-ritual
  *
- * These are REPORTED by the RPC; the server enforces them.
+ * These are reported by the RPC; the server enforces them.
  */
 export const APP_START_B_CAP = 2;
 export const POST_RITUAL_B_CAP = 3;
 
+/** The `p_inputs` payload of `submit_ad_grant`. */
 export interface AdGrantInputs {
-  /** The user who watched the ad. */
-  readonly userId: string;
-  /** The ad job id — becomes the idempotency key (one job, one payout). */
+  /** The ad job id — also the idempotency key (one job, one payout). */
   readonly adJobId: string;
-  /** The ad network's reward callback timestamp (UTC). */
-  readonly rewardedAt: string;
-  /** The user's current monthly free-credit spend (for cap enforcement). */
-  readonly monthlyFreeSpend: number;
-  /** The user's current B volume (for cap enforcement). */
-  readonly bVolume: number;
-  /** Is this an app-start grant? (vs. post-ritual) */
+  /** True for an app-start grant; false or absent for a post-ritual grant. */
   readonly appStart?: boolean;
+  /** The burn id proving ritual completion — required when not app-start. */
+  readonly ritualId?: string;
 }
 
+/** Refusal codes the RPC reports (`declined_reason` or P0001 `detail.refusal`). */
+export type AdGrantRefusal = 'monthly_cap' | 'b_cap' | 'ads_closed';
+
+/** Request-shape failures the client can catch before calling the RPC. */
+export type AdGrantPreflightFailure = 'invalid_idempotency_key' | 'ritual_id_required';
+
+/** The camelCase mirror of the RPC's `jsonb` result. */
 export interface AdGrantResult {
   /** The idempotency key used for this grant. */
   readonly idempotencyKey: string;
-  /** The credit amount granted. */
+  /** The credit amount granted (0 on a replay, a cap or a refusal). */
   readonly credits: number;
-  /** True when the grant was capped (monthly cap reached). */
+  /** True when the grant was capped (monthly cap or B cap reached). */
   readonly capped: boolean;
-  /** The reason the grant was declined, when applicable. */
-  readonly declinedReason: 'monthly_cap' | 'b_cap' | null;
+  /** The refusal reason, when applicable. */
+  readonly declinedReason: AdGrantRefusal | AdGrantPreflightFailure | null;
   /** The ledger type this grant books as. */
   readonly ledgerType: 'grant';
   /** The reason recorded on the ledger row. */
   readonly reason: string;
+  /** True when this call replayed an already-recorded ad job. */
+  readonly idempotentReplay: boolean;
 }
 
 /**
- * Decide whether a grant is legal. Returns the result, not a boolean —
- * the caller renders the reason, not just "no".
+ * The idempotency key for an ad grant: the ad job id itself.
+ * The RPC rejects a key that differs from `p_inputs->>'ad_job_id'`.
+ */
+export function adGrantIdempotencyKey(adJobId: string): string {
+  return adJobId;
+}
+
+/** The `p_inputs` payload for `submit_ad_grant`. */
+export function adGrantPayload(inputs: AdGrantInputs): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    ad_job_id: inputs.adJobId,
+    app_start: inputs.appStart === true,
+  };
+  if (inputs.ritualId !== undefined) payload.ritual_id = inputs.ritualId;
+  return payload;
+}
+
+/**
+ * Pre-flight check of a grant request against the RPC's request rules.
+ * Caps (monthly 15, B caps) and the ads kill switch are decided by the RPC:
+ * a clean pre-flight is not a payout — read the RPC result for the decision.
  */
 export function decideGrant(inputs: AdGrantInputs): AdGrantResult {
-  const idempotencyKey = inputs.adJobId;
+  const idempotencyKey = adGrantIdempotencyKey(inputs.adJobId);
+  const postRitual = inputs.appStart !== true;
+  const reason = `Rewarded ad grant — ${postRitual ? 'post-ritual' : 'app start'} (idempotent: ${idempotencyKey})`;
 
-  // Validate the idempotency key format (server floor/ceiling).
   if (!isValidIdempotencyKey(idempotencyKey)) {
     return {
       idempotencyKey,
       credits: 0,
       capped: false,
-      declinedReason: null,
+      declinedReason: 'invalid_idempotency_key',
       ledgerType: 'grant',
-      reason: 'invalid idempotency key',
+      reason,
+      idempotentReplay: false,
     };
   }
 
-  // ③ Post-ritual only: the grant is not reachable from inside the ritual.
-  // The caller must ensure this; we report the placement rule.
-  const reason = `Rewarded ad grant — ${inputs.appStart ? 'app start' : 'post-ritual'} (idempotent: ${idempotencyKey})`;
-
-  // ④ Monthly free-photo cap enforcement.
-  if (inputs.monthlyFreeSpend >= MONTHLY_FREE_CAP) {
+  if (postRitual && (inputs.ritualId === undefined || inputs.ritualId.length === 0)) {
     return {
       idempotencyKey,
       credits: 0,
-      capped: true,
-      declinedReason: 'monthly_cap',
+      capped: false,
+      declinedReason: 'ritual_id_required',
       ledgerType: 'grant',
       reason,
+      idempotentReplay: false,
     };
   }
 
-  // ④ B volume cap enforcement.
-  const bCap = inputs.appStart ? APP_START_B_CAP : POST_RITUAL_B_CAP;
-  if (inputs.bVolume >= bCap) {
-    return {
-      idempotencyKey,
-      credits: 0,
-      capped: true,
-      declinedReason: 'b_cap',
-      ledgerType: 'grant',
-      reason,
-    };
-  }
-
-  // The grant is legal: +1 photo credit, booked as `grant`.
   return {
     idempotencyKey,
     credits: AD_GRANT_CREDITS,
@@ -125,14 +140,6 @@ export function decideGrant(inputs: AdGrantInputs): AdGrantResult {
     declinedReason: null,
     ledgerType: 'grant',
     reason,
+    idempotentReplay: false,
   };
-}
-
-/**
- * The idempotency key for an ad grant.
- * The ad job id IS the key — one job, one payout.
- * No UUID is generated; the same job always produces the same key.
- */
-export function adGrantIdempotencyKey(adJobId: string): string {
-  return adJobId;
 }

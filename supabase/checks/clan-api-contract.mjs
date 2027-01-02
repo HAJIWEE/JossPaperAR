@@ -677,6 +677,22 @@ section('17 · submit_ad_grant · { p_user_id, p_inputs, p_idempotency_key } —
   check('a post-ritual grant with no ritual_id is refused', !!noRitual.error,
     'expected an error, but the call went through');
 
+  const mismatchedKey = await E.client.rpc('submit_ad_grant', {
+    p_user_id: E.userId,
+    p_inputs: { ad_job_id: `${job}-mismatch`, rewarded_at: new Date().toISOString(), app_start: true },
+    p_idempotency_key: `${job}-mismatch-other`,
+  });
+  check('an idempotency key that differs from ad_job_id is refused', !!mismatchedKey.error,
+    'expected an error, but the call went through');
+
+  const emptyKey = await E.client.rpc('submit_ad_grant', {
+    p_user_id: E.userId,
+    p_inputs: { ad_job_id: `${job}-emptykey`, rewarded_at: new Date().toISOString(), app_start: true },
+    p_idempotency_key: '',
+  });
+  check('an empty idempotency key is refused', !!emptyKey.error,
+    'expected an error, but the call went through');
+
   const anon = createClient(URL, ANON, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
