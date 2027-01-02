@@ -96,26 +96,33 @@ begin
 
   -- ── 4 · MONTHLY CAP — 15th grant is declined ───────────────────────────
   delete from public.ledger_events where user_id = v_u;
+  delete from public.burns where user_id = v_u;
 
-  for i in 1..16 loop
-    v_key := 'ad-job-monthly-' || i;
-    v_r := public.submit_ad_grant(v_u, jsonb_build_object(
-             'ad_job_id', v_key,
-             'rewarded_at', now(),
-             'app_start', false,
-             'ritual_id', 'ritual-' || v_key
-           ), v_key);
-
-    if i <= 15 then
-      perform pg_temp.assert_true((v_r->>'credits')::int = 1,
-        'rule ④ · grant ' || i || ' pays +1 (monthly spend ' || i || ')');
-    else
-      perform pg_temp.assert_true((v_r->>'credits')::int = 0,
-        'rule ④ · 16th grant is declined (monthly cap reached)');
-      perform pg_temp.assert_true((v_r->>'declined_reason') = 'monthly_cap',
-        'rule ④ · decline reason is `monthly_cap`');
-    end if;
+  -- Seed 15 grant rows directly (bypassing RPC) so B volume doesn't accumulate.
+  -- This isolates the monthly-cap assertion from the B-cap logic.
+  for i in 1..15 loop
+    insert into public.ledger_events (user_id, seq, currency, type, amount, ref_type, actor, reason, idempotency_key)
+      values (v_u, i, 'credit', 'grant', 1, 'ad_grant', 'ad_grant_service', 'seeded monthly grant ' || i, 'seeded-monthly-' || i);
   end loop;
+
+  -- Create a burn row for the ritual reference.
+  insert into public.burns (user_id, clan_id, item_code, band, accuracy, new_ground, idempotency_key)
+    values (v_u, v_clan, 'joss_paper_stack', 'bullseye', 0, true, 'ritual-monthly-cap') returning id into v_key;
+
+  -- 16th grant via RPC should be declined due to monthly cap.
+  v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+           'ad_job_id', 'ad-job-monthly-cap',
+           'rewarded_at', now(),
+           'app_start', false,
+           'ritual_id', v_key
+         ), 'ad-job-monthly-cap');
+
+  perform pg_temp.assert_true((v_r->>'credits')::int = 0,
+    'rule ④ · 16th grant is declined (monthly cap reached)');
+  perform pg_temp.assert_true((v_r->>'declined_reason') = 'monthly_cap',
+    'rule ④ · decline reason is `monthly_cap`');
+  perform pg_temp.assert_true((v_r->>'capped')::boolean = true,
+    'rule ④ · capped flag is true on monthly-cap decline');
 
   -- ── 5 · B CAP — app start: 2, post-ritual: 3 ───────────────────────────
   delete from public.ledger_events where user_id = v_u;
@@ -141,14 +148,17 @@ begin
   end loop;
 
   -- Post-ritual: first 3 grants pay, 4th is declined
+  -- Create a burn row for the ritual reference.
+  insert into public.burns (user_id, clan_id, item_code, band, accuracy, new_ground, idempotency_key)
+    values (v_u, v_clan, 'joss_paper_stack', 'bullseye', 0, true, 'ritual-postritual') returning id into v_key;
+
   for i in 1..4 loop
-    v_key := 'ad-job-postritual-' || i;
     v_r := public.submit_ad_grant(v_u, jsonb_build_object(
-             'ad_job_id', v_key,
+             'ad_job_id', 'ad-job-postritual-' || i,
              'rewarded_at', now(),
              'app_start', false,
-             'ritual_id', 'ritual-' || v_key
-           ), v_key);
+             'ritual_id', v_key
+           ), 'ad-job-postritual-' || i);
 
     if i <= 3 then
       perform pg_temp.assert_true((v_r->>'credits')::int = 1,

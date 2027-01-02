@@ -67,6 +67,14 @@ begin
     if v_ritual_ref is null or char_length(v_ritual_ref) < 1 then
       raise exception 'ritual_id is required for post-ritual grants' using errcode = '42601';
     end if;
+    -- Validate the ritual_id exists in burns for the same user.
+    if not exists (
+      select 1 from public.burns
+       where id = v_ritual_ref
+         and user_id = v_uid
+    ) then
+      raise exception 'ritual_id not found: %', v_ritual_ref using errcode = '42601';
+    end if;
   end if;
 
   -- ① Idempotency: check for an existing grant with this key.
