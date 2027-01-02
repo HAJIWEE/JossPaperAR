@@ -26,6 +26,7 @@ export const KEY_PREFIX = {
   purchase: 'purchase',
   cartoonize: 'cartoonize',
   join: 'join',
+  ad: 'ad',
 } as const;
 export type KeyKind = keyof typeof KEY_PREFIX;
 
