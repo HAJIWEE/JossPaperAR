@@ -5379,6 +5379,47 @@ function consentChecks(): void {
   );
 
   /**
+   * ⚠️ SCRUM-142: first-run notice ad-disclosure pins, EN + ZH.
+   *
+   * The UMP app-start contact statement must stand on its own (unconditional),
+   * separate from the "If you turn on ads" sentence.
+   */
+  const firstRunAdDisclosure = (en: string, zhText: string): boolean =>
+    !/use it in ads/i.test(en)
+    && /never used in ads/i.test(en)
+    && en.includes('Google AdMob')
+    && /advertising identifier/i.test(en)
+    && en.includes('Google\'s consent check (UMP) contacts Google at every app start with the app ID, device and IP address, whether or not ads are on.')
+    && zhText.includes('也绝不会用于广告')
+    && zhText.includes('Google AdMob')
+    && zhText.includes('广告标识符')
+    && zhText.includes('Google 的同意检查（UMP）会在每次应用启动时收到应用 ID、设备与 IP 地址，无论是否开启广告。');
+
+  check(
+    '⚠️⚠️ SCRUM-142: EN + ZH first-run notices scope the ad negative, name Google AdMob + the advertising identifier, and state the UMP app-start contact unconditionally',
+    firstRunAdDisclosure(enNotice, zhNotice),
+    `EN tail: "${enNotice.slice(-160)}"`,
+  );
+  check(
+    '⚠️ guard: the old blanket "use it in ads" wording fails the same predicate',
+    !firstRunAdDisclosure(enNotice.replace('never used in ads', 'use it in ads'), zhNotice),
+  );
+  check(
+    '⚠️ guard: dropping Google AdMob from the EN notice fails the same predicate',
+    !firstRunAdDisclosure(enNotice.replace('Google AdMob', 'a partner'), zhNotice),
+  );
+  check(
+    '⚠️ guard: the conditional UMP wording (inside the ads sentence, no standalone clause) fails the same predicate',
+    !firstRunAdDisclosure(
+      enNotice.replace(
+        'Google\'s consent check (UMP) contacts Google at every app start with the app ID, device and IP address, whether or not ads are on.',
+        '',
+      ),
+      zhNotice.replace('Google 的同意检查（UMP）会在每次应用启动时收到应用 ID、设备与 IP 地址，无论是否开启广告。', ''),
+    ),
+  );
+
+  /**
    * ⚠️ SCRUM-152: the policies row must be LIVE — it opens the hosted policy, not a dead
    * `settings.notBuilt` label. A consent UI that cannot reach the policy it describes is not
    * "observable and revocable" in any meaningful sense.
@@ -5530,6 +5571,35 @@ function consentChecks(): void {
       && keyInBothLocales('settings.adsFailed')
       && keyInBothLocales('settings.consentStale')
       && keyInBothLocales('consent.update'));
+
+  /**
+   * ⚠️ SCRUM-142: ads consent moment copy pins — offer card + Settings ads row, EN + ZH.
+   */
+  const adsConsentCopyNames = (en: Record<string, string>, zhText: Record<string, string>): boolean => {
+    const enOffer = `${en['reward.oneMoreTitle'] ?? ''} ${en['reward.oneMoreBody'] ?? ''}`;
+    const enRow = `${en['settings.ads'] ?? ''} ${en['settings.adsSub'] ?? ''}`;
+    const zhOffer = `${zhText['reward.oneMoreTitle'] ?? ''} ${zhText['reward.oneMoreBody'] ?? ''}`;
+    const zhRow = `${zhText['settings.ads'] ?? ''} ${zhText['settings.adsSub'] ?? ''}`;
+    return /Google AdMob/.test(enOffer) && /advertising identifier/i.test(enOffer)
+      && /Google AdMob/.test(enRow) && /advertising identifier/i.test(enRow)
+      && zhOffer.includes('Google AdMob') && zhOffer.includes('广告标识符')
+      && zhRow.includes('Google AdMob') && zhRow.includes('广告标识符');
+  };
+  check(
+    '⚠️⚠️ SCRUM-142: the ads consent moment (offer card + Settings row) names Google AdMob and the advertising identifier in EN + ZH',
+    adsConsentCopyNames(
+      MESSAGES.en as unknown as Record<string, string>,
+      MESSAGES.zh as unknown as Record<string, string>,
+    ),
+    'the ads offer or Settings row no longer names Google AdMob and the advertising-identifier sharing',
+  );
+  check(
+    '⚠️ guard: a Settings ads row without Google AdMob fails the same predicate',
+    !adsConsentCopyNames(
+      { ...(MESSAGES.en as unknown as Record<string, string>), 'settings.adsSub': 'Optional · only after you agree' },
+      MESSAGES.zh as unknown as Record<string, string>,
+    ),
+  );
 
   const adsInitGateIntact = (src: string): boolean =>
     src.includes('adsInitDecision(')
@@ -6972,6 +7042,15 @@ function telemetryChecks(): void {
   );
   check('privacy.html declares crash/ANR diagnostics as opt-in only',
     /Crash and ANR diagnostics/.test(privacy) && /opt-in only/.test(privacy));
+  check(
+    '⚠️ privacy.html §4 names Google AdMob, the advertising identifier and the UMP consent check (EN + ZH)',
+    privacy.includes('Google AdMob') && /advertising identifier/i.test(privacy)
+      && /consent check \(UMP\)/.test(privacy) && privacy.includes('广告标识符') && privacy.includes('同意检查（UMP）'),
+  );
+  check(
+    '⚠️ privacy.html no longer claims no ad SDK receives personal data (EN + ZH)',
+    !/No ad SDKs receive personal data/i.test(privacy) && !privacy.includes('广告 SDK 不会接收个人资料'),
+  );
   const i18nSrc = read('src/lib/i18n.ts');
   const enNotice = /'privacy\.firstRun':\s*\n?\s*"((?:[^"\\]|\\.)*)"/.exec(i18nSrc)?.[1] ?? '';
   const zhNotice = /'privacy\.firstRun':\s*\n?\s*'((?:[^'\\]|\\.)*)'/.exec(i18nSrc)?.[1] ?? '';

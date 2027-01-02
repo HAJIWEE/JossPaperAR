@@ -3,11 +3,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { initialiseAdsIfConsented, readAdsOfferState, recordAdsOfferAnswer } from '@/lib/ads-consent';
+import { ensureConsentFormShown, initialiseAdsIfConsented, readAdsOfferState, recordAdsOfferAnswer } from '@/lib/ads-consent';
+import { showRewardedAd } from '@/lib/ad-sdk';
 import { t } from '@/lib/i18n';
 import { TOUCH_GAP, TOUCH_TARGET, brand, fontSize, onColorCream, radius, space, surface, text } from '@/theme/tokens';
 
 type Phase = 'loading' | 'ask' | 'granted' | 'declined' | 'unavailable' | 'problem';
+
+/** The AdMob rewarded-ad unit ID. Production IDs come from the Play Console; test IDs for dev. */
+const REWARDED_AD_UNIT_ID = 'ca-app-pub-3940256099942544/5224354917';
 
 export function RewardedAdEntry(): React.JSX.Element | null {
   const [phase, setPhase] = useState<Phase>('loading');
@@ -36,9 +40,19 @@ export function RewardedAdEntry(): React.JSX.Element | null {
           return;
         }
       }
-      await initialiseAdsIfConsented(null, false);
+      // Ask UMP for consent before any ad request (fail-closed: no ad until UMP says it can).
+      const ump = await ensureConsentFormShown();
+      if (!ump.canRequestAds) {
+        // Consent not available — fail closed, show no ad.
+        setBusy(false);
+        setPhase('unavailable');
+        return;
+      }
+      // Initialise the SDK and show the rewarded ad.
+      initialiseAdsIfConsented(ump.canRequestAds, false);
+      const shown = await showRewardedAd(REWARDED_AD_UNIT_ID);
       setBusy(false);
-      setPhase('unavailable');
+      setPhase(shown ? 'granted' : 'unavailable');
     })();
   }, [busy, phase]);
 
@@ -71,6 +85,13 @@ export function RewardedAdEntry(): React.JSX.Element | null {
     return (
       <Text testID="rewarded-ad-unavailable" style={styles.line}>
         {t('reward.adsUnavailable')}
+      </Text>
+    );
+  }
+  if (phase === 'granted') {
+    return (
+      <Text testID="rewarded-ad-granted" style={styles.line}>
+        {t('reward.adsGranted')}
       </Text>
     );
   }

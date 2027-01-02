@@ -34,13 +34,8 @@ export function umpPrivacyOptionsRequired(): boolean {
   return umpState.privacyOptionsRequirementStatus === 'REQUIRED';
 }
 
-/**
- * Calls UMP's `requestConsentInfoUpdate`. Runs independently of the app's own `ads`
- * consent answer — a recorded `ads:false` never means UMP was consulted. Never throws:
- * an unavailable SDK or a failed call is recorded in `getUmpConsentInfo().error` and
- * logged, so the failure is not silent.
- */
-export async function requestConsentInfoUpdate(): Promise<UmpConsentInfo> {
+/** Returns the UMP `AdsConsent` module from the bundled SDK, or `null` if unavailable. */
+function getAdsConsent(): any {
   const moduleName = 'react-native-google-mobile-ads';
   let sdk: any = null;
   try {
@@ -50,8 +45,20 @@ export async function requestConsentInfoUpdate(): Promise<UmpConsentInfo> {
   } catch {
     sdk = null;
   }
+  if (!sdk) return null;
+  return sdk.AdsConsent ?? null;
+}
 
-  if (!sdk) {
+/**
+ * Calls UMP's `AdsConsent.requestInfoUpdate`. Runs independently of the app's own `ads`
+ * consent answer — a recorded `ads:false` never means UMP was consulted. Never throws:
+ * an unavailable SDK or a failed call is recorded in `getUmpConsentInfo().error` and
+ * logged, so the failure is not silent.
+ */
+export async function requestConsentInfoUpdate(): Promise<UmpConsentInfo> {
+  const adsConsent = getAdsConsent();
+
+  if (!adsConsent) {
     // ⚠️ No silent success: record + log the unavailability so it is observable.
     console.warn('[ads-consent] UMP SDK not bundled; requestConsentInfoUpdate is a no-op (sdk_unavailable)');
     umpState = {
@@ -65,11 +72,10 @@ export async function requestConsentInfoUpdate(): Promise<UmpConsentInfo> {
   }
 
   try {
-    const consentManager = sdk.ConsentManager ?? sdk.default?.ConsentManager ?? null;
-    if (!consentManager || typeof consentManager.requestConsentInfoUpdate !== 'function') {
+    if (typeof adsConsent.requestInfoUpdate !== 'function') {
       throw new Error('consent_manager_unavailable');
     }
-    const result = await consentManager.requestConsentInfoUpdate();
+    const result = await adsConsent.requestInfoUpdate();
     const privacyOptionsRequirementStatus: UmpPrivacyOptionsRequirementStatus =
       result?.privacyOptionsRequirementStatus === 'REQUIRED'
         ? 'REQUIRED'
@@ -79,7 +85,7 @@ export async function requestConsentInfoUpdate(): Promise<UmpConsentInfo> {
     umpState = {
       privacyOptionsRequirementStatus,
       canRequestAds: result?.canRequestAds === true,
-      isConsentAvailable: result?.isConsentAvailable === true,
+      isConsentAvailable: result?.isConsentFormAvailable === true,
       error: null,
       updatedAt: Date.now(),
     };
@@ -92,6 +98,51 @@ export async function requestConsentInfoUpdate(): Promise<UmpConsentInfo> {
       error: reason,
       updatedAt: Date.now(),
     };
+    return umpState;
+  }
+}
+
+/**
+ * Requests UMP consent info, presents the consent form when UMP requires it, and returns
+ * the refreshed snapshot. Never throws: failures are recorded in `getUmpConsentInfo().error`
+ * and logged.
+ */
+export async function ensureConsentFormShown(): Promise<UmpConsentInfo> {
+  const before = await requestConsentInfoUpdate();
+  const adsConsent = getAdsConsent();
+  if (!adsConsent || typeof adsConsent.loadAndShowConsentFormIfRequired !== 'function') {
+    return before;
+  }
+
+  try {
+    await adsConsent.loadAndShowConsentFormIfRequired();
+    return await requestConsentInfoUpdate();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.warn('[ads-consent] loadAndShowConsentFormIfRequired failed:', reason);
+    umpState = { ...umpState, error: reason, updatedAt: Date.now() };
+    return umpState;
+  }
+}
+
+/**
+ * Opens the UMP privacy options form and returns the refreshed consent snapshot. Never
+ * throws: failures are recorded in `getUmpConsentInfo().error` and logged.
+ */
+export async function showPrivacyOptionsForm(): Promise<UmpConsentInfo> {
+  const adsConsent = getAdsConsent();
+  if (!adsConsent || typeof adsConsent.showPrivacyOptionsForm !== 'function') {
+    umpState = { ...umpState, error: 'sdk_unavailable', updatedAt: Date.now() };
+    return umpState;
+  }
+
+  try {
+    await adsConsent.showPrivacyOptionsForm();
+    return await requestConsentInfoUpdate();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.warn('[ads-consent] showPrivacyOptionsForm failed:', reason);
+    umpState = { ...umpState, error: reason, updatedAt: Date.now() };
     return umpState;
   }
 }

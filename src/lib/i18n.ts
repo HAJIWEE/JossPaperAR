@@ -111,7 +111,7 @@ export const MESSAGES = {
     // ── the two money confirms' copy ──────────────────────────────────────
     'reward.oneMoreTitle': 'Watch to prepare one more offering.',
     'reward.oneMoreBody':
-      'A short video unlocks one extra photo. Always after the ritual — never during.',
+      'A short video from Google AdMob unlocks one extra photo. Always after the ritual — never during. Your advertising identifier goes to Google only when you watch.',
     'reward.oneMoreWatch': '▶ Watch',
     'reward.oneMoreDecline': 'No thanks',
     'reward.adsOffLine': 'Rewarded ads are off — turn them on in Settings.',
@@ -192,7 +192,7 @@ export const MESSAGES = {
     'settings.analyticsSub': 'Via Sentry · never photos, names or IDs',
     'settings.analyticsFailed': 'That change did not go through — nothing was recorded. Try again.',
     'settings.ads': 'Rewarded ads',
-    'settings.adsSub': 'Optional · only after you agree',
+    'settings.adsSub': 'Optional · Google AdMob · advertising identifier to Google only while on',
     'settings.adsFailed': 'That change did not go through — nothing was recorded. Try again.',
     'settings.consentStale': 'Notice updated — review before sharing',
     'settings.privacyOptions': 'Privacy options',
@@ -522,7 +522,7 @@ export const MESSAGES = {
     'league.momentHeldBody': 'Points reset every week.',
 
     'privacy.firstRun':
-      "Your photos, your ancestors' names and your approximate location stay in your account. We use them only to make your offering. Your photo is sent to our AI partner fal.ai (in the United States) to turn it into an ink-wash style picture. fal.ai does not keep a history of our requests. If you turn on analytics, crash and error reports go to Sentry (de.sentry.io, Germany) and are kept 30 days; they carry no photos, ancestor names, photo identifiers or account identifiers. We never sell your data or use it in ads.",
+      "Your photos, your ancestors' names and your approximate location stay in your account. We use them only to make your offering. Your photo is sent to our AI partner fal.ai (in the United States) to turn it into an ink-wash style picture. fal.ai does not keep a history of our requests. If you turn on analytics, crash and error reports go to Sentry (de.sentry.io, Germany) and are kept 30 days; they carry no photos, ancestor names, photo identifiers or account identifiers. We never sell your data, and your photos, ancestor names and approximate location are never used in ads. Google's consent check (UMP) contacts Google at every app start with the app ID, device and IP address, whether or not ads are on. If you turn on ads, your advertising identifier and device details go to Google AdMob (Google) to show a rewarded ad.",
     'privacy.rawPhotoNote':
       'We delete your original photo automatically 7 days after your offering is made.',
     'privacy.ritualConsent': 'This app saves a record of your offerings. Continue?',
@@ -619,7 +619,7 @@ export const MESSAGES = {
     'reward.balance': '余额 %{points}',
     // ── the two money confirms' copy ──────────────────────────────────────
     'reward.oneMoreTitle': '观看以再备一份供品。',
-    'reward.oneMoreBody': '一段短视频，多一次拍照供品。仅在仪式之后 — 绝不在仪式之中。',
+    'reward.oneMoreBody': '一段来自 Google AdMob 的短视频，让你多一次拍照供品。仅在仪式之后 — 绝不在仪式之中。只有你点击观看时，广告标识符才会发送给 Google。',
     'reward.oneMoreWatch': '▶ 观看',
     'reward.oneMoreDecline': '不用了',
     'reward.adsOffLine': '奖励广告已关闭 — 可在「设置」中开启。',
@@ -698,7 +698,7 @@ export const MESSAGES = {
     'settings.analyticsSub': '经 Sentry 发送 · 绝不含照片、姓名或位置',
     'settings.analyticsFailed': '这次更改未能完成 — 没有记录任何内容。请重试。',
     'settings.ads': '奖励广告',
-    'settings.adsSub': '可选 · 只有你同意后才会启用',
+    'settings.adsSub': '可选 · Google AdMob · 仅在开启时将广告标识符发送给 Google',
     'settings.adsFailed': '这次更改未能完成 — 没有记录任何内容。请重试。',
     'settings.consentStale': '通知已更新 — 请先重新确认',
     'settings.privacyOptions': '隐私选项',
@@ -1015,7 +1015,7 @@ export const MESSAGES = {
     'league.momentHeldBody': '功德点每周重置。',
 
     'privacy.firstRun':
-      '你的照片、先人姓名和大致位置只保存在你的账号中，仅用于制作供品。你的照片会发送给我们的 AI 合作伙伴 fal.ai（美国）来生成水墨供品。fal.ai 不会保存我们的请求记录。开启数据分析后，崩溃与错误报告会发送到 Sentry（de.sentry.io，德国）并保留 30 天；其中不含照片、先人姓名、照片编号或账户标识。我们绝不会出售你的资料，也不会用于广告。',
+      '你的照片、先人姓名和大致位置只保存在你的账号中，仅用于制作供品。你的照片会发送给我们的 AI 合作伙伴 fal.ai（美国）来生成水墨供品。fal.ai 不会保存我们的请求记录。开启数据分析后，崩溃与错误报告会发送到 Sentry（de.sentry.io，德国）并保留 30 天；其中不含照片、先人姓名、照片编号或账户标识。我们绝不会出售你的资料；照片、先人姓名和大致位置也绝不会用于广告。Google 的同意检查（UMP）会在每次应用启动时收到应用 ID、设备与 IP 地址，无论是否开启广告。若你开启广告，广告标识符与设备信息会发送给 Google AdMob（Google）以展示激励广告。',
     'privacy.rawPhotoNote': '供品完成 7 天后，我们会自动删除你的原始照片。',
     'privacy.ritualConsent': '此应用会记录你的供奉。是否继续？',
     'privacy.analyticsOptIn': '分享匿名使用情况与崩溃诊断（通过 Sentry）以帮助改进 — 绝不包含照片、姓名、位置或账户标识。',

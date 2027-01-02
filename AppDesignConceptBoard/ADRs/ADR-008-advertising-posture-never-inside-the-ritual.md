@@ -120,4 +120,6 @@ The research found **five** classes to block, not three — and, more importantl
 
 *Drafted 2026-10-05 (Session 29) as SCRUM-55, then **accepted the same day**: the PM answered A–D on **SCRUM-62**. **A → A3** (rewarded photo allowed, never framed as a reward on a ritual screen) · **B → 2 on app start / 3 in a row post-ritual** · **C → Singapore practice now, structured as data for other Chinese diasporas** · **D → strong NO**, widened by the clause-D research (**SCRUM-63**, landed 2026-10-05 → [[../21-ad-category-denylist|doc 21]]) from three classes to **five**, with **alcohol the only one not compelled by Singapore law**. That research **unblocked the SDK choice**; the list is now code plus a gate (`src/domain/adCategories.ts` · `check:ads`). No SDK is integrated at MVP; the app is ad-free regardless.*
 
+*Amended 2027-01-02 (SCRUM-142, PR #237): clause 4's "no SDK at MVP" is superseded — `react-native-google-mobile-ads@^17.6.1` (Google AdMob, Google test IDs) is integrated for the post-ritual rewarded ad behind the opt-in `ads` consent + UMP `canRequestAds` (fail-closed). The placement rule (clauses 1–3) and clause 5's disclosure duty are unchanged; the data-safety disclosure is doc 13 §1 row 12, doc 23 §4b/§4d and `public/privacy.html` (EN + ZH, effective 2 January 2027).*
+
 ---

@@ -27,6 +27,7 @@
     "npm:expo@~57.0.34": "57.0.34_@expo+dom-webview@57.0.1_@expo+metro-runtime@57.0.19_react@19.2.3_react-dom@19.3.1_react-native@0.86.3_@babel+core@7.29.16_@react-native+metro-config@0.88.1_@types+react@19.2.18_expo-linking@57.0.14_expo-router@57.0.32_react-native-gesture-handler@3.5.0_react-native-reanimated@4.8.0_react-native-safe-area-context@5.7.0_react-native-screens@4.26.2_react-native-worklets@0.14.0_typescript@6.0.3",
     "npm:i18n-js@^4.5.3": "4.5.4",
     "npm:react-dom@^19.2.3": "19.3.1_react@19.2.3",
+    "npm:react-native-google-mobile-ads@^17.6.1": "17.6.1_expo@57.0.34_react@19.2.3_react-native@0.86.3",
     "npm:react-native-qrcode-svg@^6.3.26": "6.3.56_react@19.2.3_react-native@0.86.3_react-native-svg@15.15.4_@babel+core@7.29.16_@react-native+metro-config@0.88.1_@types+react@19.2.18",
     "npm:react-native-safe-area-context@5.7": "5.7.0_react@19.2.3_react-native@0.86.3_@babel+core@7.29.16_@react-native+metro-config@0.88.1_@types+react@19.2.18",
     "npm:react-native-screens@4.26": "4.26.2_react@19.2.3_react-native@0.86.3_@babel+core@7.29.16_@react-native+metro-config@0.88.1_@types+react@19.2.18",
@@ -1027,6 +1028,9 @@
         "js-yaml"
       ],
       "bin": true
+    },
+    "@iabtcf/core@1.5.6": {
+      "integrity": "sha512-u2q9thI9vLurYZdGtyJsDYOqoeLc4EgQsYGSc+UVibYII61B/ENJPZS6eFlML1F0hSoTR/goptpo5nGRDkKd2w=="
     },
     "@isaacs/nonrecursive-glob-match@1.1.0": {
       "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
@@ -2297,6 +2301,9 @@
     },
     "depd@2.0.0": {
       "integrity": "sha512-g7nH6P6dyDioJogAAGprGpCtVImJhpPk/roCzdb3fIh61/s/nPsfR6onyMwkCAR/OlC3yBC0lESvUoQEAssIrw=="
+    },
+    "dequal@2.0.3": {
+      "integrity": "sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA=="
     },
     "destroy@1.2.0": {
       "integrity": "sha512-2sJGJTaXIIaR1w4iJSNoN0hnMY7Gpc/n8D4qSCJw8QqFWXf7cuAgnEHxBpweaVcPevC2l3KpjYCx3NypQQgaJg=="
@@ -3913,6 +3920,19 @@
         "react-native"
       ]
     },
+    "react-native-google-mobile-ads@17.6.1_expo@57.0.34_react@19.2.3_react-native@0.86.3": {
+      "integrity": "sha512-5PcTIwxq59K4VL62O9T2Q9odkG+9uNyi8VXB4YxM/3Xp00/lozfN8eCPeZHzmWW3/yxahHdA1WjeuQ9wa4Hitw==",
+      "dependencies": [
+        "@iabtcf/core",
+        "expo",
+        "react",
+        "react-native",
+        "use-deep-compare-effect"
+      ],
+      "optionalPeers": [
+        "expo"
+      ]
+    },
     "react-native-is-edge-to-edge@1.3.1_react@19.2.3_react-native@0.86.3_@babel+core@7.29.16_@react-native+metro-config@0.88.1_@types+react@19.2.18": {
       "integrity": "sha512-NIXU/iT5+ORyCc7p0z2nnlkouYKX425vuU1OEm6bMMtWWR9yvb+Xg5AZmImTKoF9abxCPqrKC3rOZsKzUYgYZA==",
       "dependencies": [
@@ -4467,6 +4487,14 @@
         "@types/react"
       ]
     },
+    "use-deep-compare-effect@1.8.1_react@19.2.3": {
+      "integrity": "sha512-kbeNVZ9Zkc0RFGpfMN3MNfaKNvcLNyxOAAd9O4CBZ+kCBXXscn9s/4I+8ytUER4RDpEYs5+O6Rs4PqiZ+rHr5Q==",
+      "dependencies": [
+        "@babel/runtime",
+        "dequal",
+        "react"
+      ]
+    },
     "use-latest-callback@0.2.6_react@19.2.3": {
       "integrity": "sha512-FvRG9i1HSo0wagmX63Vrm8SnlUU3LMM3WyZkQ76RnslpBrX694AdG4A0zQBx2B3ZifFA0yv/BaEHGBnEax5rZg==",
       "dependencies": [
@@ -4676,6 +4704,7 @@
         "npm:expo@~57.0.34",
         "npm:i18n-js@^4.5.3",
         "npm:react-dom@^19.2.3",
+        "npm:react-native-google-mobile-ads@^17.6.1",
         "npm:react-native-qrcode-svg@^6.3.26",
         "npm:react-native-safe-area-context@5.7",
         "npm:react-native-screens@4.26",
