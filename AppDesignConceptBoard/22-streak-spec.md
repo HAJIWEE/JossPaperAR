@@ -173,7 +173,46 @@ True regardless of the decision: because a miss does not touch `streaks` (§2.3)
 
 ⚠️ **The 4h reminder used to land at 04:00 SGT** — and doc 04 names *"engagement-baiting at unsocial hours"* as exactly the pattern to avoid. It was never a copy problem; it was the boundary. With the expiry at the user's own midnight the same three offsets become **12:00 / 20:00 / 23:00 local — all sane**, and this is now *derived* rather than hoped for.
 
-✅ **The test prints it on every run**, so the number is visible rather than assumed — and it is a number to READ, not a gate, because the reminders are client-side and nothing schedules them yet (§5.1).
+✅ **The test prints it on every run**, so the number is visible rather than assumed — and it is a number to READ, not a gate, because the reminders are client-side (§5.3).
+
+### 5.3 · AS BUILT — client-local reminders (`SCRUM-154`)
+
+The three reminders ship as **client-local notifications**: the device computes the three instants
+from the streak's **server** expiry and schedules them with `expo-notifications`. There is no
+server push.
+
+| Piece | File | Contract |
+|---|---|---|
+| Pure rules | `src/lib/streak-reminders.ts` | `REMINDER_OFFSETS_HOURS = [12, 4, 1]` — three, no more. `scheduleReminders(expiryMs, nowMs)` keeps only offsets whose fire time (`expiryMs − offset`) is still in the future; an expiry at or before `nowMs`, or a non-finite input, returns `[]`. Ids are deterministic: `streak-reminder:<expiryMs>:<offset>h` (`reminderId` / `reminderIdsFor`). `OFFSET_TO_KEY` maps 12/4/1 to `reminders.in12` / `reminders.in4` / `reminders.in1`; `reminderKeyFor` returns `null` for any other offset. `remindersEnabled(osGranted, userPreference)` = OS permission AND stored opt-in |
+| Native calls | `src/lib/streak-notifications.ts` | `configureStreakNotifications()` installs the foreground notification handler — called once at module scope in `src/app/_layout.tsx`. `requestStreakReminderPermission()` asks the OS (returns whether granted). `scheduleStreakReminders(expiryMs)` schedules the ≤ 3 reminders as `DATE`-trigger notifications and does nothing unless `remindersEnabled(OS granted, stored opt-in)`; it resolves the copy through `reminderKeyFor` + `t()`. `cancelStreakReminders(expiryMs)` cancels that expiry's three ids; `cancelAllStreakReminders()` cancels every scheduled notification whose identifier starts with `streak-reminder:` |
+| Stored opt-in | `src/lib/reminders-pref.ts` | one AsyncStorage boolean, key `josspaperar.reminders.enabled`. A missing or unreadable value reads `false` |
+| Settings | `src/app/settings.tsx` | the toggle is ON only when `remindersEnabled(osGranted, pref)`. Switching ON asks the OS permission (the system prompt — the permission is asked here, with context, not on first launch), stores the opt-in, and schedules against the server expiry. Switching OFF stores the opt-out and cancels every reminder. A denied permission leaves the toggle OFF and nothing else in the app changes: `settings.notificationsOff` ("Off — permission not granted") for an OS denial, `settings.notificationsOffByChoice` for a user opt-out |
+| Cancel on burn | `src/app/reward.tsx` | on a `result.kind === 'ok'` burn receipt: `cancelAllStreakReminders()`, then `scheduleStreakReminders(server period_end)` — the old set is cancelled first and the new period's set is scheduled from the server's new `period_end` (skipped when the opt-in is off) |
+| Expiry source | `supabase/migrations/20270101120000_home_summary_period_end.sql` + `20270102160000_home_summary_photo_credits_restore.sql`, `src/lib/home-api.ts`, `src/lib/home-panels.ts` | `home_summary()` returns `streak_period_end` (the server's `streaks.period_end`) alongside `tribute_total`, `streak_days` and `photo_credits`; `home-api.ts` converts it to `streakPeriodEndMs` and `home-panels.ts` carries it. A device never derives the deadline from its own clock |
+| Copy | `src/lib/i18n.ts` | `reminders.in12` / `reminders.in4` / `reminders.in1` in EN and 中文 |
+
+⚠️ **Exactly three, no aggression.** No drip, no escalation, no fourth offset — §5.1's ruling.
+The settings row's sub copy names the three local times (`settings.notificationsSub`).
+
+⚠️ **A reminder that fires after a burn is the failure that loses trust.** The cancel runs on the
+same successful-burn path as the reschedule, before it, and covers a miss as well as an award.
+
+⚠️ **The OS denial is authoritative.** `remindersEnabled` returns `false` whenever the OS
+permission is not granted, whatever the stored preference says, so the UI can never show
+"reminders on" over a denied permission.
+
+⚠️ **Build requirement.** `expo-notifications` is a native module (`~57.0.26`, installed with
+`npx expo install`), so the app no longer runs in Expo Go — it needs a development/preview build
+(`eas build --profile preview --platform android`, or `--profile development` for a Metro-driven
+build). `expo-notifications` uses Expo's built-in notification handler; no FCM/APNs credentials are
+needed for local scheduling.
+
+**Asserted:** `check:lib` `streakReminderChecks()` — three offsets, never-in-past (5 h window → 2,
+30 min → 0), expired/invalid inputs → empty, deterministic ids, id count, key mapping, and the
+permission predicate; plus source-wiring checks (the scheduler reads the stored preference, the
+settings toggle writes it on both branches, the burn path cancels + reschedules, and the handler is
+installed at boot). `supabase/tests/credits_boot_chip.sql` H8 pins `home_summary().streak_period_end`
+(NULL with no streaks row, the row's `period_end` with one).
 
 ## 6 · The three questions, ANSWERED — `SCRUM-112`, PM, 2026-10-11
 
