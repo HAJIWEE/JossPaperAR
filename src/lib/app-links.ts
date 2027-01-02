@@ -525,6 +525,11 @@ export function validateWranglerConfig(text: string): string[] {
 /**
  * Validate `_redirects` — the STORE FALLBACK, plus the "no redirects" rule.
  *
+ * SCRUM-289: `/join/:code` carries the invite code as a Play `referrer` so a
+ * fresh install can read it back in-app. `/join/*` is the fallback for paths
+ * that did not match `:code` (no code, or an unexpected shape) — same listing,
+ * no referrer. Both must land on the Play listing for the package.
+ *
  * ⚠️ Apple, verbatim: *"You must host the file using `https://` with a valid
  * certificate and with **no redirects**."* So a rule touching `/.well-known/` is
  * not a style problem — it silently breaks the iOS association.
@@ -533,18 +538,41 @@ export function validateRedirects(text: string, packageName: string): string[] {
   const problems: string[] = [];
   const rules = parseRedirects(text);
   const joinPath = `${APP_LINKS_PATH_PREFIX}/*`;
-  const joinRule = rules.find((rule) => rule.source === joinPath || rule.source === APP_LINKS_PATH_PREFIX);
-  if (!joinRule) {
-    problems.push(`no rule redirects ${joinPath} — opened in a browser, the link would dead-end`);
-  } else {
-    const expected = playListingUrl(packageName);
-    if (joinRule.destination !== expected) {
-      problems.push(`${joinPath} must point at ${expected} (it is ${JSON.stringify(joinRule.destination)})`);
-    }
-    if (!(joinRule.code >= 300 && joinRule.code < 400)) {
-      problems.push(`${joinPath} must use a redirect status (3xx) — it is ${joinRule.code}`);
+  const expected = playListingUrl(packageName);
+
+  // The primary rule carries the referrer. It must exist and land on the listing.
+  const referralRule = rules.find(
+    (rule) =>
+      rule.source === '/join/:code' &&
+      rule.destination.includes('&referrer=') &&
+      rule.destination.startsWith(expected + '&'),
+  );
+  if (!referralRule) {
+    problems.push(
+      `no rule redirects ${joinPath} with a referrer (a deferred invite would not carry) — expected ${JSON.stringify(`${expected}&referrer=code%3D:code`)}`,
+    );
+  }
+
+  // The fallback rule must exist and land on the listing without a referrer.
+  const fallbackRule = rules.find(
+    (rule) => rule.source === '/join/*' && rule.destination === expected,
+  );
+  if (!fallbackRule) {
+    problems.push(
+      `no fallback rule for ${joinPath} without a referrer — expected ${JSON.stringify(expected)}`,
+    );
+  }
+
+  // Any `/join/`-prefixed rule must be one of the two above, and must be 3xx.
+  const joinRules = rules.filter(
+    (rule) => rule.source === '/join/:code' || rule.source === '/join/*',
+  );
+  for (const rule of joinRules) {
+    if (!(rule.code >= 300 && rule.code < 400)) {
+      problems.push(`${rule.source} must use a redirect status (3xx) — it is ${rule.code}`);
     }
   }
+
   for (const rule of rules) {
     if (rule.source.includes('.well-known')) {
       problems.push(
