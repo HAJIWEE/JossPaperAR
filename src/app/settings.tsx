@@ -59,6 +59,7 @@ import { clearOnboarded } from '@/lib/onboarded';
 import {
   getUmpConsentInfo,
   requestConsentInfoUpdate,
+  showPrivacyOptionsForm,
   umpPrivacyOptionsRequired,
 } from '@/lib/ads-consent';
 import { ScreenHud } from '@/components/screen-hud';
@@ -240,7 +241,7 @@ const openPrivacyOptions = useCallback(() => {
     setUmpProblem(null);
     setUmpBusy(true);
     void (async () => {
-      const info = await requestConsentInfoUpdate();
+      const info = await showPrivacyOptionsForm();
       setUmpBusy(false);
       setUmpRequired(info.privacyOptionsRequirementStatus === 'REQUIRED');
       if (info.error) {

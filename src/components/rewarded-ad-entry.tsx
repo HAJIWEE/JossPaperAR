@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { initialiseAdsIfConsented, readAdsOfferState, recordAdsOfferAnswer, requestConsentInfoUpdate } from '@/lib/ads-consent';
+import { ensureConsentFormShown, initialiseAdsIfConsented, readAdsOfferState, recordAdsOfferAnswer } from '@/lib/ads-consent';
 import { showRewardedAd } from '@/lib/ad-sdk';
 import { t } from '@/lib/i18n';
 import { TOUCH_GAP, TOUCH_TARGET, brand, fontSize, onColorCream, radius, space, surface, text } from '@/theme/tokens';
@@ -41,8 +41,8 @@ export function RewardedAdEntry(): React.JSX.Element | null {
         }
       }
       // Ask UMP for consent before any ad request (fail-closed: no ad until UMP says it can).
-      const ump = await requestConsentInfoUpdate();
-      if (!ump.isConsentAvailable || !ump.canRequestAds) {
+      const ump = await ensureConsentFormShown();
+      if (!ump.canRequestAds) {
         // Consent not available — fail closed, show no ad.
         setBusy(false);
         setPhase('unavailable');
