@@ -5636,9 +5636,64 @@ function consentChecks(): void {
   check('⚠️ guard: an unconditional ad SDK init fails the same predicate',
     !adsInitGateIntact(adsFlowSrc.replace("decision === 'INIT_PERSONALIZED'", 'true')));
 
+  const rewardScreenSrc = stripComments(read('src/app/reward.tsx'));
   const rewardScreenCode = codeOnly(read('src/app/reward.tsx'));
   check('⚠️ SCRUM-301: the reward screen wires the rewarded-ad entry component',
     /const REWARDED_AD_ENTRY[^=]*=\s*RewardedAdEntry\s*;/.test(rewardScreenCode));
+
+  /**
+   * ⚠️⚠️ SCRUM-142 — the reward-grant gate pins: the granted line renders only after
+   * `submit_ad_grant` recorded the credit, a persisted `ads` grant re-shows the offer card,
+   * the ad SDK init stays behind INIT_PERSONALIZED, the entry is passed the receipt's burn id,
+   * and the client RPC call carries the user id, the derived key and the post-ritual payload.
+   */
+  check('⚠️⚠️ SCRUM-142: the granted reward copy exists in both locales (reward.adsGranted)',
+    keyInBothLocales('reward.adsGranted'));
+
+  const adsGrantGateIntact = (src: string): boolean =>
+    /setPhase\(\s*state\s*===\s*'granted'\s*\?\s*'consented'\s*:\s*state\s*\)/.test(src)
+      && /decision\s*!==\s*'INIT_PERSONALIZED'/.test(src)
+      && /const\s+grant\s*=\s*await\s+submitAdGrant\(\s*ritualId\s*,\s*newIdempotencyKey\(\s*'ad'\s*,/.test(src)
+      && /if\s*\(\s*grant\.ok\s*\)\s*\{\s*setPhase\('granted'\)/.test(src)
+      && /setPhase\('reward_not_credited'\)/.test(src);
+  check('⚠️⚠️ SCRUM-142: the granted phase renders only after submitAdGrant succeeds, and a persisted grant re-shows the offer card',
+    adsGrantGateIntact(adsEntrySrc),
+    'the granted copy can render without a recorded ad grant, or a persisted consent skips the offer card');
+  check('⚠️ guard: a persisted grant mapped straight to the granted phase fails the same predicate',
+    !adsGrantGateIntact(adsEntrySrc.replace("state === 'granted' ? 'consented' : state", 'state')));
+  check('⚠️ guard: an ungated ad SDK init fails the same predicate',
+    !adsGrantGateIntact(adsEntrySrc.replace("decision !== 'INIT_PERSONALIZED'", 'false')));
+  check('⚠️ guard: a grant call without the burn id fails the same predicate',
+    !adsGrantGateIntact(adsEntrySrc.replace('submitAdGrant(ritualId,', "submitAdGrant('',")));
+  check('⚠️ guard: a granted phase entered without grant.ok fails the same predicate',
+    !adsGrantGateIntact(adsEntrySrc.replace('if (grant.ok) {', 'if (true) {')));
+  check('⚠️ guard: a refused grant routed to unavailable instead of reward_not_credited fails the same predicate',
+    !adsGrantGateIntact(adsEntrySrc.replace("setPhase('reward_not_credited')", "setPhase('unavailable')")));
+
+  const adGrantApiSrc = stripComments(read('src/lib/ad-grant-api.ts'));
+  const adGrantApiCallIntact = (src: string): boolean =>
+    /auth\.getUser\(\)/.test(src)
+      && /rpc\(\s*'submit_ad_grant'\s*,\s*\{/.test(src)
+      && /p_user_id\s*:\s*userId/.test(src)
+      && /p_inputs\s*:\s*adGrantPayload\(\s*\{\s*adJobId\s*,\s*ritualId\s*,\s*appStart\s*:\s*false\s*\}\s*\)/.test(src)
+      && /p_idempotency_key\s*:\s*adGrantIdempotencyKey\(\s*adJobId\s*\)/.test(src);
+  check('⚠️⚠️ SCRUM-142: the client submits the ad grant with the user id, the derived key and the post-ritual payload',
+    adGrantApiCallIntact(adGrantApiSrc),
+    'the submit_ad_grant call shape lost its user id, derived key or post-ritual payload');
+  check('⚠️ guard: a grant without the post-ritual payload fails the same predicate',
+    !adGrantApiCallIntact(adGrantApiSrc.replace('appStart: false', 'appStart: true')));
+  check('⚠️ guard: a grant without the derived idempotency key fails the same predicate',
+    !adGrantApiCallIntact(adGrantApiSrc.replace('adGrantIdempotencyKey(adJobId)', 'adJobId')));
+  check('⚠️ guard: a grant addressed to another RPC fails the same predicate',
+    !adGrantApiCallIntact(adGrantApiSrc.replace("'submit_ad_grant'", "'submit_burn'")));
+
+  const rewardEntryWiredToBurn = (src: string): boolean =>
+    /<\s*REWARDED_AD_ENTRY\s+ritualId=\{\s*receipt\.burn_id\s*\}\s*\/>/.test(src);
+  check('⚠️⚠️ SCRUM-142: the reward screen passes the receipt burn id to the rewarded-ad entry',
+    rewardEntryWiredToBurn(rewardScreenSrc),
+    'the rewarded-ad entry is rendered without ritualId={receipt.burn_id}');
+  check('⚠️ guard: a rewarded-ad entry rendered without the burn id fails the same predicate',
+    !rewardEntryWiredToBurn(rewardScreenSrc.replace('ritualId={receipt.burn_id}', '')));
 }
 
 /**
