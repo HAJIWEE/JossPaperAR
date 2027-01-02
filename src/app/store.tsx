@@ -218,6 +218,8 @@ export default function StoreScreen() {
    * `purchase_item` takes a key at all. A fresh key per attempt would defeat it entirely.
    */
   const [buyKey, setBuyKey] = useState('');
+  /** ⚠️ Re-entry guard for the cash purchase flow. Prevents double-tap from launching two billing sheets. */
+  const [cashInProgress, setCashInProgress] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -264,11 +266,13 @@ const confirmBuy = useCallback(async () => {
 
   const confirmCash = useCallback(async () => {
     if (buying === null) return;
+    if (cashInProgress) return; // re-entry guard
     const productId = productForCode(buying.code);
     if (productId === null) {
       setBuyIssue(t('store.refusedUnknown'));
       return;
     }
+    setCashInProgress(true);
     setBuying(null);
     setBuyIssue(null);
     try {
@@ -282,8 +286,10 @@ const confirmBuy = useCallback(async () => {
       await load();
     } catch {
       setBuyIssue(t('store.billingFailed'));
+    } finally {
+      setCashInProgress(false);
     }
-  }, [buying, load]);
+  }, [buying, cashInProgress, load]);
 
   /**
    * The modal serves both catalogues: it resolves the code against each in turn, and neither lookup
