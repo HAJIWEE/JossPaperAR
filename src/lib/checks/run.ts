@@ -5380,20 +5380,25 @@ function consentChecks(): void {
 
   /**
    * ⚠️ SCRUM-142: first-run notice ad-disclosure pins, EN + ZH.
+   *
+   * The UMP app-start contact statement must stand on its own (unconditional),
+   * separate from the "If you turn on ads" sentence.
    */
   const firstRunAdDisclosure = (en: string, zhText: string): boolean =>
     !/use it in ads/i.test(en)
     && /never used in ads/i.test(en)
     && en.includes('Google AdMob')
     && /advertising identifier/i.test(en)
+    && en.includes('Google\'s consent check (UMP) contacts Google at every app start with the app ID, device and IP address, whether or not ads are on.')
     && zhText.includes('也绝不会用于广告')
     && zhText.includes('Google AdMob')
-    && zhText.includes('广告标识符');
+    && zhText.includes('广告标识符')
+    && zhText.includes('Google 的同意检查（UMP）会在每次应用启动时收到应用 ID、设备与 IP 地址，无论是否开启广告。');
 
   check(
-    '⚠️⚠️ SCRUM-142: EN + ZH first-run notices scope the ad negative and name Google AdMob + the advertising identifier',
+    '⚠️⚠️ SCRUM-142: EN + ZH first-run notices scope the ad negative, name Google AdMob + the advertising identifier, and state the UMP app-start contact unconditionally',
     firstRunAdDisclosure(enNotice, zhNotice),
-    `EN tail: "${enNotice.slice(-120)}"`,
+    `EN tail: "${enNotice.slice(-160)}"`,
   );
   check(
     '⚠️ guard: the old blanket "use it in ads" wording fails the same predicate',
@@ -5402,6 +5407,16 @@ function consentChecks(): void {
   check(
     '⚠️ guard: dropping Google AdMob from the EN notice fails the same predicate',
     !firstRunAdDisclosure(enNotice.replace('Google AdMob', 'a partner'), zhNotice),
+  );
+  check(
+    '⚠️ guard: the conditional UMP wording (inside the ads sentence, no standalone clause) fails the same predicate',
+    !firstRunAdDisclosure(
+      enNotice.replace(
+        'Google\'s consent check (UMP) contacts Google at every app start with the app ID, device and IP address, whether or not ads are on.',
+        '',
+      ),
+      zhNotice.replace('Google 的同意检查（UMP）会在每次应用启动时收到应用 ID、设备与 IP 地址，无论是否开启广告。', ''),
+    ),
   );
 
   /**

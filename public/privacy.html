@@ -57,7 +57,7 @@ h1{font-size:1.4rem}
 <li><strong>Device and session id</strong> — identifies this device before an account exists. No NRIC, phone, or contacts collected in-app.</li>
 <li><strong>Usage analytics</strong> — opt-in only, off by default; never photos, names, or location.</li>
 <li><strong>Crash and 'Application Not Responding' (ANR) errors</strong> — opt-in only, collected with the analytics switch: error stack traces, breadcrumb events, device model, OS version and app version. Never photos, ancestor names, photo identifiers, account email, or precise location.</li>
-<li><strong>Advertising identifier</strong> — only when you turn ads on: the advertising ID and device details are sent to Google's advertising service (Google AdMob, Google) to show a rewarded ad. Google's consent check (UMP) is contacted at every app start with the app ID, device and IP address. Never photos, ancestor names, or location.</li>
+<li><strong>Advertising identifier</strong> — only when you turn ads on: the advertising ID and device details are sent to Google's advertising service (Google AdMob, Google) to show a rewarded ad. Never photos, ancestor names, or location. Separately, Google's consent check (UMP) is contacted at every app start with the app ID, device and IP address, whether or not ads are on.</li>
 <li><strong>IP address</strong> — We keep your IP address for 2 days to prevent abuse (too many offerings from the same network). It is deleted automatically after 2 days.</li>
 </ul>
 <p><strong>Never collected:</strong> NRIC or ID documents, contact lists, precise GPS trails, payment cards (Google Play Billing handles purchases).</p>
@@ -113,7 +113,7 @@ h1{font-size:1.4rem}
 <li><strong>设备和会话 id</strong>——在账号存在之前识别这台设备；不会收集身份证号、电话或通讯录。</li>
 <li><strong>使用分析</strong>——仅在你开启时收集，默认关闭；绝不会收集照片、姓名或位置。</li>
 <li><strong>崩溃与「应用无响应」（ANR）诊断</strong>——仅在你开启数据分析时收集：错误堆栈轨迹、面包屑事件、设备型号、系统版本与应用版本。绝不含照片、先人姓名、照片编号、账号邮箱或精确位置。</li>
-<li><strong>广告标识符</strong>——仅在你开启广告时：广告 ID 与设备信息会发送给 Google 的广告服务（Google AdMob，Google），用于展示激励广告。Google 的同意检查（UMP）会在每次应用启动时收到应用 ID、设备与 IP 地址。绝不含照片、先人姓名或位置。</li>
+<li><strong>广告标识符</strong>——仅在你开启广告时：广告 ID 与设备信息会发送给 Google 的广告服务（Google AdMob，Google），用于展示激励广告。绝不含照片、先人姓名或位置。另外，Google 的同意检查（UMP）会在每次应用启动时收到应用 ID、设备与 IP 地址，无论是否开启广告。</li>
 <li><strong>IP 地址</strong>——我们会保留你的 IP 地址 2 天，以防止滥用（同一网络发出过多供奉）；2 天后自动删除。</li>
 </ul>
 <p><strong>绝不会收集：</strong>身份证号或身份证件、通讯录、精确 GPS 轨迹、支付卡（Google Play 结算处理购买）。</p>

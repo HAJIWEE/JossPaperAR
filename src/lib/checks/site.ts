@@ -215,6 +215,29 @@ check(
     && privacy.includes('<tr><td>广告标识符（仅在开启广告时）</td>'),
 );
 
+/* §1 UMP statement: the at-every-app-start contact is stated unconditionally, outside the ads opt-in clause. */
+const s1AdEn = /<li><strong>Advertising identifier<\/strong>[^\n]*/.exec(privacy)?.[0] ?? '';
+const s1AdZh = /<li><strong>广告标识符<\/strong>[^\n]*/.exec(privacy)?.[0] ?? '';
+const s1UmpUnconditional = (enBullet: string, zhBullet: string): boolean =>
+  enBullet.includes('Separately, Google\'s consent check (UMP) is contacted at every app start with the app ID, device and IP address, whether or not ads are on.')
+  && zhBullet.includes('另外，Google 的同意检查（UMP）会在每次应用启动时收到应用 ID、设备与 IP 地址，无论是否开启广告。');
+check(
+  '⚠️ privacy.html §1 advertising-identifier bullets were extracted, EN + ZH',
+  s1AdEn.length > 80 && s1AdZh.length > 40,
+  `en=${s1AdEn.length} zh=${s1AdZh.length}`,
+);
+check(
+  '⚠️ privacy.html §1 states the UMP app-start contact unconditionally, outside the ads opt-in clause (EN + ZH)',
+  s1UmpUnconditional(s1AdEn, s1AdZh),
+);
+check(
+  '⚠️ guard: the conditional §1 UMP wording fails the same predicate',
+  !s1UmpUnconditional(
+    '<li><strong>Advertising identifier</strong> — only when you turn ads on: the advertising ID and device details are sent to Google\'s advertising service (Google AdMob, Google) to show a rewarded ad. Google\'s consent check (UMP) is contacted at every app start with the app ID, device and IP address. Never photos, ancestor names, or location.</li>',
+    '<li><strong>广告标识符</strong>——仅在你开启广告时：广告 ID 与设备信息会发送给 Google 的广告服务（Google AdMob，Google），用于展示激励广告。Google 的同意检查（UMP）会在每次应用启动时收到应用 ID、设备与 IP 地址。绝不含照片、先人姓名或位置。</li>',
+  ),
+);
+
 // ─── TERMS OF SERVICE (public/terms.html) ─────────────────────────────────────
 const terms = read('public/terms.html');
 check('terms.html exists and is non-trivial', terms.length > 1000);
