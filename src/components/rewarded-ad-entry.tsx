@@ -2,7 +2,7 @@
 
 import * as Crypto from 'expo-crypto';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { submitAdGrant } from '@/lib/ad-grant-api';
 import { ensureConsentFormShown, initialiseAdsIfConsented, readAdsOfferState, recordAdsOfferAnswer } from '@/lib/ads-consent';
@@ -16,6 +16,9 @@ type Phase = 'loading' | 'ask' | 'consented' | 'granted' | 'declined' | 'unavail
 
 /** The AdMob rewarded-ad unit ID. Production IDs come from the Play Console; test IDs for dev. */
 const REWARDED_AD_UNIT_ID = 'ca-app-pub-3940256099942544/5224354917';
+
+/** Half-cycle duration of the loading placeholder pulse, in milliseconds. */
+const SKELETON_PULSE_MS = 600;
 
 /** Props of the post-ritual rewarded-ad entry. `ritualId` is the burn the grant is booked against. */
 export type RewardedAdEntryProps = { readonly ritualId: string };
@@ -81,7 +84,7 @@ export function RewardedAdEntry({ ritualId }: RewardedAdEntryProps): React.JSX.E
     })();
   }, [busy]);
 
-  if (phase === 'loading') return null;
+  if (phase === 'loading') return <RewardedAdSkeleton />;
   if (phase === 'declined') {
     return (
       <Text testID="rewarded-ad-off" style={styles.line}>
@@ -145,6 +148,56 @@ export function RewardedAdEntry({ ritualId }: RewardedAdEntryProps): React.JSX.E
   );
 }
 
+/** The loading placeholder shown while the ads offer state is read. */
+function RewardedAdSkeleton(): React.JSX.Element {
+  const [pulse] = useState(() => new Animated.Value(0.4));
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (live) setReduceMotion(enabled);
+    });
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    return () => {
+      live = false;
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      pulse.setValue(0.6);
+      return;
+    }
+    const timing = { duration: SKELETON_PULSE_MS, easing: Easing.inOut(Easing.ease), useNativeDriver: true, isInteraction: false };
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 0.75, ...timing }),
+        Animated.timing(pulse, { toValue: 0.35, ...timing }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse, reduceMotion]);
+
+  return (
+    <View
+      testID="rewarded-ad-loading"
+      style={styles.card}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityState={{ busy: true }}
+    >
+      <Animated.View style={[styles.skeletonBar, styles.skeletonTitle, { opacity: pulse }]} />
+      <Animated.View style={[styles.skeletonBar, styles.skeletonBody, { opacity: pulse }]} />
+      <View style={styles.actions}>
+        <Animated.View style={[styles.skeletonButton, { opacity: pulse }]} />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   card: {
     marginTop: space.xl,
@@ -185,4 +238,8 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
   pressed: { opacity: 0.75 },
+  skeletonBar: { backgroundColor: brand.muted, borderRadius: radius.sm },
+  skeletonTitle: { width: '55%', height: 20 },
+  skeletonBody: { width: '80%', height: 12, marginTop: space.sm },
+  skeletonButton: { width: 112, height: TOUCH_TARGET, borderRadius: radius.pill, backgroundColor: brand.muted },
 });
