@@ -65,11 +65,11 @@ export async function requestConsentInfoUpdate(): Promise<UmpConsentInfo> {
   }
 
   try {
-    const consentManager = sdk.ConsentManager ?? sdk.default?.ConsentManager ?? null;
-    if (!consentManager || typeof consentManager.requestConsentInfoUpdate !== 'function') {
+    const adsConsent = sdk.AdsConsent ?? null;
+    if (!adsConsent || typeof adsConsent.requestInfoUpdate !== 'function') {
       throw new Error('consent_manager_unavailable');
     }
-    const result = await consentManager.requestConsentInfoUpdate();
+    const result = await adsConsent.requestInfoUpdate();
     const privacyOptionsRequirementStatus: UmpPrivacyOptionsRequirementStatus =
       result?.privacyOptionsRequirementStatus === 'REQUIRED'
         ? 'REQUIRED'
@@ -79,7 +79,7 @@ export async function requestConsentInfoUpdate(): Promise<UmpConsentInfo> {
     umpState = {
       privacyOptionsRequirementStatus,
       canRequestAds: result?.canRequestAds === true,
-      isConsentAvailable: result?.isConsentAvailable === true,
+      isConsentAvailable: result?.isConsentFormAvailable === true,
       error: null,
       updatedAt: Date.now(),
     };
