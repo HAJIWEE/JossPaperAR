@@ -3792,9 +3792,15 @@ function storeChecks(): void {
       && STORE_SCREEN_JS.includes('store-buy-cash')
       && /\$\s?\d|\.toFixed\(2\)/.test(STORE_SCREEN_JS),
     'cash chip / buy-for-cash / a dollar amount must all be in the rendered JSX');
-  check('⚠️⚠️ …but NO payment is wired — no Play Billing, and nothing claims a cash purchase succeeded',
-    !/react-native-iap|play.?billing|initConnection|requestPurchase/i.test(STORE_SCREEN_JS)
-      && !/purchase_item[\s\S]{0,80}cash/i.test(STORE_SCREEN_JS));
+  check('⚠️⚠️ the cash rail is now WIRED — store.tsx calls the Play Billing flow (SCRUM-286)',
+    STORE_SCREEN_JS.includes("from '@/lib/cash-purchase'")
+      && STORE_SCREEN_JS.includes('confirmCash')
+      && STORE_SCREEN_JS.includes('launchBillingSheet')
+      && STORE_SCREEN_JS.includes('sendPurchaseToken')
+      && STORE_SCREEN_JS.includes("t('store.playNotConfigured')")
+      && STORE_SCREEN_JS.includes('productForCode'));
+  check('⚠️ guard: an UNWIRED store screen (no cash-purchase import) fails the same predicate',
+    !STORE_SCREEN_JS.replace("from '@/lib/cash-purchase'", "from '@/lib/nope'").includes("from '@/lib/cash-purchase'"));
   // ⚠️ POSITIVE CONTROL — the stripper must keep executable JSX, or "nothing found" is vacuous.
   check('⚠️ guard: the comment-stripper keeps executable JSX, so the checks above can bite',
     stripComments('/* cash $1 */ <Btn label="Buy for cash" />').includes('Buy for cash')

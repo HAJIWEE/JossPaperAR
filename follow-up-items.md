@@ -99,6 +99,7 @@ Recorded because each was carried as "open" for weeks, and a closed item that va
 See **[[next-ai-context]] §4** — kept in one place so there is one list, not two.
 
 | **✅ SCRUM-291 compliance sign-off completed 2026-12-28** — kanban gate `t_55fde5f3` (run 582) APPROVED at PR #142 head `20cd3e2a07694fd81c44108aa858bd566bd7e504`. Diff (7 files, +41 −33) is pricing config + economy docs only: no PII, no auth/RLS/policy/edge-function/secret path, no third-party processor change, doc 12 edits confined to §B.7 + register row B.7 + footer (B.5/B.8 untouched), no client-trust surface. CI 5/5 success (Workers Builds, Edge Functions, Design system checks, SQL suite, App checks); GitHub review submitted as COMMENTED (APPROVE rejected on owner-authored PR). Last required reviewer — implementation card `t_9fffd019` ready for PM to close. |
+| *"The cash rail is not wired"* | **`t_6acf1f49` (SCRUM-286, 2027-01-02)** — client half wired in `src/lib/cash-purchase.ts` (expo-iap 6.8.2). Feature flag stays OFF until service-account JSON configured. |
 ## SCRUM-289 — deferred deep linking (2027-01-02)
 
 Implemented deferred deep linking via Play Install Referrer API (`expo-application`):
