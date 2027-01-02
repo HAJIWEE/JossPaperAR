@@ -110,7 +110,7 @@ export function decideGrant(inputs: AdGrantInputs): AdGrantResult {
     return {
       idempotencyKey,
       credits: 0,
-      capped: false,
+      capped: true,
       declinedReason: 'b_cap',
       ledgerType: 'grant',
       reason,
