@@ -107,7 +107,7 @@ export function adGrantPayload(inputs: AdGrantInputs): Record<string, unknown> {
 export function decideGrant(inputs: AdGrantInputs): AdGrantResult {
   const idempotencyKey = adGrantIdempotencyKey(inputs.adJobId);
   const postRitual = inputs.appStart !== true;
-  const reason = `Rewarded ad grant — ${postRitual ? 'post-ritual' : 'app start'} (idempotent: ${idempotencyKey})`;
+  const reason = `Rewarded ad grant — ${postRitual ? 'post-ritual' : 'app start'}`;
 
   if (!isValidIdempotencyKey(idempotencyKey)) {
     return {
