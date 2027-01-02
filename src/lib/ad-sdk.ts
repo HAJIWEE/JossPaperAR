@@ -4,7 +4,6 @@
 export function initAdSdk(): boolean {
   let sdk: typeof import('react-native-google-mobile-ads') | null = null;
   try {
-    // Dynamic require via a variable so a missing module does not fail typecheck.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     sdk = require('react-native-google-mobile-ads');
   } catch {
@@ -12,13 +11,11 @@ export function initAdSdk(): boolean {
   }
 
   if (!sdk) {
-    // ⚠️ No silent success: record + log the unavailability so it is observable.
     console.warn('[ad-sdk] AdMob SDK not bundled; initAdSdk is a no-op (sdk_unavailable)');
     return false;
   }
 
   try {
-    // MobileAds is a factory — call it to get the module, then initialize.
     const mobileAds = sdk.MobileAds();
     void mobileAds.initialize().catch((error: unknown) => {
       console.warn('[ad-sdk] MobileAds.initialize failed:', error);
@@ -42,7 +39,6 @@ const REWARDED_AD_TIMEOUT_MS = 120_000;
 export async function showRewardedAd(adUnitId: string): Promise<boolean> {
   let sdk: typeof import('react-native-google-mobile-ads') | null = null;
   try {
-    // Dynamic require via a variable so a missing module does not fail typecheck.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     sdk = require('react-native-google-mobile-ads');
   } catch {
