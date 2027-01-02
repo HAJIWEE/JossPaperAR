@@ -1,34 +1,19 @@
 /**
- * streak-reminders.ts — the PURE rules for streak reminder scheduling.
+ * streak-reminders.ts — pure scheduling rules for streak reminders.
  *
- * ⚠️ THREE reminders, and only three: 12h, 4h and 1h before the streak expires.
- * No aggression, no escalation, no fourth. The number is a decision, not a
- * default — adding another offset requires a PM ruling, not a line edit.
- *
- * ⚠️ THE EXPIRY IS THE SERVER'S. The client schedules against the instant
- * the server reported (the streak's `period_end`), never a device-local
- * guess. A device that guesses the deadline from its own clock is the bug
- * this module exists to prevent.
- *
- * ⚠️ NEVER IN THE PAST. An offset that is already behind the clock is dropped
- * rather than scheduled with a negative delay — a notification that fires
- * immediately on schedule is worse than no notification at all.
- *
- * ⚠️ CANCEL ON BURN. A reminder that fires after the user already burned is
- * the failure that loses trust. The scheduler computes the set; the caller
- * cancels by id when a burn completes. `cancelReminderIds` is the contract.
+ * Exports the three reminder offsets (12h, 4h, 1h before expiry), the pure
+ * schedule computation, deterministic notification ids, the copy-key mapping,
+ * and the permission predicate.
  */
 
-/** The three offsets, in hours before expiry. Fixed — do not append. */
+/** The three offsets, in hours before expiry. */
 export const REMINDER_OFFSETS_HOURS = [12, 4, 1] as const;
 
 /** Milliseconds in one hour. */
 const HOUR_MS = 60 * 60 * 1000;
 
 /**
- * A scheduled reminder: when it fires (epoch ms) and which offset it is.
- * `offsetHours` is the human-readable label; `fireAt` is the absolute instant
- * the OS should fire at.
+ * A scheduled reminder: the offset it belongs to and the epoch ms it fires at.
  */
 export interface ScheduledReminder {
   readonly offsetHours: number;
@@ -36,26 +21,22 @@ export interface ScheduledReminder {
 }
 
 /**
- * Compute the reminders to schedule for a streak expiry.
+ * Compute the reminders to schedule for a streak expiry (`expiryMs`, epoch ms).
  *
- * Pure: no I/O, no clock read, no native calls. `now` is injected so the
- * "never in the past" rule is testable without mocking `Date.now()`.
- *
- * Returns only the offsets that are still in the future. An expiry that has
- * already passed yields an empty list — no reminders, no crash.
+ * Pure: no I/O and no clock read; `nowMs` is injected. Returns only the offsets
+ * whose fire time is still in the future. An expiry at or before `nowMs`
+ * returns an empty list.
  */
 export function scheduleReminders(
   expiryMs: number,
   nowMs: number = Date.now(),
 ): ScheduledReminder[] {
   if (!Number.isFinite(expiryMs) || !Number.isFinite(nowMs)) return [];
-  // An expired streak has no window to remind about.
   if (expiryMs <= nowMs) return [];
 
   const out: ScheduledReminder[] = [];
   for (const hours of REMINDER_OFFSETS_HOURS) {
     const fireAt = expiryMs - hours * HOUR_MS;
-    // ⚠️ Never in the past. Drop rather than schedule a negative delay.
     if (fireAt <= nowMs) continue;
     out.push({ offsetHours: hours, fireAt });
   }
@@ -63,26 +44,22 @@ export function scheduleReminders(
 }
 
 /**
- * The notification identifier a reminder is scheduled under.
- *
- * ⚠️ Deterministic from the expiry instant so a re-schedule for the same
- * expiry cancels the old set rather than duplicating it. The offset is part of
- * the id so all three are independently addressable for cancellation.
+ * The notification identifier for one reminder: derived from the expiry instant
+ * and the offset.
  */
 export function reminderId(expiryMs: number, offsetHours: number): string {
   return `streak-reminder:${expiryMs}:${offsetHours}h`;
 }
 
 /**
- * All three ids for a given expiry — the set the caller cancels on burn.
+ * The three notification identifiers for a streak expiry.
  */
 export function reminderIdsFor(expiryMs: number): string[] {
   return REMINDER_OFFSETS_HOURS.map((h) => reminderId(expiryMs, h));
 }
 
 /**
- * The copy key each offset maps to — the single source for the notification
- * text. Referenced here (not just in the UI) so the copy gate sees it as live.
+ * The copy key for each reminder offset.
  */
 export const OFFSET_TO_KEY = {
   12: 'reminders.in12',
@@ -98,15 +75,9 @@ export function reminderKeyFor(offsetHours: number): string | null {
 }
 
 /**
- * Whether a permission denial leaves the app in a safe state.
- *
- * ⚠️ Declining must never strand the user or nag. This predicate is the
- * contract the UI checks before showing any "reminders on" affordance: if the
- * OS permission is denied, the affordance must read "off" regardless of any
- * stored preference, and no dead end may appear.
+ * Whether reminders are enabled: the OS permission is granted AND the user has
+ * opted in. An OS denial overrides any stored preference.
  */
 export function remindersEnabled(osGranted: boolean, userPreference: boolean): boolean {
-  // The OS permission is authoritative. A stored preference cannot override a
-  // denial — that is the "reminders on over a denied permission" defect.
   return osGranted && userPreference;
 }

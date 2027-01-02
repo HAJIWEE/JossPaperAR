@@ -1,26 +1,20 @@
 /**
- * streak-notifications.ts — the NATIVE wiring for streak reminders.
+ * streak-notifications.ts — the expo-notifications side of streak reminders.
  *
- * ⚠️ THREE reminders, and only three: 12h, 4h and 1h before the streak expires.
- * The offsets and the pure scheduling rules live in `streak-reminders.ts`; this
- * module is the device side that calls expo-notifications.
- *
- * ⚠️ THE EXPIRY IS THE SERVER'S. Callers pass the `period_end` epoch ms that
- * home_summary returned — never a device-local guess.
- *
- * ⚠️ CANCEL ON BURN. `cancelStreakReminders(expiryMs)` cancels exactly the
- * three ids `reminderIdsFor(expiryMs)` produces. A reminder that fires after a
- * burn is the failure that loses trust — the caller invokes this on a successful
- * burn receipt, and proves the cancel via the OS's scheduled-notifications list.
+ * Schedules and cancels the reminder notifications computed by
+ * `streak-reminders.ts`, and reads/requests the OS notification permission.
  */
 import * as Notifications from 'expo-notifications';
 
-import { reminderIdsFor, reminderId, scheduleReminders, remindersEnabled } from './streak-reminders';
-import { t, localized } from './i18n';
+import { reminderIdsFor, reminderId, reminderKeyFor, scheduleReminders, remindersEnabled } from './streak-reminders';
+import { readRemindersPref } from './reminders-pref';
+import { t } from './i18n';
+
+/** The identifier prefix every streak reminder id carries. */
+const REMINDER_ID_PREFIX = 'streak-reminder:';
 
 /**
- * Ensure the notification handler is configured so reminders surface as alerts.
- * Idempotent — safe to call on app boot.
+ * Install the notification handler for foreground presentation. Idempotent.
  */
 export function configureStreakNotifications(): void {
   Notifications.setNotificationHandler({
@@ -35,11 +29,7 @@ export function configureStreakNotifications(): void {
 }
 
 /**
- * Ask for permission with a reason. Returns whether the OS granted it.
- *
- * ⚠️ Permission is asked at the moment it makes sense (here, when the user
- * opts in via settings), NOT on first launch and NOT by a popup with no context.
- * Declining leaves the app fully usable — no dead end, no nagging.
+ * Ask the OS for notification permission. Returns whether it is granted.
  */
 export async function requestStreakReminderPermission(): Promise<boolean> {
   const existing = await Notifications.getPermissionsAsync();
@@ -49,20 +39,22 @@ export async function requestStreakReminderPermission(): Promise<boolean> {
 }
 
 /**
- * Schedule the (up to three) reminders for a streak expiry.
+ * Schedule the reminders for a streak expiry (`expiryMs`, epoch ms).
  *
- * Pure-ish: the offsets come from `scheduleReminders`; this only performs the
- * native calls. Returns the ids actually scheduled (subset of the three).
+ * Does nothing unless OS permission is granted AND the stored opt-in flag is
+ * set (`remindersEnabled`). Returns the identifiers actually scheduled.
  */
 export async function scheduleStreakReminders(expiryMs: number): Promise<string[]> {
   const osGranted = (await Notifications.getPermissionsAsync()).granted;
-  if (!remindersEnabled(osGranted, true)) return [];
+  const prefEnabled = await readRemindersPref();
+  if (!remindersEnabled(osGranted, prefEnabled)) return [];
 
   const reminders = scheduleReminders(expiryMs, Date.now());
   const scheduled: string[] = [];
   for (const r of reminders) {
+    const copyKey = reminderKeyFor(r.offsetHours);
+    if (copyKey === null) continue;
     const id = reminderId(expiryMs, r.offsetHours);
-    const copyKey = `reminders.in${r.offsetHours}`;
     const body = t(copyKey as never);
     try {
       await Notifications.scheduleNotificationAsync({
@@ -79,8 +71,7 @@ export async function scheduleStreakReminders(expiryMs: number): Promise<string[
 }
 
 /**
- * Cancel the reminders for a streak expiry — the set the caller cancels on burn.
- * Proven by reading the OS's scheduled list afterwards.
+ * Cancel the three reminder notifications for a streak expiry.
  */
 export async function cancelStreakReminders(expiryMs: number): Promise<void> {
   const ids = reminderIdsFor(expiryMs);
@@ -94,14 +85,13 @@ export async function cancelStreakReminders(expiryMs: number): Promise<void> {
 }
 
 /**
- * Cancel every scheduled streak reminder (any expiry). Used on a successful burn,
- * where the streak's period_end changes — the old set must not survive.
+ * Cancel every scheduled streak reminder notification (any expiry).
  */
 export async function cancelAllStreakReminders(): Promise<void> {
   try {
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
     for (const n of scheduled) {
-      if (typeof n.identifier === 'string' && n.identifier.startsWith('streak-reminder:')) {
+      if (typeof n.identifier === 'string' && n.identifier.startsWith(REMINDER_ID_PREFIX)) {
         await Notifications.cancelScheduledNotificationAsync(n.identifier);
       }
     }
@@ -109,9 +99,9 @@ export async function cancelAllStreakReminders(): Promise<void> {
     // Best-effort.
   }
 }
+
 /**
- * Whether the OS currently grants notification permission — authoritative.
- * The UI shows "reminders on" only when this is true AND the user opted in.
+ * Whether the OS currently grants notification permission.
  */
 export async function streakReminderOsGranted(): Promise<boolean> {
   return (await Notifications.getPermissionsAsync()).granted;

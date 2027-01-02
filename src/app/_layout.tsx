@@ -25,8 +25,12 @@ import { useFeatureFlags } from '@/lib/feature-flags-hook';
 import { readIntroSeen } from '@/lib/intro-seen';
 import { requestConsentInfoUpdate } from '@/lib/ads-consent';
 import { SIGN_IN_REQUIRED, ensureAnonymousSession } from '@/lib/session';
+import { configureStreakNotifications } from '@/lib/streak-notifications';
 import { syncTelemetryConsent } from '@/lib/telemetry';
 import { surface } from '@/theme/tokens';
+
+/** Foreground notification presentation handler — installed once at startup. */
+configureStreakNotifications();
 
 /**
  * ⚠️ Call `preventAutoHideAsync` at module scope, not inside a hook (SCRUM-172). The splash must

@@ -31,8 +31,8 @@ export async function fetchHomeSummary(): Promise<ApiResult<HomeSummary>> {
     if (!Number.isFinite(tribute) || !Number.isFinite(streakDays)) {
       return { ok: false, reason: 'home_summary_bad_payload' };
     }
-    // ⚠️ The streak's expiry is the SERVER's (period_end) — the reminder
-    // scheduler schedules against this instant, never a device-local guess.
+    // The streak expiry as the server reports it (`period_end`), in epoch ms.
+    // `null` when the server returns none.
     const rawPeriodEnd = row.streak_period_end;
     const streakPeriodEndMs =
       rawPeriodEnd === null || rawPeriodEnd === undefined

@@ -64,6 +64,8 @@ import {
 } from '@/lib/ads-consent';
 import { ScreenHud } from '@/components/screen-hud';
 import { cancelAllStreakReminders, requestStreakReminderPermission, scheduleStreakReminders, streakReminderOsGranted } from '@/lib/streak-notifications';
+import { readRemindersPref, writeRemindersPref } from '@/lib/reminders-pref';
+import { remindersEnabled } from '@/lib/streak-reminders';
 import { fetchHomeSummary } from '@/lib/home-api';
 import { t } from '@/lib/i18n';
 import { HUD, SETTINGS_ROW } from '@/lib/profile';
@@ -151,26 +153,35 @@ export default function SettingsScreen() {
   const [analyticsStatus, setAnalyticsStatus] = useState<ConsentKindStatus>('not_current');
   const [analyticsBusy, setAnalyticsBusy] = useState(false);
   const [remindersOn, setRemindersOn] = useState(false);
+  const [remindersOsGranted, setRemindersOsGranted] = useState(false);
   const [remindersBusy, setRemindersBusy] = useState(false);
   useEffect(() => {
-    void (async () => { setRemindersOn(await streakReminderOsGranted()); })();
+    void (async () => {
+      const osGranted = await streakReminderOsGranted();
+      const prefEnabled = await readRemindersPref();
+      setRemindersOsGranted(osGranted);
+      setRemindersOn(remindersEnabled(osGranted, prefEnabled));
+    })();
   }, []);
   const toggleReminders = useCallback(() => {
     if (remindersBusy) return;
     setRemindersBusy(true);
     void (async () => {
       if (remindersOn) {
+        await writeRemindersPref(false);
         await cancelAllStreakReminders();
         setRemindersOn(false);
       } else {
         const granted = await requestStreakReminderPermission();
-        setRemindersOn(granted);
+        setRemindersOsGranted(granted);
         if (granted) {
+          await writeRemindersPref(true);
           const home = await fetchHomeSummary();
           if (home.ok && home.data.streakPeriodEndMs != null) {
             await scheduleStreakReminders(home.data.streakPeriodEndMs);
           }
         }
+        setRemindersOn(granted);
       }
       setRemindersBusy(false);
     })();
@@ -395,7 +406,13 @@ const openPrivacyOptions = useCallback(() => {
 
         <SettingRow
           labelKey="settings.notifications"
-          subKey={remindersOn ? 'settings.notificationsSub' : 'settings.notificationsOff'}
+          subKey={
+            remindersOn
+              ? 'settings.notificationsSub'
+              : remindersOsGranted
+                ? 'settings.notificationsOffByChoice'
+                : 'settings.notificationsOff'
+          }
           dim={false}
           testID="settings-notifications"
           trailing={
