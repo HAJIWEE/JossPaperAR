@@ -631,6 +631,69 @@ section('16 · client_feature_flags — one row, boolean fields, authenticated-o
     'expected a permission error, but the call went through');
 }
 
+// ═══ 17 · submit_ad_grant — the SCRUM-141 ad-funded credit grant ════════════
+// ⚠️ `src/lib/ad-grant.ts` has no generated DB types either, so the argument
+// names (`p_user_id`, `p_inputs`, `p_idempotency_key`) and the response keys the
+// Edge Function will read are pinned here — a rename would pass `tsc` and fail
+// only on a device.
+section('17 · submit_ad_grant · { p_user_id, p_inputs, p_idempotency_key } — SCRUM-141');
+{
+  const E = await newDevice();
+  const job = `ad-contract-${E.userId}`;
+  const inputs = (appStart) => ({
+    ad_job_id: job,
+    rewarded_at: new Date().toISOString(),
+    app_start: appStart,
+  });
+
+  const first = await E.client.rpc('submit_ad_grant', {
+    p_user_id: E.userId,
+    p_inputs: inputs(true),
+    p_idempotency_key: job,
+  });
+  check('submit_ad_grant accepts { p_user_id, p_inputs, p_idempotency_key }',
+    first.error === null, first.error?.message);
+  const grant = first.data ?? {};
+  check('  … pays +1 credit', Number(grant.credits) === 1, JSON.stringify(grant));
+  check('  … books as ledger_type `grant` (never `award`)', grant.ledger_type === 'grant');
+  check('  … reports capped false', grant.capped === false);
+  check('  … reports idempotent_replay false on the first call', grant.idempotent_replay === false);
+  check('  … echoes the idempotency key', grant.idempotency_key === job);
+  check('  … records a reason string', typeof grant.reason === 'string' && grant.reason.length > 0);
+
+  const replay = await E.client.rpc('submit_ad_grant', {
+    p_user_id: E.userId,
+    p_inputs: inputs(true),
+    p_idempotency_key: job,
+  });
+  check('a replayed ad job pays 0 credits',
+    replay.error === null && Number(replay.data?.credits) === 0, JSON.stringify(replay.data));
+  check('  … and is reported as idempotent_replay true', replay.data?.idempotent_replay === true);
+
+  const noRitual = await E.client.rpc('submit_ad_grant', {
+    p_user_id: E.userId,
+    p_inputs: { ad_job_id: `${job}-noritual`, rewarded_at: new Date().toISOString(), app_start: false },
+    p_idempotency_key: `${job}-noritual`,
+  });
+  check('a post-ritual grant with no ritual_id is refused', !!noRitual.error,
+    'expected an error, but the call went through');
+
+  const anon = createClient(URL, ANON, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const anonCall = await anon.rpc('submit_ad_grant', {
+    p_user_id: E.userId,
+    p_inputs: { ad_job_id: `${job}-anon`, rewarded_at: new Date().toISOString(), app_start: true },
+    p_idempotency_key: `${job}-anon`,
+  });
+  check('an UNSIGNED client cannot call submit_ad_grant', !!anonCall.error,
+    'expected a permission error, but the call went through');
+
+  const wipe = await E.client.rpc('delete_my_data');
+  check('cleanup: the probe account and its ledger row are erased',
+    wipe.error === null, wipe.error?.message);
+}
+
 // ═══ RESULT ════════════════════════════════════════════════════════════════
 console.log(`\n${'─'.repeat(64)}`);
 if (failures.length === 0) {

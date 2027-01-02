@@ -86,8 +86,16 @@ If found: return 0 credits, `idempotent_replay: true`.
 **Ledger booking:**
 ```sql
 insert into public.ledger_events (user_id, seq, currency, type, amount, ref_type, actor, reason, idempotency_key, created_at)
-  values (v_uid, v_seq, 'credit', 'grant', 1, 'ad_grant', 'ad_grant_service', v_reason, p_idempotency_key, coalesce(v_rewarded_at, now()));
+  values (v_uid, v_seq, 'credit', 'grant', 1, 'ad_grant', 'ad_grant_service', v_reason, p_idempotency_key, now());
 ```
+
+`created_at` is server time (`now()`), never the caller's `rewarded_at` — the monthly
+cap counts rows in the current month, so a client-supplied timestamp could otherwise
+backdate grants out of the count.
+
+**Placement guard (③):** post-ritual grants require a `ritual_id` that resolves to a
+`public.burns` row owned by the caller (`v_ritual_ref::uuid`); a missing, malformed or
+unknown id raises `ritual_id not found` (SQLSTATE `42601`).
 
 ---
 
@@ -97,14 +105,18 @@ insert into public.ledger_events (user_id, seq, currency, type, amount, ref_type
 1. First grant pays +1 credit, booked as `grant`
 2. Replayed callback pays 0 credits, reports `idempotent_replay: true`
 3. Exactly one ledger row for this ad job
-4. 15th grant is declined (monthly cap)
+4. 16th grant is declined (monthly cap, isolated from B caps by seeding 15 `grant` rows)
 5. App-start: 2 grants pay, 3rd declined (B cap)
 6. Post-ritual: 3 grants pay, 4th declined (B cap)
+7. Post-ritual guard: a malformed, unknown or missing `ritual_id` is refused (`42601`)
+
+**Contract check:** `supabase/checks/clan-api-contract.mjs` §17 drives the RPC over
+PostgREST — argument names, response keys, replay, the missing-`ritual_id` refusal and
+the unsigned-client refusal (`npm run check:clanapi`, 165 checks).
 
 **Run:**
 ```bash
-docker exec -i supabase_db_<project> psql -U postgres -d postgres \
-  -v ON_ERROR_STOP=1 -q -f - < supabase/tests/ad_grant_replay.sql
+bash supabase/checks/run-sql-tests.sh "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 ```
 
 ---
@@ -125,9 +137,14 @@ docker exec -i supabase_db_<project> psql -U postgres -d postgres \
 - [x] `src/lib/ad-grant.ts` written
 - [x] `supabase/migrations/20270102140000_ad_grant.sql` written
 - [x] `supabase/tests/ad_grant_replay.sql` written
-- [x] `follow-up-items.md` row 29 updated
+- [x] `supabase/checks/clan-api-contract.mjs` §17 added (AC 6)
+- [x] `follow-up-items.md` row 29 updated (resolved rows 17/33/37 archived to keep the 30 KB ceiling)
 - [x] `next-ai-context.md` §2 updated
 - [x] Artifact index written
+- [x] `npx supabase db reset` → `run-sql-tests.sh` 48/48 files pass (fresh DB, migration applied)
+- [x] `npm run check` → 0 failed
+- [x] `npm run check:clanapi` → 165/165
+- [x] `deno check --frozen-lockfile` → exit 0 (deno.lock refreshed for `expo-application` from main)
 
 **Next:** SCRUM-142 (ad SDK integration) — when an ad network is bundled, wire the SDK callback to call `submit_ad_grant()`.
 
