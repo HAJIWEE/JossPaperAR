@@ -12,7 +12,24 @@ import { newIdempotencyKey } from '@/lib/idempotency';
 import { TOUCH_GAP, TOUCH_TARGET, brand, fontSize, onColorCream, radius, space, surface, text } from '@/theme/tokens';
 
 /** `consented` is a recorded `ads` grant awaiting a watch; `granted` is a recorded credit grant. */
-type Phase = 'loading' | 'ask' | 'consented' | 'granted' | 'declined' | 'unavailable' | 'problem';
+type Phase = 'loading' | 'ask' | 'consented' | 'granted' | 'declined' | 'unavailable' | 'problem' | 'reward_not_credited';
+
+/** The refusal categories for a watched ad whose credit grant was not recorded. */
+type NotCreditedReason = 'monthly_cap' | 'ads_closed' | 'transient';
+
+/** Classifies a grant refusal reason into its user-facing category. */
+function classifyRefusal(reason: string): NotCreditedReason {
+  if (reason === 'monthly_cap') return 'monthly_cap';
+  if (reason === 'ads_closed') return 'ads_closed';
+  return 'transient';
+}
+
+/** Returns the copy for a not-credited reward refusal. */
+function notCreditedCopy(reason: NotCreditedReason): string {
+  if (reason === 'monthly_cap') return t('reward.adsMonthlyLimit');
+  if (reason === 'ads_closed') return t('reward.adsClosed');
+  return t('reward.adsNotCredited');
+}
 
 /** The AdMob rewarded-ad unit ID. Production IDs come from the Play Console; test IDs for dev. */
 const REWARDED_AD_UNIT_ID = 'ca-app-pub-3940256099942544/5224354917';
@@ -23,6 +40,7 @@ export type RewardedAdEntryProps = { readonly ritualId: string };
 export function RewardedAdEntry({ ritualId }: RewardedAdEntryProps): React.JSX.Element | null {
   const [phase, setPhase] = useState<Phase>('loading');
   const [busy, setBusy] = useState(false);
+  const [notCreditedReason, setNotCreditedReason] = useState<NotCreditedReason>('transient');
 
   useEffect(() => {
     let live = true;
@@ -67,7 +85,12 @@ export function RewardedAdEntry({ ritualId }: RewardedAdEntryProps): React.JSX.E
       }
       const grant = await submitAdGrant(ritualId, newIdempotencyKey('ad', () => Crypto.randomUUID()));
       setBusy(false);
-      setPhase(grant.ok ? 'granted' : 'unavailable');
+      if (grant.ok) {
+        setPhase('granted');
+        return;
+      }
+      setNotCreditedReason(classifyRefusal(grant.reason));
+      setPhase('reward_not_credited');
     })();
   }, [busy, phase, ritualId]);
 
@@ -103,6 +126,18 @@ export function RewardedAdEntry({ ritualId }: RewardedAdEntryProps): React.JSX.E
       </Text>
     );
   }
+  if (phase === 'reward_not_credited' && notCreditedReason !== 'transient') {
+    return (
+      <Text
+        testID="rewarded-ad-not-credited"
+        accessibilityLiveRegion="polite"
+        role="status"
+        style={styles.line}
+      >
+        {notCreditedCopy(notCreditedReason)}
+      </Text>
+    );
+  }
   if (phase === 'granted') {
     return (
       <Text testID="rewarded-ad-granted" style={styles.line}>
@@ -115,6 +150,16 @@ export function RewardedAdEntry({ ritualId }: RewardedAdEntryProps): React.JSX.E
     <View testID="rewarded-ad-offer" style={styles.card}>
       <Text style={styles.title}>{t('reward.oneMoreTitle')}</Text>
       <Text style={styles.body}>{t('reward.oneMoreBody')}</Text>
+      {phase === 'reward_not_credited' ? (
+        <Text
+          testID="rewarded-ad-not-credited"
+          accessibilityLiveRegion="polite"
+          role="status"
+          style={styles.notice}
+        >
+          {notCreditedCopy(notCreditedReason)}
+        </Text>
+      ) : null}
       <View style={styles.actions}>
         <Pressable
           testID="rewarded-ad-watch"
@@ -156,6 +201,7 @@ const styles = StyleSheet.create({
   },
   title: { color: onColorCream, fontSize: fontSize.bodyLg.at390, fontWeight: '700', textAlign: 'center' },
   body: { color: onColorCream, fontSize: fontSize.caption.at390, textAlign: 'center', marginTop: space.xs, opacity: 0.85 },
+  notice: { color: onColorCream, fontSize: fontSize.caption.at390, textAlign: 'center', marginTop: space.sm, opacity: 0.95 },
   actions: { flexDirection: 'row', gap: TOUCH_GAP, marginTop: space.md },
   primary: {
     minHeight: TOUCH_TARGET,
