@@ -7461,6 +7461,36 @@ function streakReminderChecks(): void {
   check('remindersEnabled: granted but pref off => false', remindersEnabled(true, false) === false);
   check('OFFSET_TO_KEY has exactly 3 keys', Object.keys(OFFSET_TO_KEY).length === 3);
   check('REMINDER_OFFSETS_HOURS is [12,4,1]', JSON.stringify(REMINDER_OFFSETS_HOURS) === '[12,4,1]');
+
+  // ── wiring: the native module, the preference gate, and the callers ──
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const notifSrc = readFileSync(join(ROOT, 'src/lib/streak-notifications.ts'), 'utf8');
+  const prefSrc = readFileSync(join(ROOT, 'src/lib/reminders-pref.ts'), 'utf8');
+  const settingsSrc = readFileSync(join(ROOT, 'src/app/settings.tsx'), 'utf8');
+  const rewardSrc = readFileSync(join(ROOT, 'src/app/reward.tsx'), 'utf8');
+  const layoutSrc = readFileSync(join(ROOT, 'src/app/_layout.tsx'), 'utf8');
+
+  check('the native scheduler calls expo-notifications scheduleNotificationAsync',
+    notifSrc.includes("from 'expo-notifications'") && notifSrc.includes('scheduleNotificationAsync'));
+  check('⚠️ scheduleStreakReminders is gated by the stored preference, not a hard-coded true',
+    notifSrc.includes('readRemindersPref()')
+      && notifSrc.includes('remindersEnabled(osGranted, prefEnabled)')
+      && !notifSrc.includes('remindersEnabled(osGranted, true)'));
+  check('reminder copy resolves through reminderKeyFor and t()',
+    notifSrc.includes('reminderKeyFor(') && notifSrc.includes('t(copyKey as never)'));
+  check('cancelAllStreakReminders cancels every streak-reminder: notification',
+    notifSrc.includes('getAllScheduledNotificationsAsync') && notifSrc.includes('cancelScheduledNotificationAsync'));
+  check('the preference module stores one AsyncStorage key',
+    prefSrc.includes("REMINDERS_PREF_KEY = 'josspaperar.reminders.enabled'")
+      && prefSrc.includes('AsyncStorage.setItem') && prefSrc.includes('AsyncStorage.getItem'));
+  check('the settings toggle persists the preference on both branches',
+    settingsSrc.includes('writeRemindersPref(false)') && settingsSrc.includes('writeRemindersPref(true)')
+      && settingsSrc.includes('remindersEnabled(osGranted, prefEnabled)'));
+  check('a successful burn cancels the reminders and reschedules from the server period_end',
+    rewardSrc.includes('cancelAllStreakReminders()')
+      && rewardSrc.includes('scheduleStreakReminders(home.data.streakPeriodEndMs'));
+  check('the notification handler is installed at app boot',
+    layoutSrc.includes('configureStreakNotifications()'));
 }
 
 async function main(): Promise<void> {

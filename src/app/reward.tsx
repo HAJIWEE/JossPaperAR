@@ -158,10 +158,8 @@ export default function Reward(): React.JSX.Element {
       return;
     }
 
-    // ⚠️ SCRUM-194 — CANCEL ON BURN. A reminder that fires after this burn is
-    // the failure that loses trust. Cancel the whole streak set first, then
-    // reschedule against the SERVER's new period_end (never a device-local
-    // guess). A miss awards nothing but still burns; the cancel covers it too.
+    // On a successful burn, cancel the streak reminders and reschedule them
+    // against the server's new period_end.
     if (result.kind === 'ok') {
       void (async () => {
         await cancelAllStreakReminders();

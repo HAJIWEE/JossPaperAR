@@ -184,9 +184,10 @@ export const MESSAGES = {
     'settings.language': 'Language',
     'settings.languageSub': 'EN · 中文 — switches every screen and remembers the choice',
     'settings.notifications': 'Daily remembrance reminder',
-    'settings.notificationsSub': 'One nudge each evening · 8:00 PM',
+    'settings.notificationsSub': 'Three gentle reminders before your streak ends · 12:00, 20:00 and 23:00 local',
     'settings.notificationsOff': 'Off — permission not granted',
-    // ── streak reminder notification text (both locales, SCRUM-154) ──
+    'settings.notificationsOffByChoice': 'Off — you turned reminders off',
+    // ── streak reminder notification text ──
     'reminders.in12': 'Your streak expires in 12 hours — make an offering to keep it alive.',
     'reminders.in4': 'Your streak expires in 4 hours — make an offering to keep it alive.',
     'reminders.in1': 'Your streak expires in 1 hour — make an offering to keep it alive.',
@@ -694,9 +695,10 @@ export const MESSAGES = {
     'settings.language': '语言',
     'settings.languageSub': 'EN · 中文 — 全应用立即切换，并记住你的选择',
     'settings.notifications': '每日追思提醒',
-    'settings.notificationsSub': '每晚提醒一次 · 20:00',
+    'settings.notificationsSub': '连续供奉结束前的三次温和提醒 · 本地时间 12:00、20:00 和 23:00',
     'settings.notificationsOff': '关闭 — 未授予权限',
-    // ── streak reminder notification text (both locales, SCRUM-154) ──
+    'settings.notificationsOffByChoice': '关闭 — 你已关闭提醒',
+    // ── streak reminder notification text ──
     'reminders.in12': '您的连续供奉将在 12 小时后结束 — 供奉以延续。',
     'reminders.in4': '您的连续供奉将在 4 小时后结束 — 供奉以延续。',
     'reminders.in1': '您的连续供奉将在 1 小时后结束 — 供奉以延续。',

@@ -32,11 +32,7 @@ export interface HomeSummary {
   readonly tribute: number;
   /** `streaks.current_days`, as the server has it. */
   readonly streakDays: number;
-  /**
-   * The streak's expiry (epoch ms) as the SERVER has it — `period_end`, converted
-   * by home-api. `null` when there is no streak yet (or the server hasn't set it).
-   * ⚠️ NOT recomputed here — this is the server's instant, for reminder scheduling.
-   */
+  /** The streak's expiry (epoch ms) as the server reports it — `period_end`. `null` when absent. */
   readonly streakPeriodEndMs: number | null;
 }
 
