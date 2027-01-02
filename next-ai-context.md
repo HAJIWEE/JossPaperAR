@@ -84,7 +84,7 @@ awaiting merge.
   the post-ritual `RewardedAdEntry` (option (b): the notice does not ask ads; the first rewarded-ad
   offer is the single ask, "No thanks" records `ads:false` and stops re-asking) and the ad SDK
   initialises only on the `adsInitDecision` truth table (`check:ads` §8: fresh grant + successful
-  write + UMP approval) — `initAdSdk()` initialises the bundled AdMob SDK (`react-native-google-mobile-ads`, **SCRUM-142**, test IDs).
+  write + UMP approval) — `initAdSdk()` initialises the bundled AdMob SDK (`react-native-google-mobile-ads`, **SCRUM-142**, test IDs). Since the P2 rework (`t_043abd19`, 2027-01-02) the offer's Watch handler calls `ensureConsentFormShown()` (UMP `loadAndShowConsentFormIfRequired`, fail-closed on `canRequestAds`) before any ad request, Settings' Privacy Options row calls `showPrivacyOptionsForm()`, and the offer card / Settings ads row / first-run notice name Google AdMob and the advertising-identifier sharing (EN + 中文, `check:lib` pins).
 - **Couplet inscriptions** (`SCRUM-227`, built 2026-12-27, merged #113 `277b4d6`): the user writes their OWN
   text for the couplet trio — the 横批 (1–4 characters) and one line per side scroll (1–7 each) —
   stored per user in `couplet_inscriptions` and painted as a character layer over the ported art.

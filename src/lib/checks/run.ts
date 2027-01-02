@@ -5379,6 +5379,32 @@ function consentChecks(): void {
   );
 
   /**
+   * ⚠️ SCRUM-142: first-run notice ad-disclosure pins, EN + ZH.
+   */
+  const firstRunAdDisclosure = (en: string, zhText: string): boolean =>
+    !/use it in ads/i.test(en)
+    && /never used in ads/i.test(en)
+    && en.includes('Google AdMob')
+    && /advertising identifier/i.test(en)
+    && zhText.includes('也绝不会用于广告')
+    && zhText.includes('Google AdMob')
+    && zhText.includes('广告标识符');
+
+  check(
+    '⚠️⚠️ SCRUM-142: EN + ZH first-run notices scope the ad negative and name Google AdMob + the advertising identifier',
+    firstRunAdDisclosure(enNotice, zhNotice),
+    `EN tail: "${enNotice.slice(-120)}"`,
+  );
+  check(
+    '⚠️ guard: the old blanket "use it in ads" wording fails the same predicate',
+    !firstRunAdDisclosure(enNotice.replace('never used in ads', 'use it in ads'), zhNotice),
+  );
+  check(
+    '⚠️ guard: dropping Google AdMob from the EN notice fails the same predicate',
+    !firstRunAdDisclosure(enNotice.replace('Google AdMob', 'a partner'), zhNotice),
+  );
+
+  /**
    * ⚠️ SCRUM-152: the policies row must be LIVE — it opens the hosted policy, not a dead
    * `settings.notBuilt` label. A consent UI that cannot reach the policy it describes is not
    * "observable and revocable" in any meaningful sense.
@@ -5530,6 +5556,35 @@ function consentChecks(): void {
       && keyInBothLocales('settings.adsFailed')
       && keyInBothLocales('settings.consentStale')
       && keyInBothLocales('consent.update'));
+
+  /**
+   * ⚠️ SCRUM-142: ads consent moment copy pins — offer card + Settings ads row, EN + ZH.
+   */
+  const adsConsentCopyNames = (en: Record<string, string>, zhText: Record<string, string>): boolean => {
+    const enOffer = `${en['reward.oneMoreTitle'] ?? ''} ${en['reward.oneMoreBody'] ?? ''}`;
+    const enRow = `${en['settings.ads'] ?? ''} ${en['settings.adsSub'] ?? ''}`;
+    const zhOffer = `${zhText['reward.oneMoreTitle'] ?? ''} ${zhText['reward.oneMoreBody'] ?? ''}`;
+    const zhRow = `${zhText['settings.ads'] ?? ''} ${zhText['settings.adsSub'] ?? ''}`;
+    return /Google AdMob/.test(enOffer) && /advertising identifier/i.test(enOffer)
+      && /Google AdMob/.test(enRow) && /advertising identifier/i.test(enRow)
+      && zhOffer.includes('Google AdMob') && zhOffer.includes('广告标识符')
+      && zhRow.includes('Google AdMob') && zhRow.includes('广告标识符');
+  };
+  check(
+    '⚠️⚠️ SCRUM-142: the ads consent moment (offer card + Settings row) names Google AdMob and the advertising identifier in EN + ZH',
+    adsConsentCopyNames(
+      MESSAGES.en as unknown as Record<string, string>,
+      MESSAGES.zh as unknown as Record<string, string>,
+    ),
+    'the ads offer or Settings row no longer names Google AdMob and the advertising-identifier sharing',
+  );
+  check(
+    '⚠️ guard: a Settings ads row without Google AdMob fails the same predicate',
+    !adsConsentCopyNames(
+      { ...(MESSAGES.en as unknown as Record<string, string>), 'settings.adsSub': 'Optional · only after you agree' },
+      MESSAGES.zh as unknown as Record<string, string>,
+    ),
+  );
 
   const adsInitGateIntact = (src: string): boolean =>
     src.includes('adsInitDecision(')
