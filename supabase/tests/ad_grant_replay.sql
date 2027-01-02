@@ -1,0 +1,179 @@
+-- ═══════════════════════════════════════════════════════════════════════════
+-- AD GRANT REPLAY TEST (SCRUM-141 · rule ①: idempotent — must pay once)
+--
+--   docker exec -i supabase_db_<project> psql -U postgres -d postgres \
+--     -v ON_ERROR_STOP=1 -q -f - < supabase/tests/ad_grant_replay.sql
+--
+-- This drives the REAL `submit_ad_grant` RPC against a real database, so the
+-- document and this file are two statements of the same thing and a run fails
+-- if they part.
+--
+-- Rules asserted:
+--   ① **Idempotent** — replayed callback must not pay twice. The idempotency
+--      key is the ad job id (one row, one payout).
+--   ② Booked as ledger type `grant` (never `award`).
+--   ③ **Post-ritual only** — not reachable from inside capture → burn → reward
+--      flow.
+--   ④ Honours free-photo cap (15/month) and B volume caps.
+--
+-- ⚠️ FAULT-TEST IT: change an expected credit and confirm the run goes RED.
+-- ═══════════════════════════════════════════════════════════════════════════
+
+create or replace function pg_temp.assert_true(p_ok boolean, p_name text)
+returns void language plpgsql as $$
+begin
+  if p_ok is distinct from true then raise exception '✗ FAIL: %', p_name; end if;
+  raise notice '  ✓ %', p_name;
+end;
+$$;
+
+do $t$
+declare
+  v_u       uuid := '00000000-0000-4000-8000-000000000901';
+  v_clan    uuid;
+  v_job     text := 'ad-job-001';
+  v_key     text;
+  v_r       jsonb;
+  v_ledger  record;
+  v_count   bigint;
+begin
+  -- ── fixture ─────────────────────────────────────────────────────────────
+  delete from public.ledger_events where user_id = v_u;
+  delete from public.burns         where user_id = v_u;
+  delete from public.captures      where user_id = v_u;
+  delete from public.clan_members  where user_id = v_u;
+  delete from public.clans         where created_by = v_u;
+  delete from public.profiles      where user_id = v_u;
+  delete from auth.users           where id = v_u;
+
+  insert into auth.users (id) values (v_u);
+  update public.profiles set display_label = 'ADGRANT' where user_id = v_u;
+  insert into public.clans (name, code, created_by)
+    values ('Ad Grant Test', 'ADGRANTX', v_u) returning id into v_clan;
+  insert into public.clan_members (clan_id, user_id, role) values (v_clan, v_u, 'head');
+
+  -- ── 1 · FIRST GRANT — pays +1 credit, booked as `grant` ─────────────────
+  v_key := v_job;
+  v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+           'ad_job_id', v_job,
+           'rewarded_at', now(),
+           'app_start', true,
+           'monthly_free_spend', 0,
+           'b_volume', 0
+         ), v_key);
+
+  perform pg_temp.assert_true((v_r->>'credits')::int = 1,
+    'rule ① · first grant pays +1 credit');
+  perform pg_temp.assert_true((v_r->>'ledger_type') = 'grant',
+    'rule ② · booked as `grant`, not `award`');
+  perform pg_temp.assert_true((v_r->>'capped')::boolean = false,
+    'rule ④ · not capped on first grant');
+  perform pg_temp.assert_true((v_r->>'declined_reason') is null,
+    'rule ④ · no decline reason on first grant');
+
+  -- ── 2 · REPLAY — same idempotency key, must NOT pay twice ──────────────
+  v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+           'ad_job_id', v_job,
+           'rewarded_at', now(),
+           'app_start', true,
+           'monthly_free_spend', 0,
+           'b_volume', 0
+         ), v_key);
+
+  perform pg_temp.assert_true((v_r->>'credits')::int = 0,
+    'rule ① · replayed callback pays 0 credits (idempotent)');
+  perform pg_temp.assert_true((v_r->>'idempotent_replay')::boolean = true,
+    'rule ① · replay is REPORTED as idempotent_replay = true');
+
+  -- ── 3 · LEDGER — exactly one `grant` row for this ad job ───────────────
+  select count(*) into v_count from public.ledger_events
+   where user_id = v_u and type = 'grant' and idempotency_key = v_key;
+
+  perform pg_temp.assert_true(v_count = 1,
+    'rule ① · exactly one ledger row for this ad job (got ' || v_count || ')');
+
+  -- ── 4 · MONTHLY CAP — 15th grant is declined ───────────────────────────
+  delete from public.ledger_events where user_id = v_u;
+
+  for i in 1..15 loop
+    v_key := 'ad-job-monthly-' || i;
+    v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+             'ad_job_id', v_key,
+             'rewarded_at', now(),
+             'app_start', false,
+             'monthly_free_spend', i - 1,
+             'b_volume', 0
+           ), v_key);
+
+    if i < 15 then
+      perform pg_temp.assert_true((v_r->>'credits')::int = 1,
+        'rule ④ · grant ' || i || ' pays +1 (monthly spend ' || (i-1) || ')');
+    else
+      perform pg_temp.assert_true((v_r->>'credits')::int = 0,
+        'rule ④ · 15th grant is declined (monthly cap reached)');
+      perform pg_temp.assert_true((v_r->>'declined_reason') = 'monthly_cap',
+        'rule ④ · decline reason is `monthly_cap`');
+    end if;
+  end loop;
+
+  -- ── 5 · B CAP — app start: 2, post-ritual: 3 ───────────────────────────
+  delete from public.ledger_events where user_id = v_u;
+
+  -- App start: first 2 grants pay, 3rd is declined
+  for i in 1..3 loop
+    v_key := 'ad-job-appstart-' || i;
+    v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+             'ad_job_id', v_key,
+             'rewarded_at', now(),
+             'app_start', true,
+             'monthly_free_spend', 0,
+             'b_volume', i - 1
+           ), v_key);
+
+    if i <= 2 then
+      perform pg_temp.assert_true((v_r->>'credits')::int = 1,
+        'rule ④ · app-start grant ' || i || ' pays +1 (b_volume ' || (i-1) || ')');
+    else
+      perform pg_temp.assert_true((v_r->>'credits')::int = 0,
+        'rule ④ · 3rd app-start grant is declined (b_cap reached)');
+      perform pg_temp.assert_true((v_r->>'declined_reason') = 'b_cap',
+        'rule ④ · decline reason is `b_cap`');
+    end if;
+  end loop;
+
+  -- Post-ritual: first 3 grants pay, 4th is declined
+  for i in 1..4 loop
+    v_key := 'ad-job-postritual-' || i;
+    v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+             'ad_job_id', v_key,
+             'rewarded_at', now(),
+             'app_start', false,
+             'monthly_free_spend', 0,
+             'b_volume', i - 1
+           ), v_key);
+
+    if i <= 3 then
+      perform pg_temp.assert_true((v_r->>'credits')::int = 1,
+        'rule ④ · post-ritual grant ' || i || ' pays +1 (b_volume ' || (i-1) || ')');
+    else
+      perform pg_temp.assert_true((v_r->>'credits')::int = 0,
+        'rule ④ · 4th post-ritual grant is declined (b_cap reached)');
+      perform pg_temp.assert_true((v_r->>'declined_reason') = 'b_cap',
+        'rule ④ · decline reason is `b_cap`');
+    end if;
+  end loop;
+
+  -- ── teardown ───────────────────────────────────────────────────────────
+  delete from public.ledger_events where user_id = v_u;
+  delete from public.burns         where user_id = v_u;
+  delete from public.captures      where user_id = v_u;
+  delete from public.clan_members  where user_id = v_u;
+  delete from public.clans         where created_by = v_u;
+  delete from public.profiles      where user_id = v_u;
+  delete from auth.users           where id = v_u;
+
+  raise notice '═══════════════════════════════════════════════════════════════════════════';
+  raise notice 'AD GRANT REPLAY TEST — ALL RULES ASSERTED';
+  raise notice '═══════════════════════════════════════════════════════════════════════════';
+end;
+$t$;

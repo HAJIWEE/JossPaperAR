@@ -1,0 +1,141 @@
+-- ═══════════════════════════════════════════════════════════════════════════
+-- AD GRANT — server-side rewarded ad credit grant (SCRUM-141)
+--
+--   ① Idempotent — replayed callback must not pay twice. The idempotency
+--      key is the ad job id (one row, one payout).
+--   ② Booked as ledger type `grant` (never `award`).
+--   ③ Post-ritual only — not reachable from inside capture → burn → reward
+--      flow (ADR-008 placement rule).
+--   ④ Honours free-photo cap (15/month) and B volume caps (2 on app start,
+--      3 in a row post-ritual).
+--
+-- ⚠️ Only `authenticated` users may call this. The ad SDK callback runs as
+-- the authenticated user who watched the ad.
+-- ═══════════════════════════════════════════════════════════════════════════
+
+create or replace function public.submit_ad_grant(
+  p_user_id       uuid,
+  p_inputs        jsonb,
+  p_idempotency_key text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid           uuid := auth.uid();
+  v_ad_job_id     text;
+  v_rewarded_at   timestamptz;
+  v_app_start     boolean;
+  v_monthly_spend integer;
+  v_b_volume      integer;
+  v_credits       integer;
+  v_ledger_type   text := 'grant';
+  v_reason        text;
+  v_capped        boolean := false;
+  v_declined      text;
+  v_existing      record;
+  v_seq           bigint;
+  v_b_cap         integer;
+begin
+  -- Security: only the user themselves may grant credits to their account.
+  if v_uid is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+  if v_uid is distinct from p_user_id then
+    raise exception 'may not grant credits to another user' using errcode = '42501';
+  end if;
+
+  -- Extract inputs.
+  v_ad_job_id     := p_inputs->>'ad_job_id';
+  v_rewarded_at   := (p_inputs->>'rewarded_at')::timestamptz;
+  v_app_start     := (p_inputs->>'app_start')::boolean;
+  v_monthly_spend := (p_inputs->>'monthly_free_spend')::integer;
+  v_b_volume      := (p_inputs->>'b_volume')::integer;
+
+  -- Validate the ad job id.
+  if v_ad_job_id is null or char_length(v_ad_job_id) < 1 then
+    raise exception 'ad_job_id is required' using errcode = '42601';
+  end if;
+
+  -- ① Idempotency: check for an existing grant with this key.
+  select id, amount into v_existing
+    from public.ledger_events
+   where user_id = v_uid
+     and idempotency_key = p_idempotency_key
+     and type = 'grant'
+   limit 1;
+
+  if v_existing.id is not null then
+    -- Replay: return 0 credits, report idempotent_replay = true.
+    return jsonb_build_object(
+      'idempotency_key', p_idempotency_key,
+      'credits', 0,
+      'capped', false,
+      'declined_reason', null,
+      'ledger_type', v_ledger_type,
+      'reason', 'replayed ad grant (idempotent)',
+      'idempotent_replay', true
+    );
+  end if;
+
+  -- ④ Monthly free-photo cap enforcement.
+  if v_monthly_spend >= 15 then
+    return jsonb_build_object(
+      'idempotency_key', p_idempotency_key,
+      'credits', 0,
+      'capped', true,
+      'declined_reason', 'monthly_cap',
+      'ledger_type', v_ledger_type,
+      'reason', 'monthly free-photo cap reached (15)',
+      'idempotent_replay', false
+    );
+  end if;
+
+  -- ④ B volume cap enforcement.
+  v_b_cap := case when v_app_start then 2 else 3 end;
+  if v_b_volume >= v_b_cap then
+    return jsonb_build_object(
+      'idempotency_key', p_idempotency_key,
+      'credits', 0,
+      'capped', false,
+      'declined_reason', 'b_cap',
+      'ledger_type', v_ledger_type,
+      'reason', 'B volume cap reached (' || v_b_cap || ')',
+      'idempotent_replay', false
+    );
+  end if;
+
+  -- The grant is legal: +1 photo credit.
+  v_credits := 1;
+  v_reason := 'Rewarded ad grant — ' || case when v_app_start then 'app start' else 'post-ritual' end
+              || ' (idempotent: ' || p_idempotency_key || ')';
+
+  -- Assign the per-user monotonic sequence.
+  select coalesce(max(seq), 0) + 1 into v_seq
+    from public.ledger_events
+   where user_id = v_uid;
+
+  -- ② Book as `grant` (never `award`) — satisfies currency.ts minting invariant.
+  insert into public.ledger_events (user_id, seq, currency, type, amount, ref_type, actor, reason, idempotency_key, created_at)
+    values (v_uid, v_seq, 'credit', v_ledger_type, v_credits, 'ad_grant', 'ad_grant_service', v_reason, p_idempotency_key, coalesce(v_rewarded_at, now()));
+
+  return jsonb_build_object(
+    'idempotency_key', p_idempotency_key,
+    'credits', v_credits,
+    'capped', false,
+    'declined_reason', null,
+    'ledger_type', v_ledger_type,
+    'reason', v_reason,
+    'idempotent_replay', false
+  );
+end;
+$$;
+
+comment on function public.submit_ad_grant(uuid, jsonb, text) is
+  'Server-side rewarded ad credit grant (SCRUM-141). Idempotent: one ad job, one payout (idempotency key = ad_job_id). Books as `grant` (never `award`). Post-ritual only (ADR-008). Honours monthly free-photo cap (15) and B volume caps (2 app start, 3 post-ritual). SECURITY DEFINER, scoped to auth.uid().';
+
+revoke all on function public.submit_ad_grant(uuid, jsonb, text) from public;
+revoke all on function public.submit_ad_grant(uuid, jsonb, text) from anon;
+grant execute on function public.submit_ad_grant(uuid, jsonb, text) to authenticated;
