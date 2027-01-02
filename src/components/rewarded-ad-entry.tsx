@@ -40,16 +40,18 @@ export function RewardedAdEntry(): React.JSX.Element | null {
           return;
         }
       }
-      // Ask UMP for consent before any ad request (fail-closed: no ad until UMP says it can).
       const ump = await ensureConsentFormShown();
       if (!ump.canRequestAds) {
-        // Consent not available — fail closed, show no ad.
         setBusy(false);
         setPhase('unavailable');
         return;
       }
-      // Initialise the SDK and show the rewarded ad.
-      initialiseAdsIfConsented(ump.canRequestAds, false);
+      const decision = await initialiseAdsIfConsented(ump.canRequestAds, false);
+      if (decision !== 'INIT_PERSONALIZED') {
+        setBusy(false);
+        setPhase('unavailable');
+        return;
+      }
       const shown = await showRewardedAd(REWARDED_AD_UNIT_ID);
       setBusy(false);
       setPhase(shown ? 'granted' : 'unavailable');

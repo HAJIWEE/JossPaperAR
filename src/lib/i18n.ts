@@ -116,6 +116,7 @@ export const MESSAGES = {
     'reward.oneMoreDecline': 'No thanks',
     'reward.adsOffLine': 'Rewarded ads are off — turn them on in Settings.',
     'reward.adsUnavailable': 'Rewarded ads are not available yet.',
+    'reward.adsGranted': 'Thank you — your offering is ready.',
     'reward.adsConsentFailed': "Your choice wasn't recorded — nothing was saved. Try again.",
     // %{item}: OFFERINGS[].name via localized(); %{price}: cash price.
     'store.buyConfirmTitle': 'Confirm — %{item}',
@@ -624,6 +625,7 @@ export const MESSAGES = {
     'reward.oneMoreDecline': '不用了',
     'reward.adsOffLine': '奖励广告已关闭 — 可在「设置」中开启。',
     'reward.adsUnavailable': '奖励广告暂未开放。',
+    'reward.adsGranted': '感谢观看 — 供品已就绪。',
     'reward.adsConsentFailed': '你的选择未能记录 — 未保存任何内容。请重试。',
     'store.buyConfirmTitle': '确认 — %{item}',
     'store.buyConfirmBody': '%{item} · %{price}。Google Play 将请求你验证。',
