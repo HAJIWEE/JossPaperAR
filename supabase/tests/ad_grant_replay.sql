@@ -21,9 +21,10 @@
 --      buckets are matched on the fixed reason label (`Rewarded ad grant —
 --      app start` / `Rewarded ad grant — post-ritual`), never on the
 --      caller-supplied key — section 9 proves a key containing `post-ritual`
---      (or `app start`) cannot move a grant between buckets. ⚠️ The B-cap
---      counters carry no time window yet (lifetime counts) — pending a PM
---      decision (kanban card t_22d6e00b).
+--      (or `app start`) cannot move a grant between buckets. The B-cap
+--      counters are a ROLLING 24-HOUR WINDOW (SCRUM-316, PM decision
+--      2027-01-02 option B): grants created at least 24 h ago do not count —
+--      section 10 proves both sides of the boundary.
 --   ⑤ Honours the ads kill switch (`app_config.ads_closed_at`) — refused with
 --      P0001 while closed, zero ledger rows written, pays once reopened.
 --
@@ -508,6 +509,69 @@ begin
       perform pg_temp.assert_true((v_r->>'credits')::int = 0
           and (v_r->>'declined_reason') = 'b_cap',
         'rule ④ · the 3rd app-start grant is declined with `b_cap`');
+    end if;
+  end loop;
+
+  -- ── 10 · B-CAP ROLLING 24-HOUR WINDOW (SCRUM-316) ───────────────────────
+  delete from public.ledger_events where user_id = v_u;
+  delete from public.burns where user_id = v_u;
+
+  -- App-start bucket: a grant 23 h old still counts, one 25 h old does not.
+  insert into public.ledger_events (user_id, seq, currency, type, amount, ref_type, actor, reason, idempotency_key, created_at)
+    values
+      (v_u, 1, 'credit', 'grant', 1, 'ad_grant', 'ad_grant_service', 'Rewarded ad grant — app start',
+       'ad-job-window-old-25h', now() - interval '25 hours'),
+      (v_u, 2, 'credit', 'grant', 1, 'ad_grant', 'ad_grant_service', 'Rewarded ad grant — app start',
+       'ad-job-window-recent-23h', now() - interval '23 hours');
+
+  -- One in-window app-start row exists -> the next grant is the 2nd and pays.
+  v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+           'ad_job_id', 'ad-job-window-appstart-1',
+           'rewarded_at', now(),
+           'app_start', true
+         ), 'ad-job-window-appstart-1');
+  perform pg_temp.assert_true((v_r->>'credits')::int = 1,
+    'rule ④ · the 23 h-old grant counts and the 25 h-old grant does not (2nd in-window app-start grant pays)');
+
+  -- Two in-window app-start rows now (23 h old + the paid grant) -> capped.
+  v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+           'ad_job_id', 'ad-job-window-appstart-2',
+           'rewarded_at', now(),
+           'app_start', true
+         ), 'ad-job-window-appstart-2');
+  perform pg_temp.assert_true((v_r->>'credits')::int = 0
+      and (v_r->>'declined_reason') = 'b_cap',
+    'rule ④ · the 3rd app-start grant inside the 24 h window is declined with `b_cap`');
+
+  -- Post-ritual bucket: three grants older than 24 h do not count at all.
+  delete from public.ledger_events where user_id = v_u;
+  insert into public.ledger_events (user_id, seq, currency, type, amount, ref_type, actor, reason, idempotency_key, created_at)
+    values
+      (v_u, 1, 'credit', 'grant', 1, 'ad_grant', 'ad_grant_service', 'Rewarded ad grant — post-ritual',
+       'ad-job-window-post-old-1', now() - interval '25 hours'),
+      (v_u, 2, 'credit', 'grant', 1, 'ad_grant', 'ad_grant_service', 'Rewarded ad grant — post-ritual',
+       'ad-job-window-post-old-2', now() - interval '26 hours'),
+      (v_u, 3, 'credit', 'grant', 1, 'ad_grant', 'ad_grant_service', 'Rewarded ad grant — post-ritual',
+       'ad-job-window-post-old-3', now() - interval '27 hours');
+
+  insert into public.burns (user_id, clan_id, item_code, band, accuracy, new_ground, idempotency_key)
+    values (v_u, v_clan, 'joss_paper_stack', 'bullseye', 0, true, 'ritual-window') returning id into v_burn;
+
+  for i in 1..4 loop
+    v_key := 'ad-job-window-post-' || i;
+    v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+             'ad_job_id', v_key,
+             'rewarded_at', now(),
+             'app_start', false,
+             'ritual_id', v_burn
+           ), v_key);
+    if i <= 3 then
+      perform pg_temp.assert_true((v_r->>'credits')::int = 1,
+        'rule ④ · post-ritual grant ' || i || ' pays — grants older than 24 h do not count');
+    else
+      perform pg_temp.assert_true((v_r->>'credits')::int = 0
+          and (v_r->>'declined_reason') = 'b_cap',
+        'rule ④ · the 4th post-ritual grant in the 24 h window is declined with `b_cap`');
     end if;
   end loop;
 

@@ -15,8 +15,8 @@
  *      flow (ADR-008 placement rule). A non-app-start grant needs a `ritual_id`
  *      naming one of the caller's burns.
  *   ④ Caps are derived server-side from `ledger_events` — 15 credits/month,
- *      2 app-start grants, 3 post-ritual grants. The RPC never trusts
- *      caller-supplied spend or volume.
+ *      2 app-start grants and 3 post-ritual grants per rolling 24 h. The RPC
+ *      never trusts caller-supplied spend or volume.
  *   ⑤ The ads kill switch (`app_config.ads_closed_at`) raises P0001
  *      `detail.refusal = ads_closed` while closed.
  *
@@ -38,7 +38,8 @@ export const AD_GRANT_CREDITS = 1;
 export const MONTHLY_FREE_CAP = FREE_PHOTO_CAP_PER_MONTH;
 
 /**
- * The B volume caps (doc 10 §128/§129):
+ * The B volume caps (doc 10 §128/§129), counted over a rolling 24-hour
+ * window (SCRUM-316):
  *   · 2 on app start
  *   · 3 in a row post-ritual
  *

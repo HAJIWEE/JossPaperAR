@@ -10,13 +10,15 @@
 --   ③ Post-ritual only — not reachable from inside capture → burn → reward
 --      flow (ADR-008 placement rule).
 --   ④ Honours free-photo cap (15/month) and B volume caps (2 on app start,
---      3 in a row post-ritual). The B-cap counters count the caller's `grant`
---      rows whose reason starts with the fixed bucket label
---      (`Rewarded ad grant — app start` / `Rewarded ad grant — post-ritual`);
---      the caller-supplied key is NOT part of the reason, so no caller text
---      can move a grant between buckets. ⚠️ The B-cap counters carry no time
---      window yet — they count lifetime grants; the window is awaiting the PM
---      decision recorded on kanban card t_22d6e00b.
+--      3 in a row post-ritual) over a ROLLING 24-HOUR WINDOW (SCRUM-316:
+--      PM decision 2027-01-02, option B — rolling 24 h, in line with the
+--      streak rules: rolling windows, no midnight reset). The B-cap counters
+--      count the caller's `grant` rows created in the last 24 hours
+--      (`created_at >= now() - interval '24 hours'`) whose reason starts with
+--      the fixed bucket label (`Rewarded ad grant — app start` /
+--      `Rewarded ad grant — post-ritual`); the caller-supplied key is NOT
+--      part of the reason, so no caller text can move a grant between
+--      buckets. A grant older than 24 hours does not count towards the cap.
 --   ⑤ Honours the ads kill switch — `public.rail_closed_at('ads_closed_at')`
 --      is read after the replay branch and before any cap query or insert;
 --      a resolved instant at or before now() raises P0001
@@ -148,21 +150,24 @@ begin
      and type = 'grant'
      and created_at >= date_trunc('month', now());
 
-  -- ④ Derive B volume from ledger_events (not client-supplied), matched on
-  -- the reason prefix so the embedded idempotency key cannot move a grant
-  -- between the app-start and post-ritual buckets.
+  -- ④ Derive B volume from ledger_events (not client-supplied) in the rolling
+  -- 24-hour window (SCRUM-316), matched on the reason prefix so the embedded
+  -- idempotency key cannot move a grant between the app-start and
+  -- post-ritual buckets.
   if coalesce(v_app_start, false) then
     select count(*) into v_b_volume
       from public.ledger_events
      where user_id = v_uid
        and type = 'grant'
-       and reason like 'Rewarded ad grant — app start%';
+       and reason like 'Rewarded ad grant — app start%'
+       and created_at >= now() - interval '24 hours';
   else
     select count(*) into v_b_volume
       from public.ledger_events
      where user_id = v_uid
        and type = 'grant'
-       and reason like 'Rewarded ad grant — post-ritual%';
+       and reason like 'Rewarded ad grant — post-ritual%'
+       and created_at >= now() - interval '24 hours';
   end if;
 
   -- ④ Monthly free-photo cap enforcement.
@@ -218,7 +223,7 @@ end;
 $$;
 
 comment on function public.submit_ad_grant(uuid, jsonb, text) is
-  'Server-side rewarded ad credit grant (SCRUM-141). Idempotent: one ad job, one payout — p_idempotency_key (trimmed, 8..200 chars) must equal p_inputs->>''ad_job_id'' (22023 otherwise); a key owned by another account is refused (23505). Books as `grant` (never `award`). The ledger reason is the fixed label ''Rewarded ad grant — app start'' or ''Rewarded ad grant — post-ritual'' (the key is stored only on idempotency_key). Post-ritual only (ADR-008). Honours monthly free-photo cap (15) and B volume caps (2 app start, 3 post-ritual), counted from the caller''s grant rows matched on that fixed reason label (lifetime counts — no time window yet). Caps are derived server-side from ledger_events — not client-supplied. Honours the ads kill switch through public.rail_closed_at(''ads_closed_at'') and refuses closed with P0001 detail.refusal=ads_closed. SECURITY DEFINER, scoped to auth.uid().';
+  'Server-side rewarded ad credit grant (SCRUM-141). Idempotent: one ad job, one payout — p_idempotency_key (trimmed, 8..200 chars) must equal p_inputs->>''ad_job_id'' (22023 otherwise); a key owned by another account is refused (23505). Books as `grant` (never `award`). The ledger reason is the fixed label ''Rewarded ad grant — app start'' or ''Rewarded ad grant — post-ritual'' (the key is stored only on idempotency_key). Post-ritual only (ADR-008). Honours monthly free-photo cap (15) and B volume caps (2 app start, 3 post-ritual) over a rolling 24-hour window (SCRUM-316), counted from the caller''s grant rows created in the last 24 hours matched on that fixed reason label. Caps are derived server-side from ledger_events — not client-supplied. Honours the ads kill switch through public.rail_closed_at(''ads_closed_at'') and refuses closed with P0001 detail.refusal=ads_closed. SECURITY DEFINER, scoped to auth.uid().';
 
 revoke all on function public.submit_ad_grant(uuid, jsonb, text) from public;
 revoke all on function public.submit_ad_grant(uuid, jsonb, text) from anon;
