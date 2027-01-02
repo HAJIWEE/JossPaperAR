@@ -11,6 +11,10 @@
 --
 -- ⚠️ Only `authenticated` users may call this. The ad SDK callback runs as
 -- the authenticated user who watched the ad.
+--
+-- `ledger_events.created_at` is server time (`now()`), never the caller's
+-- `rewarded_at` — the monthly cap counts rows in the current month, so a
+-- client-supplied timestamp could otherwise backdate grants out of the count.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 create or replace function public.submit_ad_grant(
@@ -26,7 +30,6 @@ as $$
 declare
   v_uid           uuid := auth.uid();
   v_ad_job_id     text;
-  v_rewarded_at   timestamptz;
   v_app_start     boolean;
   v_monthly_spend integer;
   v_b_volume      integer;
@@ -53,7 +56,6 @@ begin
 
   -- Extract inputs.
   v_ad_job_id     := p_inputs->>'ad_job_id';
-  v_rewarded_at   := (p_inputs->>'rewarded_at')::timestamptz;
   v_app_start     := (p_inputs->>'app_start')::boolean;
   v_ritual_ref    := p_inputs->>'ritual_id';
 
@@ -68,13 +70,17 @@ begin
       raise exception 'ritual_id is required for post-ritual grants' using errcode = '42601';
     end if;
     -- Validate the ritual_id exists in burns for the same user.
-    if not exists (
-      select 1 from public.burns
-       where id = v_ritual_ref
-         and user_id = v_uid
-    ) then
+    begin
+      if not exists (
+        select 1 from public.burns
+         where id = v_ritual_ref::uuid
+           and user_id = v_uid
+      ) then
+        raise exception 'ritual_id not found: %', v_ritual_ref using errcode = '42601';
+      end if;
+    exception when invalid_text_representation then
       raise exception 'ritual_id not found: %', v_ritual_ref using errcode = '42601';
-    end if;
+    end;
   end if;
 
   -- ① Idempotency: check for an existing grant with this key.
@@ -161,7 +167,7 @@ begin
 
   -- ② Book as `grant` (never `award`) — satisfies currency.ts minting invariant.
   insert into public.ledger_events (user_id, seq, currency, type, amount, ref_type, actor, reason, idempotency_key, created_at)
-    values (v_uid, v_seq, 'credit', v_ledger_type::ledger_type, v_credits, 'ad_grant', 'ad_grant_service', v_reason, p_idempotency_key, coalesce(v_rewarded_at, now()));
+    values (v_uid, v_seq, 'credit', v_ledger_type::ledger_type, v_credits, 'ad_grant', 'ad_grant_service', v_reason, p_idempotency_key, now());
 
   return jsonb_build_object(
     'idempotency_key', p_idempotency_key,

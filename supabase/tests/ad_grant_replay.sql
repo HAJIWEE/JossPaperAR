@@ -34,6 +34,7 @@ declare
   v_clan    uuid;
   v_job     text := 'ad-job-001';
   v_key     text;
+  v_burn    uuid;
   v_r       jsonb;
   v_ledger  record;
   v_count   bigint;
@@ -107,14 +108,14 @@ begin
 
   -- Create a burn row for the ritual reference.
   insert into public.burns (user_id, clan_id, item_code, band, accuracy, new_ground, idempotency_key)
-    values (v_u, v_clan, 'joss_paper_stack', 'bullseye', 0, true, 'ritual-monthly-cap') returning id into v_key;
+    values (v_u, v_clan, 'joss_paper_stack', 'bullseye', 0, true, 'ritual-monthly-cap') returning id into v_burn;
 
   -- 16th grant via RPC should be declined due to monthly cap.
   v_r := public.submit_ad_grant(v_u, jsonb_build_object(
            'ad_job_id', 'ad-job-monthly-cap',
            'rewarded_at', now(),
            'app_start', false,
-           'ritual_id', v_key
+           'ritual_id', v_burn
          ), 'ad-job-monthly-cap');
 
   perform pg_temp.assert_true((v_r->>'credits')::int = 0,
@@ -150,14 +151,14 @@ begin
   -- Post-ritual: first 3 grants pay, 4th is declined
   -- Create a burn row for the ritual reference.
   insert into public.burns (user_id, clan_id, item_code, band, accuracy, new_ground, idempotency_key)
-    values (v_u, v_clan, 'joss_paper_stack', 'bullseye', 0, true, 'ritual-postritual') returning id into v_key;
+    values (v_u, v_clan, 'joss_paper_stack', 'bullseye', 0, true, 'ritual-postritual') returning id into v_burn;
 
   for i in 1..4 loop
     v_r := public.submit_ad_grant(v_u, jsonb_build_object(
              'ad_job_id', 'ad-job-postritual-' || i,
              'rewarded_at', now(),
              'app_start', false,
-             'ritual_id', v_key
+             'ritual_id', v_burn
            ), 'ad-job-postritual-' || i);
 
     if i <= 3 then
@@ -170,6 +171,48 @@ begin
         'rule ④ · decline reason is `b_cap`');
     end if;
   end loop;
+
+  -- ── 6 · RITUAL GUARD — unknown or malformed ritual_id is rejected ────────
+  begin
+    perform public.submit_ad_grant(v_u, jsonb_build_object(
+              'ad_job_id', 'ad-job-bad-ritual',
+              'rewarded_at', now(),
+              'app_start', false,
+              'ritual_id', 'not-a-uuid'
+            ), 'ad-job-bad-ritual');
+    perform pg_temp.assert_true(false,
+      'rule ③ · malformed ritual_id is rejected');
+  exception when sqlstate '42601' then
+    perform pg_temp.assert_true(true,
+      'rule ③ · malformed ritual_id is rejected (ritual_id not found)');
+  end;
+
+  begin
+    perform public.submit_ad_grant(v_u, jsonb_build_object(
+              'ad_job_id', 'ad-job-unknown-ritual',
+              'rewarded_at', now(),
+              'app_start', false,
+              'ritual_id', '00000000-0000-4000-8000-000000000999'
+            ), 'ad-job-unknown-ritual');
+    perform pg_temp.assert_true(false,
+      'rule ③ · unknown ritual_id is rejected');
+  exception when sqlstate '42601' then
+    perform pg_temp.assert_true(true,
+      'rule ③ · unknown ritual_id is rejected (ritual_id not found)');
+  end;
+
+  begin
+    perform public.submit_ad_grant(v_u, jsonb_build_object(
+              'ad_job_id', 'ad-job-missing-ritual',
+              'rewarded_at', now(),
+              'app_start', false
+            ), 'ad-job-missing-ritual');
+    perform pg_temp.assert_true(false,
+      'rule ③ · missing ritual_id is rejected');
+  exception when sqlstate '42601' then
+    perform pg_temp.assert_true(true,
+      'rule ③ · missing ritual_id is rejected');
+  end;
 
   -- ── teardown ───────────────────────────────────────────────────────────
   delete from public.ledger_events where user_id = v_u;
