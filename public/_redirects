@@ -15,8 +15,25 @@
 # ⚠️ Not yet published to Play — this 404s on Google's side until it is, which is
 # expected until SCRUM-56 #10 (Play Console) is done.
 #
-# ⚠️ DEFERRED DEEP-LINKING IS DELIBERATELY NOT DONE HERE. Carrying {CODE}
-# through the install needs the code passed as a Play `referrer` AND read back
-# in-app via the Play Install Referrer API — a native capability this app does
-# not have yet. Faking it here would look like it worked and silently would not.
+# ─── SCRUM-289 · deferred deep linking (doc 23 §A.6) ────────────────────────
+# The first rule carries the invite code through the install as a Play
+# `referrer`, so a fresh install can read it back in-app via the Play Install
+# Referrer API (`src/lib/install-referrer.ts`).
+#
+# The `:code` placeholder is ONE path segment — the invite code is exactly 8
+# characters from the alphabet that excludes 0/O/1/I/L (doc 07 §4.6). The
+# `referrer` value is `code%3D<code>` — URL-encoded `=`, so the store receives
+# a referrer string that reads as `code=ABCDEFGH` after Play's one decoding
+# layer. Play hands the app back the referrer with that layer removed, so the
+# app's parser sees `code=ABCDEFGH` and the invite is recoverable.
+#
+# The fallback rule (second) sends `/join/` paths that did NOT match `:code`
+# (a code that is too short, or an unexpected shape) to the store WITHOUT a
+# referrer — the user still installs, and types the code in afterwards.
+#
+# ⚠️ NOT a tracking device: the referrer carries the invite code and nothing
+# else. No timestamps, no user ids, no utm chain (SCRUM-88: no tracking beyond
+# the invite code carried to the join preview; no analytics SDK).
+
+/join/:code https://play.google.com/store/apps/details?id=app.josspaperar&referrer=code%3D:code 302
 /join/* https://play.google.com/store/apps/details?id=app.josspaperar 302
