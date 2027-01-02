@@ -10,7 +10,13 @@
 --   ③ Post-ritual only — not reachable from inside capture → burn → reward
 --      flow (ADR-008 placement rule).
 --   ④ Honours free-photo cap (15/month) and B volume caps (2 on app start,
---      3 in a row post-ritual).
+--      3 in a row post-ritual). The B-cap counters count the caller's `grant`
+--      rows whose reason starts with the fixed bucket label
+--      (`Rewarded ad grant — app start` / `Rewarded ad grant — post-ritual`);
+--      the caller-supplied key is NOT part of the reason, so no caller text
+--      can move a grant between buckets. ⚠️ The B-cap counters carry no time
+--      window yet — they count lifetime grants; the window is awaiting the PM
+--      decision recorded on kanban card t_22d6e00b.
 --   ⑤ Honours the ads kill switch — `public.rail_closed_at('ads_closed_at')`
 --      is read after the replay branch and before any cap query or insert;
 --      a resolved instant at or before now() raises P0001
@@ -188,8 +194,7 @@ begin
 
   -- The grant is legal: +1 photo credit.
   v_credits := 1;
-  v_reason := 'Rewarded ad grant — ' || case when coalesce(v_app_start, false) then 'app start' else 'post-ritual' end
-              || ' (idempotent: ' || v_key || ')';
+  v_reason := 'Rewarded ad grant — ' || case when coalesce(v_app_start, false) then 'app start' else 'post-ritual' end;
 
   -- Assign the per-user monotonic sequence.
   select coalesce(max(seq), 0) + 1 into v_seq
@@ -213,7 +218,7 @@ end;
 $$;
 
 comment on function public.submit_ad_grant(uuid, jsonb, text) is
-  'Server-side rewarded ad credit grant (SCRUM-141). Idempotent: one ad job, one payout — p_idempotency_key (trimmed, 8..200 chars) must equal p_inputs->>''ad_job_id'' (22023 otherwise); a key owned by another account is refused (23505). Books as `grant` (never `award`). Post-ritual only (ADR-008). Honours monthly free-photo cap (15) and B volume caps (2 app start, 3 post-ritual). Caps are derived server-side from ledger_events — not client-supplied. Honours the ads kill switch through public.rail_closed_at(''ads_closed_at'') and refuses closed with P0001 detail.refusal=ads_closed. SECURITY DEFINER, scoped to auth.uid().';
+  'Server-side rewarded ad credit grant (SCRUM-141). Idempotent: one ad job, one payout — p_idempotency_key (trimmed, 8..200 chars) must equal p_inputs->>''ad_job_id'' (22023 otherwise); a key owned by another account is refused (23505). Books as `grant` (never `award`). The ledger reason is the fixed label ''Rewarded ad grant — app start'' or ''Rewarded ad grant — post-ritual'' (the key is stored only on idempotency_key). Post-ritual only (ADR-008). Honours monthly free-photo cap (15) and B volume caps (2 app start, 3 post-ritual), counted from the caller''s grant rows matched on that fixed reason label (lifetime counts — no time window yet). Caps are derived server-side from ledger_events — not client-supplied. Honours the ads kill switch through public.rail_closed_at(''ads_closed_at'') and refuses closed with P0001 detail.refusal=ads_closed. SECURITY DEFINER, scoped to auth.uid().';
 
 revoke all on function public.submit_ad_grant(uuid, jsonb, text) from public;
 revoke all on function public.submit_ad_grant(uuid, jsonb, text) from anon;

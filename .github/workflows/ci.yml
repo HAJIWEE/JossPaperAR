@@ -105,6 +105,14 @@ jobs:
       - name: Ad-denylist checks (ADR-008 D — categories · legal basis · placement)
         run: node src/domain/checks/ads.ts
 
+      # Rewarded-ad reward semantics: showRewardedAd() resolves true only on
+      # EARNED_REWARD, false on every other ending (closed, error, load error,
+      # show rejection, timeout, SDK unavailable), and leaves no listener behind.
+      # Dependency-free: it imports a patched copy of src/lib/ad-sdk.ts with a
+      # stubbed SDK, so it belongs in this job.
+      - name: Rewarded-ad reward semantics (EARNED_REWARD only · listener cleanup · false paths)
+        run: node src/domain/checks/ad-reward.ts
+
       # SCRUM-53. Dependency-free, so it belongs here. It guards the two defects
       # found while continuing the slice: the capture id must survive EVERY route
       # hop (it was dropped on the way to /reward, so the last screen could never

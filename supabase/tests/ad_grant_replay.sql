@@ -17,7 +17,13 @@
 --   ③ **Post-ritual only** — not reachable from inside capture → burn → reward
 --      flow. Requires a `ritual_id` for non-app-start grants.
 --   ④ Honours free-photo cap (15/month) and B volume caps. Caps are derived
---      SERVER-SIDE from `ledger_events` (not client-supplied).
+--      SERVER-SIDE from `ledger_events` (not client-supplied). The B-cap
+--      buckets are matched on the fixed reason label (`Rewarded ad grant —
+--      app start` / `Rewarded ad grant — post-ritual`), never on the
+--      caller-supplied key — section 9 proves a key containing `post-ritual`
+--      (or `app start`) cannot move a grant between buckets. ⚠️ The B-cap
+--      counters carry no time window yet (lifetime counts) — pending a PM
+--      decision (kanban card t_22d6e00b).
 --   ⑤ Honours the ads kill switch (`app_config.ads_closed_at`) — refused with
 --      P0001 while closed, zero ledger rows written, pays once reopened.
 --
@@ -43,6 +49,7 @@ declare
   v_err     text;
   v_burn    uuid;
   v_r       jsonb;
+  v_reason  text;
   v_ledger  record;
   v_count   bigint;
   v_refused boolean;
@@ -422,6 +429,87 @@ begin
 
   -- Restore the original session claim.
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_u)::text, false);
+
+  -- ── 9 · B-CAP BUCKET INTEGRITY — caller text cannot move a grant ─────────
+  delete from public.ledger_events where user_id = v_u;
+  delete from public.burns where user_id = v_u;
+
+  -- An app-start grant whose idempotency key contains "post-ritual".
+  v_key := 'ad-job-x-post-ritual-x';
+  v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+           'ad_job_id', v_key,
+           'rewarded_at', now(),
+           'app_start', true
+         ), v_key);
+  perform pg_temp.assert_true((v_r->>'credits')::int = 1,
+    'rule ④ · an app-start grant with a `post-ritual` key pays +1');
+
+  select reason into v_reason from public.ledger_events
+   where user_id = v_u and idempotency_key = v_key;
+  perform pg_temp.assert_true(v_reason = 'Rewarded ad grant — app start',
+    'rule ④ · the ledger reason is the fixed app-start label (got ' || coalesce(v_reason, '<none>') || ')');
+  perform pg_temp.assert_true(position(v_key in coalesce(v_reason, '')) = 0,
+    'rule ④ · the ledger reason does not embed the idempotency key');
+
+  -- The app-start grant must not spend the post-ritual bucket: 3 post-ritual
+  -- grants still pay, the 4th is declined.
+  insert into public.burns (user_id, clan_id, item_code, band, accuracy, new_ground, idempotency_key)
+    values (v_u, v_clan, 'joss_paper_stack', 'bullseye', 0, true, 'ritual-bucket-integrity') returning id into v_burn;
+
+  for i in 1..4 loop
+    v_key := 'ad-job-postritual-bucket-' || i;
+    v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+             'ad_job_id', v_key,
+             'rewarded_at', now(),
+             'app_start', false,
+             'ritual_id', v_burn
+           ), v_key);
+    if i <= 3 then
+      perform pg_temp.assert_true((v_r->>'credits')::int = 1,
+        'rule ④ · post-ritual grant ' || i || ' pays after a `post-ritual`-keyed app-start grant');
+    else
+      perform pg_temp.assert_true((v_r->>'credits')::int = 0
+          and (v_r->>'declined_reason') = 'b_cap',
+        'rule ④ · the 4th post-ritual grant is declined with `b_cap`');
+    end if;
+  end loop;
+
+  -- The converse: a post-ritual grant whose key contains "app start".
+  delete from public.ledger_events where user_id = v_u;
+
+  v_key := 'ad-job-x-app start-x';
+  v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+           'ad_job_id', v_key,
+           'rewarded_at', now(),
+           'app_start', false,
+           'ritual_id', v_burn
+         ), v_key);
+  perform pg_temp.assert_true((v_r->>'credits')::int = 1,
+    'rule ④ · a post-ritual grant with an `app start` key pays +1');
+
+  select reason into v_reason from public.ledger_events
+   where user_id = v_u and idempotency_key = v_key;
+  perform pg_temp.assert_true(v_reason = 'Rewarded ad grant — post-ritual',
+    'rule ④ · the ledger reason is the fixed post-ritual label (got ' || coalesce(v_reason, '<none>') || ')');
+
+  -- 2 app-start grants still pay, the 3rd is declined: the post-ritual grant
+  -- did not spend the app-start bucket.
+  for i in 1..3 loop
+    v_key := 'ad-job-appstart-bucket-' || i;
+    v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+             'ad_job_id', v_key,
+             'rewarded_at', now(),
+             'app_start', true
+           ), v_key);
+    if i <= 2 then
+      perform pg_temp.assert_true((v_r->>'credits')::int = 1,
+        'rule ④ · app-start grant ' || i || ' pays after an `app start`-keyed post-ritual grant');
+    else
+      perform pg_temp.assert_true((v_r->>'credits')::int = 0
+          and (v_r->>'declined_reason') = 'b_cap',
+        'rule ④ · the 3rd app-start grant is declined with `b_cap`');
+    end if;
+  end loop;
 
   -- ── teardown ───────────────────────────────────────────────────────────
   delete from public.integrity_flags where user_id in (v_u, v_u2);
