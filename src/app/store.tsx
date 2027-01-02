@@ -35,6 +35,7 @@ import { useFeatureFlags } from '@/lib/feature-flags-hook';
 import { findDecoration, findOffering } from '@/domain/catalogue';
 import { collectedItemName } from '@/lib/collection';
 import { purchaseItem } from '@/lib/offerings-api';
+import { launchBillingSheet, productForCode, sendPurchaseToken } from '@/lib/cash-purchase';
 import { HUD } from '@/lib/profile';
 import { STORE, STORE_SWITCHER, STORE_TABS, baseMetaValue, cashText, decorationList, pointsPrice, refusalCopy, storeList, type StoreTabId } from '@/lib/store';
 import { DESIGN_REFERENCE_WIDTH, brand, fontSize, onColorCream, surface, text } from '@/theme/tokens';
@@ -217,6 +218,8 @@ export default function StoreScreen() {
    * `purchase_item` takes a key at all. A fresh key per attempt would defeat it entirely.
    */
   const [buyKey, setBuyKey] = useState('');
+  /** ⚠️ Re-entry guard for the cash purchase flow. Prevents double-tap from launching two billing sheets. */
+  const [cashInProgress, setCashInProgress] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -249,19 +252,44 @@ export default function StoreScreen() {
    * Buy the confirmed item, then RELOAD the balance — the server is the authority on what is left, and
    * a client-side subtraction would drift the moment a price changed.
    */
-  const confirmBuy = useCallback(async () => {
+const confirmBuy = useCallback(async () => {
     if (buying === null) return;
     const res = await purchaseItem(buying.code, buyKey);
     setBuying(null);
     if (!res.ok) {
-      // The screen renders localised copy, never the server's sentence: `refusalCopy(res.refusal)` falls
-      // back to a generic line when the server typed no reason. `res.reason` is kept for logs only.
       setBuyIssue(refusalCopy(res.refusal));
       return;
     }
     setBuyIssue(null);
     await load();
   }, [buying, buyKey, load]);
+
+  const confirmCash = useCallback(async () => {
+    if (buying === null) return;
+    if (cashInProgress) return; // re-entry guard
+    const productId = productForCode(buying.code);
+    if (productId === null) {
+      setBuyIssue(t('store.refusedUnknown'));
+      return;
+    }
+    setCashInProgress(true);
+    setBuying(null);
+    setBuyIssue(null);
+    try {
+      const token = await launchBillingSheet(productId);
+      const res = await sendPurchaseToken(token, productId);
+      if (!res.ok) {
+        setBuyIssue(res.refusal === 'play_not_configured' ? t('store.playNotConfigured') : t('store.refused'));
+        return;
+      }
+      setBuyIssue(null);
+      await load();
+    } catch {
+      setBuyIssue(t('store.billingFailed'));
+    } finally {
+      setCashInProgress(false);
+    }
+  }, [buying, cashInProgress, load]);
 
   /**
    * The modal serves both catalogues: it resolves the code against each in turn, and neither lookup
@@ -542,7 +570,7 @@ export default function StoreScreen() {
                */
               secondaryLabel={cashRail ? buyCashLabel : undefined}
               secondaryTestID="store-buy-cash"
-              onSecondary={() => setBuyIssue(t('store.cashNotOpen'))}
+              onSecondary={() => void confirmCash()}
               secondaryNote={cashRail ? t('store.cashNotOpen') : undefined}
             />
           </>
