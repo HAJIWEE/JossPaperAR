@@ -1,7 +1,7 @@
 /** rewarded-ad-entry.tsx — the post-ritual rewarded-ad offer and ads consent moment (SCRUM-301). */
 
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ensureConsentFormShown, initialiseAdsIfConsented, readAdsOfferState, recordAdsOfferAnswer } from '@/lib/ads-consent';
 import { showRewardedAd } from '@/lib/ad-sdk';
@@ -9,6 +9,20 @@ import { t } from '@/lib/i18n';
 import { TOUCH_GAP, TOUCH_TARGET, brand, fontSize, onColorCream, radius, space, surface, text } from '@/theme/tokens';
 
 type Phase = 'loading' | 'ask' | 'granted' | 'declined' | 'unavailable' | 'problem';
+type ResultPhase = 'granted' | 'declined' | 'unavailable' | 'problem';
+
+/** i18n key of the outcome line rendered for each result phase. */
+const RESULT_COPY: Record<ResultPhase, string> = {
+  granted: 'reward.adsGranted',
+  declined: 'reward.adsOffLine',
+  unavailable: 'reward.adsUnavailable',
+  problem: 'reward.adsConsentFailed',
+};
+
+/** True when the phase renders an outcome line in place of the offer card. */
+function isResultPhase(phase: Phase): phase is ResultPhase {
+  return phase === 'granted' || phase === 'declined' || phase === 'unavailable' || phase === 'problem';
+}
 
 /** The AdMob rewarded-ad unit ID. Production IDs come from the Play Console; test IDs for dev. */
 const REWARDED_AD_UNIT_ID = 'ca-app-pub-3940256099942544/5224354917';
@@ -66,31 +80,40 @@ export function RewardedAdEntry(): React.JSX.Element | null {
     })();
   }, [busy]);
 
+  const outcome = isResultPhase(phase) ? t(RESULT_COPY[phase]) : null;
+
+  /** Announces the outcome line on iOS; Android announces through the result Text live region. */
+  useEffect(() => {
+    if (outcome !== null && Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility(outcome);
+    }
+  }, [outcome]);
+
   if (phase === 'loading') return null;
   if (phase === 'declined') {
     return (
-      <Text testID="rewarded-ad-off" style={styles.line}>
+      <Text testID="rewarded-ad-off" role="status" accessibilityLiveRegion="polite" style={styles.line}>
         {t('reward.adsOffLine')}
       </Text>
     );
   }
   if (phase === 'problem') {
     return (
-      <Text testID="rewarded-ad-problem" style={styles.line}>
+      <Text testID="rewarded-ad-problem" role="alert" accessibilityLiveRegion="polite" style={styles.line}>
         {t('reward.adsConsentFailed')}
       </Text>
     );
   }
   if (phase === 'unavailable') {
     return (
-      <Text testID="rewarded-ad-unavailable" style={styles.line}>
+      <Text testID="rewarded-ad-unavailable" role="status" accessibilityLiveRegion="polite" style={styles.line}>
         {t('reward.adsUnavailable')}
       </Text>
     );
   }
   if (phase === 'granted') {
     return (
-      <Text testID="rewarded-ad-granted" style={styles.line}>
+      <Text testID="rewarded-ad-granted" role="status" accessibilityLiveRegion="polite" style={styles.line}>
         {t('reward.adsGranted')}
       </Text>
     );

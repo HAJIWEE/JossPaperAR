@@ -5558,6 +5558,18 @@ function consentChecks(): void {
     adsEntrySrc.includes("t('reward.adsOffLine')")
       && adsEntrySrc.includes("'declined'")
       && adsEntrySrc.includes('testID="rewarded-ad-off"'));
+
+  const resultOutcomeAnnounced = (src: string): boolean =>
+    ['rewarded-ad-off', 'rewarded-ad-problem', 'rewarded-ad-unavailable', 'rewarded-ad-granted']
+      .every((id) => new RegExp(
+        `<Text[^>]*testID="${id}"[^>]*role="(?:status|alert)"[^>]*accessibilityLiveRegion="polite"`,
+      ).test(src))
+    && src.includes('AccessibilityInfo.announceForAccessibility(');
+  check('⚠️ SCRUM-142: every rewarded-ad result line is a polite live region with a role and announces on phase change',
+    resultOutcomeAnnounced(adsEntrySrc),
+    'a rewarded-ad result Text lost its accessibilityLiveRegion/role or the phase-change announcement');
+  check('⚠️ guard: a result line without accessibilityLiveRegion fails the same predicate',
+    !resultOutcomeAnnounced(adsEntrySrc.replace('accessibilityLiveRegion="polite"', '')));
   check('⚠️ SCRUM-301: the offer card copy comes from i18n in both locales',
     keyInBothLocales('reward.oneMoreTitle')
       && keyInBothLocales('reward.oneMoreBody')
