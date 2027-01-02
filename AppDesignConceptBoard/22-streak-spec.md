@@ -233,7 +233,7 @@ migrations applied) — hosted production is **11 migrations behind** (incl. `20
 | 5 | Toggle OFF, then a **fresh burn** (house item, receipt 1450, balance 3100) and a replayed burn ("Already recorded") | row: "Off — you turned reminders off"; alarms **0** before and **still 0 after both burns** — the stored opt-out is honoured by the burn path |
 | 6 | Permission revoked again → toggle ON → **Don't allow** | row: "Off — permission not granted", alarms 0, the shrine renders untouched — no dead end, no nagging |
 | 7 | Language switched to 中文 → toggle ON | row: "每日追思提醒" · "连续供奉结束前的三次温和提醒 · 本地时间 12:00、20:00 和 23:00"; 3 alarms scheduled again (2027-01-03 04:00Z · 12:00Z · 15:00Z) |
-| 8 | The 1 h reminder fired while the app was in the background (expand below) | notification delivered at 23:00:00 SGT with the 中文 copy |
+| 8 | A 1 h reminder was scheduled just ahead (`period_end` moved to now + 1 h 2 min → only the −1 h offset in the future) and left to fire with the app open on Settings | posted as `streak-reminder:1798905778325:1h` on channel `expo_notifications_fallback_notification_channel` at 23:04:14 SGT (scheduled 23:02:58 — the 76 s delay is the inexact-alarm window, see the nuance below); notification shade text (中文): "您的连续供奉将在 1 小时后结束 — 供奉以延续。" |
 
 ⚠️ **Known nuance, not hidden:** the built manifest carries `POST_NOTIFICATIONS` and
 `RECEIVE_BOOT_COMPLETED` (from `expo-notifications`) but **not** `SCHEDULE_EXACT_ALARM`; on Android
