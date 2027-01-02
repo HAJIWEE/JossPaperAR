@@ -6972,6 +6972,15 @@ function telemetryChecks(): void {
   );
   check('privacy.html declares crash/ANR diagnostics as opt-in only',
     /Crash and ANR diagnostics/.test(privacy) && /opt-in only/.test(privacy));
+  check(
+    '⚠️ privacy.html §4 names Google AdMob, the advertising identifier and the UMP consent check (EN + ZH)',
+    privacy.includes('Google AdMob') && /advertising identifier/i.test(privacy)
+      && /consent check \(UMP\)/.test(privacy) && privacy.includes('广告标识符') && privacy.includes('同意检查（UMP）'),
+  );
+  check(
+    '⚠️ privacy.html no longer claims no ad SDK receives personal data (EN + ZH)',
+    !/No ad SDKs receive personal data/i.test(privacy) && !privacy.includes('广告 SDK 不会接收个人资料'),
+  );
   const i18nSrc = read('src/lib/i18n.ts');
   const enNotice = /'privacy\.firstRun':\s*\n?\s*"((?:[^"\\]|\\.)*)"/.exec(i18nSrc)?.[1] ?? '';
   const zhNotice = /'privacy\.firstRun':\s*\n?\s*'((?:[^'\\]|\\.)*)'/.exec(i18nSrc)?.[1] ?? '';

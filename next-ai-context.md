@@ -84,7 +84,7 @@ awaiting merge.
   the post-ritual `RewardedAdEntry` (option (b): the notice does not ask ads; the first rewarded-ad
   offer is the single ask, "No thanks" records `ads:false` and stops re-asking) and the ad SDK
   initialises only on the `adsInitDecision` truth table (`check:ads` §8: fresh grant + successful
-  write + UMP approval) — `initAdSdk()` returns false until SCRUM-142 bundles AdMob.
+  write + UMP approval) — `initAdSdk()` initialises the bundled AdMob SDK (`react-native-google-mobile-ads`, **SCRUM-142**, test IDs).
 - **Couplet inscriptions** (`SCRUM-227`, built 2026-12-27, merged #113 `277b4d6`): the user writes their OWN
   text for the couplet trio — the 横批 (1–4 characters) and one line per side scroll (1–7 each) —
   stored per user in `couplet_inscriptions` and painted as a character layer over the ported art.
@@ -109,7 +109,7 @@ awaiting merge.
   (`decor.stateNotOwnedPoints` when the rail is off, `kanban t_c92be3ac`) and the Store's
   Decorations intro carries no cash wording in either locale; the reward screen mounts its
   rewarded-ad entry seam inside `RewardedAdGate`
-  (`REWARDED_AD_ENTRY` = `RewardedAdEntry` since SCRUM-301; the AdMob SDK itself still awaits SCRUM-142). App reads at launch, on
+  (`REWARDED_AD_ENTRY` = `RewardedAdEntry` since SCRUM-301; AdMob bundled by SCRUM-142, test IDs only). App reads at launch, on
   screen/gate mount and on foreground resume — a server flip-off needs no app update and no deploy.
   Operator runbook: doc 23 §E; design record: doc 19 §12.67. **No migration ships here**: the
   server knob is PR #155's `20261229170000_cash_rail_closed_at.sql` (timestamp keys +
@@ -329,7 +329,7 @@ Not build time — **a decision or an eyeball**. Everything else is in Jira.
 - **Confirm the boot-flow wiring** — the file had `0b2 → 1a`, skipping `0b3 privacy notice`.
 - **Save a named Penpot version** — File → Version history, in the UI (the plugin API has no version endpoint).
 - ✅ **Schema-wide `TRUNCATE` privilege — RESOLVED (`t_12b38f21`, found via SCRUM-273).** `20261226150000_revoke_client_truncate.sql`: TRUNCATE revoked from `anon`/`authenticated` on every public table + default privileges changed; RLS does not gate TRUNCATE. **No further action.**
-- ✅ **privacy.html effective date — 29 December 2026 (SCRUM-298).** Sentry §4 disclosure, crash/ANR rows and the n5-2026-12 re-consent notice.
+- ✅ **privacy.html effective date — 2 January 2027 (SCRUM-142; 29 December 2026 for SCRUM-298).** Sentry §4 disclosure + Google AdMob advertising-identifier disclosure (§1/§3/§4, EN + ZH); n5-2026-12.
 - **Dependency audit (SCRUM-249)** — triaged 2026-12-27: 10/20 cleared by lockfile refresh, 10/20 accepted with revisit triggers; no CI red left.
 - ✅ **SCRUM-291 compliance sign-off — completed 2026-12-28** (gate `t_55fde5f3`, PR #142 head `20cd3e2a`): pricing config + economy docs only, no PII/auth/RLS/processor path, CI 5/5 green.
 - ✅ **PR #158 (SCRUM-298) — migration renumbered to `20261229250000_notice_version_n5.sql`; RESOLVED 2026-12-30 by rebase card `t_55d09161`** (finding `t_e71a07ed` · roll-up card `t_65ba902b`, 2026-12-30).

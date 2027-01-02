@@ -91,11 +91,22 @@ Fetched from **Google Play Console Help** on **2026-10-12**, verbatim:
 | Users can request deletion | **Yes** — delete-everything control / contact email; plus the 30-day retention limit |
 | Data not collected by the SDK | Photos, ancestor names, capture IDs, account email, precise location, user id (`sendDefaultPii: false` + `beforeSend` scrub) |
 
-⚠️ **No other analytics SDK and no ad SDK is installed** — ads remain policy-only (ADR-008). The same answers are mirrored in `public/privacy.html` §1/§3/§4 and [[13-privacy-and-retention]] §1 row 15 / §2.
+⚠️ **No other analytics SDK is installed.** Since **SCRUM-142** (2027-01-02, PR #237) the app ships **`react-native-google-mobile-ads` `^17.6.1`** (Google AdMob, config plugin in `app.json`, Google **test** app/unit IDs only) for the post-ritual rewarded ad — gated on the **`ads`** consent kind (**opt-in, default OFF**; the consent answer is recorded under `n5-2026-12`) and the UMP `canRequestAds` check (fail-closed: no ad until UMP says it can). The Google Mobile Ads SDK merges **`com.google.android.gms.permission.AD_ID`** into the app manifest (`app.json` declares no `blockedPermissions` for it — the block list holds only `ACCESS_FINE_LOCATION`). Exact Data Safety answers for the AdMob rows — handoff for **SCRUM-290** (tracker: `follow-up-items.md` row 40; also **SCRUM-234**):
+
+| Data type / question | Answer |
+|---|---|
+| Device or other IDs (advertising ID) | **Collected** when ads are enabled |
+| Collected optionally / conditionally | **Optional — conditional on the `ads` consent.** Only requested after the user agrees to ads under the current notice version (`n5-2026-12`) and watches a rewarded ad. Google's consent check (UMP) contacts Google at every app start with the app ID, device and IP address |
+| Is data processed ephemerally? | **No** — held by Google AdMob under its own policy; not stored by us |
+| Is data shared with third parties? | **Yes** — Google AdMob / Google (ad serving) |
+| Purpose | **Advertising or marketing** — the rewarded ad |
+| Data not sent to ads | Photos, ancestor names, precise location, account email |
+
+The same answers are mirrored in `public/privacy.html` §1/§3/§4 and [[13-privacy-and-retention]] §1 rows 12 / 15 and §2.
 
 **4c. Content rating.** The IARC questionnaire — answer it honestly for what ships: **ads are present** ([[21-ad-category-denylist]] · ADR-008), **user photos are captured**, and answer for any free text that can pass between clan members if the clan surface carries it.
 
-**4d. Ads.** Declare **yes** — ads are in scope (ADR-008: **never inside the ritual**).
+**4d. Ads.** Declare **yes** — the AdMob rewarded ad is integrated (SCRUM-142; ADR-008: **never inside the ritual** — the offer is the post-ritual `RewardedAdEntry`). Complete the Data Safety Ads answers from the AdMob table in §4b; the manifest carries `com.google.android.gms.permission.AD_ID` via the Google Mobile Ads SDK. ⚠️ Replace the Google test AdMob app/unit IDs with the production IDs before release (doc 13 §1 row 12).
 
 **4e. Target audience.** This is a **ritual tool for adults** (the ELDER tier). ⚠️ **Do not opt into the Families programme** — opting in changes the rules for ads, data and design.
 

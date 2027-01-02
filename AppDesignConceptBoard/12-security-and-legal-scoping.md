@@ -42,7 +42,7 @@
 | S6 | **Dependency hygiene**: lockfile committed, `npm audit` in CI, no new dep without license check (feeds the license inventory §B.3) | **MVP** | repo + CI milestone |
 | S7 | **Safe error surfaces**: client never sees stack traces/provider errors; logs carry `user_id` + event, never photo bytes/names (privacy × security overlap) | **MVP** | app + edge fns |
 | S8 | **Crash/analytics off until consent**; no ancestor names/coordinates in any SDK payload (also Play Data Safety accuracy) | alpha | SCRUM-25 |
-| S9 | **Ad SDK** (later): one vetted family-safe SDK, data-safety disclosure + EEA consent (UMP) declared at integration time. **Category exclusions researched — SCRUM-63 → [[21-ad-category-denylist\|doc 21]]: no network's taxonomy aligns with Singapore law, so the selection turns on *auditability* + consent support, not alignment. The denylist is ours, and it is gated: `npm run check:ads`** | beta | ADR-008 · **doc 21** |
+| S9 | **Ad SDK** (later) — ✅ **SCRUM-142 (2027-01-02, PR #237)**: `react-native-google-mobile-ads@^17.6.1` (Google AdMob, Google test app/unit IDs) is integrated for the post-ritual rewarded ad only, gated on the opt-in `ads` consent + UMP `canRequestAds` (fail-closed). The privacy notice (EN + ZH, effective 2 January 2027) and doc 13 §1 row 12 disclose the advertising identifier and the UMP consent check; Data Safety answers are in doc 23 §4b/§4d. **Remaining:** production AdMob IDs, EEA UMP consent form display (finding `t_37c7ab3b`), server grant path (follow-up row 29). One vetted family-safe SDK, data-safety disclosure + EEA consent (UMP) declared at integration time. **Category exclusions researched — SCRUM-63 → [[21-ad-category-denylist\|doc 21]]: no network's taxonomy aligns with Singapore law, so the selection turns on *auditability* + consent support, not alignment. The denylist is ours, and it is gated: `npm run check:ads`** | beta | ADR-008 · **doc 21** |
 | S10 | **Play Integrity / device attestation**: deferred per ADR-005 — revisit only on §6 abuse signals | beta | SCRUM-11 |
 | S11 | **Backup/restore + delete-all rehearsal**: prove restore of Postgres *and* prove full account deletion (Play requires a working account-deletion path once accounts exist — §B.5) | alpha | SCRUM-19 |
 
@@ -135,7 +135,7 @@ Traditional motifs are legally free and culturally load-bearing. **SCRUM-24 owns
 Two more things SCRUM-19 must fold in that weren't on its ticket:
 
 1. **Play account-deletion policy**: once *any* account creation exists (our optional-account upgrade = yes), Play requires an in-app **deletion path that actually deletes server-side** — SCRUM-19's delete-all deliverable is therefore also a **store requirement**, not just privacy posture.
-2. **Play Data Safety form** = a security-adjacent artifact: declared collection (photos · coarse location · app activity · ads later) must match reality exactly — mismatch = rejection. Draft it alongside SCRUM-19.
+2. **Play Data Safety form** = a security-adjacent artifact: declared collection (photos · coarse location · app activity · device or other IDs / advertising ID — AdMob, SCRUM-142; answers in doc 23 §4b/§4d) must match reality exactly — mismatch = rejection. Draft it alongside SCRUM-19.
 
 ### B.6 Naming, branding ⚠️ open (cheap now, expensive later)
 
@@ -169,7 +169,7 @@ Needed at Play submission: **privacy policy URL** (we process photos/location/na
 
 **Enforcement — three layers:** the SDK's own controls (category blocks + content-rating cap, **alcohol switched OFF explicitly**) · the **Ad review center** (reactive, per-creative) · and **our own denylist as code** — `src/domain/adCategories.ts`, guarded by **`npm run check:ads`** (in the aggregate `check` and in CI). The gate asserts the classes, **the legal basis per class**, the ritual-flow placement rule and the caps — so a class's `basis` cannot be changed silently, and the app's own ritual copy is proven never to trip the filter.
 
-**Cross-doc consequences:** the **SDK selection** (S9) is unblocked and now turns on auditability + consent support, **not** on any claim of legal alignment — no network's taxonomy matches Singapore law, and **AdMob removes its `Consumer Loans` category on 2026-10-23**. ⚠️ **Nothing here is a runtime filter**: the MVP has no ads (doc 19 §6.2 item 11 stays deferred), so this is the policy of record, not an implementation. **Open:** the Unity/Meta publisher-control read (doc 21 §8 item 1).
+**Cross-doc consequences:** the **SDK selection** (S9) is unblocked and now turns on auditability + consent support, **not** on any claim of legal alignment — no network's taxonomy matches Singapore law, and **AdMob removes its `Consumer Loans` category on 2026-10-23**. ⚠️ **Nothing here is a runtime filter**: the only ad surface is the post-ritual rewarded ad (SCRUM-142 — AdMob, opt-in `ads` consent + UMP gate), so this is the policy of record, not an implementation. **Open:** the Unity/Meta publisher-control read (doc 21 §8 item 1).
 
 ### B.9 Register summary
 
@@ -188,6 +188,7 @@ Needed at Play submission: **privacy policy URL** (we process photos/location/na
 
 ---
 
+*Updated 2027-01-02 (SCRUM-142, PR #237) — **S9 integration + Data Safety**: Google AdMob (`react-native-google-mobile-ads@^17.6.1`, test IDs) integrated for the post-ritual rewarded ad behind the opt-in `ads` consent + UMP `canRequestAds`; `public/privacy.html` §1/§3/§4 (EN + ZH, effective 2 January 2027) discloses Google AdMob and the advertising identifier; doc 13 §1 row 12 updated; AdMob Data Safety answers in doc 23 §4b/§4d; tracker `follow-up-items.md` row 40 (SCRUM-290 / SCRUM-234).*
 *Updated 2026-12-28 (SCRUM-291) — **§B.7 resolved**: PM raised the credit reference rate from US$1.55 to **US$1.80/1,000** (after the ~15% Play fee ≈ $1.53/1,000; the $1.19 break-even floor holds); register row B.7 closed.*
 *Updated 2026-10-05 — **§B.10 added (ad-category exclusions, ADR-008 D · SCRUM-63)**; **S9** and **D10** now carry the findings (no network's taxonomy aligns with SG law; alcohol is *permitted* to be served here, so its block is a deliberate switch); register row **B.10** added. The research of record is [[21-ad-category-denylist|doc 21]]; the list is now **code plus a gate** — `src/domain/adCategories.ts` · `npm run check:ads` (CI).*
 *Updated 2026-09-27 (**v2**, same session, PM) — **§B.5 expanded into §B.5.1 (PDPA vs GDPR obligations, primary sources verified: PDPA breach timelines 30d/3d · ≥500 threshold · 10%/S$1M penalties · GDPR Recital 27 deceased-scope-out · Art. 9 religious belief) and §B.5.2 (D1–D10 design considerations)**; scoping stance pinned: **PDPA = baseline, GDPR = design target**; register row B.5 row updated*

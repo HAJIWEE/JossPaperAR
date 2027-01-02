@@ -191,6 +191,30 @@ check(
   !/先人姓名.{0,40}最多\s*4\s*位/.test(privacy),
 );
 
+/* Google AdMob disclosure (SCRUM-142) — the ad SDK this release bundles. */
+check(
+  '⚠️ privacy.html §4 names Google AdMob, the advertising identifier, the ads opt-in and the UMP consent check (EN)',
+  privacy.includes('Google AdMob') && /advertising identifier/i.test(privacy)
+    && /only when you turn ads on/i.test(privacy) && /consent check \(UMP\)/.test(privacy)
+    && /show a rewarded ad/i.test(privacy),
+);
+check(
+  '⚠️ privacy.html names Google AdMob, 广告标识符, 开启广告 and UMP (ZH)',
+  privacy.includes('Google AdMob') && privacy.includes('广告标识符')
+    && privacy.includes('仅在你开启广告时') && privacy.includes('同意检查（UMP）')
+    && privacy.includes('激励广告'),
+);
+check(
+  '⚠️ privacy.html no longer claims no ad SDK receives personal data (EN + ZH)',
+  !/No ad SDKs receive personal data/i.test(privacy) && !privacy.includes('广告 SDK 不会接收个人资料'),
+);
+check(
+  '⚠️ privacy.html lists Google AdMob as an outside service and in the retention table',
+  /<li>Rewarded ads \(Google AdMob, Google\)/.test(privacy)
+    && /<tr><td>Advertising identifier \(only when ads are on\)<\/td>/.test(privacy)
+    && privacy.includes('<tr><td>广告标识符（仅在开启广告时）</td>'),
+);
+
 // ─── TERMS OF SERVICE (public/terms.html) ─────────────────────────────────────
 const terms = read('public/terms.html');
 check('terms.html exists and is non-trivial', terms.length > 1000);
