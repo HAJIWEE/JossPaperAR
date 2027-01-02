@@ -16,6 +16,8 @@
 --      flow. Requires a `ritual_id` for non-app-start grants.
 --   ④ Honours free-photo cap (15/month) and B volume caps. Caps are derived
 --      SERVER-SIDE from `ledger_events` (not client-supplied).
+--   ⑤ Honours the ads kill switch (`app_config.ads_closed_at`) — refused with
+--      P0001 while closed, zero ledger rows written, pays once reopened.
 --
 -- ⚠️ FAULT-TEST IT: change an expected credit and confirm the run goes RED.
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -38,6 +40,7 @@ declare
   v_r       jsonb;
   v_ledger  record;
   v_count   bigint;
+  v_refused boolean;
 begin
   -- ── fixture ─────────────────────────────────────────────────────────────
   delete from public.ledger_events where user_id = v_u;
@@ -213,6 +216,81 @@ begin
     perform pg_temp.assert_true(true,
       'rule ③ · missing ritual_id is rejected');
   end;
+
+  -- ── 7 · ADS KILL SWITCH — closed rail refuses, writes nothing ────────────
+  delete from public.ledger_events where user_id = v_u;
+
+  insert into public.app_config (key, value)
+    values ('ads_closed_at', to_jsonb(now()))
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+
+  v_refused := false;
+  begin
+    perform public.submit_ad_grant(v_u, jsonb_build_object(
+              'ad_job_id', 'ad-job-closed',
+              'rewarded_at', now(),
+              'app_start', true
+            ), 'ad-job-closed');
+  exception when sqlstate 'P0001' then
+    v_refused := true;
+  end;
+  perform pg_temp.assert_true(v_refused,
+    'rule ⑤ · closed ads rail refuses the grant (P0001)');
+
+  select count(*) into v_count from public.ledger_events
+   where user_id = v_u and type = 'grant' and idempotency_key = 'ad-job-closed';
+  perform pg_temp.assert_true(v_count = 0,
+    'rule ⑤ · closed ads rail writes no ledger row (got ' || v_count || ')');
+
+  -- Reopen the rail (JSON null) — the same ad job now pays once.
+  insert into public.app_config (key, value)
+    values ('ads_closed_at', 'null'::jsonb)
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+
+  v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+           'ad_job_id', 'ad-job-closed',
+           'rewarded_at', now(),
+           'app_start', true
+         ), 'ad-job-closed');
+  perform pg_temp.assert_true((v_r->>'credits')::int = 1,
+    'rule ⑤ · reopened ads rail pays the grant');
+
+  -- A replay of the recorded job on a closed rail still returns its receipt.
+  insert into public.app_config (key, value)
+    values ('ads_closed_at', to_jsonb(now()))
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+
+  v_r := public.submit_ad_grant(v_u, jsonb_build_object(
+           'ad_job_id', 'ad-job-closed',
+           'rewarded_at', now(),
+           'app_start', true
+         ), 'ad-job-closed');
+  perform pg_temp.assert_true((v_r->>'idempotent_replay')::boolean = true
+      and (v_r->>'credits')::int = 0,
+    'rule ⑤ · a replay on a closed rail returns its recorded receipt (no P0001)');
+
+  -- Malformed knob fails closed (rail_closed_at resolves to now()).
+  update public.app_config
+     set value = '"yes"'::jsonb, updated_at = now()
+   where key = 'ads_closed_at';
+
+  v_refused := false;
+  begin
+    perform public.submit_ad_grant(v_u, jsonb_build_object(
+              'ad_job_id', 'ad-job-closed-malformed',
+              'rewarded_at', now(),
+              'app_start', true
+            ), 'ad-job-closed-malformed');
+  exception when sqlstate 'P0001' then
+    v_refused := true;
+  end;
+  perform pg_temp.assert_true(v_refused,
+    'rule ⑤ · malformed ads_closed_at fails closed (P0001)');
+
+  -- Restore the seeded open state.
+  insert into public.app_config (key, value)
+    values ('ads_closed_at', 'null'::jsonb)
+  on conflict (key) do update set value = excluded.value, updated_at = now();
 
   -- ── teardown ───────────────────────────────────────────────────────────
   delete from public.ledger_events where user_id = v_u;

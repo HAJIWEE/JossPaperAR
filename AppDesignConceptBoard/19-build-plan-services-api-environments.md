@@ -577,6 +577,23 @@ Against `yercgevebxvtzkgctfai`, 2026-10-04. Everything below was **observed**, n
 
 **SCRUM-59 was the one that changed the code**, and it was kept out of PR-3 on purpose — it edits `request_cartoonize`, which was already applied, so it belongs in its own migration + PR with its own tests. **It is built: see §12.5.**
 
+### 12.82 · SCRUM-141 — the ad-funded credit grant lands: `submit_ad_grant()`, idempotent, post-ritual only, and the ads kill switch it calls (card `t_1f6aff8a`) (2027-01-02)
+
+**What landed.** `supabase/migrations/20270102140000_ad_grant.sql` — `public.submit_ad_grant(p_user_id uuid, p_inputs jsonb, p_idempotency_key text) returns jsonb`, `security definer`, `search_path = public, pg_temp`, EXECUTE revoked from `public` / `anon` and granted to `authenticated`. `src/lib/ad-grant.ts` is the pure decision helper (constants `AD_GRANT_CREDITS = 1`, `MONTHLY_FREE_CAP = 15`, `APP_START_B_CAP = 2`, `POST_RITUAL_B_CAP = 3`); only the RPC persists. `src/lib/idempotency.ts` gains `KEY_PREFIX.ad`.
+
+**Rules, each asserted server-side:**
+
+- ① **Idempotent** — `p_idempotency_key` (the ad job id) is looked up in `ledger_events` (`type = 'grant'`, same user) after the security checks and **before** the kill-switch gate and caps; a hit returns `credits: 0`, `idempotent_replay: true` (one ad job, one payout).
+- ② **Booked as `grant`** — one `ledger_events` row (`currency = 'credit'`, `type = 'grant'`, `amount = 1`, `ref_type = 'ad_grant'`, `actor = 'ad_grant_service'`, `created_at = now()` — server time, the caller's `rewarded_at` is unread) never `award` (`currency.ts` minting invariant).
+- ③ **Post-ritual only** (ADR-008) — a non-app-start grant needs `ritual_id`, cast `::uuid` and looked up in `public.burns` for the caller; missing, malformed or unknown raises `42601` `ritual_id not found: …`.
+- ④ **Caps derived server-side** — monthly count of the caller's `grant` rows since `date_trunc('month', now())` ≥ 15 → `declined_reason: 'monthly_cap'`; B volume counted from the caller's `grant` rows whose `reason` carries `post-ritual` / `app start`, ≥ 3 / 2 → `'b_cap'`; both return `capped: true`, `credits: 0` and write nothing. `pg_advisory_xact_lock(hashtext(v_uid::text))` serializes `seq = max(seq) + 1`.
+- ⑤ **Ads kill switch** — `v_closed_at := public.rail_closed_at('ads_closed_at')` sits **after** the replay branch and **before** the caps / insert (mirrors `grant_play_purchase`, §12.69); `now() >= v_closed_at` raises `P0001` `detail.refusal = ads_closed` and writes nothing (absent / malformed knob resolves to `now()` = closed; a replay on a closed rail still returns its recorded receipt). This closes the MUST in `20261229170000_cash_rail_closed_at.sql` § Rewarded ads and follow-up row 29; the client flag `rewarded_ads_enabled` is no longer the only gate.
+
+**Tests.** `supabase/tests/ad_grant_replay.sql` drives the real RPC: first grant +1 / `grant` / not capped; replay 0 + `idempotent_replay: true` + exactly one ledger row; monthly cap (15 seeded `grant` rows, then a 16th call → `monthly_cap`); B caps (2 app-start, 3 post-ritual, the next declined `b_cap`); ritual guard (`not-a-uuid`, unknown uuid, missing → `42601`); section 7 ads kill switch (closed → `P0001`, zero ledger rows; reopen → pays; replay on closed → receipt; malformed → closed). Fault-tested: removing the kill-switch block turns section 7 red (`✗ FAIL: rule ⑤ · closed ads rail refuses the grant (P0001)`, psql exit 3).
+`supabase/checks/clan-api-contract.mjs` §17 — argument names, response keys, +1, replay, missing-`ritual_id` refusal, unsigned refusal, `delete_my_data` cleanup (`check:clanapi` 165/165). The closed-rail case stays in the SQL test because `app_config` writes are `service_role`-only and the contract script holds only the anon key.
+
+**Open question (P3, non-blocking).** B-volume counters match `reason like '%post-ritual%'` / `'%app start%'` over lifetime grants with no window, and the caller-supplied `ad_job_id` is embedded in the reason — confirm the "in a row" window semantics before the grant goes live with SCRUM-142.
+
 ### 12.81 · SCRUM-303 — the delete-all receipt is rendered: `storage_queued` parsed, counts shown as a user-dismissed step (card `t_bb057d52`) (2026-12-31)
 
 **Finding (P1, uiux-reviewer 2026-12-28 at `e34d365`, SCRUM-303).** The app promised a delete receipt
@@ -1025,9 +1042,7 @@ open → grant; `purchase_time < closed_at` → grant; `= closed_at` and `> clos
 'cash_rail_closed_at';` and reopen with `set value = 'null'::jsonb`. `ads_closed_at` likewise.
 Deleting the row is also a kill (fail closed); `null` is the durable open state.
 
-**Rewarded ads** — no server path grants points or credits for a rewarded ad yet (SCRUM-141/142;
-`REWARDED_AD_ENTRY` is null). When it lands it must call `rail_closed_at('ads_closed_at')` before
-granting and refuse closed — follow-up row 29.
+**Rewarded ads** — no server path granted points or credits for a rewarded ad when this section was written (SCRUM-141/142; `REWARDED_AD_ENTRY` was null). The grant must call `rail_closed_at('ads_closed_at')` before granting and refuse closed — follow-up row 29. ✅ **Landed in §12.82** (`20270102140000_ad_grant.sql`): the gate sits after the replay branch and before the caps / insert.
 
 **Evidence** (rebase `t_01c05f38`, `origin/main` `2cc7c0d`): `supabase/tests/cash_rail_closed_at.sql`
 66 assertions T1–T10 PASS on a fresh local stack (`supabase db reset` applied

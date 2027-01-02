@@ -17,6 +17,7 @@ The ad-funded credit grant is **implemented and idempotent**:
 - **Caps enforced:**
   - Monthly free-photo cap: 15 credits/month
   - B volume caps: 2 on app start, 3 in a row post-ritual
+- **Kill switch:** calls `public.rail_closed_at('ads_closed_at')` after the replay branch and before any grant — closed raises `P0001` `detail.refusal = ads_closed` with zero writes; malformed/absent knob fails closed; a replay on a closed rail still returns its recorded receipt
 
 **Test:** `supabase/tests/ad_grant_replay.sql` — drives all rules through the real RPC against a real database.
 
@@ -31,6 +32,7 @@ The ad-funded credit grant is **implemented and idempotent**:
 | `supabase/tests/ad_grant_replay.sql` | Replay test (idempotent, monthly cap, B caps) |
 | `follow-up-items.md` row 29 | Repo-level note + blocker |
 | `next-ai-context.md` §2 | Economy section update |
+| `AppDesignConceptBoard/19-build-plan-services-api-environments.md` §12.82 | Build-log section (rules, kill switch, tests) |
 
 ---
 
@@ -97,6 +99,17 @@ backdate grants out of the count.
 `public.burns` row owned by the caller (`v_ritual_ref::uuid`); a missing, malformed or
 unknown id raises `ritual_id not found` (SQLSTATE `42601`).
 
+**Ads kill switch (⑤):**
+```sql
+v_closed_at := public.rail_closed_at('ads_closed_at');
+if v_closed_at is not null and now() >= v_closed_at then
+  raise exception 'rewarded ads are closed' using errcode = 'P0001',
+    detail = json_build_object('refusal', 'ads_closed')::text;
+end if;
+```
+Placed after the idempotency replay return and before the cap queries / insert; absent or
+malformed `app_config.ads_closed_at` resolves through `rail_closed_at()` to `now()` = closed.
+
 ---
 
 ### 3 · The Replay Test (`supabase/tests/ad_grant_replay.sql`)
@@ -109,6 +122,8 @@ unknown id raises `ritual_id not found` (SQLSTATE `42601`).
 5. App-start: 2 grants pay, 3rd declined (B cap)
 6. Post-ritual: 3 grants pay, 4th declined (B cap)
 7. Post-ritual guard: a malformed, unknown or missing `ritual_id` is refused (`42601`)
+8. Ads kill switch: closed rail → `P0001`, zero ledger rows; reopen → pays; replay on a
+   closed rail → recorded receipt; malformed knob → closed
 
 **Contract check:** `supabase/checks/clan-api-contract.mjs` §17 drives the RPC over
 PostgREST — argument names, response keys, replay, the missing-`ritual_id` refusal and
@@ -140,6 +155,8 @@ bash supabase/checks/run-sql-tests.sh "postgresql://postgres:postgres@127.0.0.1:
 - [x] `supabase/checks/clan-api-contract.mjs` §17 added (AC 6)
 - [x] `follow-up-items.md` row 29 updated (resolved rows 17/33/37 archived to keep the 30 KB ceiling)
 - [x] `next-ai-context.md` §2 updated
+- [x] `AppDesignConceptBoard/19-build-plan-services-api-environments.md` §12.82 added; §12.69 pointer updated
+- [x] `supabase/tests/ad_grant_replay.sql` section 7 (ads kill switch) — fault-tested red with the gate removed
 - [x] Artifact index written
 - [x] `npx supabase db reset` → `run-sql-tests.sh` 48/48 files pass (fresh DB, migration applied)
 - [x] `npm run check` → 0 failed

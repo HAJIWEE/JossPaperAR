@@ -632,10 +632,9 @@ section('16 · client_feature_flags — one row, boolean fields, authenticated-o
 }
 
 // ═══ 17 · submit_ad_grant — the SCRUM-141 ad-funded credit grant ════════════
-// ⚠️ `src/lib/ad-grant.ts` has no generated DB types either, so the argument
-// names (`p_user_id`, `p_inputs`, `p_idempotency_key`) and the response keys the
-// Edge Function will read are pinned here — a rename would pass `tsc` and fail
-// only on a device.
+// Pins submit_ad_grant's argument names (`p_user_id`, `p_inputs`,
+// `p_idempotency_key`), the response keys the Edge Function reads, and the
+// replay / refusal outcomes.
 section('17 · submit_ad_grant · { p_user_id, p_inputs, p_idempotency_key } — SCRUM-141');
 {
   const E = await newDevice();
