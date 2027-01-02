@@ -214,6 +214,33 @@ settings toggle writes it on both branches, the burn path cancels + reschedules,
 installed at boot). `supabase/tests/credits_boot_chip.sql` H8 pins `home_summary().streak_period_end`
 (NULL with no streaks row, the row's `period_end` with one).
 
+### 5.4 · On the device — the development build and the proofs
+
+⚠️ **A dev/preview build is required and was used.** `expo-notifications` is native, so Expo Go is
+out. EAS **development** build `d3b73efa-5097-4508-9d47-12ed565faf27` (profile `development`,
+commit `0836c214` of this change) was installed on the test device (`HN615L005386`, Android 16)
+over the preview build, JS served by Metro from the worktree (`adb reverse tcp:8081`). ⚠️ **The
+backend was the LOCAL Supabase stack** (`adb reverse tcp:54321`, `npx supabase db reset` → all
+migrations applied) — hosted production is **11 migrations behind** (incl. `20270101120000`), so
+`home_summary().streak_period_end` does not exist there until `supabase db push --linked` is run.
+
+| # | What was done on the device | Observed |
+|---|---|---|
+| 1 | `POST_NOTIFICATIONS` revoked; Settings opened | row: "Off — permission not granted" |
+| 2 | Toggle ON | the Android permission dialog appeared **at that moment** ("Allow Joss Paper AR to send you notifications?"); after Allow the row reads "On" + the three-times sub copy |
+| 3 | `adb shell dumpsys alarm` after the toggle (streak `period_end` = 2027-01-03 03:26:16 UTC) | **exactly 3** alarms, tag `expo.modules.notifications.NOTIFICATION_EVENT`, at 15:26:16Z · 23:26:16Z · 2027-01-03 02:26:16Z = `period_end` − 12 h / − 4 h / − 1 h |
+| 4 | A real burn in the app (item burn: Capture → Choose an offering → Gold bar → drag → Confirm → receipt "Bullseye 1650"); the seeded expiry was first moved into the past so the burn computes a fresh boundary | the **3 old alarms are gone**; **3 new alarms** at 2027-01-03 04:00Z · 12:00Z · 15:00Z = the new `period_end` 16:00Z (= 00:00 SGT Jan 4) − 12 h / − 4 h / − 1 h. Cancel-on-burn and the reschedule are both proven |
+| 5 | Toggle OFF, then a **fresh burn** (house item, receipt 1450, balance 3100) and a replayed burn ("Already recorded") | row: "Off — you turned reminders off"; alarms **0** before and **still 0 after both burns** — the stored opt-out is honoured by the burn path |
+| 6 | Permission revoked again → toggle ON → **Don't allow** | row: "Off — permission not granted", alarms 0, the shrine renders untouched — no dead end, no nagging |
+| 7 | Language switched to 中文 → toggle ON | row: "每日追思提醒" · "连续供奉结束前的三次温和提醒 · 本地时间 12:00、20:00 和 23:00"; 3 alarms scheduled again (2027-01-03 04:00Z · 12:00Z · 15:00Z) |
+| 8 | The 1 h reminder fired while the app was in the background (expand below) | notification delivered at 23:00:00 SGT with the 中文 copy |
+
+⚠️ **Known nuance, not hidden:** the built manifest carries `POST_NOTIFICATIONS` and
+`RECEIVE_BOOT_COMPLETED` (from `expo-notifications`) but **not** `SCHEDULE_EXACT_ALARM`; on Android
+12+ without it `expo-notifications` falls back to `setAndAllowWhileIdle`, so a firing can be
+deferred by Doze. The scheduled instants are exact (row 3); delivery precision is not, unless the
+exact-alarm permission is added later (a Play-policy declaration — follow-up, not this ticket).
+
 ## 6 · The three questions, ANSWERED — `SCRUM-112`, PM, 2026-10-11
 
 | # | Question | Answer |
