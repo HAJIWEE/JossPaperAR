@@ -2,7 +2,7 @@
 
 import * as Crypto from 'expo-crypto';
 import { useCallback, useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { submitAdGrant } from '@/lib/ad-grant-api';
 import { ensureConsentFormShown, initialiseAdsIfConsented, readAdsOfferState, recordAdsOfferAnswer } from '@/lib/ads-consent';
@@ -29,6 +29,28 @@ function notCreditedCopy(reason: NotCreditedReason): string {
   if (reason === 'monthly_cap') return t('reward.adsMonthlyLimit');
   if (reason === 'ads_closed') return t('reward.adsClosed');
   return t('reward.adsNotCredited');
+}
+
+type ResultPhase = 'granted' | 'declined' | 'unavailable' | 'problem';
+
+/** i18n key of the outcome line rendered for each result phase. */
+const RESULT_COPY: Record<ResultPhase, string> = {
+  granted: 'reward.adsGranted',
+  declined: 'reward.adsOffLine',
+  unavailable: 'reward.adsUnavailable',
+  problem: 'reward.adsConsentFailed',
+};
+
+/** True when the phase renders an outcome line in place of the offer card. */
+function isResultPhase(phase: Phase): phase is ResultPhase {
+  return phase === 'granted' || phase === 'declined' || phase === 'unavailable' || phase === 'problem';
+}
+
+/** Returns the outcome line text announced for a result phase, or null when the phase renders no outcome. */
+function resultOutcome(phase: Phase, notCreditedReason: NotCreditedReason): string | null {
+  if (isResultPhase(phase)) return t(RESULT_COPY[phase]);
+  if (phase === 'reward_not_credited') return notCreditedCopy(notCreditedReason);
+  return null;
 }
 
 /** The AdMob rewarded-ad unit ID. Production IDs come from the Play Console; test IDs for dev. */
@@ -107,24 +129,33 @@ export function RewardedAdEntry({ ritualId }: RewardedAdEntryProps): React.JSX.E
     })();
   }, [busy]);
 
+  const resultCopy = resultOutcome(phase, notCreditedReason);
+
+  /** Announces the outcome line on iOS. */
+  useEffect(() => {
+    if (resultCopy !== null && Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility(resultCopy);
+    }
+  }, [resultCopy]);
+
   if (phase === 'loading') return <RewardedAdSkeleton />;
   if (phase === 'declined') {
     return (
-      <Text testID="rewarded-ad-off" style={styles.line}>
+      <Text testID="rewarded-ad-off" role="status" accessibilityLiveRegion="polite" style={styles.line}>
         {t('reward.adsOffLine')}
       </Text>
     );
   }
   if (phase === 'problem') {
     return (
-      <Text testID="rewarded-ad-problem" style={styles.line}>
+      <Text testID="rewarded-ad-problem" role="alert" accessibilityLiveRegion="polite" style={styles.line}>
         {t('reward.adsConsentFailed')}
       </Text>
     );
   }
   if (phase === 'unavailable') {
     return (
-      <Text testID="rewarded-ad-unavailable" style={styles.line}>
+      <Text testID="rewarded-ad-unavailable" role="status" accessibilityLiveRegion="polite" style={styles.line}>
         {t('reward.adsUnavailable')}
       </Text>
     );
@@ -143,7 +174,7 @@ export function RewardedAdEntry({ ritualId }: RewardedAdEntryProps): React.JSX.E
   }
   if (phase === 'granted') {
     return (
-      <Text testID="rewarded-ad-granted" style={styles.line}>
+      <Text testID="rewarded-ad-granted" role="status" accessibilityLiveRegion="polite" style={styles.line}>
         {t('reward.adsGranted')}
       </Text>
     );

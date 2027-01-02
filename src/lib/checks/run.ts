@@ -5558,6 +5558,33 @@ function consentChecks(): void {
     adsEntrySrc.includes("t('reward.adsOffLine')")
       && adsEntrySrc.includes("'declined'")
       && adsEntrySrc.includes('testID="rewarded-ad-off"'));
+
+  const resultTextTags = (src: string): string[] =>
+    [...src.matchAll(/<Text\b[^>]*\btestID="rewarded-ad-(?:off|problem|unavailable|granted|not-credited)"[^>]*>/g)]
+      .map((match) => match[0]);
+  const resultTagsAccessible = (src: string): boolean => {
+    const tags = resultTextTags(src);
+    return tags.length === 6
+      && tags.every((tag) =>
+        /role="(?:status|alert)"/.test(tag) && tag.includes('accessibilityLiveRegion="polite"'));
+  };
+  const outcomeAnnounceEffect = (src: string): boolean =>
+    [...src.matchAll(/useEffect\(\(\) => \{([\s\S]*?)\n  \}, \[[^\]]*\]\);/g)]
+      .some((match) => match[1].includes('AccessibilityInfo.announceForAccessibility(resultCopy)'));
+  const resultOutcomeAnnounced = (src: string): boolean =>
+    resultTagsAccessible(src)
+      && /function resultOutcome\([^)]*\): string \| null \{[\s\S]*?notCreditedCopy\(notCreditedReason\)[\s\S]*?\n\}/.test(src)
+      && src.includes('const resultCopy = resultOutcome(phase, notCreditedReason);')
+      && outcomeAnnounceEffect(src);
+  check('⚠️ SCRUM-142: every rewarded-ad result line is a polite live region with a role and announces on phase change',
+    resultOutcomeAnnounced(adsEntrySrc),
+    'a result line lost its accessibilityLiveRegion/role or the phase-change announcement');
+  check('⚠️ guard: a result line without accessibilityLiveRegion fails the same predicate',
+    !resultOutcomeAnnounced(adsEntrySrc.replace('accessibilityLiveRegion="polite"', '')));
+  check('⚠️ guard: a result line without a role fails the same predicate',
+    !resultOutcomeAnnounced(adsEntrySrc.replace('role="status"', '')));
+  check('⚠️ guard: a missing phase-change announcement fails the same predicate',
+    !resultOutcomeAnnounced(adsEntrySrc.replace('AccessibilityInfo.announceForAccessibility(resultCopy);', '')));
   check('⚠️ SCRUM-301: the offer card copy comes from i18n in both locales',
     keyInBothLocales('reward.oneMoreTitle')
       && keyInBothLocales('reward.oneMoreBody')
